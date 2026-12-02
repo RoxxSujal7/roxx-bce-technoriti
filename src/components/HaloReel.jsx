@@ -7,6 +7,7 @@ import {
   useTransform,
 } from "framer-motion";
 import { cn } from "../lib/utils";
+import { useMotion } from "../context/MotionContext";
 import "./HaloReel.scss";
 
 /* ── Halo Reel ───────────────────────────────────────────────────
@@ -56,13 +57,14 @@ export function HaloReel({
 }) {
   const stageRef = React.useRef(null);
   const reduceMotion = useReducedMotion();
+  const { isIntroDone } = useMotion();
 
   const count = items ? items.length : 0;
 
   const rotation = useMotionValue(0);
   const draggingRef = React.useRef(false);
   const hoverRef = React.useRef(false);
-  const visibleRef = React.useRef(true);
+  const [isInView, setIsInView] = React.useState(false);
   const activeAnimRef = React.useRef(null);
   const lastActiveIndexRef = React.useRef(-1);
   const onActiveItemChangeRef = React.useRef(onActiveItemChange);
@@ -79,10 +81,15 @@ export function HaloReel({
     observer.observe(node);
     let io;
     if (typeof IntersectionObserver !== "undefined") {
-      io = new IntersectionObserver((entries) => {
-        visibleRef.current = entries[0] ? entries[0].isIntersecting : true;
-      });
+      io = new IntersectionObserver(
+        (entries) => {
+          setIsInView(entries[0] ? entries[0].isIntersecting : true);
+        },
+        { rootMargin: "100px 0px" }
+      );
       io.observe(node);
+    } else {
+      setIsInView(true);
     }
     return () => {
       observer.disconnect();
@@ -91,8 +98,13 @@ export function HaloReel({
     };
   }, []);
 
-  const radiusX = size.w * radiusXRatio;
-  const radiusY = size.h * radiusYRatio;
+  const isCompactStage = size.w > 0 && size.w < 640;
+  const effectiveCenterXRatio = isCompactStage ? 0.5 : centerXRatio;
+  const effectiveRadiusXRatio = isCompactStage ? 0.24 : radiusXRatio;
+  const effectiveRadiusYRatio = isCompactStage ? 0.2 : radiusYRatio;
+
+  const radiusX = size.w * effectiveRadiusXRatio;
+  const radiusY = size.h * effectiveRadiusYRatio;
 
   // The ring is sized by the stage and *filled* by repeating the items — the
   // one way a wide ring and close cards can both be true. Neighbours sit
@@ -118,8 +130,8 @@ export function HaloReel({
   const fit = size.w
     ? clamp(
         Math.min(
-          size.w / (radiusX + cardWidth),
-          size.h / (2 * radiusY + cardHeight),
+          size.w / ((isCompactStage ? 2 * radiusX + 20 : radiusX) + cardWidth),
+          size.h / (2 * radiusY + cardHeight + (isCompactStage ? 24 : 0)),
         ),
         0.45,
         1,
@@ -146,30 +158,35 @@ export function HaloReel({
     return rotation.on("change", notifyFrontItem);
   }, [count, items, rotation, slots, step]);
 
-  // Autoplay. Each step schedules the next, so a paused tick costs a re-check
-  // and nothing else — no interval keeps firing behind a held pointer.
+  // Autoplay wakes only after intro finishes AND HaloReel enters viewport.
   React.useEffect(() => {
-    if (!autoPlay || reduceMotion || !count) return;
+    if (!autoPlay || reduceMotion || !count || !isIntroDone || !isInView) return undefined;
 
     let timer = 0;
     let controls;
+    let cancelled = false;
 
-    const tick = () => {
+    const tick = (delayMs) => {
       timer = window.setTimeout(() => {
-        if (!visibleRef.current || draggingRef.current || (pauseOnHover && hoverRef.current)) {
-          tick();
+        if (cancelled) return;
+        if (document.hidden || draggingRef.current || (pauseOnHover && hoverRef.current)) {
+          tick(holdDuration);
           return;
         }
         controls = animate(rotation, rotation.get() - step, {
           duration: stepDuration / 1000,
           ease: [0.4, 0, 0.2, 1],
-          onComplete: tick,
+          onComplete: () => {
+            if (!cancelled) tick(holdDuration);
+          },
         });
-      }, holdDuration);
+      }, delayMs);
     };
 
-    tick();
+    // Smooth initial settle beat when entering view
+    tick(420);
     return () => {
+      cancelled = true;
       window.clearTimeout(timer);
       controls?.stop();
     };
@@ -177,6 +194,8 @@ export function HaloReel({
     autoPlay,
     count,
     holdDuration,
+    isInView,
+    isIntroDone,
     pauseOnHover,
     reduceMotion,
     rotation,
@@ -194,7 +213,7 @@ export function HaloReel({
     // flat side turns the ring by the same amount as one along its tall side.
     return Math.atan2(
       (e.clientY - top - size.h / 2) / (radiusY || 1),
-      (e.clientX - left - size.w * centerXRatio) / (radiusX || 1),
+      (e.clientX - left - size.w * effectiveCenterXRatio) / (radiusX || 1),
     );
   };
 
@@ -269,7 +288,7 @@ export function HaloReel({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       className={cn(
-        "relative h-[100dvh] w-full touch-pan-y select-none overflow-hidden outline-none",
+        "relative h-[420px] sm:h-[560px] lg:h-[78vh] lg:max-h-[760px] w-full touch-pan-y select-none overflow-hidden outline-none",
         draggable && "cursor-grab active:cursor-grabbing",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         className,
@@ -277,13 +296,13 @@ export function HaloReel({
       style={style}
       {...props}
     >
-      {showCenterLabel && centerLabel ? (
+      {showCenterLabel && centerLabel && !isCompactStage ? (
         <div
           className="pointer-events-none absolute inset-y-0 z-0 flex items-center justify-center px-4 text-center"
           // Parked in whatever space the ring leaves rather than at a fixed
           // spot, so it can never end up underneath the cards at any width.
           style={{
-            left: size.w * centerXRatio + radiusX + cardW / 2,
+            left: size.w * effectiveCenterXRatio + radiusX + cardW / 2,
             right: 0,
           }}
         >
@@ -304,7 +323,7 @@ export function HaloReel({
           rotation={rotation}
           radiusX={radiusX}
           radiusY={radiusY}
-          centerXRatio={centerXRatio}
+          centerXRatio={effectiveCenterXRatio}
           minScale={minScale}
           width={cardW}
           height={cardH}
@@ -335,6 +354,11 @@ function WheelCard({
 }) {
   const cos = useTransform(rotation, (r) => Math.cos(index * step + r));
   const sin = useTransform(rotation, (r) => Math.sin(index * step + r));
+  const [imgFailed, setImgFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setImgFailed(false);
+  }, [item.src]);
 
   const x = useTransform(cos, (c) => c * radiusX);
   const y = useTransform(sin, (s) => s * radiusY);
@@ -365,13 +389,14 @@ function WheelCard({
       }}
       className="absolute overflow-hidden shadow-xl"
     >
-      {item.src ? (
+      {item.src && !imgFailed ? (
         <img
           src={item.src}
           alt={decorative ? "" : (item.alt ?? "")}
           draggable={false}
           decoding="async"
           loading={decorative ? "lazy" : "eager"}
+          onError={() => setImgFailed(true)}
           className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
         />
       ) : (

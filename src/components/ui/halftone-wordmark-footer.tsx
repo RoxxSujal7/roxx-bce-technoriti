@@ -147,7 +147,10 @@ const HWF_CSS = `
   position: relative; width: 100%; overflow: hidden; isolation: isolate;
   background: var(--hwf-bg); color: var(--hwf-ink); -webkit-font-smoothing: antialiased;
 }
-.hwf-root canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none; }
+.hwf-root canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none;
+  transform: translateZ(0); will-change: transform;
+}
 .hwf-top {
   position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) repeat(3, minmax(0, 1fr));
   gap: 24px; padding: clamp(22px, 3.4vw, 40px) clamp(20px, 3.4vw, 44px) 0;
@@ -222,23 +225,38 @@ export default function HalftoneWordmarkFooter({
     let px = -1e5
     let py = -1e5
     let raf = 0
-    let visible = true
+    let visible = false
     let awake = true
     let ring = { x: 0, y: 0, t: -1 }
     // Flat arrays: x, y, vx, vy, hx, hy, r per dot.
     let dots = new Float32Array(0)
+    let drawX = new Float32Array(0)
+    let drawY = new Float32Array(0)
+    let drawR = new Float32Array(0)
+    let bucketNext = new Int32Array(0)
+    const bucketHead = new Int32Array(9)
     let count = 0
     let grainTile = null as HTMLCanvasElement | null
     let grainPattern = null as CanvasPattern | null
     const ink = hwfHex(opts.current.colors.ink) || [233, 228, 218]
     const warm = hwfHex(opts.current.colors.warm) || [233, 118, 43]
+    const colorStops = Array.from({ length: 9 }, (_, b) => {
+      if (b === 0) return opts.current.colors.ink
+      const k = b / 8
+      return (
+        "rgb(" +
+        Math.round(ink[0] + (warm[0] - ink[0]) * k) + "," +
+        Math.round(ink[1] + (warm[1] - ink[1]) * k) + "," +
+        Math.round(ink[2] + (warm[2] - ink[2]) * k) + ")"
+      )
+    })
 
     const layout = () => {
       const o = opts.current
       const rect = root.getBoundingClientRect()
       w = Math.max(1, Math.round(rect.width))
       h = Math.max(1, Math.round(rect.height))
-      dpr = Math.min(window.devicePixelRatio || 1, 2)
+      dpr = Math.min(window.devicePixelRatio || 1, 1.75)
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
 
@@ -285,6 +303,10 @@ export default function HalftoneWordmarkFooter({
       }
       dots = new Float32Array(tmp)
       count = tmp.length / 7
+      drawX = new Float32Array(count)
+      drawY = new Float32Array(count)
+      drawR = new Float32Array(count)
+      bucketNext = new Int32Array(count)
 
       // A fixed tile of print grain, drawn once and laid over every frame.
       grainTile = document.createElement("canvas")
@@ -314,14 +336,20 @@ export default function HalftoneWordmarkFooter({
       const ringAge = ring.t < 0 ? 1e9 : now - ring.t
       const ringR = ringAge * 0.9
       let moving = false
+
+      bucketHead.fill(-1)
+
       for (let i = 0; i < count; i++) {
         const j = i * 7
+        const hx = dots[j + 4]
+        const hy = dots[j + 5]
+        const baseR = dots[j + 6]
+
         let x = dots[j]
         let y = dots[j + 1]
         let vx = dots[j + 2]
         let vy = dots[j + 3]
-        const hx = dots[j + 4]
-        const hy = dots[j + 5]
+
         if (!reduced) {
           if (ringAge < 900) {
             const dx = hx - ring.x
@@ -339,8 +367,9 @@ export default function HalftoneWordmarkFooter({
           y = s[1]
           vx = s[2]
           vy = s[3]
-          if (Math.abs(vx) + Math.abs(vy) > 0.02 || Math.abs(x - hx) + Math.abs(y - hy) > 0.05) moving = true
-          else {
+          if (Math.abs(vx) + Math.abs(vy) > 0.02 || Math.abs(x - hx) + Math.abs(y - hy) > 0.05) {
+            moving = true
+          } else {
             x = hx
             y = hy
             vx = 0
@@ -351,16 +380,32 @@ export default function HalftoneWordmarkFooter({
           dots[j + 2] = vx
           dots[j + 3] = vy
         }
+
         const k = hwfWarmth(x, y, hx, hy, 28)
-        ctx.fillStyle =
-          k > 0.02
-            ? "rgb(" +
-              Math.round(ink[0] + (warm[0] - ink[0]) * k) + "," +
-              Math.round(ink[1] + (warm[1] - ink[1]) * k) + "," +
-              Math.round(ink[2] + (warm[2] - ink[2]) * k) + ")"
-            : o.colors.ink
+
+        drawX[i] = x
+        drawY[i] = y
+        drawR[i] = baseR
+
+        const bucket = k <= 0.02 ? 0 : Math.min(8, Math.max(1, Math.round(k * 8)))
+        bucketNext[i] = bucketHead[bucket]
+        bucketHead[bucket] = i
+      }
+
+      // GPU-batched dot fills: max 9 fill() draw calls per frame instead of 3000+
+      for (let b = 0; b < 9; b++) {
+        let idx = bucketHead[b]
+        if (idx === -1) continue
+        ctx.fillStyle = colorStops[b]
         ctx.beginPath()
-        ctx.arc(x, y, dots[j + 6], 0, 6.2832)
+        while (idx !== -1) {
+          const cx = drawX[idx]
+          const cy = drawY[idx]
+          const cr = drawR[idx]
+          ctx.moveTo(cx + cr, cy)
+          ctx.arc(cx, cy, cr, 0, 6.2832)
+          idx = bucketNext[idx]
+        }
         ctx.fill()
       }
 
@@ -372,7 +417,7 @@ export default function HalftoneWordmarkFooter({
         ctx.globalAlpha = 1
         ctx.globalCompositeOperation = "source-over"
       }
-      // Sleep once springs settle and ring completes (pointer stays stationary cleanly).
+      // Sleep once springs and shock ring have settled cleanly.
       awake = moving || ringAge < 900
     }
 
@@ -423,10 +468,16 @@ export default function HalftoneWordmarkFooter({
       wake()
     })
     ro.observe(root)
-    const io = new IntersectionObserver((entries) => {
-      visible = entries[0] ? entries[0].isIntersecting : true
-      if (visible) wake()
-    })
+    const io = new IntersectionObserver(
+      (entries) => {
+        visible = entries[0] ? entries[0].isIntersecting : false
+        if (visible) {
+          draw(performance.now())
+          if (awake) wake()
+        }
+      },
+      { threshold: 0.05 }
+    )
     io.observe(root)
     // A web font that lands late re-sets the word in its real face.
     let alive = true

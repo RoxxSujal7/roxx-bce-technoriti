@@ -1,14 +1,25 @@
 import './Title_Jumbotron.scss';
 import { BsArrowDownCircle } from 'react-icons/bs';
+import FlowFieldCanvas from './FlowFieldCanvas';
+import { useMotion } from '../context/MotionContext';
 
 const Title_Jumbotron = (props) => {
+    const { introStage, isIntroDone } = useMotion();
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
             behavior: 'smooth'
         });
-    }
-    return <div className='container-fluid title_background'>
+    };
+
+    const heroStageClass = isIntroDone
+        ? 'hero-stage-ready'
+        : introStage === 'exiting'
+            ? 'hero-stage-entering'
+            : 'hero-stage-waiting';
+
+    return <div className={`container-fluid title_background ${heroStageClass}`}>
+        <FlowFieldCanvas className="hero-flow-canvas" />
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">
@@ -44,8 +55,7 @@ const Title_Jumbotron = (props) => {
             <div className="col d-none d-md-block">
             </div>
         </div>
-        <div className="row icon-bt-row position-absolute bottom-0 start-50 translate-middle">
-            <div className="col"></div>
+        <div className="row icon-bt-row">
             <div className="col icon_col">
                 <button
                     type="button"
@@ -56,7 +66,6 @@ const Title_Jumbotron = (props) => {
                     <BsArrowDownCircle className='down_arrow_icon' aria-hidden="true" />
                 </button>
             </div>
-            <div className="col"></div>
         </div>
     </div>
 }

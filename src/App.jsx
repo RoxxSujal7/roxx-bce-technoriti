@@ -20,9 +20,9 @@ function HaloFeaturedShowcase() {
   return (
     <div className="row approw halo-featured-section py-5">
       <div className="container-fluid px-3 px-md-5">
-        <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap" style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "1.2rem" }}>
+        <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap halo-featured-header">
           <div>
-            <div style={{ color: "var(--accent-soft)", fontWeight: 700, letterSpacing: "3px", textTransform: "uppercase", fontSize: "0.85rem", marginBottom: "6px" }}>
+            <div className="halo-featured-eyebrow">
               3D Interactive Showcase
             </div>
             <h2 className="wrapper__heading" style={{ margin: 0, fontSize: "clamp(2rem, 5vw, 3.5rem)" }}>
@@ -50,12 +50,10 @@ function HaloFeaturedShowcase() {
               <div style={{ textAlign: "center", pointerEvents: "none", maxWidth: "460px" }}>
                 {activeArena?.subtitle && (
                   <div
+                    className="halo-center-subtitle"
                     style={{
-                      color: "var(--accent-2)",
                       fontSize: "0.85rem",
-                      fontWeight: 700,
                       letterSpacing: "3px",
-                      textTransform: "uppercase",
                       marginBottom: "8px",
                     }}
                   >
@@ -63,15 +61,11 @@ function HaloFeaturedShowcase() {
                   </div>
                 )}
                 <div
+                  className="halo-center-title"
                   style={{
-                    color: "#e879f9",
-                    fontWeight: 800,
                     fontSize: "clamp(1.4rem, 3.2vw, 2.4rem)",
                     letterSpacing: "1.5px",
-                    textTransform: "uppercase",
-                    fontFamily: "'Poppins', sans-serif",
                     lineHeight: "1.2",
-                    textShadow: "0 2px 16px rgba(0,0,0,0.85)",
                     minHeight: "2.4em",
                     display: "flex",
                     alignItems: "center",
@@ -81,12 +75,11 @@ function HaloFeaturedShowcase() {
                   {activeArena?.title || "TECHNORITI '26"}
                 </div>
                 <div
+                  className="halo-center-hint"
                   style={{
-                    color: "rgba(255, 255, 255, 0.78)",
                     fontSize: "0.85rem",
                     letterSpacing: "2px",
                     marginTop: "10px",
-                    textTransform: "uppercase",
                   }}
                 >
                   29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
@@ -99,14 +92,14 @@ function HaloFeaturedShowcase() {
         {/* Mobile Dynamic Arena Title (visible only on viewports < 640px) */}
         <div className="d-block d-sm-none text-center my-3 px-2">
           {activeArena?.subtitle && (
-            <div style={{ color: "#00ffff", fontSize: "0.72rem", fontWeight: 700, letterSpacing: "2px", textTransform: "uppercase" }}>
+            <div className="halo-center-subtitle" style={{ fontSize: "0.72rem", letterSpacing: "2px" }}>
               {activeArena.subtitle}
             </div>
           )}
-          <h3 style={{ color: "#e879f9", fontWeight: 800, fontFamily: "'Poppins', sans-serif", textTransform: "uppercase", margin: "4px 0" }}>
+          <h3 className="halo-center-title" style={{ margin: "4px 0" }}>
             {activeArena?.title || "TECHNORITI '26"}
           </h3>
-          <div style={{ color: "rgba(255,255,255,0.75)", fontSize: "0.7rem", letterSpacing: "1.5px", textTransform: "uppercase" }}>
+          <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
             29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
           </div>
         </div>

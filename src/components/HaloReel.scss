@@ -77,7 +77,34 @@
   }
 
   .focus-visible\:ring-2:focus-visible {
-    outline: 2px solid #BE00D7;
+    outline: 2px solid var(--site-accent, #BE00D7);
     outline-offset: 2px;
+  }
+}
+
+html.site-theme-light .halo-reel-wrapper {
+  background: radial-gradient(circle at center, rgba(147, 0, 168, 0.08) 0%, #faf8fc 72%);
+  border-top: 1px solid rgba(147, 0, 168, 0.22);
+  border-bottom: 1px solid rgba(147, 0, 168, 0.22);
+}
+
+html.site-theme-light .halo-stage-wrapper,
+html.site-theme-light .halo-reel-wrapper {
+  .shadow-xl {
+    box-shadow: 0 14px 32px rgba(38, 16, 58, 0.14), 0 0 18px rgba(147, 0, 168, 0.16);
+    border: 1px solid rgba(147, 0, 168, 0.35);
+    background-color: #ffffff;
+  }
+
+  .bg-card {
+    background: linear-gradient(145deg, #ffffff 0%, #f3e8fa 100%);
+  }
+
+  .text-card-foreground {
+    color: #14111a;
+  }
+
+  .text-\[0\.6rem\] {
+    color: #0e7490;
   }
 }

@@ -3,29 +3,28 @@
 }
 
 .accordion-item{
-    margin: 2vmin;
+    margin: 0.75rem 0;
     border: none !important;
-    background-color: black !important;
+    background-color: var(--site-bg, black) !important;
 }
 
 .accordion-header{
-    background-color: black;
+    background-color: var(--site-bg, black);
 }
 
 .acbtn{
-    color : white !important;
+    color : var(--site-fg, white) !important;
     font-weight: 500;
-    font-size: 3vmin !important;
-    display: block;
+    font-size: clamp(0.95rem, 1.4vw, 1.15rem) !important;
+    line-height: 1.45 !important;
+    display: flex;
+    align-items: center;
+    text-align: left;
     width: 100%;
-    border-radius: 3vmin !important;
+    border-radius: 16px !important;
     box-shadow: none !important;
     border : none !important;
-    padding: 3vmin !important;
-    
-    @media(max-width : 767px){
-        font-size: 4.2vmin !important;
-    }
+    padding: clamp(0.95rem, 2vw, 1.35rem) clamp(1rem, 2.2vw, 1.5rem) !important;
 }
 
 .acbtn:focus{
@@ -34,29 +33,33 @@
 }
 
 .acbdy{
-    background: black !important;
-    margin-top: 1vmin;
-    border-radius: 2vmin;
-    font-size: 2.8vmin;
-    @media(max-width : 767px){
-        font-size: 4.2vmin;
-    }
+    background: var(--site-bg, black) !important;
+    color: var(--site-fg-secondary, white);
+    margin-top: 0.5rem;
+    border-radius: 12px;
+    font-size: clamp(0.9rem, 1.25vw, 1.05rem);
+    line-height: 1.65;
 }
 .acc{
-    background-color: black !important;
-    color: white;
-    padding-left: 2vmin;
-    padding-right: 2vmin;
+    background-color: var(--site-bg, black) !important;
+    color: var(--site-fg, white);
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
 }
 
 .accordion-button:after {
     background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%23ffffff'><path fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z'/></svg>") !important;
   }
 
+html.site-theme-light .accordion-button:after {
+    background-image: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%2314111a'><path fill-rule='evenodd' d='M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z'/></svg>") !important;
+}
+
 .homeac{
-background-color: black !important;
+background-color: var(--site-bg, black) !important;
 }
 
 .homeacbtn{
-    background-color: #1d1c1c !important;
+    background-color: var(--site-card-bg, #1d1c1c) !important;
+    border: 1px solid var(--site-border, transparent) !important;
 }

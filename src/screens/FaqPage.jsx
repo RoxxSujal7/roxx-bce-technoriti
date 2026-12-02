@@ -63,7 +63,7 @@ const FAQ_DIRECTORY = [
 
 const FaqPage = () => {
   return (
-    <div className="faq-page-wrapper" style={{ backgroundColor: '#000000', color: '#ffffff', minHeight: '100vh', paddingBottom: '80px' }}>
+    <div className="faq-page-wrapper" style={{ backgroundColor: 'var(--site-bg, #000000)', color: 'var(--site-fg, #ffffff)', minHeight: '100vh', paddingBottom: '80px' }}>
       <TitleJumbotron
         bigHeader="FREQUENTLY"
         bigHeaderCaps="ASKED QUESTIONS"
@@ -72,7 +72,7 @@ const FaqPage = () => {
 
       <Container className="py-5" style={{ maxWidth: '1000px' }}>
         <div className="mb-4 text-center">
-          <span style={{ color: '#BE00D7', fontWeight: 700, letterSpacing: '2px', fontSize: '0.8rem', textTransform: 'uppercase' }}>
+          <span style={{ color: 'var(--site-accent, #BE00D7)', fontWeight: 700, letterSpacing: '2px', fontSize: '0.8rem', textTransform: 'uppercase' }}>
             KNOWLEDGE BASE
           </span>
           <h2 className="display-6 fw-bold text-white mt-1">Festival Guide & Participant Policies</h2>

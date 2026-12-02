@@ -184,18 +184,18 @@ const Pricing: React.FC<PricingProps> = ({
             {/* Badge */}
             <Badge
               variant="outline"
-              className="py-1 px-3 text-xs sm:text-sm font-semibold tracking-wider uppercase leading-5 w-fit h-7 border-purple-500/40 text-purple-400 bg-purple-950/20"
+              className="py-1 px-3 text-xs sm:text-sm font-semibold tracking-wider uppercase leading-5 w-fit h-7 border-primary/40 text-primary bg-primary/10"
             >
               {badgeText}
             </Badge>
 
             {/* Heading */}
             <div className="max-w-xl mx-auto text-center">
-              <h2 className="text-foreground text-3xl sm:text-5xl font-bold tracking-tight text-white">
+              <h2 className="text-foreground text-3xl sm:text-5xl font-bold tracking-tight">
                 {headingText}
               </h2>
               {descriptionText && (
-                <p className="text-white/60 text-sm sm:text-base mt-2 max-w-lg mx-auto">
+                <p className="text-muted-foreground text-sm sm:text-base mt-2 max-w-lg mx-auto">
                   {descriptionText}
                 </p>
               )}
@@ -216,7 +216,7 @@ const Pricing: React.FC<PricingProps> = ({
                   custom={index}
                   className={cn(
                     "relative flex-1 flex flex-col w-full",
-                    isFeatured && "z-10 scale-102",
+                    isFeatured && "z-10 lg:scale-102",
                   )}
                 >
                   {/* GRADIENT BORDER */}
@@ -238,34 +238,32 @@ const Pricing: React.FC<PricingProps> = ({
                       />
 
                       {/* Inner mask */}
-                      <div
-                        className="absolute inset-0.5 rounded-2xl bg-card"
-                        style={{ backgroundColor: "#1d1c1c" }}
-                      />
+                      <div className="absolute inset-0.5 rounded-2xl bg-card" />
                     </div>
                   )}
 
                   {/* CARD */}
                   <Card
                     className={cn(
-                      "relative flex-1 flex flex-col rounded-2xl p-8 gap-8 transition-colors",
-                      isFeatured ? "border-0 ring-0 shadow-2xl shadow-purple-900/20" : "border border-white/10 hover:border-white/20",
+                      "relative flex-1 flex flex-col rounded-2xl p-8 gap-8 transition-colors bg-card text-card-foreground shadow-sm",
+                      isFeatured ? "border-0 ring-0 shadow-2xl shadow-purple-900/20" : "border border-border hover:border-primary/40",
                     )}
-                    style={{ backgroundColor: "#1d1c1c" }}
                   >
                     <CardHeader className="p-0">
                       <div className="flex flex-col gap-3 self-stretch">
                         <div className="flex items-center justify-between gap-2">
                           <CardTitle
-                            className="text-2xl font-bold tracking-tight"
-                            style={{ color: isFeatured ? "#e879f9" : "#ffffff" }}
+                            className={cn(
+                              "text-2xl font-bold tracking-tight",
+                              isFeatured ? "text-primary" : "text-card-foreground"
+                            )}
                           >
                             {plan.plan_name}
                           </CardTitle>
 
                           {isFeatured && (
                             <Badge
-                              className="py-1 px-3 text-xs font-bold uppercase tracking-wider leading-5 w-fit h-7 flex items-center gap-1.5 border-0 text-white"
+                              className="py-1 px-3 text-xs font-bold uppercase tracking-wider leading-5 w-fit h-7 flex items-center gap-1.5 border-0 text-white keep-white"
                               style={{ backgroundColor: "#9e00b2" }}
                             >
                               <Flame size={15} /> RECOMMENDED
@@ -273,7 +271,7 @@ const Pricing: React.FC<PricingProps> = ({
                           )}
                         </div>
 
-                        <CardDescription className="text-sm sm:text-base font-normal max-w-2xl text-white/70">
+                        <CardDescription className="text-sm sm:text-base font-normal max-w-2xl text-muted-foreground">
                           {plan.plan_descp}
                         </CardDescription>
                       </div>
@@ -281,7 +279,7 @@ const Pricing: React.FC<PricingProps> = ({
 
                     <CardContent className="flex flex-col flex-1 gap-8 p-0">
                       <div className="flex items-baseline gap-1.5">
-                        <span className="text-foreground text-4xl sm:text-5xl font-extrabold text-white tracking-tight">
+                        <span className="text-foreground text-4xl sm:text-5xl font-extrabold tracking-tight">
                           {typeof plan.plan_price === "number" && !isDemo
                             ? `₹${plan.plan_price}`
                             : isDemo
@@ -289,20 +287,20 @@ const Pricing: React.FC<PricingProps> = ({
                             : plan.plan_price}
                         </span>
 
-                        <span className="text-muted-foreground text-sm sm:text-base font-normal text-white/60">
+                        <span className="text-muted-foreground text-sm sm:text-base font-normal">
                           {plan.plan_period || "/ person / day"}
                         </span>
                       </div>
 
-                      <Separator orientation="horizontal" className="bg-white/10" />
+                      <Separator orientation="horizontal" className="bg-border" />
 
                       <ul className="flex flex-col gap-3.5 flex-1">
                         {plan.plan_feature.map((feature, idx) => (
                           <li
                             key={idx}
-                            className="flex items-start gap-3 text-sm sm:text-base font-normal text-white/80 leading-relaxed"
+                            className="flex items-start gap-3 text-sm sm:text-base font-normal text-card-foreground/85 leading-relaxed"
                           >
-                            <Check className="size-4 shrink-0 mt-1" style={{ color: "#BE00D7" }} />
+                            <Check className="size-4 shrink-0 mt-1 text-primary" />
                             <span>{feature}</span>
                           </li>
                         ))}
@@ -312,8 +310,8 @@ const Pricing: React.FC<PricingProps> = ({
                         className={cn(
                           "w-full h-12 cursor-pointer font-semibold rounded-xl text-base transition-all",
                           isFeatured
-                            ? "text-white shadow-lg shadow-purple-900/30 hover:opacity-95"
-                            : "bg-white/5 border border-white/20 text-white hover:bg-white/10 hover:border-white/35"
+                            ? "text-white keep-white shadow-lg shadow-purple-900/30 hover:opacity-95"
+                            : "bg-secondary border border-border text-secondary-foreground hover:bg-accent hover:border-primary/40"
                         )}
                         style={isFeatured ? { backgroundColor: "#9e00b2" } : undefined}
                         asChild

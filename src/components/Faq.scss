@@ -1,26 +1,30 @@
 .faq-wrapper{
     margin-bottom: 15px;
-    background-color: black !important;
+    background-color: var(--site-bg, black) !important;
+    color: var(--site-fg, white);
 }
 
 .faq-heading {
     font-family: 'Poppins';
     font-style: normal;
     font-weight: 800;
-    font-size: 12vmin;
-    line-height: 138px;
+    font-size: clamp(2.2rem, 6.5vw, 5.25rem);
+    line-height: 1.15;
     margin-left: 1.5vw;
+    margin-bottom: 1.5rem;
+    color: var(--site-fg, white);
     @media(max-width : 767px){
-        font-size: 12vmin;
+        font-size: clamp(2.2rem, 10vw, 3.25rem);
+        margin-left: 0;
         text-align: center;
     }
 }
 
 .accordion-flush{
-    background-color: black !important;
+    background-color: var(--site-bg, black) !important;
     box-shadow: none !important;
 }
 .homeac{
-    background-color: black !important;
+    background-color: var(--site-bg, black) !important;
     width: 100% !important;
 }

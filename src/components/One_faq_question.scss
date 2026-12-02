@@ -3,32 +3,31 @@
 }
 
 .accordion-item{
-    margin: 2vmin;
+    margin: 0.65rem 0;
     border: none !important;
     // background-color: #1d1c1c !important;
 }
 
 .eventac{
-    background-color: #1d1c1c !important;
+    background-color: var(--site-card-bg, #1d1c1c) !important;
 }
 .eventacbtn{
-    background: rgb(60, 60, 60) !important;
+    background: var(--site-surface-alt, rgb(60, 60, 60)) !important;
 }
 
 .acbtn{
-    color : white !important;
+    color : var(--site-fg, white) !important;
     font-weight: 500;
-    font-size: 3vmin !important;
-    display: block;
+    font-size: clamp(0.92rem, 1.3vw, 1.05rem) !important;
+    line-height: 1.45 !important;
+    display: flex;
+    align-items: center;
+    text-align: left;
     width: 100%;
-    border-radius: 3vmin !important;
+    border-radius: 14px !important;
     box-shadow: none !important;
     border : none !important;
-    padding: 3vmin !important;
-    
-    @media(max-width : 767px){
-        font-size: 4.2vmin !important;
-    }
+    padding: 0.9rem 1.15rem !important;
 }
 
 .acbtn:focus{
@@ -37,17 +36,16 @@
 }
 
 .acbdy{
-    margin-top: 1vmin;
-    border-radius: 2vmin;
-    font-size: 2.8vmin;
-    @media(max-width : 767px){
-        font-size: 4.2vmin;
-    }
+    margin-top: 0.5rem;
+    border-radius: 12px;
+    font-size: clamp(0.88rem, 1.2vw, 0.98rem);
+    line-height: 1.65;
+    color: var(--site-fg-secondary, white);
 }
 .acc{
-    color: white;
-    padding-left: 2vmin;
-    padding-right: 2vmin;
+    color: var(--site-fg, white);
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
 }
 
 .accordion-button:after {

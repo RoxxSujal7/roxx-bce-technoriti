@@ -1,6 +1,6 @@
 .accommodation-page-wrapper {
-  background-color: #000000;
-  color: #ffffff;
+  background-color: var(--site-bg, #000000);
+  color: var(--site-fg, #ffffff);
   min-height: 100vh;
   padding-bottom: 80px;
 
@@ -14,28 +14,29 @@
   }
 
   .text-purple {
-    color: #e879f9 !important;
+    color: var(--site-accent-bright, #e879f9) !important;
   }
 
   .logistics-info-card,
   .contacts-warden-card {
-    background: rgba(25, 24, 27, 0.85);
-    border: 1px solid rgba(190, 0, 215, 0.25);
+    background: var(--site-card-bg, rgba(25, 24, 27, 0.85));
+    border: 1px solid var(--site-accent-border, rgba(190, 0, 215, 0.25));
+    box-shadow: var(--site-shadow, none);
 
     .phone-btn {
-      color: #e879f9;
+      color: var(--site-accent-bright, #e879f9);
       text-decoration: none;
       font-weight: 700;
       font-size: 1.05rem;
       transition: color 0.2s ease;
 
       &:hover {
-        color: #f5d0fe;
+        color: var(--site-accent, #f5d0fe);
         text-decoration: underline;
       }
 
       &:focus-visible {
-        outline: 2px solid #e879f9;
+        outline: 2px solid var(--site-accent-bright, #e879f9);
         outline-offset: 2px;
         border-radius: 4px;
       }

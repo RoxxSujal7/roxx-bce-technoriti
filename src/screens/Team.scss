@@ -1,38 +1,7 @@
-.synergy_is_text,
-.back_dot_text {
-    color: white;
-    text-align: left;
-    font-size: 17vmin;
-    font-weight: 800;
-}
-
 .Teams {
-
-    .synergy_is_text,
-    .back_dot_text {
-        color: white;
-        text-align: left;
-        font-size: 13vmin;
-        font-weight: 800;
-
-        @media (max-width: 1400px) {
-            font-size: 10vmin;
-        }
-    }
-}
-
-.back_dot_text {
-    line-height: 0.8;
-
-    @media (max-width: 1400px) {
-        line-height: 0.5;
-    }
-}
-
-.Teams {
-    background: black;
-    color: white;
-    overflow: hidden;
+    background: var(--site-bg, black);
+    color: var(--site-fg, white);
+    overflow-x: clip;
     padding: 0;
 }
 
@@ -42,17 +11,10 @@
         font-family: 'Poppins';
         font-style: normal;
         font-weight: 700;
-        font-size: 10vmin;
-        line-height: 138px;
+        font-size: clamp(1.85rem, 4.5vw, 3.75rem);
+        line-height: 1.15;
         margin: 1.3rem 0;
-
-        @media (max-width: 500px) {
-            font-size: 14vmin;
-        }
-
-        @media (max-width: 768px) {
-            line-height: 60px;
-        }
+        overflow-wrap: break-word;
     }
 }
 
@@ -124,9 +86,10 @@
     gap: 1.25rem;
     padding: 1.25rem 1.35rem;
     border-radius: 16px;
-    background: var(--surface, rgba(255, 255, 255, 0.04));
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
-    color: var(--text, currentColor);
+    background: var(--site-surface, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--site-border, rgba(255, 255, 255, 0.16));
+    box-shadow: var(--site-shadow, none);
+    color: var(--site-fg, currentColor);
     min-width: 0;
 
     &--featured {
@@ -134,7 +97,7 @@
         max-width: min(100%, 640px);
         margin-inline: auto;
         padding: 1.5rem 1.85rem;
-        border-color: var(--accent, currentColor);
+        border-color: var(--site-accent, currentColor);
     }
 
     &--prominent {
@@ -159,7 +122,7 @@
     aspect-ratio: 1 / 1;
     border-radius: 16px;
     overflow: hidden;
-    border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+    border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.2));
 }
 
 .team-leader-portrait {
@@ -176,8 +139,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--surface-2, rgba(255, 255, 255, 0.06));
-    color: var(--muted, rgba(255, 255, 255, 0.45));
+    background: var(--site-surface-alt, rgba(255, 255, 255, 0.06));
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.45));
 }
 
 .team-leader-silhouette {
@@ -197,7 +160,7 @@
     font-size: 1.375rem;
     line-height: 1.3;
     margin: 0 0 0.35rem 0;
-    color: var(--text, currentColor);
+    color: var(--site-fg, currentColor);
     overflow-wrap: anywhere;
 
     .team-leader-card--featured & {
@@ -217,8 +180,8 @@
     font-size: 0.95rem;
     line-height: 1.45;
     margin: 0;
-    color: var(--muted, currentColor);
-    opacity: 0.85;
+    color: var(--site-fg-muted, currentColor);
+    opacity: 0.9;
     overflow-wrap: anywhere;
 
     .team-leader-card--featured & {
@@ -238,14 +201,6 @@
     font-size: 0.85rem;
     line-height: 1.5;
     margin: 0;
-    color: var(--muted, currentColor);
-    opacity: 0.78;
-}
-
-.team-notice-attribution {
-    font-size: 0.85rem;
-    line-height: 1.5;
-    margin: 0;
-    color: var(--muted, currentColor);
-    opacity: 0.78;
+    color: var(--site-fg-muted, currentColor);
+    opacity: 0.85;
 }

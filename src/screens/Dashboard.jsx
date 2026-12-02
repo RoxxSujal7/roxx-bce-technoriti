@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { callEdgeFunction, supabase, UPI_CONFIG } from '../lib/supabaseClient';
 import './Register.scss';
 
@@ -23,6 +24,7 @@ function sortPaymentsNewestFirst(payments) {
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const { isLight } = useTheme();
   const {
     configured,
     loading: authLoading,
@@ -359,7 +361,7 @@ const Dashboard = () => {
                       const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
 
                       return (
-                        <div key={reg.id} className="p-3 rounded-3 border border-secondary" style={{ backgroundColor: 'rgba(0,0,0,0.45)' }}>
+                        <div key={reg.id} className="p-3 rounded-3 border border-secondary dashboard-reg-card">
                           <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                             <div>
                               <span className="badge bg-purple-glow me-2">{reg.pass_code}</span>
@@ -429,7 +431,7 @@ const Dashboard = () => {
 
       {/* Inline UTR Payment / Retry Modal */}
       <Modal show={Boolean(activeReg)} onHide={() => setActiveReg(null)} centered className="technoriti-payment-modal">
-        <Modal.Header closeButton closeVariant="white">
+        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Submit UPI UTR • {activeReg?.pass_code}
           </Modal.Title>

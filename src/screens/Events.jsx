@@ -21,7 +21,7 @@ const CATEGORIES = [
 ];
 
 function Events() {
-    const { theme } = useTheme();
+    const { isLight } = useTheme();
     const [selectedCategory, setSelectedCategory] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -146,7 +146,7 @@ function Events() {
                 <div className="events-count-badge" aria-live="polite">
                     Showing {filteredCompetitions.length} of {competitionsList.length} Technical Competitions
                     {viewMode === "cinematic" && (
-                        <span className="cinematic-view-hint" style={{ color: "#e879f9", fontWeight: 600 }}> • Expandable Rows • Hover / Tap to preview</span>
+                        <span className="cinematic-view-hint" style={{ color: "var(--site-accent-bright, #e879f9)", fontWeight: 600 }}> • Expandable Rows • Hover / Tap to preview</span>
                     )}
                     {viewMode === "carousel" && filteredCompetitions.length > 0 && (
                         <span className="carousel-view-hint"> • Curved Lens WebGL • Drag / Flick / Scroll wheel</span>
@@ -157,7 +157,7 @@ function Events() {
             {/* Competitions View */}
             {filteredCompetitions.length === 0 ? (
                 <Container className="text-center py-5">
-                    <h4 style={{ color: "#aaaaaa" }}>No competitions found matching "{searchQuery}".</h4>
+                    <h4 style={{ color: "var(--site-fg-subtle, #aaaaaa)" }}>No competitions found matching "{searchQuery}".</h4>
                     <ButtonWithIcon
                         className="mt-3"
                         onClick={() => {
@@ -185,15 +185,15 @@ function Events() {
                             <div
                                 className="d-flex justify-content-between align-items-center mb-4 flex-wrap"
                                 style={{
-                                    borderBottom: "1px solid rgba(255,255,255,0.15)",
+                                    borderBottom: "1px solid var(--site-border, rgba(255,255,255,0.15))",
                                     paddingBottom: "1rem"
                                 }}
                             >
                                 <div>
-                                    <span style={{ color: "#00ffff", fontSize: "0.85rem", letterSpacing: "1.5px", textTransform: "uppercase", fontWeight: 700 }}>
+                                    <span style={{ color: "var(--site-cyan, #00ffff)", fontSize: "0.85rem", letterSpacing: "1.5px", textTransform: "uppercase", fontWeight: 700 }}>
                                         Selected Competition • Full Rules & Registration
                                     </span>
-                                    <h2 style={{ color: "#ffffff", margin: "4px 0 0 0", fontWeight: 800, fontFamily: "'Poppins', sans-serif" }}>
+                                    <h2 style={{ color: "var(--site-fg, #ffffff)", margin: "4px 0 0 0", fontWeight: 800, fontFamily: "'Poppins', sans-serif" }}>
                                         {selectedComp.title}
                                     </h2>
                                 </div>
@@ -203,7 +203,6 @@ function Events() {
                                     style={{
                                         borderRadius: "20px",
                                         padding: "6px 18px",
-                                        borderColor: "rgba(255,255,255,0.3)"
                                     }}
                                 >
                                     ✕ Close Details
@@ -227,16 +226,16 @@ function Events() {
                             minHeight: "560px",
                             maxHeight: "780px",
                             overflow: "hidden",
-                            borderTop: "1px solid rgba(255,255,255,0.1)",
-                            borderBottom: "1px solid rgba(255,255,255,0.1)"
+                            borderTop: "1px solid var(--site-border, rgba(255,255,255,0.1))",
+                            borderBottom: "1px solid var(--site-border, rgba(255,255,255,0.1))"
                         }}
                     >
                         <CurvedLensCarousel
                             slides={lensSlides}
                             label="TECHNORITI '26"
                             bend={0.55}
-                            background={theme === "light" ? "#f0ecf5" : "#040208"}
-                            ink={theme === "light" ? "#14111b" : "#ffffff"}
+                            background={isLight ? "#f4f1f8" : "#040208"}
+                            ink={isLight ? "#14111a" : "#ffffff"}
                             height="100%"
                             onChange={(idx) => setCurrentIndex(idx)}
                         />
@@ -247,20 +246,20 @@ function Events() {
                             <div
                                 className="d-flex justify-content-between align-items-center mb-4 flex-wrap"
                                 style={{
-                                    borderBottom: "1px solid rgba(255,255,255,0.1)",
+                                    borderBottom: "1px solid var(--site-border, rgba(255,255,255,0.1))",
                                     paddingBottom: "1rem"
                                 }}
                             >
                                 <div>
-                                    <span style={{ color: "#00ffff", fontSize: "0.85rem", letterSpacing: "1.5px", textTransform: "uppercase", fontWeight: 700 }}>
+                                    <span style={{ color: "var(--site-cyan, #00ffff)", fontSize: "0.85rem", letterSpacing: "1.5px", textTransform: "uppercase", fontWeight: 700 }}>
                                         Active Selected Arena • {currentIndex + 1} of {filteredCompetitions.length}
                                     </span>
-                                    <h2 style={{ color: "#ffffff", margin: "4px 0 0 0", fontWeight: 800, fontFamily: "'Poppins', sans-serif" }}>
+                                    <h2 style={{ color: "var(--site-fg, #ffffff)", margin: "4px 0 0 0", fontWeight: 800, fontFamily: "'Poppins', sans-serif" }}>
                                         {currentComp.title}
                                     </h2>
                                 </div>
                                 <div className="text-muted small mt-2 mt-md-0">
-                                    <span style={{ color: "rgba(255,255,255,0.7)" }}>Controls:</span> Drag WebGL canvas • Scroll wheel / trackpad • Arrow keys [←] [→]
+                                    <span style={{ color: "var(--site-fg-muted, rgba(255,255,255,0.7))" }}>Controls:</span> Drag WebGL canvas • Scroll wheel / trackpad • Arrow keys [←] [→]
                                 </div>
                             </div>
                             <div className="carousel-active-card-wrap">

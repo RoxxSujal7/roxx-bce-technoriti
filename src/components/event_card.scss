@@ -1,19 +1,20 @@
 .EventCard {
-    padding: 5vmin;
-    margin-top: 4vmin;
-    background-color: #1d1c1c;
-    border-radius: 6vmin;
+    padding: clamp(1.25rem, 3.5vw, 2.75rem);
+    margin-top: 2rem;
+    background-color: var(--site-card-bg, #1d1c1c);
+    border-radius: clamp(1.25rem, 3vw, 2.25rem);
     white-space: pre-line;
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--site-border, rgba(255, 255, 255, 0.08));
+    box-shadow: var(--site-shadow, none);
     transition: transform 0.25s ease, border-color 0.25s ease;
 
     &:hover {
-        border-color: rgba(190, 0, 215, 0.4);
+        border-color: var(--site-accent-border, rgba(190, 0, 215, 0.4));
     }
 }
 
 .eventac {
-    background-color: #1d1c1c !important;
+    background-color: var(--site-card-bg, #1d1c1c) !important;
 }
 
 .accordion {
@@ -21,19 +22,19 @@
 }
 
 .title_row {
-    font-size: 5.2vmin;
+    font-size: clamp(1.4rem, 3vw, 2.25rem);
     font-weight: 700;
-    padding-left: 4vmin;
-    padding-bottom: 2vmin;
-    color: white;
+    padding-left: clamp(0rem, 2vw, 1.5rem);
+    padding-bottom: 1rem;
+    color: var(--site-fg, white);
     display: flex;
     align-items: center;
     flex-wrap: wrap;
+    gap: 0.5rem;
 
     @media(max-width : 767px) {
         justify-content: center;
         margin-left: 0 !important;
-        font-size: 7vmin;
         padding-left: 0;
         text-align: center;
     }
@@ -47,36 +48,35 @@
     font-weight: 700;
     letter-spacing: 1px;
     text-transform: uppercase;
-    background: rgba(190, 0, 215, 0.2);
-    border: 1px solid #BE00D7;
-    color: #00ffff;
-    margin-left: 15px;
+    background: var(--site-accent-soft, rgba(190, 0, 215, 0.2));
+    border: 1px solid var(--site-accent, #BE00D7);
+    color: var(--site-cyan, #00ffff);
     vertical-align: middle;
 
     @media(max-width: 767px) {
-        display: block;
-        margin: 8px auto 0 auto;
+        display: inline-block;
+        margin: 4px auto 0 auto;
     }
 }
 
 .event-meta-grid {
-    padding-left: 4vmin;
-    margin-bottom: 3vmin;
+    padding-left: clamp(0rem, 2vw, 1.5rem);
+    margin-bottom: 1.5rem;
 
     @media(max-width: 767px) {
         padding-left: 0;
     }
 
     .meta-box {
-        background: rgba(0, 0, 0, 0.35);
-        border: 1px solid rgba(255, 255, 255, 0.07);
+        background: var(--site-surface-alt, rgba(0, 0, 0, 0.35));
+        border: 1px solid var(--site-border, rgba(255, 255, 255, 0.07));
         border-radius: 12px;
         padding: 10px 14px;
         margin-bottom: 10px;
 
         .meta-label {
             font-size: 0.72rem;
-            color: #aaaaaa;
+            color: var(--site-fg-subtle, #aaaaaa);
             text-transform: uppercase;
             letter-spacing: 1px;
             margin-bottom: 2px;
@@ -85,11 +85,20 @@
         .meta-val {
             font-size: 0.95rem;
             font-weight: 600;
-            color: #ffffff;
+            color: var(--site-fg, #ffffff);
+        }
+
+        .meta-sub-note {
+            font-size: 0.8rem;
+            color: var(--site-fg-subtle, #aaaaaa);
+        }
+
+        .meta-fee-highlight {
+            color: var(--site-cyan, #00ffff);
         }
 
         .prize-highlight {
-            color: #00ff88;
+            color: var(--site-success-text, #00ff88);
             font-weight: 700;
         }
     }
@@ -98,9 +107,9 @@
 .event_desc {
     display: block;
     max-width: 95% !important;
-    margin-left: 4vmin;
-    margin-bottom: 3%;
-    color: rgb(215, 215, 215);
+    margin-left: clamp(0rem, 2vw, 1.5rem);
+    margin-bottom: 1.5rem;
+    color: var(--site-fg-secondary, rgb(215, 215, 215));
     font-size: 1rem;
     line-height: 1.6;
 
@@ -118,14 +127,15 @@
     background-color: #BE00D7 !important;
     color: white !important;
     border: none !important;
-    min-width: 220px;
-    height: 7vmin;
-    min-height: 48px;
-    margin-top: 3vmin;
-    font-size: 1.1rem !important;
+    min-width: 0;
+    width: auto;
+    height: auto;
+    min-height: 46px;
+    padding: 0.65rem 1.5rem;
+    margin-top: 1.25rem;
+    font-size: 1.05rem !important;
     font-weight: 600 !important;
-    border-radius: 3.5vmin !important;
-    margin-right: 4vmin;
+    border-radius: 9999px !important;
     box-shadow: 0 4px 20px rgba(190, 0, 215, 0.4);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 

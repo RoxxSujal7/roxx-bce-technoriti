@@ -4,9 +4,9 @@ import Nav from 'react-bootstrap/Nav';
 import Navbar from 'react-bootstrap/Navbar';
 import './Navbar.scss';
 import { BsInstagram, BsLinkedin } from "react-icons/bs";
-import { FaYoutube } from "react-icons/fa";
-import { Sun, Moon } from "lucide-react";
+import { FaTwitter, FaYoutube } from "react-icons/fa";
 import { isMobile } from "react-device-detect";
+import { Moon, Sun } from "lucide-react";
 
 import logo from "../assets/synergy-nav.svg";
 import { useAuth } from "../context/AuthContext";
@@ -15,7 +15,7 @@ import { useTheme } from "../context/ThemeContext";
 const NavigationBar = () => {
     const [colorChange, setColorchange] = useState(false);
     const { session, profile } = useAuth();
-    const { theme, toggleTheme } = useTheme();
+    const { isLight, toggleTheme } = useTheme();
     const isStaff = profile?.role && ["super_admin", "admin", "coordinator"].includes(profile.role);
 
     useEffect(() => {
@@ -39,49 +39,48 @@ const NavigationBar = () => {
 
     return (
         <>
-            <Navbar variant={theme === "light" ? "light" : "dark"} expand="md" className={colorChange ? 'navbar-main navbar_black' : 'navbar-main navbar-transparent'} fixed="top">
-                <Container fluid>
+            <Navbar variant={isLight ? "light" : "dark"} expand="md" className={colorChange ? 'navbar-main navbar_black' : 'navbar-main navbar_transparent'} fixed="top">
+                <Container fluid className="navbar-inner-container">
                     <Navbar.Brand href="#/" className="nav-item d-flex align-items-center" id="nav-logo">
-                        <img src={logo} className="navlogo me-2" alt="TECHNORITI '26 Logo" style={{ width: "auto", height: "38px" }} />
+                        <img src={logo} className="navlogo me-2" alt="TECHNORITI '26 Logo" />
                         <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.1" }}>
-                            <span className="brand-title" style={{ fontFamily: "'Poppins', sans-serif", fontWeight: 800, fontSize: "1.15rem", letterSpacing: "1px", color: "var(--text)" }}>
-                                TECHNORITI <span style={{ color: "var(--accent-soft)" }}>'26</span>
+                            <span className="brand-title">
+                                TECHNORITI <span className="brand-year">'26</span>
                             </span>
-                            <span className="brand-subtitle" style={{ fontFamily: "'Inter', sans-serif", fontSize: "0.62rem", letterSpacing: "1.5px", color: "var(--muted)", marginTop: "2px" }}>
+                            <span className="brand-subtitle">
                                 BCE BHAGALPUR
                             </span>
                         </div>
                     </Navbar.Brand>
-                    <Navbar.Toggle aria-controls="navbarScroll" />
+                    <div className="navbar-controls d-flex align-items-center gap-2 order-md-last">
+                        <button
+                            type="button"
+                            onClick={toggleTheme}
+                            className="navbar-theme-toggle"
+                            aria-label={isLight ? "Switch to dark mode" : "Switch to light mode"}
+                            title={isLight ? "Switch to dark mode" : "Switch to light mode"}
+                        >
+                            {isLight ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
+                        </button>
+                        <Navbar.Toggle aria-controls="navbarScroll" />
+                    </div>
                     <Navbar.Collapse id="navbarScroll">
                         <Nav
                             className="me-auto my-2 my-lg-0"
-                            style={{ maxHeight: '100px' }}
                             navbarScroll
                         >
                             <Nav.Link href="#/" className="nav-item">Home</Nav.Link>
                             <Nav.Link href="#/events" className="nav-item">Events</Nav.Link>
                             <Nav.Link href="#/team" className="nav-item">Team</Nav.Link>
-                            <Nav.Link href="#/register" className="nav-item">Register</Nav.Link>
+                            {!session && <Nav.Link href="#/admin-login" className="nav-item">Admin Login</Nav.Link>}
                             {session && <Nav.Link href="#/dashboard" className="nav-item">Dashboard</Nav.Link>}
-                            {isStaff && <Nav.Link href="#/admin" className="nav-item" style={{ color: "var(--accent-soft)" }}>Admin</Nav.Link>}
+                            {isStaff && <Nav.Link href="#/admin" className="nav-item nav-item-admin">Admin</Nav.Link>}
                         </Nav>
                         <div className="d-flex align-items-center">
-                            <span className="nav-icons d-inline-flex align-items-center">
-                                <button
-                                    type="button"
-                                    role="switch"
-                                    aria-checked={theme === "light"}
-                                    aria-label="Toggle light mode"
-                                    onClick={toggleTheme}
-                                    className="theme-switch-btn"
-                                >
-                                    <span className="theme-switch-track">
-                                        <Moon className="theme-switch-icon theme-switch-moon" size={13} aria-hidden="true" />
-                                        <Sun className="theme-switch-icon theme-switch-sun" size={13} aria-hidden="true" />
-                                        <span className="theme-switch-thumb" />
-                                    </span>
-                                </button>
+                            <span className="nav-icons">
+                                <a href="https://twitter.com/bce_bhagalpur" target="_blank" rel="noopener noreferrer" title="Twitter / X" aria-label="Twitter / X">
+                                    <FaTwitter style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://instagram.com/bcebhagalpur_official" target="_blank" rel="noopener noreferrer" title="Instagram" aria-label="Instagram">

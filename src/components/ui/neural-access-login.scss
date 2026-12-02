@@ -1,9 +1,19 @@
 .mercury-neural-wrapper {
   --mercury-bg: #050505;
+  --mercury-surface: rgba(5, 5, 5, 0.84);
+  --mercury-topbar-bg: rgba(5, 5, 5, 0.72);
   --mercury-silver: #e0e0e0;
   --mercury-dark: #666666;
   --mercury-accent: #ffffff;
+  --mercury-btn-fg: #000000;
   --mercury-text-dim: rgba(255, 255, 255, 0.74);
+  --mercury-border: rgba(255, 255, 255, 0.12);
+  --mercury-input-border: rgba(255, 255, 255, 0.42);
+  --mercury-placeholder: rgba(255, 255, 255, 0.56);
+  --mercury-oauth-bg: rgba(15, 15, 18, 0.92);
+  --mercury-select-bg: #0b0b0d;
+  --mercury-notice-bg: rgba(16, 16, 20, 0.94);
+  --mercury-notice-fg: rgba(255, 255, 255, 0.92);
 
   background-color: var(--mercury-bg);
   color: var(--mercury-accent);
@@ -70,7 +80,7 @@
     gap: 16px;
     padding: 6px 10px;
     border-radius: 8px;
-    background: rgba(5, 5, 5, 0.72);
+    background: var(--mercury-topbar-bg);
     backdrop-filter: blur(8px);
   }
 
@@ -83,7 +93,7 @@
     font-size: 11px;
     letter-spacing: 0.12em;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.84);
+    color: var(--mercury-text-dim);
     text-decoration: none;
     padding: 6px 8px;
     border-radius: 4px;
@@ -111,7 +121,7 @@
     padding: 24px 0;
   }
 
-  /* Interface Container with dark translucent backdrop for WCAG AA contrast over moving blobs */
+  /* Interface Container with translucent backdrop for WCAG AA contrast over moving blobs */
   .mercury-auth-container {
     position: relative;
     z-index: 10;
@@ -119,10 +129,10 @@
     max-width: 440px;
     padding: 40px;
     border-radius: 16px;
-    background: rgba(5, 5, 5, 0.84);
+    background: var(--mercury-surface);
     backdrop-filter: blur(14px);
-    border: 1px solid rgba(255, 255, 255, 0.12);
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+    border: 1px solid var(--mercury-border);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.28);
   }
 
   .mercury-header {
@@ -155,7 +165,7 @@
     font-family: 'Space Mono', monospace;
     font-size: 11px;
     letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.78);
+    color: var(--mercury-text-dim);
   }
 
   /* Form Elements */
@@ -190,7 +200,7 @@
     width: 100%;
     background: transparent;
     border: none;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.42);
+    border-bottom: 1px solid var(--mercury-input-border);
     color: var(--mercury-accent);
     padding: 12px 0;
     font-size: 17px;
@@ -199,7 +209,7 @@
     transition: border-color 0.4s;
 
     &::placeholder {
-      color: rgba(255, 255, 255, 0.56);
+      color: var(--mercury-placeholder);
     }
 
     &:disabled {
@@ -214,9 +224,9 @@
 
   .mercury-select {
     font-size: 14px;
-    background-color: #0b0b0d;
+    background-color: var(--mercury-select-bg);
     padding: 10px 8px;
-    border: 1px solid rgba(255, 255, 255, 0.48);
+    border: 1px solid var(--mercury-input-border);
     border-radius: 6px;
 
     &:focus-visible {
@@ -230,7 +240,7 @@
     margin: 8px 0 0;
     font-size: 11px;
     line-height: 1.45;
-    color: rgba(255, 255, 255, 0.72);
+    color: var(--mercury-text-dim);
   }
 
   .mercury-toggle-visibility {
@@ -240,7 +250,7 @@
     transform: translateY(-50%);
     background: transparent;
     border: none;
-    color: rgba(255, 255, 255, 0.75);
+    color: var(--mercury-text-dim);
     width: 38px;
     height: 38px;
     display: inline-flex;
@@ -292,7 +302,7 @@
 
   .mercury-btn-base {
     background: var(--mercury-accent);
-    color: #000000;
+    color: var(--mercury-btn-fg);
     border: none;
     padding: 18px 24px;
     font-size: 14px;
@@ -349,22 +359,22 @@
     font-size: 10px;
     letter-spacing: 3px;
     text-transform: uppercase;
-    color: rgba(255, 255, 255, 0.65);
+    color: var(--mercury-text-dim);
 
     &::before,
     &::after {
       content: '';
       flex: 1;
       height: 1px;
-      background: rgba(255, 255, 255, 0.24);
+      background: var(--mercury-border);
     }
   }
 
   .mercury-oauth-btn {
     width: 100%;
     height: 46px;
-    background: rgba(15, 15, 18, 0.92);
-    border: 1px solid rgba(224, 224, 224, 0.34);
+    background: var(--mercury-oauth-bg);
+    border: 1px solid var(--mercury-input-border);
     color: var(--mercury-accent);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     font-size: 13px;
@@ -378,9 +388,9 @@
     transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease;
 
     &:hover:not(:disabled) {
-      border-color: var(--mercury-silver);
-      background: rgba(224, 224, 224, 0.12);
-      box-shadow: 0 0 18px rgba(224, 224, 224, 0.16);
+      border-color: var(--mercury-accent);
+      background: var(--mercury-surface);
+      box-shadow: 0 0 18px rgba(147, 0, 168, 0.14);
     }
 
     &:focus-visible {
@@ -398,8 +408,8 @@
     width: 100%;
     min-height: 42px;
     padding: 12px 16px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.32);
+    background: var(--mercury-oauth-bg);
+    border: 1px solid var(--mercury-input-border);
     color: var(--mercury-accent);
     font-family: 'Space Mono', monospace;
     font-size: 11px;
@@ -468,28 +478,28 @@
 
   /* Notices & Alerts */
   .mercury-notice {
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    background: rgba(16, 16, 20, 0.94);
+    border: 1px solid var(--mercury-border);
+    background: var(--mercury-notice-bg);
     padding: 14px 16px;
     margin-bottom: 22px;
     text-align: left;
     font-size: 12px;
     line-height: 1.55;
-    color: rgba(255, 255, 255, 0.92);
+    color: var(--mercury-notice-fg);
     display: flex;
     align-items: flex-start;
     gap: 10px;
   }
 
   .mercury-notice-error {
-    border-color: rgba(248, 113, 113, 0.55);
-    background: rgba(69, 10, 10, 0.84);
+    border-color: rgba(220, 38, 38, 0.45);
+    background: rgba(127, 29, 29, 0.88);
     color: #fee2e2;
   }
 
   .mercury-notice-status {
-    border-color: rgba(52, 211, 153, 0.5);
-    background: rgba(6, 78, 59, 0.72);
+    border-color: rgba(16, 185, 129, 0.45);
+    background: rgba(6, 78, 59, 0.85);
     color: #d1fae5;
   }
 
@@ -500,7 +510,7 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
     margin-bottom: 4px;
-    color: var(--mercury-accent);
+    color: inherit;
   }
 
   .mercury-spinner {
@@ -508,7 +518,7 @@
     height: 30px;
     margin: 0 auto 14px;
     border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.25);
+    border: 2px solid var(--mercury-border);
     border-top-color: var(--mercury-accent);
     animation: mercury-spin 0.85s linear infinite;
   }
@@ -521,13 +531,50 @@
     margin: 0 auto;
     padding: 6px 14px;
     border-radius: 6px;
-    background: rgba(5, 5, 5, 0.78);
+    background: var(--mercury-topbar-bg);
     backdrop-filter: blur(8px);
     text-align: center;
     font-family: 'Space Mono', monospace;
     font-size: 10px;
     letter-spacing: 0.08em;
-    color: rgba(255, 255, 255, 0.78);
+    color: var(--mercury-text-dim);
+  }
+}
+
+html.site-theme-light .mercury-neural-wrapper {
+  --mercury-bg: #f6f4fa;
+  --mercury-surface: rgba(255, 255, 255, 0.92);
+  --mercury-topbar-bg: rgba(255, 255, 255, 0.86);
+  --mercury-silver: #a855f7;
+  --mercury-dark: #4c1d95;
+  --mercury-accent: #14111a;
+  --mercury-btn-fg: #ffffff;
+  --mercury-text-dim: rgba(20, 17, 26, 0.72);
+  --mercury-border: rgba(20, 17, 26, 0.14);
+  --mercury-input-border: rgba(20, 17, 26, 0.28);
+  --mercury-placeholder: rgba(20, 17, 26, 0.48);
+  --mercury-oauth-bg: #ffffff;
+  --mercury-select-bg: #ffffff;
+  --mercury-notice-bg: #f3eff8;
+  --mercury-notice-fg: #14111a;
+
+  .mercury-notice-error {
+    background: #fef2f2;
+    color: #991b1b;
+    border-color: #fecaca;
+  }
+
+  .mercury-notice-status {
+    background: #ecfdf5;
+    color: #065f46;
+    border-color: #a7f3d0;
+  }
+
+  .mercury-blob {
+    background: linear-gradient(135deg, #e9d5ff, #c084fc);
+    box-shadow:
+      inset -10px -10px 20px rgba(147, 51, 234, 0.15),
+      10px 10px 30px rgba(255, 255, 255, 0.8);
   }
 }
 

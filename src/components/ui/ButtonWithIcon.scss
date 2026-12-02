@@ -5,9 +5,9 @@
   justify-content: center !important;
   height: 48px !important;
   border-radius: 9999px !important;
-  background-color: #121115 !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.16) !important;
+  background-color: var(--site-surface, #121115) !important;
+  color: var(--site-fg, #ffffff) !important;
+  border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.16)) !important;
   padding: 4px 56px 4px 24px !important;
   font-size: 0.875rem !important;
   font-weight: 600 !important;
@@ -16,15 +16,15 @@
   overflow: hidden !important;
   cursor: pointer !important;
   width: fit-content !important;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+  box-shadow: var(--site-shadow, 0 4px 14px rgba(0, 0, 0, 0.4)) !important;
   transition: all 500ms cubic-bezier(0.4, 0, 0.2, 1) !important;
   user-select: none !important;
 
   &:hover {
-    background-color: #1b1a22 !important;
-    border-color: rgba(255, 255, 255, 0.35) !important;
+    background-color: var(--site-surface-alt, #1b1a22) !important;
+    border-color: var(--site-accent, rgba(255, 255, 255, 0.35)) !important;
     padding: 4px 24px 4px 56px !important;
-    color: #ffffff !important;
+    color: var(--site-fg, #ffffff) !important;
 
     .button-with-icon-circle {
       right: calc(100% - 44px) !important;
@@ -33,7 +33,7 @@
   }
 
   &:focus-visible {
-    outline: 2px solid #ffffff !important;
+    outline: 2px solid var(--site-accent, #ffffff) !important;
     outline-offset: 2px !important;
   }
 
@@ -49,7 +49,7 @@
     z-index: 10 !important;
     white-space: nowrap !important;
     transition: all 500ms cubic-bezier(0.4, 0, 0.2, 1) !important;
-    color: #ffffff !important;
+    color: var(--site-fg, #ffffff) !important;
   }
 
   .button-with-icon-circle {
@@ -60,8 +60,8 @@
     width: 40px !important;
     height: 40px !important;
     border-radius: 9999px !important;
-    background-color: #ffffff !important;
-    color: #121115 !important;
+    background-color: var(--site-fg, #ffffff) !important;
+    color: var(--site-bg, #121115) !important;
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
@@ -69,8 +69,8 @@
     box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25) !important;
 
     svg {
-      color: #121115 !important;
-      stroke: #121115 !important;
+      color: var(--site-bg, #121115) !important;
+      stroke: var(--site-bg, #121115) !important;
       transition: transform 500ms cubic-bezier(0.4, 0, 0.2, 1) !important;
     }
   }

@@ -12,23 +12,60 @@
   }
 
 .App {
-    background: var(--bg);
-    color: var(--text);
+    background: var(--site-bg, black);
+    color: var(--site-fg, white);
     overflow-x: clip;
     -ms-overflow-style : none;
     scrollbar-width: none;
     padding: 0;
+}
+
+.halo-featured-header {
+    border-bottom: 1px solid var(--site-border, rgba(255, 255, 255, 0.1));
+    padding-bottom: 1.2rem;
+}
+
+.halo-featured-eyebrow {
+    color: var(--site-accent-bright, #e879f9);
+    font-weight: 700;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    font-size: 0.85rem;
+    margin-bottom: 6px;
+}
+
+.halo-center-subtitle {
+    color: var(--site-cyan, #00ffff);
+    font-weight: 700;
+    text-transform: uppercase;
+}
+
+.halo-center-title {
+    color: var(--site-accent-bright, #e879f9);
+    font-weight: 800;
+    font-family: 'Poppins', sans-serif;
+    text-transform: uppercase;
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.85);
+}
+
+html.site-theme-light .halo-center-title {
+    text-shadow: none;
+}
+
+.halo-center-hint {
+    color: var(--site-fg-secondary, rgba(255, 255, 255, 0.78));
+    text-transform: uppercase;
 }
 .App::-webkit-scrollbar{
   display: none;
 }
 
 .about_us_section {
-    margin-bottom: 20vh;
+    margin-bottom: clamp(3rem, 8vw, 7rem);
 }
 
 .emptybox{
-  min-height: 10vmin;
+  min-height: clamp(2rem, 5vw, 4rem);
 }
 
 .appcont{

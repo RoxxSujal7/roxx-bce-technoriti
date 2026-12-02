@@ -108,13 +108,13 @@ function EventCard(props) {
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Prize Pool</div>
-                                    <div className="meta-val prize-highlight">{mp.prize_pool || "₹5,000"} <span style={{ fontSize: "0.8rem", color: "#aaaaaa" }}>(1st: {mp.first_prize} | 2nd: {mp.second_prize})</span></div>
+                                    <div className="meta-val prize-highlight">{mp.prize_pool || "₹5,000"} <span className="meta-sub-note">(1st: {mp.first_prize} | 2nd: {mp.second_prize})</span></div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Team & Registration Fee</div>
-                                    <div className="meta-val">{mp.team_size || "1–4 Members"} • <span style={{ color: "#00ffff" }}>{mp.fee || "₹50/member"}</span></div>
+                                    <div className="meta-val">{mp.team_size || "1–4 Members"} • <span className="meta-fee-highlight">{mp.fee || "₹50/member"}</span></div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
@@ -126,7 +126,7 @@ function EventCard(props) {
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Student Coordinators</div>
-                                    <div className="meta-val">{mp.coordinator} <span style={{ fontSize: "0.8rem", color: "#aaaaaa" }}>({mp.coordinator_phone})</span></div>
+                                    <div className="meta-val">{mp.coordinator} <span className="meta-sub-note">({mp.coordinator_phone})</span></div>
                                 </div>
                             </Col>
                         </Row>

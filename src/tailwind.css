@@ -1,26 +1,34 @@
-@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 :root,
-[data-theme="dark"],
 .dark {
-  color-scheme: dark;
-  /* Layer 1 & 2: Semantic Tokens (Dark = original look) */
-  --bg: #000000;
-  --surface: #141318;
-  --surface-2: #1d1a24;
-  --text: #ffffff;
-  --muted: rgba(255, 255, 255, 0.72);
-  --border: rgba(255, 255, 255, 0.16);
-  --accent: #BE00D7;
-  --accent-soft: #e879f9;
-  --accent-2: #00ffff;
-  --accent-contrast: #ffffff;
-  --glow: 0 0 16px rgba(190, 0, 215, 0.45);
-  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.65);
-
-  /* Tailwind / shadcn semantic aliases */
+  --site-bg: #000000;
+  --site-bg-soft: #0b0b0b;
+  --site-surface: #121115;
+  --site-surface-alt: #161519;
+  --site-card-bg: #1d1c1c;
+  --site-card-grad: linear-gradient(135deg, rgba(29, 28, 28, 0.95), rgba(45, 20, 60, 0.9));
+  --site-input-bg: #0c0c0e;
+  --site-fg: #ffffff;
+  --site-fg-secondary: rgba(255, 255, 255, 0.78);
+  --site-fg-muted: rgba(255, 255, 255, 0.65);
+  --site-fg-subtle: #aaaaaa;
+  --site-border: rgba(255, 255, 255, 0.14);
+  --site-border-strong: rgba(255, 255, 255, 0.28);
+  --site-accent: #be00d7;
+  --site-accent-bright: #e879f9;
+  --site-accent-deep: #9e00b2;
+  --site-accent-soft: rgba(190, 0, 215, 0.15);
+  --site-accent-border: rgba(190, 0, 215, 0.35);
+  --site-cyan: #00ffff;
+  --site-success-text: #00ff88;
+  --site-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  --site-navbar-bg: #000000;
+  --site-navbar-fg: #ffffff;
+  --site-navbar-muted: #aaaaaa;
+  --text: var(--site-fg);
+  --accent-2: var(--site-cyan);
   --background: 0 0% 0%;
   --foreground: 0 0% 98%;
   --card: 0 0% 8%;
@@ -63,42 +71,6 @@
   --status-danger-bg: 0 65% 16%;
   --status-danger-fg: 0 92% 78%;
   --status-danger-border: 0 60% 34%;
-}
-
-[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f7f5fa;
-  --surface: #ffffff;
-  --surface-2: #ede9f5;
-  --text: #14111b;
-  --muted: #4a4458;
-  --border: rgba(20, 17, 27, 0.16);
-  --accent: #BE00D7;
-  --accent-soft: #8b00a0;
-  --accent-2: #006d77;
-  --accent-contrast: #ffffff;
-  --glow: 0 8px 24px rgba(20, 17, 27, 0.08);
-  --shadow-card: 0 10px 30px rgba(20, 17, 27, 0.08);
-
-  --background: 264 33% 97%;
-  --foreground: 258 24% 9%;
-  --card: 0 0% 100%;
-  --card-foreground: 258 24% 9%;
-  --popover: 0 0% 100%;
-  --popover-foreground: 258 24% 9%;
-  --primary: 293 100% 42%;
-  --primary-foreground: 0 0% 100%;
-  --secondary: 260 36% 94%;
-  --secondary-foreground: 258 24% 9%;
-  --muted: 260 36% 94%;
-  --muted-foreground: 258 13% 31%;
-  --accent: 260 36% 94%;
-  --accent-foreground: 258 24% 9%;
-  --destructive: 0 72% 45%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 258 16% 84%;
-  --input: 258 16% 80%;
-  --ring: 293 100% 42%;
 }
 
 .admin-theme-light {
@@ -198,6 +170,117 @@
   color: hsl(var(--card-foreground)) !important;
 }
 
+body {
+  background-color: var(--site-bg, #000000);
+  color: var(--site-fg, #ffffff);
+  margin: 0;
+  padding: 0;
+  min-height: 100vh;
+  transition: background-color 200ms ease, color 200ms ease;
+}
+
+/* Public Site Light Mode (isolated from .technoriti-admin-shell & admin portals) */
+html.site-theme-light {
+  --site-bg: #faf8fc;
+  --site-bg-soft: #f4f1f8;
+  --site-surface: #ffffff;
+  --site-surface-alt: #f3eff8;
+  --site-card-bg: #ffffff;
+  --site-card-grad: linear-gradient(135deg, #ffffff 0%, #f5ecfb 100%);
+  --site-input-bg: #ffffff;
+  --site-fg: #14111a;
+  --site-fg-secondary: #342e40;
+  --site-fg-muted: #5c546b;
+  --site-fg-subtle: #665e75;
+  --site-border: rgba(20, 17, 26, 0.12);
+  --site-border-strong: rgba(20, 17, 26, 0.24);
+  --site-accent: #9300a8;
+  --site-accent-bright: #8b00a0;
+  --site-accent-deep: #7a008c;
+  --site-accent-soft: rgba(147, 0, 168, 0.09);
+  --site-accent-border: rgba(147, 0, 168, 0.28);
+  --site-cyan: #0e7490;
+  --site-success-text: #047857;
+  --site-shadow: 0 10px 30px rgba(38, 16, 58, 0.08);
+  --site-navbar-bg: rgba(250, 248, 252, 0.92);
+  --site-navbar-fg: #14111a;
+  --site-navbar-muted: #524a61;
+  --text: var(--site-fg);
+  --accent-2: var(--site-cyan);
+  color-scheme: light;
+}
+
+html.site-theme-light .site-public-shell {
+  --background: 270 33% 98%;
+  --foreground: 260 22% 9%;
+  --card: 0 0% 100%;
+  --card-foreground: 260 22% 9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 260 22% 9%;
+  --primary: 293 100% 33%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 268 25% 94%;
+  --secondary-foreground: 260 22% 14%;
+  --muted: 268 20% 94%;
+  --muted-foreground: 262 12% 38%;
+  --accent: 268 25% 92%;
+  --accent-foreground: 260 22% 14%;
+  --border: 262 14% 85%;
+  --input: 262 14% 82%;
+  --ring: 293 100% 33%;
+}
+
+html.site-theme-light .site-public-shell .text-white:not(.on-media-dark):not(.keep-white):not(.btn-purple):not(.bg-purple-glow),
+html.site-theme-light .technoriti-payment-modal .text-white:not(.btn-purple):not(.bg-purple-glow) {
+  color: var(--site-fg) !important;
+}
+
+html.site-theme-light .site-public-shell .text-white-50:not(.on-media-dark),
+html.site-theme-light .technoriti-payment-modal .text-white-50 {
+  color: var(--site-fg-muted) !important;
+}
+
+html.site-theme-light .site-public-shell .text-white-75:not(.on-media-dark),
+html.site-theme-light .technoriti-payment-modal .text-white-75 {
+  color: var(--site-fg-secondary) !important;
+}
+
+html.site-theme-light .site-public-shell .bg-black {
+  background-color: var(--site-bg) !important;
+}
+
+html.site-theme-light .site-public-shell .bg-dark,
+html.site-theme-light .technoriti-payment-modal .bg-dark {
+  background-color: var(--site-surface-alt) !important;
+  color: var(--site-fg) !important;
+}
+
+html.site-theme-light .site-public-shell .border-secondary,
+html.site-theme-light .technoriti-payment-modal .border-secondary {
+  border-color: var(--site-border) !important;
+}
+
+html.site-theme-light .site-public-shell .btn-outline-light,
+html.site-theme-light .technoriti-payment-modal .btn-outline-light {
+  color: var(--site-fg) !important;
+  border-color: var(--site-border-strong) !important;
+  background-color: transparent !important;
+}
+
+html.site-theme-light .site-public-shell .btn-outline-light:hover,
+html.site-theme-light .site-public-shell .btn-outline-light:focus-visible,
+html.site-theme-light .technoriti-payment-modal .btn-outline-light:hover,
+html.site-theme-light .technoriti-payment-modal .btn-outline-light:focus-visible {
+  color: var(--site-accent) !important;
+  border-color: var(--site-accent) !important;
+  background-color: var(--site-accent-soft) !important;
+}
+
+html.site-theme-light .site-public-shell .on-media-dark,
+html.site-theme-light .site-public-shell .on-media-dark .text-white {
+  color: #ffffff !important;
+}
+
 /* Prevent Bootstrap 5 !important utility classes from overriding Timeline layout & tokens */
 .technoriti-timeline-shell .bg-primary {
   background-color: hsl(var(--primary)) !important;
@@ -223,139 +306,40 @@
   }
 }
 
-body {
-  background-color: var(--bg);
-  color: var(--text);
-  margin: 0;
-  padding: 0;
-  min-height: 100vh;
-}
-
-/* ==========================================================================
-   Light Mode Overrides (Bootstrap 5.2.1, Timeline, and Site Surfaces)
-   ========================================================================== */
-[data-theme="light"] .navbar-toggler-icon {
-  filter: invert(1);
-}
-
-[data-theme="light"] .form-control,
-[data-theme="light"] .form-select,
-[data-theme="light"] .dark-input {
-  background-color: var(--surface) !important;
-  color: var(--text) !important;
-  border-color: var(--border) !important;
-}
-
-[data-theme="light"] .form-control::placeholder,
-[data-theme="light"] .dark-input::placeholder {
-  color: var(--muted) !important;
-}
-
-[data-theme="light"] .modal-content {
-  background-color: var(--surface) !important;
-  color: var(--text) !important;
-  border-color: var(--border) !important;
-}
-
-[data-theme="light"] .btn-outline-light {
-  color: var(--text) !important;
-  border-color: var(--border) !important;
-}
-
-[data-theme="light"] .btn-outline-light:hover {
-  background-color: var(--surface-2) !important;
-  color: var(--text) !important;
-}
-
-[data-theme="light"] .text-white {
-  color: var(--text) !important;
-}
-
-[data-theme="light"] .text-muted {
-  color: var(--muted) !important;
-}
-
 /* Event Timeline light mode */
-[data-theme="light"] .technoriti-timeline-shell img[src*="/timeline/"] {
+html.site-theme-light .technoriti-timeline-shell img[src*="/timeline/"] {
   filter: invert(0.92) hue-rotate(180deg) saturate(1.15);
 }
 
-[data-theme="light"] .technoriti-timeline-shell .text-white\/70,
-[data-theme="light"] .technoriti-timeline-shell .text-white\/80 {
-  color: var(--muted) !important;
+html.site-theme-light .technoriti-timeline-shell .text-white\/70,
+html.site-theme-light .technoriti-timeline-shell .text-white\/80 {
+  color: var(--site-fg-muted) !important;
 }
 
-[data-theme="light"] .technoriti-timeline-shell .border-white\/10,
-[data-theme="light"] .technoriti-timeline-shell .border-white\/30 {
-  border-color: var(--border) !important;
+html.site-theme-light .technoriti-timeline-shell .border-white\/10,
+html.site-theme-light .technoriti-timeline-shell .border-white\/30 {
+  border-color: var(--site-border) !important;
 }
 
-[data-theme="light"] .technoriti-timeline-shell button[aria-pressed="false"] {
-  background-color: var(--surface) !important;
-  color: var(--text) !important;
-  border-color: var(--border) !important;
+html.site-theme-light .technoriti-timeline-shell button[aria-pressed="false"] {
+  background-color: var(--site-surface) !important;
+  color: var(--site-fg) !important;
+  border-color: var(--site-border) !important;
 }
 
-[data-theme="light"] .technoriti-timeline-shell button[aria-pressed="false"]:hover {
-  background-color: var(--surface-2) !important;
-  border-color: var(--accent) !important;
+html.site-theme-light .technoriti-timeline-shell button[aria-pressed="false"]:hover {
+  background-color: var(--site-surface-alt) !important;
+  border-color: var(--site-accent) !important;
 }
 
-/* Dark-surface screens & components mapped to light tokens */
-[data-theme="light"] .Events,
-[data-theme="light"] .About,
-[data-theme="light"] .Accommodation,
-[data-theme="light"] .Sponsors,
-[data-theme="light"] .Teams,
-[data-theme="light"] .FaqPage,
-[data-theme="light"] .Contact,
-[data-theme="light"] .register-page-wrapper,
-[data-theme="light"] .big_side_heading,
-[data-theme="light"] .halo-featured-section {
-  background-color: var(--bg) !important;
-  color: var(--text) !important;
-}
-
-[data-theme="light"] .view-mode-selector,
-[data-theme="light"] .filter-pill,
-[data-theme="light"] .search-input-wrap input,
-[data-theme="light"] .registration-card,
-[data-theme="light"] .option-card,
-[data-theme="light"] .accard,
-[data-theme="light"] .card_outer_div,
-[data-theme="light"] .event-card-modern,
-[data-theme="light"] .btn-with-icon {
-  background-color: var(--surface) !important;
-  color: var(--text) !important;
-  border-color: var(--border) !important;
-  box-shadow: var(--shadow-card) !important;
-}
-
-[data-theme="light"] .filter-pill.active,
-[data-theme="light"] .view-mode-btn.active {
-  background-color: var(--accent) !important;
-  color: var(--accent-contrast) !important;
-  border-color: var(--accent) !important;
-}
-
-[data-theme="light"] .view-mode-btn:not(.active) {
-  color: var(--muted) !important;
-}
-
-[data-theme="light"] .cinematic-item-title,
-[data-theme="light"] .cinematic-item-desc,
-[data-theme="light"] .wrapper__heading,
-[data-theme="light"] .bs_heading_1,
-[data-theme="light"] .bs_heading_2,
-[data-theme="light"] .content_style,
-[data-theme="light"] .introtextpara {
-  color: var(--text) !important;
-}
-
-[data-theme="light"] .cinematic-item-num,
-[data-theme="light"] .cinematic-item-subtitle,
-[data-theme="light"] .events-count-badge {
-  color: var(--muted) !important;
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
 }
 
 .blur-xs {
@@ -372,16 +356,6 @@ body {
   }
   to {
     transform: rotate(360deg);
-  }
-}
-
-@layer utilities {
-  .no-scrollbar::-webkit-scrollbar {
-    display: none;
-  }
-  .no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
   }
 }
 

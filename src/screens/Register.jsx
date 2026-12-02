@@ -20,6 +20,7 @@ import {
   QuestionnaireTitle,
 } from '../components/ui/questionnaire';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import { callEdgeFunction, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
 import './Register.scss';
 
@@ -84,6 +85,7 @@ const contentVariants = {
 const Register = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const { isLight } = useTheme();
   const { configured, session, profile, refreshProfile } = useAuth();
 
   const [catalog, setCatalog] = useState(competitionsList);
@@ -995,7 +997,7 @@ const Register = () => {
         centered
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant="white">
+        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             ⚡ OFFICIAL UPI PAYMENT GATEWAY // TECHNORITI '26
           </Modal.Title>
@@ -1110,12 +1112,12 @@ const Register = () => {
                   </Form.Text>
                 </Form.Group>
 
-                <div className="d-flex justify-content-between gap-2">
+                <div className="d-flex flex-column flex-sm-row justify-content-between gap-2">
                   <Button
                     variant="outline-light"
                     type="button"
                     onClick={() => setShowCheckoutModal(false)}
-                    className="w-50"
+                    className="flex-fill"
                   >
                     Pay Later (Saved)
                   </Button>
@@ -1123,7 +1125,7 @@ const Register = () => {
                     variant="purple"
                     type="submit"
                     disabled={submittingUtr || !isUpiConfigured}
-                    className="w-50"
+                    className="flex-fill"
                   >
                     {submittingUtr ? 'SUBMITTING UTR...' : 'SUBMIT UTR FOR VERIFICATION'}
                   </Button>

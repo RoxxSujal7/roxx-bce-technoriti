@@ -59,7 +59,7 @@ function MercuryNotice({
         variant === 'status' && 'mercury-notice-status',
       )}
     >
-      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#e0e0e0]" aria-hidden="true" />
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 opacity-85" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         {title && <div className="mercury-notice-title">{title}</div>}
         <div>{children}</div>
