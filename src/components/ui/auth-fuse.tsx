@@ -973,8 +973,8 @@ const defaultSignUpContent = {
 };
 
 const MOBILE_SIGNIN_PLANET_PARAMS = {
-  center: [0.5, 0.94] as [number, number],
-  size: 0.52,
+  center: [0.5, 0.5] as [number, number],
+  size: 0.78,
 };
 
 const TABLET_SIGNIN_PLANET_PARAMS = {
@@ -983,8 +983,8 @@ const TABLET_SIGNIN_PLANET_PARAMS = {
 };
 
 const MOBILE_SIGNUP_PLANET_PARAMS = {
-  center: [0.5, 0.97] as [number, number],
-  size: 0.36,
+  center: [0.5, 0.5] as [number, number],
+  size: 0.78,
 };
 
 const TABLET_SIGNUP_PLANET_PARAMS = {
@@ -1055,8 +1055,8 @@ export function AuthUI({
       : undefined;
 
   return (
-    <div className="dark relative isolate w-full min-h-screen overflow-hidden md:grid md:grid-cols-2">
-      <div className="absolute inset-0 z-0">
+    <div className="auth-fuse-shell dark relative isolate w-full min-h-screen overflow-hidden md:grid md:grid-cols-2">
+      <div className="auth-fuse-planet absolute inset-0 z-0">
         <Suspense fallback={null}>
           <AsteroidBeltPlanet
             height="100%"
@@ -1071,8 +1071,31 @@ export function AuthUI({
         input[type="password"]::-ms-clear {
           display: none;
         }
+        @media (max-width: 767px) {
+          .auth-fuse-shell {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #000;
+          }
+          .auth-fuse-form-wrap {
+            order: 1;
+            min-height: auto;
+            width: 100%;
+            padding: 4.75rem 1.5rem 1rem;
+          }
+          .auth-fuse-planet {
+            order: 2;
+            position: relative;
+            inset: auto;
+            width: clamp(220px, 68vw, 380px);
+            aspect-ratio: 1 / 1;
+            height: auto;
+            margin: 0.5rem auto 1.5rem;
+          }
+        }
       `}</style>
-      <div className="relative z-10 pointer-events-none flex min-h-screen items-center justify-center p-6 md:h-auto md:p-0 md:py-12">
+      <div className="auth-fuse-form-wrap relative z-10 pointer-events-none flex min-h-screen items-center justify-center p-6 md:h-auto md:p-0 md:py-12">
         <div className="w-full max-w-[350px] pointer-events-auto">
           <AuthFormContainer
             isSignIn={isSignIn}
