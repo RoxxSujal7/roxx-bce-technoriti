@@ -55,3 +55,134 @@
         }
     }
 }
+
+.team-leader-grid {
+    display: grid;
+    gap: 1.25rem;
+    width: 100%;
+
+    &--featured {
+        grid-template-columns: minmax(0, 560px);
+        justify-content: start;
+    }
+
+    &--prominent {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+
+        @media (max-width: 767px) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    &--secondary {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+
+        @media (max-width: 991px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        @media (max-width: 575px) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
+    &--grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+
+        @media (max-width: 991px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        @media (max-width: 575px) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+}
+
+.team-leader-card {
+    display: flex;
+    align-items: center;
+    gap: 1.15rem;
+    padding: 1.25rem 1.35rem;
+    border-radius: 16px;
+    background: var(--surface, rgba(255, 255, 255, 0.04));
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.16));
+    color: var(--text, currentColor);
+    min-width: 0;
+
+    &--featured {
+        padding: 1.5rem 1.75rem;
+        border-color: var(--accent, currentColor);
+    }
+
+    &--prominent {
+        padding: 1.35rem 1.5rem;
+    }
+
+    @media (max-width: 480px) {
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 1.1rem 1.15rem;
+    }
+}
+
+.team-leader-portrait-wrap {
+    flex-shrink: 0;
+    width: 88px;
+    height: 88px;
+    border-radius: 14px;
+    overflow: hidden;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
+
+    .team-leader-card--featured & {
+        width: 108px;
+        height: 108px;
+    }
+}
+
+.team-leader-portrait {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.team-leader-info {
+    min-width: 0;
+    flex: 1;
+}
+
+.team-leader-name {
+    font-family: 'Poppins', sans-serif;
+    font-weight: 700;
+    font-size: 1.1rem;
+    line-height: 1.3;
+    margin: 0 0 0.3rem 0;
+    color: var(--text, currentColor);
+    overflow-wrap: anywhere;
+
+    .team-leader-card--featured & {
+        font-size: 1.35rem;
+    }
+
+    .team-leader-card--prominent & {
+        font-size: 1.2rem;
+    }
+}
+
+.team-leader-designation {
+    font-size: 0.9rem;
+    line-height: 1.45;
+    margin: 0;
+    color: var(--muted, currentColor);
+    opacity: 0.85;
+    overflow-wrap: anywhere;
+}
+
+.team-notice-attribution {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin: 0;
+    color: var(--muted, currentColor);
+    opacity: 0.78;
+}
