@@ -13,6 +13,10 @@ body {
     overflow-x: clip;
 }
 
+html:not(.site-theme-light) body {
+    background: #000000;
+}
+
 /* Custom sleek scrollbar (WebKit / Blink) */
 ::-webkit-scrollbar {
     width: 8px;

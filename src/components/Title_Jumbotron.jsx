@@ -2,9 +2,11 @@ import './Title_Jumbotron.scss';
 import { BsArrowDownCircle } from 'react-icons/bs';
 import FlowFieldCanvas from './FlowFieldCanvas';
 import { useMotion } from '../context/MotionContext';
+import { useTheme } from '../context/ThemeContext';
 
 const Title_Jumbotron = (props) => {
     const { introStage, isIntroDone } = useMotion();
+    const { isLight } = useTheme();
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
@@ -19,7 +21,7 @@ const Title_Jumbotron = (props) => {
             : 'hero-stage-waiting';
 
     return <div className={`container-fluid title_background ${heroStageClass}`}>
-        <FlowFieldCanvas className="hero-flow-canvas" />
+        {isLight && <FlowFieldCanvas className="hero-flow-canvas" />}
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">

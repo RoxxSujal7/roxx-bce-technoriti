@@ -42,7 +42,7 @@
         font-family: 'Poppins', sans-serif;
         font-weight: 800;
         font-size: clamp(0.95rem, 3.8vw, 1.15rem);
-        letter-spacing: 0.06em;
+        letter-spacing: 1px;
         color: var(--site-navbar-fg, #ffffff);
         white-space: nowrap;
     }
@@ -52,10 +52,10 @@
     }
 
     .brand-subtitle {
-        font-family: 'Space Mono', 'Inter', monospace;
+        font-family: 'Inter', sans-serif;
         font-size: clamp(0.54rem, 2.2vw, 0.62rem);
-        font-weight: 600;
-        letter-spacing: 0.14em;
+        font-weight: 400;
+        letter-spacing: 1.5px;
         color: var(--site-fg-secondary, rgba(255, 255, 255, 0.78));
         margin-top: 2px;
         white-space: nowrap;
@@ -72,12 +72,12 @@
 
     .nav-item:not(#nav-logo) {
         color: var(--site-navbar-fg, white);
-        font-family: 'Poppins', 'Inter', sans-serif;
+        font-family: 'Inter', sans-serif;
         font-style: normal;
-        font-weight: 500;
-        font-size: 0.95rem;
-        letter-spacing: 0.03em;
-        line-height: 1.4;
+        font-weight: 400;
+        font-size: 3.2vh;
+        letter-spacing: normal;
+        line-height: 19px;
         margin-right: 1.25rem;
         transition: color 180ms ease;
 
@@ -85,8 +85,14 @@
             margin-right: 1rem;
         }
 
+        @media screen and (min-width: 992px) and (max-width: 1199px) {
+            white-space: nowrap;
+            font-size: clamp(0.95rem, 2.5vh, 1.25rem);
+            margin-right: 0.6rem;
+        }
+
         @media screen and (max-width: 767px) {
-            font-size: 1.05rem;
+            font-size: 2.6vh;
             margin-left: 0.75rem;
             padding: 0.5rem 0;
         }

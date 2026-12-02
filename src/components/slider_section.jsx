@@ -58,7 +58,7 @@ function useInfiniteScroll(direction = 1, staggerMs = 0) {
 
       if (dt > 0 && dt < 0.2 && cachedHalfWidth > 0) {
         const screenScale = cachedViewportWidth / 1920;
-        const speed = 400 * screenScale;
+        const speed = 304 * screenScale;
 
         if (direction === 1) {
           scrollPos += speed * dt;
@@ -108,12 +108,23 @@ function useInfiniteScroll(direction = 1, staggerMs = 0) {
     el.addEventListener('touchend', onLeave, { passive: true });
 
     const updateMetrics = () => {
+      const prevHalfWidth = cachedHalfWidth;
       cachedHalfWidth = el.scrollWidth / 2;
       cachedViewportWidth = window.innerWidth;
-      if (direction === -1 && !hasInitializedRight && cachedHalfWidth > 0) {
+      if (cachedHalfWidth <= 0) return;
+
+      if (direction === -1 && !hasInitializedRight) {
         scrollPos = cachedHalfWidth;
         el.scrollLeft = scrollPos;
         hasInitializedRight = true;
+      } else if (prevHalfWidth > 0 && prevHalfWidth !== cachedHalfWidth) {
+        scrollPos = (scrollPos / prevHalfWidth) * cachedHalfWidth;
+        if (direction === -1 && scrollPos <= 0) scrollPos = cachedHalfWidth;
+        el.scrollLeft = scrollPos;
+      } else if (scrollPos > cachedHalfWidth) {
+        scrollPos = scrollPos % cachedHalfWidth;
+        if (direction === -1 && scrollPos <= 0) scrollPos = cachedHalfWidth;
+        el.scrollLeft = scrollPos;
       }
     };
 
