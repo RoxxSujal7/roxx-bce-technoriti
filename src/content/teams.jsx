@@ -1,79 +1,165 @@
-// Technoriti '26 - Complete Leadership, Patrons & Coordinators Dataset
-// Sourced from authoritative institutional records of Bhagalpur College of Engineering
+// Technoriti '26 - Official Leadership, Coordinators & Attribution Dataset
+// Sourced from BCE Notice No. 2363 dated 28 September 2026 & institutional records
 
 import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.jpg';
 import abhinavImg from '../assets/patrons/dr_abhinav_kumar.jpg';
 import shashankImg from '../assets/patrons/prof_shashank_shekhar.png';
 import pushpalataImg from '../assets/patrons/dr_pushpalata.png';
 
-export const digitalVision = {
-    title: 'THE PERSON BEHIND THE DIGITAL VISION',
-    name: 'Sujal Kumar',
-    department: 'Electronics and Communication Engineering (ECE)',
-    batch: '2024–2028',
-    institution: 'Bhagalpur College of Engineering'
-};
+export const noticeAttribution = 'As per Notice No. 2363 dated 28 September 2026';
+
+export const leadershipSections = [
+    {
+        id: 'patron',
+        title: 'Patron',
+        tier: 'featured',
+        members: [
+            {
+                name: 'Dr. Bimlesh Kumar',
+                designation: 'Principal, Bhagalpur College of Engineering, Bhagalpur',
+                img: bimleshImg,
+            },
+        ],
+    },
+    {
+        id: 'co-patrons',
+        title: 'Co-Patrons',
+        tier: 'prominent',
+        members: [
+            {
+                name: 'Prof. Shashank Shekhar',
+                designation: 'HoD, Department of Applied Sciences and Humanities',
+                img: shashankImg,
+            },
+            {
+                name: 'Dr. Pushpalata',
+                designation: 'HoD, Department of Electronics & Communication Engineering',
+                img: pushpalataImg,
+            },
+        ],
+    },
+    {
+        id: 'convenors',
+        title: 'Convenor & Co-Convenors',
+        tier: 'secondary',
+        members: [
+            {
+                name: 'Dr. Abhinav Kumar',
+                designation: 'Convenor, Assistant Professor, Electronics & Communication Engineering',
+                img: abhinavImg,
+            },
+            {
+                name: 'Dr. Mintu Singh',
+                designation: 'Co-Convenor, Assistant Professor, Computer Science & Engineering',
+            },
+            {
+                name: 'Dr. Bablesh Jha',
+                designation: 'Co-Convenor, Assistant Professor, Electrical Engineering',
+            },
+        ],
+    },
+    {
+        id: 'advisory-committee',
+        title: 'Advisory Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Sudhir Y Kumar',
+                designation: 'Professor, Electrical Engineering',
+            },
+            {
+                name: 'Dr. Shiv Ranjan Kumar',
+                designation: 'HoD, Mechanical Engineering',
+            },
+            {
+                name: 'Dr. Raj Anwit',
+                designation: 'HoD, Computer Science and Engineering',
+            },
+            {
+                name: 'Dr. Subodh Kumar Suman',
+                designation: 'HoD, Civil Engineering',
+            },
+            {
+                name: 'Mr. Saurabh Kumar',
+                designation: 'HoD, Electrical Engineering',
+            },
+            {
+                name: 'Dr. Prashant Kumar',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+        ],
+    },
+    {
+        id: 'organizing-committee',
+        title: 'Organizing Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Sangita',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Mr. Saurav',
+                designation: 'Assistant Professor, Civil Engineering',
+            },
+            {
+                name: 'Dr. Shimpee Seema',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+            {
+                name: 'Dr. Abha Kumari',
+                designation: 'Assistant Professor, Computer Science & Engineering',
+            },
+            {
+                name: 'Dr. Dibya Bharti',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+            {
+                name: 'Dr. Paridhi Rai',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Dr. Ashish Kumar Singh',
+                designation: 'Assistant Professor, Civil Engineering',
+            },
+            {
+                name: 'Dr. Mukesh Kumar Rawanj',
+                designation: 'Assistant Professor, Basic Science',
+            },
+            {
+                name: 'Dr. Rajesh Kumar',
+                designation: 'Assistant Professor, Basic Science',
+            },
+            {
+                name: 'Mr. Janmejay Kumar',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+        ],
+    },
+];
+
+export const hostelLogistics = [
+    {
+        content: 'Prof. Kumar Jyotiraditya',
+        name: 'Prof. Kumar Jyotiraditya',
+        role: 'Boys Hostel Logistics',
+        department: 'BCE Bhagalpur',
+        phone: '7004618331',
+        bio: 'Faculty Coordinator for accommodation & boys hostel logistics.',
+        img: '',
+    },
+    {
+        content: 'Prof. Sarika Kushwaha',
+        name: 'Prof. Sarika Kushwaha',
+        role: 'Girls Hostel Logistics',
+        department: 'BCE Bhagalpur',
+        phone: '7321018753',
+        bio: 'Faculty Coordinator for accommodation & girls hostel logistics.',
+        img: '',
+    },
+];
 
 export const teams = [
-    {
-        group: 'Patrons & Faculty Leadership',
-        list: [
-            {
-                content: 'Dr. Bimlesh Kumar',
-                name: 'Dr. Bimlesh Kumar',
-                role: 'Patron (Principal)',
-                department: 'Bhagalpur College of Engineering',
-                bio: 'Principal, Bhagalpur College of Engineering.',
-                img: bimleshImg,
-                isPatron: true
-            },
-            {
-                content: 'Dr. Abhinav Kumar',
-                name: 'Dr. Abhinav Kumar',
-                role: 'Faculty Convenor',
-                department: 'Department of ECE, BCE Bhagalpur',
-                bio: 'Faculty Convenor steering TECHNORITI \'26.',
-                img: abhinavImg,
-                isPatron: true
-            },
-            {
-                content: 'Prof. Shashank Shekhar',
-                name: 'Prof. Shashank Shekhar',
-                role: 'Co-Patron',
-                department: 'BCE Bhagalpur',
-                bio: 'Co-Patron, TECHNORITI \'26.',
-                img: shashankImg,
-                isPatron: true
-            },
-            {
-                content: 'Dr. Pushpalata',
-                name: 'Dr. Pushpalata',
-                role: 'Co-Patron',
-                department: 'BCE Bhagalpur',
-                bio: 'Co-Patron, TECHNORITI \'26.',
-                img: pushpalataImg,
-                isPatron: true
-            },
-            {
-                content: 'Prof. Kumar Jyotiraditya',
-                name: 'Prof. Kumar Jyotiraditya',
-                role: 'Boys Hostel Logistics',
-                department: 'BCE Bhagalpur',
-                phone: '7004618331',
-                bio: 'Faculty Coordinator for accommodation & boys hostel logistics.',
-                img: ''
-            },
-            {
-                content: 'Prof. Sarika Kushwaha',
-                name: 'Prof. Sarika Kushwaha',
-                role: 'Girls Hostel Logistics',
-                department: 'BCE Bhagalpur',
-                phone: '7321018753',
-                bio: 'Faculty Coordinator for accommodation & girls hostel logistics.',
-                img: ''
-            }
-        ]
-    },
     {
         group: 'Student Leadership & Coordinators',
         list: [
