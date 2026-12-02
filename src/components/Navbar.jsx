@@ -39,7 +39,7 @@ const NavigationBar = () => {
 
     return (
         <>
-            <Navbar variant={isLight ? "light" : "dark"} expand="md" className={colorChange ? 'navbar-main navbar_black' : 'navbar-main navbar_transparent'} fixed="top">
+            <Navbar variant={isLight ? "light" : "dark"} expand="lg" className={colorChange ? 'navbar-main navbar_black' : 'navbar-main navbar_transparent'} fixed="top">
                 <Container fluid className="navbar-inner-container">
                     <Navbar.Brand href="#/" className="nav-item d-flex align-items-center" id="nav-logo">
                         <img src={logo} className="navlogo me-2" alt="TECHNORITI '27 Logo" />
