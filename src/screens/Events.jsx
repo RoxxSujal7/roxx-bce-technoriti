@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { Link } from "react-router-dom";
 import TitleJumbotron from "../components/Title_Jumbotron";
 import { events_page_subtitle } from '../content/subtitle_texts';
 import EventCard from "../components/event_card";
@@ -80,8 +81,8 @@ function Events() {
             />
 
             <Container className="events-filter-section">
-                {/* View Mode Selector: Exactly Two Modes */}
-                <div className="view-mode-selector-wrap mb-4">
+                {/* View Mode Selector: Exactly Two Modes + Timeline Link */}
+                <div className="view-mode-selector-wrap mb-4 d-flex flex-wrap align-items-center justify-content-center gap-3">
                     <div className="view-mode-selector" role="group" aria-label="Event display mode">
                         <button
                             type="button"
@@ -100,6 +101,12 @@ function Events() {
                             <span className="btn-icon">⇄</span> CURVED LENS
                         </button>
                     </div>
+                    <Link
+                        to="/events/timeline"
+                        className="filter-pill text-decoration-none d-inline-flex align-items-center gap-2"
+                    >
+                        <span aria-hidden="true">⏱</span> Event Timeline
+                    </Link>
                 </div>
 
                 {/* Search Bar */}

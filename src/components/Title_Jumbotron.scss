@@ -31,15 +31,19 @@
     text-align: left;
     font-size: 17vmin;
     font-size: clamp(2.4rem, 11.5vw, 17vmin);
-    font-weight: 600;
+    font-weight: 800;
 }
 
 
 .back_dot_text {
-    font-weight: 700;
-    line-height: 1.2;
+    font-weight: 800;
+    line-height: 0.8;
     margin-top: 0;
     margin-bottom: 0.5rem;
+
+    @media (max-width: 1400px) {
+        line-height: 0.5;
+    }
 }
 
 .dot_color {

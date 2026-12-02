@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" fill="none">
+  <defs>
+    <linearGradient id="bg-ee" x1="0" y1="0" x2="880" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#170926"/>
+      <stop offset="50%" stop-color="#0a0a11"/>
+      <stop offset="100%" stop-color="#061d24"/>
+    </linearGradient>
+    <radialGradient id="glow-ee" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#e879f9" stop-opacity="0.3"/>
+      <stop offset="100%" stop-color="#e879f9" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="880" height="720" fill="url(#bg-ee)"/>
+  <rect width="880" height="720" fill="url(#glow-ee)"/>
+  <circle cx="440" cy="350" r="155" fill="#12121a" stroke="#00ffff" stroke-opacity="0.45" stroke-width="3"/>
+  <circle cx="440" cy="350" r="120" stroke="#e879f9" stroke-opacity="0.35" stroke-width="2" stroke-dasharray="10 10"/>
+  <path d="M462 225L372 365H442L418 475L508 335H438L462 225Z" fill="#e879f9" stroke="#00ffff" stroke-width="3" stroke-linejoin="round"/>
+  <text x="440" y="635" text-anchor="middle" fill="#e879f9" font-family="Poppins, sans-serif" font-size="22" font-weight="700" letter-spacing="6">EE • AUTONOMY &amp; FLIGHT</text>
+</svg>

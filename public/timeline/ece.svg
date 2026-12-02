@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" fill="none">
+  <defs>
+    <linearGradient id="bg-ece" x1="0" y1="0" x2="880" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#190826"/>
+      <stop offset="55%" stop-color="#0b0b12"/>
+      <stop offset="100%" stop-color="#05161c"/>
+    </linearGradient>
+    <radialGradient id="glow-ece" cx="50%" cy="46%" r="48%">
+      <stop offset="0%" stop-color="#BE00D7" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#BE00D7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="880" height="720" fill="url(#bg-ece)"/>
+  <rect width="880" height="720" fill="url(#glow-ece)"/>
+  <g stroke="#ffffff" stroke-opacity="0.06" stroke-width="1">
+    <path d="M0 140H880M0 280H880M0 420H880M0 560H880M160 0V720M320 0V720M560 0V720M720 0V720"/>
+  </g>
+  <g stroke="#00ffff" stroke-opacity="0.5" stroke-width="3" stroke-linecap="round">
+    <path d="M180 360H320M560 360H700M440 160V240M440 480V560"/>
+    <path d="M220 260H320M220 460H320M560 260H660M560 460H660"/>
+  </g>
+  <rect x="330" y="250" width="220" height="220" rx="28" fill="#121218" stroke="#e879f9" stroke-width="3"/>
+  <rect x="370" y="290" width="140" height="140" rx="16" fill="#1e0b2e" stroke="#00ffff" stroke-width="2"/>
+  <circle cx="440" cy="360" r="24" fill="#BE00D7" fill-opacity="0.85"/>
+  <text x="440" y="635" text-anchor="middle" fill="#e879f9" font-family="Poppins, sans-serif" font-size="22" font-weight="700" letter-spacing="6">ECE • HARDWARE &amp; SIGNALS</text>
+</svg>

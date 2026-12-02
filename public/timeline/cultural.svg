@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" fill="none">
+  <defs>
+    <linearGradient id="bg-cul" x1="0" y1="0" x2="880" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#22072e"/>
+      <stop offset="50%" stop-color="#0c0a14"/>
+      <stop offset="100%" stop-color="#081a24"/>
+    </linearGradient>
+    <radialGradient id="glow-cul" cx="50%" cy="45%" r="48%">
+      <stop offset="0%" stop-color="#BE00D7" stop-opacity="0.4"/>
+      <stop offset="100%" stop-color="#BE00D7" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="880" height="720" fill="url(#bg-cul)"/>
+  <rect width="880" height="720" fill="url(#glow-cul)"/>
+  <circle cx="440" cy="350" r="145" stroke="#e879f9" stroke-opacity="0.55" stroke-width="3"/>
+  <path d="M405 425V265L525 240V400" stroke="#00ffff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="380" cy="430" r="28" fill="#e879f9"/>
+  <circle cx="500" cy="405" r="28" fill="#00ffff"/>
+  <text x="440" y="635" text-anchor="middle" fill="#00ffff" font-family="Poppins, sans-serif" font-size="22" font-weight="700" letter-spacing="6">CULTURAL • STAGE &amp; ARTS</text>
+</svg>

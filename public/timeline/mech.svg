@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 720" fill="none">
+  <defs>
+    <linearGradient id="bg-mech" x1="0" y1="0" x2="880" y2="720" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1c0826"/>
+      <stop offset="50%" stop-color="#0b0b12"/>
+      <stop offset="100%" stop-color="#091922"/>
+    </linearGradient>
+  </defs>
+  <rect width="880" height="720" fill="url(#bg-mech)"/>
+  <circle cx="440" cy="350" r="145" stroke="#e879f9" stroke-width="14" stroke-dasharray="28 18"/>
+  <circle cx="440" cy="350" r="95" fill="#13131b" stroke="#00ffff" stroke-width="4"/>
+  <circle cx="440" cy="350" r="36" fill="#BE00D7" fill-opacity="0.8" stroke="#ffffff" stroke-opacity="0.6" stroke-width="3"/>
+  <text x="440" y="635" text-anchor="middle" fill="#e879f9" font-family="Poppins, sans-serif" font-size="22" font-weight="700" letter-spacing="6">MECHANICAL • COMBAT &amp; CAD</text>
+</svg>

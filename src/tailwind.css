@@ -1,3 +1,4 @@
+@tailwind base;
 @tailwind components;
 @tailwind utilities;
 
@@ -144,6 +145,31 @@
   color: hsl(var(--card-foreground)) !important;
 }
 
+/* Prevent Bootstrap 5 !important utility classes from overriding Timeline layout & tokens */
+.technoriti-timeline-shell .bg-primary {
+  background-color: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+}
+
+.technoriti-timeline-shell .bg-secondary {
+  background-color: hsl(var(--secondary)) !important;
+  color: hsl(var(--secondary-foreground)) !important;
+}
+
+.technoriti-timeline-shell .border {
+  border-color: hsl(var(--border)) !important;
+}
+
+.technoriti-timeline-shell .border.border-transparent {
+  border-color: transparent !important;
+}
+
+@media (min-width: 1024px) {
+  .technoriti-timeline-shell .lg\:flex-col {
+    flex-direction: column !important;
+  }
+}
+
 body {
   background-color: #000000;
   color: #ffffff;
@@ -166,6 +192,16 @@ body {
   }
   to {
     transform: rotate(360deg);
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
   }
 }
 

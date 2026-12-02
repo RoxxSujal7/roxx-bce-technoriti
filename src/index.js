@@ -13,6 +13,7 @@ import './tailwind.css';
 import './index.scss';
 
 const Events = lazy(() => import('./screens/Events'));
+const EventTimeline = lazy(() => import('./screens/EventTimeline'));
 const Team = lazy(() => import('./screens/Team'));
 const Auth = lazy(() => import('./screens/Auth'));
 const About = lazy(() => import('./screens/About'));
@@ -74,6 +75,7 @@ function AppLayout() {
             <Route path="/" element={<App />} />
             <Route path="/about" element={<About />} />
             <Route path="/events" element={<Events />} />
+            <Route path="/events/timeline" element={<EventTimeline />} />
             <Route path="/accommodation" element={<Accommodation />} />
             <Route path="/sponsors" element={<Sponsors />} />
             <Route path="/team" element={<Team />} />
