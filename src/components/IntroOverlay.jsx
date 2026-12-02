@@ -358,7 +358,7 @@ export function IntroOverlay({ disabled = false }) {
       className={rootClassName}
       role="dialog"
       aria-modal="true"
-      aria-label="TECHNORITI '26 Loading Intro"
+      aria-label="TECHNORITI '27 Loading Intro"
     >
       <div className="intro-backdrop-layer" aria-hidden="true">
         <div className="intro-aura" />
@@ -423,7 +423,7 @@ export function IntroOverlay({ disabled = false }) {
           </svg>
         </div>
 
-        <div className="wordmark-wrap" role="img" aria-label="TECHNORITI '26">
+        <div className="wordmark-wrap" role="img" aria-label="TECHNORITI '27">
           <svg
             ref={mainWordmarkRef}
             className="wordmark-svg wordmark-svg--main"
@@ -481,7 +481,7 @@ export function IntroOverlay({ disabled = false }) {
         </div>
 
         <p className="tagline-fade font-mono-tech">
-          Annual Technical Festival • December 2026
+          Annual Technical Festival • January 2027
         </p>
       </div>
     </div>
