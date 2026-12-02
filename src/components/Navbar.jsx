@@ -71,8 +71,9 @@ const NavigationBar = () => {
                         >
                             <Nav.Link href="#/" className="nav-item">Home</Nav.Link>
                             <Nav.Link href="#/events" className="nav-item">Events</Nav.Link>
-                            <Nav.Link href="#/team" className="nav-item">Team</Nav.Link>
-                            {!session && <Nav.Link href="#/admin-login" className="nav-item">Admin Login</Nav.Link>}
+                            <Nav.Link href="#/team" className="nav-item">Leadership</Nav.Link>
+                            <Nav.Link href="#/register" className="nav-item">Register</Nav.Link>
+                            {!session && <Nav.Link href="#/signin" className="nav-item">Sign In</Nav.Link>}
                             {session && <Nav.Link href="#/dashboard" className="nav-item">Dashboard</Nav.Link>}
                             {isStaff && <Nav.Link href="#/admin" className="nav-item nav-item-admin">Admin</Nav.Link>}
                         </Nav>
