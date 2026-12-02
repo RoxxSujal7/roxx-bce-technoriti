@@ -1,14 +1,14 @@
 const faqs = [
     {
-        "question": "What is TECHNORITI '26 and who can participate?",
-        "answer": "TECHNORITI '26 is East India's premier technical festival hosted by Bhagalpur College of Engineering (BCE Bhagalpur). It is open to undergraduate and postgraduate students from all recognized universities, colleges, and polytechnics across India. Participants with valid college ID cards are welcome to compete."
+        "question": "What is TECHNORITI '27 and who can participate?",
+        "answer": "TECHNORITI '27 is East India's premier technical festival hosted by Bhagalpur College of Engineering (BCE Bhagalpur). It is open to undergraduate and postgraduate students from all recognized universities, colleges, and polytechnics across India. Participants with valid college ID cards are welcome to compete."
     },
     {
-        "question": "When and where will TECHNORITI '26 be held?",
-        "answer": "The festival will take place in December 2026 at the BCE Campus, Post - Sabour, Bhagalpur, Bihar - 813210. Offline arenas include the Robotics Arena, Computer Center, Civil Structural Lab, ECE Department, and the Central Auditorium."
+        "question": "When and where will TECHNORITI '27 be held?",
+        "answer": "The festival will take place in January 2027 at the BCE Campus, Post - Sabour, Bhagalpur, Bihar - 813210. Offline arenas include the Robotics Arena, Computer Center, Civil Structural Lab, ECE Department, and the Central Auditorium."
     },
     {
-        "question": "What competitions are featured at TECHNORITI '26?",
+        "question": "What competitions are featured at TECHNORITI '27?",
         "answer": "The festival features 29 verified technical competitions categorized into Robotics & Hardware (RoboWar, RoboSoccer, Dhanush LFR, AquaBot), Coding & Cyber (36-Hour Hackathon, CFET Forensic Hackathon, Competitive Programming, Bug Hunting), Esports & Gaming (Free-Fire, E-Chess), Design & Civil (Bridge Making, Survey King, AutoCAD, SolidWorks), and Quizzes & Literary."
     },
     {

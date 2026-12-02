@@ -40,7 +40,7 @@ const DemoOne = () => {
         style={{ textDecoration: "none", fontSize: "0.85rem", fontWeight: 700, letterSpacing: "1px" }}
       >
         <span style={{ fontSize: "1.1rem" }} aria-hidden="true">←</span>
-        <span>TECHNORITI '26</span>
+        <span>TECHNORITI '27</span>
       </Link>
       <AuthUI
         initialIsSignIn={isSignInRoute}

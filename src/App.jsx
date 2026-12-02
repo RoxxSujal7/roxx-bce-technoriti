@@ -72,7 +72,7 @@ function HaloFeaturedShowcase() {
                     justifyContent: "center",
                   }}
                 >
-                  {activeArena?.title || "TECHNORITI '26"}
+                  {activeArena?.title || "TECHNORITI '27"}
                 </div>
                 <div
                   className="halo-center-hint"
@@ -97,7 +97,7 @@ function HaloFeaturedShowcase() {
             </div>
           )}
           <h3 className="halo-center-title" style={{ margin: "4px 0" }}>
-            {activeArena?.title || "TECHNORITI '26"}
+            {activeArena?.title || "TECHNORITI '27"}
           </h3>
           <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
             29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
@@ -113,7 +113,7 @@ function App() {
     <div className="App container-fluid appcont" >
       <div className="col appcol">
           <div className="row approw">
-          <TitleJumbotron bigHeader={"TECHNORITI"} bigHeaderCaps={"'26"} collegeLabel={"At Bhagalpur College Of Engineering"} subtitle={homepage_subtitle} />
+          <TitleJumbotron bigHeader={"TECHNORITI"} bigHeaderCaps={"'27"} collegeLabel={"At Bhagalpur College Of Engineering"} subtitle={homepage_subtitle} />
           </div>
           <div className="row approw">
           <SliderSection />

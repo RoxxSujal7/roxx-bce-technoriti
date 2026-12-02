@@ -11,7 +11,7 @@ import {
 const Teams = () => {
     return (
         <div className="Teams">
-            <TitleJumbotron bigHeader={"Meet the Team"} bigHeaderCaps={"TECHNORITI '26"} subtitle={team_page_subtitle} />
+            <TitleJumbotron bigHeader={"Meet the Team"} bigHeaderCaps={"TECHNORITI '27"} subtitle={team_page_subtitle} />
 
             {/* Official Leadership & Committees (BCE Notice No. 2363) */}
             {(leadershipSections || []).map((section) => {

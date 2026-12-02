@@ -953,22 +953,22 @@ interface AuthUIProps {
 const defaultSignInContent = {
   image: {
     src: "/technoriti-signin-background.webp",
-    alt: "Technoriti '26 Sign In Showcase"
+    alt: "Technoriti '27 Sign In Showcase"
   },
   quote: {
     text: "Welcome back. Your next challenge awaits.",
-    author: "TECHNORITI '26"
+    author: "TECHNORITI '27"
   }
 };
 
 const defaultSignUpContent = {
   image: {
     src: "/technoriti-signup-background.webp",
-    alt: "Technoriti '26 Sign Up Showcase"
+    alt: "Technoriti '27 Sign Up Showcase"
   },
   quote: {
     text: "Create your account. Build something extraordinary.",
-    author: "TECHNORITI '26"
+    author: "TECHNORITI '27"
   }
 };
 

@@ -15,7 +15,7 @@ function EventTimeline() {
 
   useEffect(() => {
     const previousTitle = document.title;
-    document.title = "Event Timeline | TECHNORITI '26";
+    document.title = "Event Timeline | TECHNORITI '27";
     return () => {
       document.title = previousTitle;
     };
@@ -41,7 +41,7 @@ function EventTimeline() {
       <TitleJumbotron
         bigHeader="Event"
         bigHeaderCaps="TIMELINE"
-        subtitle="Explore TECHNORITI '26 events branch by branch — from autonomous robotics and hackathons to civil builds and cultural showcases."
+        subtitle="Explore TECHNORITI '27 events branch by branch — from autonomous robotics and hackathons to civil builds and cultural showcases."
       />
 
       <section
@@ -120,7 +120,7 @@ function EventTimeline() {
             </Link>
 
             <ButtonWithIcon to="/register">
-              Register for TECHNORITI '26
+              Register for TECHNORITI '27
             </ButtonWithIcon>
           </div>
         </div>

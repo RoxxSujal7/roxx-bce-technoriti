@@ -7,9 +7,9 @@ export default function HalftoneWordmarkFooterDemo() {
   return (
     <div className="w-full">
       <HalftoneWordmarkFooter
-        wordmark="technoriti '26"
-        label="TECHNORITI '26"
-        meta="BCE BHAGALPUR · INDIA · 2026"
+        wordmark="technoriti '27"
+        label="TECHNORITI '27"
+        meta="BCE BHAGALPUR · INDIA · 2027"
         palette={{ background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }}
       />
     </div>

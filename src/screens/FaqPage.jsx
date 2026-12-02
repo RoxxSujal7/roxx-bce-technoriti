@@ -6,11 +6,11 @@ import CinematicList from '../components/CinematicList';
 const FAQ_DIRECTORY = [
   {
     id: "01",
-    title: "What are the official dates and venue for Technoriti '26?",
+    title: "What are the official dates and venue for Technoriti '27?",
     location: "DATES & VENUE",
     answer: (
       <p>
-        Technoriti '26 will be hosted on <strong>6–7 January 2027</strong> at the historic campus of{" "}
+        Technoriti '27 will be hosted in <strong>January 2027</strong> at the historic campus of{" "}
         <strong>Bhagalpur College of Engineering (BCE Bhagalpur)</strong>, Sabour, Bihar - 813210.
       </p>
     ),
@@ -43,7 +43,7 @@ const FAQ_DIRECTORY = [
     location: "AWARDS & PRIZES",
     answer: (
       <p>
-        Cash prizes totaling over ₹1,00,000 are awarded during the Grand Valedictory Ceremony on 7 January 2027.
+        Cash prizes totaling over ₹1,00,000 are awarded during the Grand Valedictory Ceremony in January 2027.
         Prize amounts are transferred directly to winning team bank accounts via NEFT/UPI along with official merit certificates.
       </p>
     ),
@@ -67,7 +67,7 @@ const FaqPage = () => {
       <TitleJumbotron
         bigHeader="FREQUENTLY"
         bigHeaderCaps="ASKED QUESTIONS"
-        subtitle="ESSENTIAL FESTIVAL DIRECTORY • TECHNORITI '26 • BCE BHAGALPUR"
+        subtitle="ESSENTIAL FESTIVAL DIRECTORY • TECHNORITI '27 • BCE BHAGALPUR"
       />
 
       <Container className="py-5" style={{ maxWidth: '1000px' }}>

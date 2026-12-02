@@ -55,7 +55,7 @@ const Sponsors = () => {
       <TitleJumbotron
         bigHeader="SPONSORS"
         bigHeaderCaps="& PARTNERS"
-        subtitle="COLLABORATION NETWORK & PATRONS • TECHNORITI '26"
+        subtitle="COLLABORATION NETWORK & PATRONS • TECHNORITI '27"
       />
 
       <Container className="py-5">
@@ -64,12 +64,12 @@ const Sponsors = () => {
           <span className="section-eyebrow text-purple">COLLABORATION NETWORK</span>
           <h2 className="display-6 fw-bold text-white mb-3">Empowering The Next Generation of Engineers</h2>
           <p className="text-white-50 max-w-700 mx-auto mb-4">
-            Technoriti '26 is proud to partner with leading government bodies, research centers, forensics
+            Technoriti '27 is proud to partner with leading government bodies, research centers, forensics
             institutes, and developer communities to provide national exposure and career opportunities.
           </p>
           <div className="d-flex justify-content-center">
             <ButtonWithIcon
-              href="mailto:principal@bcebhagalpur.ac.in?subject=Technoriti%202026%20Sponsorship%20Inquiry"
+              href="mailto:principal@bcebhagalpur.ac.in?subject=Technoriti%202027%20Sponsorship%20Inquiry"
             >
               Inquire for Sponsorship
             </ButtonWithIcon>
@@ -105,7 +105,7 @@ const Sponsors = () => {
           </p>
           <div className="d-flex justify-content-center gap-3 flex-wrap">
             <ButtonWithIcon
-              href="mailto:principal@bcebhagalpur.ac.in?subject=Technoriti%202026%20Sponsorship%20Inquiry"
+              href="mailto:principal@bcebhagalpur.ac.in?subject=Technoriti%202027%20Sponsorship%20Inquiry"
             >
               Contact Principal & Convenor Desk
             </ButtonWithIcon>

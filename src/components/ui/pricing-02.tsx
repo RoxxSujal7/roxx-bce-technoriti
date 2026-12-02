@@ -153,7 +153,7 @@ const Pricing: React.FC<PricingProps> = ({
     : "Choose Your Stay",
   descriptionText = isDemo
     ? ""
-    : "Simple and transparent campus accommodation pricing for Technoriti '26 delegates.",
+    : "Simple and transparent campus accommodation pricing for Technoriti '27 delegates.",
   className,
   id = "pricing-section",
 }) => {

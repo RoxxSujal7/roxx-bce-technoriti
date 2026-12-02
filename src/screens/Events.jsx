@@ -78,7 +78,7 @@ function Events() {
         <div className="Events">
             <TitleJumbotron
                 bigHeader={"Discover"}
-                bigHeaderCaps={"TECHNORITI '26"}
+                bigHeaderCaps={"TECHNORITI '27"}
                 subtitle={events_page_subtitle}
             />
 
@@ -232,7 +232,7 @@ function Events() {
                     >
                         <CurvedLensCarousel
                             slides={lensSlides}
-                            label="TECHNORITI '26"
+                            label="TECHNORITI '27"
                             bend={0.55}
                             background={isLight ? "#f4f1f8" : "#040208"}
                             ink={isLight ? "#14111a" : "#ffffff"}

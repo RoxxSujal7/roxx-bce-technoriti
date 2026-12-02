@@ -486,7 +486,7 @@ const Register = () => {
       <TitleJumbotron
         bigHeader="FESTIVAL"
         bigHeaderCaps="REGISTRATION"
-        subtitle="SLOT BOOKING FOR 29 ARENAS & CAMPUS ACCOMMODATION • 6–7 JAN 2027"
+        subtitle="SLOT BOOKING FOR 29 ARENAS & CAMPUS ACCOMMODATION • JAN 2027"
       />
 
       <Container className="py-5">
@@ -494,7 +494,7 @@ const Register = () => {
           <Col lg={10}>
             <Card className="registration-card p-4 p-md-5 rounded-4">
               <div className="card-header-badge mb-4">
-                <span className="badge bg-purple-glow px-3 py-2">SLOT BOOKING LIVE // 6–7 JAN 2027</span>
+                <span className="badge bg-purple-glow px-3 py-2">SLOT BOOKING LIVE // JAN 2027</span>
                 <h2 className="text-white fw-bold mt-2">Participant Registration Form</h2>
                 <p className="text-white-50 small mb-0">
                   Fill in your academic and delegation details. Official fee calculation is verified server-side on submission.
@@ -999,7 +999,7 @@ const Register = () => {
       >
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
-            ⚡ OFFICIAL UPI PAYMENT GATEWAY // TECHNORITI '26
+            ⚡ OFFICIAL UPI PAYMENT GATEWAY // TECHNORITI '27
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-4 text-white">

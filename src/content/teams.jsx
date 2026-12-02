@@ -1,4 +1,4 @@
-// Technoriti '26 - Official Leadership, Coordinators & Attribution Dataset
+// Technoriti '27 - Official Leadership, Coordinators & Attribution Dataset
 // Sourced from BCE Notice No. 2363 dated 28 September 2026 & institutional records
 
 import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.jpg';

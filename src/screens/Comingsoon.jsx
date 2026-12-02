@@ -10,7 +10,7 @@ function Comingsoon() {
                 <div className="empty_space_title1"></div>
                 <div className="col-1 col-lg-2"></div>
                 <div className="col-11 col-lg-4">
-                    <h1 className="topcoming">TECHNORITI '26 is</h1>
+                    <h1 className="topcoming">TECHNORITI '27 is</h1>
                 </div>
                 <div className="col d-none d-lg-block"> </div>
             </div>

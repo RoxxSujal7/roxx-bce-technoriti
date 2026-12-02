@@ -20,32 +20,21 @@ const Footer = () => {
         <div className="footer-main-row">
           {/* Column 1: Static Logo Wordmark & Institutional Legacy */}
           <div className="footer-col footer-brand-col">
-            <Link to="/" className="footer-brand-link" aria-label="Technoriti '26 Home">
-              <svg
-                className="footer-technoriti-logo"
-                viewBox="0 0 544 44"
-                fill="none"
-                xmlns="http://www.w3.org/2000/svg"
-                aria-hidden="true"
+            <Link to="/" className="footer-brand-link" aria-label="Technoriti '27 Home">
+              <span
+                className="footer-technoriti-wordmark"
+                style={{
+                  fontFamily: "'Poppins', sans-serif",
+                  fontWeight: 900,
+                  fontSize: "clamp(1.6rem, 2.2vw, 2rem)",
+                  letterSpacing: "0.06em",
+                  color: "var(--text)",
+                  lineHeight: 1.1,
+                  display: "inline-block",
+                }}
               >
-                {/* TECHNORITI */}
-                <path className="footer-wordmark-stroke" d="M 4 6 H 34 M 19 6 V 38" />
-                <path className="footer-wordmark-stroke" d="M 48 6 H 78 M 48 22 H 78 M 48 38 H 78" />
-                <path className="footer-wordmark-stroke" d="M 124 10 C 119 6 113 6 106 6 C 96 6 92 12 92 22 C 92 32 96 38 106 38 C 113 38 119 38 124 34" />
-                <path className="footer-wordmark-stroke" d="M 139 6 V 38 M 171 6 V 38 M 139 22 H 171" />
-                <path className="footer-wordmark-stroke" d="M 187 38 V 6 L 219 38 V 6" />
-                <circle className="footer-wordmark-stroke" cx="251" cy="22" r="16" />
-                <circle className="footer-wordmark-accent" cx="251" cy="22" r="3.8" />
-                <path className="footer-wordmark-stroke" d="M 283 6 H 304 C 313 6 316 10 316 14 C 316 18 313 22 304 22 H 283 M 299 22 L 315 38" />
-                <path className="footer-wordmark-stroke" d="M 332 6 V 38" />
-                <path className="footer-wordmark-stroke" d="M 346 6 H 376 M 361 6 V 38" />
-                <path className="footer-wordmark-stroke" d="M 390 6 V 38" />
-                {/* '26 */}
-                <path className="footer-wordmark-accent" d="M 420 4.5 C 423.5 4.5 424.5 7.5 421 12.5 L 419 12.5 C 420.2 9 419.5 7.5 418.5 6.5 Z" />
-                <path className="footer-wordmark-stroke" d="M 440 12 C 440 7 445 6 454 6 C 463 6 468 8 468 14 C 468 20 461 22 452 23 C 443 24 440 27 440 34 V 38 H 469" />
-                <path className="footer-wordmark-stroke" d="M 511 10 C 507 6 501 6 495 6 C 486 6 482 12 482 22 C 482 32 486 38 497 38 C 507 38 512 33 512 27 C 512 21 507 19 497 19 C 489 19 484 21 482 25" />
-                <circle className="footer-wordmark-dot" cx="528" cy="34.5" r="4" />
-              </svg>
+                TECHNORITI <span style={{ color: "var(--accent-soft)" }}>'27</span>
+              </span>
             </Link>
 
             <div className="footer-inst-info">
@@ -160,7 +149,7 @@ const Footer = () => {
       <div className="footer-halftone-bottom-wrap">
         <HalftoneWordmarkFooter
           as="div"
-          wordmark="Technoriti '26"
+          wordmark="Technoriti '27"
           label=""
           meta=""
           columns={[]}

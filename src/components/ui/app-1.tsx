@@ -492,7 +492,7 @@ export function App1({
                       <CardDescription>
                         {role === "coordinator"
                           ? "Registration status and verification progress in your assigned arenas"
-                          : "Live TECHNORITI '26 arenas sorted by registration demand"}
+                          : "Live TECHNORITI '27 arenas sorted by registration demand"}
                       </CardDescription>
                     </div>
                     {competitionsOverview.length > 5 && (

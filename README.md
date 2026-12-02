@@ -1,13 +1,13 @@
 # ROXX TECHNORITI
 
-> **Official web application for TECHNORITI '26 — the annual technical festival of Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur).**
+> **Official web application for TECHNORITI '27 — the annual technical festival of Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur).**
 > **Project Owner & Sole Contributor:** Sujal Kumar
 
 ---
 
 ## 1. Project Overview
 
-**ROXX TECHNORITI** is the full-stack web platform powering **TECHNORITI '26**, the flagship technical festival of Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur). Built with React 18, TypeScript, Tailwind CSS, Sass, Bootstrap 5, and Supabase (PostgreSQL + Edge Functions), it serves delegates, coordinators, faculty patrons, and festival administrators across mobile and desktop viewports.
+**ROXX TECHNORITI** is the full-stack web platform powering **TECHNORITI '27**, the flagship technical festival of Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur). Built with React 18, TypeScript, Tailwind CSS, Sass, Bootstrap 5, and Supabase (PostgreSQL + Edge Functions), it serves delegates, coordinators, faculty patrons, and festival administrators across mobile and desktop viewports.
 
 ---
 
@@ -255,7 +255,7 @@ Before deploying on Vercel:
 ## 10. Ownership, Identity & Credits
 
 - **Project Name:** ROXX TECHNORITI
-- **Festival Represented:** TECHNORITI '26
+- **Festival Represented:** TECHNORITI '27
 - **Hosting Institution:** Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur)
 - **Project Owner & Sole Contributor:** **Sujal Kumar**
-- **License:** Proprietary / All rights reserved by Sujal Kumar and BCE Bhagalpur for TECHNORITI '26.
+- **License:** Proprietary / All rights reserved by Sujal Kumar and BCE Bhagalpur for TECHNORITI '27.

@@ -42,10 +42,10 @@ const NavigationBar = () => {
             <Navbar variant={isLight ? "light" : "dark"} expand="md" className={colorChange ? 'navbar-main navbar_black' : 'navbar-main navbar_transparent'} fixed="top">
                 <Container fluid className="navbar-inner-container">
                     <Navbar.Brand href="#/" className="nav-item d-flex align-items-center" id="nav-logo">
-                        <img src={logo} className="navlogo me-2" alt="TECHNORITI '26 Logo" />
+                        <img src={logo} className="navlogo me-2" alt="TECHNORITI '27 Logo" />
                         <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.1" }}>
                             <span className="brand-title">
-                                TECHNORITI <span className="brand-year">'26</span>
+                                TECHNORITI <span className="brand-year">'27</span>
                             </span>
                             <span className="brand-subtitle">
                                 BCE BHAGALPUR

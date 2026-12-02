@@ -53,11 +53,11 @@ const ACCOMMODATION_FAQS = [
   },
   {
     id: "05",
-    title: "Can we arrive on 5 January evening ahead of day-1?",
+    title: "Can we arrive the evening before Day 1?",
     location: "EARLY CHECK-IN",
     answer: (
       <p>
-        Yes. If your train or bus arrives on 5 January evening, early check-in is supported by contacting
+        Yes. If your train or bus arrives the evening before Day 1, early check-in is supported by contacting
         Prof. Kumar Jyotiraditya (7004618331) or Prof. Sarika Kushwaha (7321018753) in advance.
       </p>
     ),
@@ -84,7 +84,7 @@ const Accommodation = () => {
               <span className="section-eyebrow text-purple">CHECK-IN PROTOCOL</span>
               <h4 className="text-white mb-3">Arrival & Document Verification</h4>
               <p className="text-white-50 mb-3">
-                Check-in opens on <strong>6 January 2027 at 6:00 AM</strong> at the Main Gate Reception Desk.
+                Check-in opens on <strong>Day 1 at 6:00 AM</strong> at the Main Gate Reception Desk.
                 Visiting teams may request early arrival check-in with prior notification to hostel coordinators.
               </p>
               <h6 className="text-white mb-2">Mandatory Documents Checklist:</h6>

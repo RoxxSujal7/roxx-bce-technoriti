@@ -27,10 +27,10 @@ const About = () => {
             </span>
           </div>
           <h2 className="notice-title">
-            Festival Leadership & Steering Committee // Technoriti '26
+            Festival Leadership & Steering Committee // Technoriti '27
           </h2>
           <p className="notice-dates text-purple mb-0">
-            Official Festival Dates: 6–7 January 2027 • Bhagalpur College of Engineering Campus
+            Festival Month: January 2027 • Bhagalpur College of Engineering Campus
           </p>
         </div>
 
@@ -49,7 +49,7 @@ const About = () => {
                 technological leadership and research excellence.
               </p>
               <p className="text-white-50 fs-6 mb-4">
-                <strong>TECHNORITI '26</strong> is East India’s premier inter-collegiate technical festival,
+                <strong>TECHNORITI '27</strong> is East India’s premier inter-collegiate technical festival,
                 bringing together over 1,500 innovators across robotics arenas, cyber forensics hackathons,
                 aerospace design, coding marathons, and core structural engineering competitions.
               </p>
@@ -100,7 +100,7 @@ const About = () => {
           <div className="text-center mb-5">
             <span className="section-eyebrow text-purple">GOVERNING BODY</span>
             <h2 className="display-6 fw-bold text-white">Institutional Patrons & Convenors</h2>
-            <p className="text-white-50">Under whose visionary guidance Technoriti '26 is orchestrated</p>
+            <p className="text-white-50">Under whose visionary guidance Technoriti '27 is orchestrated</p>
           </div>
 
           <Row className="gy-4">
@@ -166,7 +166,7 @@ const About = () => {
                   </div>
                 </div>
                 <p className="text-white-50 small mt-3 mb-0">
-                  Nurturing fundamental scientific inquiry, ethical leadership, and academic rigor to empower future engineers at TECHNORITI '26.
+                  Nurturing fundamental scientific inquiry, ethical leadership, and academic rigor to empower future engineers at TECHNORITI '27.
                 </p>
               </Card>
             </Col>
@@ -187,7 +187,7 @@ const About = () => {
                   </div>
                 </div>
                 <p className="text-white-50 small mt-3 mb-0">
-                  Driving technological breakthroughs, research endeavors, and student engineering innovations as Co-Patron of TECHNORITI '26.
+                  Driving technological breakthroughs, research endeavors, and student engineering innovations as Co-Patron of TECHNORITI '27.
                 </p>
               </Card>
             </Col>

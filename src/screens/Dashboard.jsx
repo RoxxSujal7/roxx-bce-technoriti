@@ -232,7 +232,7 @@ const Dashboard = () => {
       <TitleJumbotron
         bigHeader="DELEGATE"
         bigHeaderCaps="DASHBOARD"
-        subtitle="OFFICIAL PASSES, PAYMENT RECONCILIATION & PROFILE • TECHNORITI '26"
+        subtitle="OFFICIAL PASSES, PAYMENT RECONCILIATION & PROFILE • TECHNORITI '27"
       />
 
       <Container className="py-5">

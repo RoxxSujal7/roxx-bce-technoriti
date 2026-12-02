@@ -10,7 +10,7 @@ const Legal = () => {
       <TitleJumbotron
         bigHeader="INSTITUTIONAL"
         bigHeaderCaps="POLICIES"
-        subtitle="PRIVACY, VERIFICATION &amp; CONDUCT NOTICE • TECHNORITI '26"
+        subtitle="PRIVACY, VERIFICATION &amp; CONDUCT NOTICE • TECHNORITI '27"
       />
 
       <Container className="py-5">
