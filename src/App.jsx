@@ -120,7 +120,7 @@ function App() {
     <div className="App container-fluid appcont" >
       <div className="col appcol">
           <div className="row approw">
-          <TitleJumbotron bigHeader={"TECHNORITI"} bigHeaderCaps={"'26"} subtitle={homepage_subtitle} />
+          <TitleJumbotron bigHeader={"TECHNORITI"} bigHeaderCaps={"'26"} collegeLabel={"At Bhagalpur College Of Engineering"} subtitle={homepage_subtitle} />
           </div>
           <div className="row approw">
           <SliderSection />

@@ -17,10 +17,19 @@ const Title_Jumbotron = (props) => {
                     <h1 className='synergy_is_text'>
                         {props.bigHeader}
                         {props.bigHeaderCaps ? <span className='visually-hidden'> {props.bigHeaderCaps}</span> : null}
+                        {props.collegeLabel ? <span className='visually-hidden'> {props.collegeLabel}</span> : null}
                     </h1>
                 </div>
                 <div className="row back_dot" aria-hidden="true">
-                    <div className='back_dot_text'>{props.bigHeaderCaps}<span className='dot_color'>.</span></div>
+                    <div className="col-12 d-flex flex-column flex-md-row align-items-start align-items-md-end hero_title_row p-0">
+                        <div className='back_dot_text'>{props.bigHeaderCaps}<span className='dot_color'>.</span></div>
+                        {props.collegeLabel && (
+                            <div className='hero_college_block'>
+                                <span><span className='dot_color'>At</span> Bhagalpur College</span>
+                                <span>Of Engineering</span>
+                            </div>
+                        )}
+                    </div>
                 </div>
 
                 <div className="row intro_text">
