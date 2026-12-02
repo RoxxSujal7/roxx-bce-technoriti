@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useState, useId, useEffect, useRef } from "react";
+import { Suspense, lazy, useState, useId, useEffect, useRef } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -11,6 +11,8 @@ import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
+
+const AsteroidBeltPlanet = lazy(() => import("./asteroid-belt-planet"));
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -189,7 +191,7 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
     const togglePasswordVisibility = () => setShowPassword((prev) => !prev);
     return (
       <div className="grid w-full items-center gap-2">
-        {label && <Label htmlFor={id}>{label}</Label>}
+        {label && <Label htmlFor={id} className="text-white">{label}</Label>}
         <div className="relative">
           <Input id={id} type={showPassword ? "text" : "password"} className={cn("pe-10", className)} ref={ref} {...props} />
           <button
@@ -970,6 +972,35 @@ const defaultSignUpContent = {
   }
 };
 
+const MOBILE_SIGNIN_PLANET_PARAMS = {
+  center: [0.5, 0.94] as [number, number],
+  size: 0.52,
+};
+
+const TABLET_SIGNIN_PLANET_PARAMS = {
+  center: [0.5, 0.11] as [number, number],
+  size: 0.3,
+};
+
+const MOBILE_SIGNUP_PLANET_PARAMS = {
+  center: [0.5, 0.97] as [number, number],
+  size: 0.36,
+};
+
+const TABLET_SIGNUP_PLANET_PARAMS = {
+  center: [0.5, 0.08] as [number, number],
+  size: 0.22,
+};
+
+type ViewportTier = "mobile" | "tablet" | "desktop";
+
+function getViewportTier(): ViewportTier {
+  if (typeof window === "undefined") return "desktop";
+  if (window.matchMedia("(max-width: 767px)").matches) return "mobile";
+  if (window.matchMedia("(max-width: 1023px)").matches) return "tablet";
+  return "desktop";
+}
+
 export function AuthUI({
   signInContent = {},
   signUpContent = {},
@@ -979,10 +1010,24 @@ export function AuthUI({
   onAuthSuccess,
 }: AuthUIProps) {
   const [isSignIn, setIsSignIn] = useState(initialIsSignIn);
+  const [viewportTier, setViewportTier] = useState<ViewportTier>(getViewportTier);
 
   useEffect(() => {
     setIsSignIn(initialIsSignIn);
   }, [initialIsSignIn]);
+
+  useEffect(() => {
+    const mqMobile = window.matchMedia("(max-width: 767px)");
+    const mqTablet = window.matchMedia("(max-width: 1023px)");
+    const sync = () => setViewportTier(getViewportTier());
+    sync();
+    mqMobile.addEventListener("change", sync);
+    mqTablet.addEventListener("change", sync);
+    return () => {
+      mqMobile.removeEventListener("change", sync);
+      mqTablet.removeEventListener("change", sync);
+    };
+  }, []);
 
   const toggleForm = () => {
     if (onToggleMode) {
@@ -1002,36 +1047,43 @@ export function AuthUI({
   };
 
   const currentContent = isSignIn ? finalSignInContent : finalSignUpContent;
-  const safeBgSrc = currentContent.image.src.replace(/"/g, "%22");
+  const planetParams =
+    viewportTier === "mobile"
+      ? (isSignIn ? MOBILE_SIGNIN_PLANET_PARAMS : MOBILE_SIGNUP_PLANET_PARAMS)
+      : viewportTier === "tablet"
+      ? (isSignIn ? TABLET_SIGNIN_PLANET_PARAMS : TABLET_SIGNUP_PLANET_PARAMS)
+      : undefined;
 
   return (
-    <div className="w-full min-h-screen md:grid md:grid-cols-2">
+    <div className="dark relative isolate w-full min-h-screen overflow-hidden md:grid md:grid-cols-2">
+      <div className="absolute inset-0 z-0">
+        <Suspense fallback={null}>
+          <AsteroidBeltPlanet
+            height="100%"
+            className="h-full w-full"
+            interactive={true}
+            params={planetParams}
+          />
+        </Suspense>
+      </div>
       <style>{`
         input[type="password"]::-ms-reveal,
         input[type="password"]::-ms-clear {
           display: none;
         }
       `}</style>
-      <div className="flex min-h-screen items-center justify-center p-6 md:h-auto md:p-0 md:py-12">
-        <AuthFormContainer
-          isSignIn={isSignIn}
-          onToggle={toggleForm}
-          onBeforeOAuth={onBeforeOAuth}
-          onAuthSuccess={onAuthSuccess}
-        />
+      <div className="relative z-10 pointer-events-none flex min-h-screen items-center justify-center p-6 md:h-auto md:p-0 md:py-12">
+        <div className="w-full max-w-[350px] pointer-events-auto">
+          <AuthFormContainer
+            isSignIn={isSignIn}
+            onToggle={toggleForm}
+            onBeforeOAuth={onBeforeOAuth}
+            onAuthSuccess={onAuthSuccess}
+          />
+        </div>
       </div>
 
-      <div
-        className="hidden md:block relative bg-cover bg-center transition-all duration-500 ease-in-out"
-        style={{
-          backgroundImage: `url("${safeBgSrc}")`,
-          backgroundSize: "cover",
-          backgroundPosition: "center",
-          backgroundRepeat: "no-repeat"
-        }}
-        key={currentContent.image.src}
-      >
-        <div className="absolute inset-x-0 bottom-0 h-[140px] bg-gradient-to-t from-black via-black/60 to-transparent" />
+      <div className="hidden md:block relative z-10 pointer-events-none">
 
         <div className="relative z-10 flex h-full flex-col items-center justify-end p-6 pb-10">
           <blockquote className="space-y-3 text-center text-white max-w-lg">
