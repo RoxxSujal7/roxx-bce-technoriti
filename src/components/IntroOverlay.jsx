@@ -469,7 +469,7 @@ export function IntroOverlay({ disabled = false }) {
           >
             <path className="apostrophe-accent" d="M 6 4.5 C 9.5 4.5 10.5 7.5 7 12.5 L 5 12.5 C 6.2 9 5.5 7.5 4.5 6.5 Z" />
             <path className="wordmark-stroke glyph-11" d="M 26 12 C 26 7 31 6 40 6 C 49 6 54 8 54 14 C 54 20 47 22 38 23 C 29 24 26 27 26 34 V 38 H 55" />
-            <path className="wordmark-stroke glyph-12" d="M 68 6 H 98 L 76 38" />
+            <path className="wordmark-stroke glyph-12" pathLength="220" d="M 68 6 H 98 L 76 38" />
             <circle className="wordmark-dot" cx="114" cy="34.5" r="4" />
           </svg>
         </div>
