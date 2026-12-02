@@ -6,9 +6,11 @@ import { BsLinkedin } from "react-icons/bs";
 import { FaTwitter } from "react-icons/fa";
 import technoritiLogo from "../assets/technoriti-wordmark.png";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
+import { useTheme } from "../context/ThemeContext";
 import "./Footer.scss";
 
 const Footer = () => {
+  const { theme } = useTheme();
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -144,7 +146,11 @@ const Footer = () => {
           meta=""
           columns={[]}
           backToTop={false}
-          palette={{ background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }}
+          palette={
+            theme === "light"
+              ? { background: "#f7f5fa", ink: "#14111b", warm: "#BE00D7" }
+              : { background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }
+          }
           dotGap={6}
           radius={85}
           crop={0}

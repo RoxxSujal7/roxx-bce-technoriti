@@ -8,6 +8,7 @@ import CurvedLensCarousel from "../components/CurvedLensCarousel";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
+import { useTheme } from "../context/ThemeContext";
 import './Events.scss';
 
 const CATEGORIES = [
@@ -20,6 +21,7 @@ const CATEGORIES = [
 ];
 
 function Events() {
+    const { theme } = useTheme();
     const [selectedCategory, setSelectedCategory] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -233,8 +235,8 @@ function Events() {
                             slides={lensSlides}
                             label="TECHNORITI '26"
                             bend={0.55}
-                            background="#040208"
-                            ink="#ffffff"
+                            background={theme === "light" ? "#f0ecf5" : "#040208"}
+                            ink={theme === "light" ? "#14111b" : "#ffffff"}
                             height="100%"
                             onChange={(idx) => setCurrentIndex(idx)}
                         />

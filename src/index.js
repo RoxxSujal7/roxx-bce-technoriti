@@ -6,6 +6,7 @@ import { Routes, Route, HashRouter, useLocation } from 'react-router-dom';
 import NavigationBar from './components/Navbar';
 import Footer from './components/Footer';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 
 import "bootstrap/dist/css/bootstrap.min.css";
 import "bootstrap/dist/js/bootstrap.bundle.min";
@@ -34,7 +35,7 @@ function RouteFallback() {
     <div
       role="status"
       className="d-flex align-items-center justify-content-center"
-      style={{ minHeight: '60vh', backgroundColor: '#000000', color: '#ffffff' }}
+      style={{ minHeight: '60vh', backgroundColor: 'var(--bg)', color: 'var(--text)' }}
     >
       <span>Loading...</span>
     </div>
@@ -101,9 +102,11 @@ const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
     <HashRouter>
-      <AuthProvider>
-        <AppLayout />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <AppLayout />
+        </AuthProvider>
+      </ThemeProvider>
     </HashRouter>
   </React.StrictMode>
 );

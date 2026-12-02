@@ -3,7 +3,24 @@
 @tailwind utilities;
 
 :root,
+[data-theme="dark"],
 .dark {
+  color-scheme: dark;
+  /* Layer 1 & 2: Semantic Tokens (Dark = original look) */
+  --bg: #000000;
+  --surface: #141318;
+  --surface-2: #1d1a24;
+  --text: #ffffff;
+  --muted: rgba(255, 255, 255, 0.72);
+  --border: rgba(255, 255, 255, 0.16);
+  --accent: #BE00D7;
+  --accent-soft: #e879f9;
+  --accent-2: #00ffff;
+  --accent-contrast: #ffffff;
+  --glow: 0 0 16px rgba(190, 0, 215, 0.45);
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.65);
+
+  /* Tailwind / shadcn semantic aliases */
   --background: 0 0% 0%;
   --foreground: 0 0% 98%;
   --card: 0 0% 8%;
@@ -46,6 +63,42 @@
   --status-danger-bg: 0 65% 16%;
   --status-danger-fg: 0 92% 78%;
   --status-danger-border: 0 60% 34%;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f5fa;
+  --surface: #ffffff;
+  --surface-2: #ede9f5;
+  --text: #14111b;
+  --muted: #4a4458;
+  --border: rgba(20, 17, 27, 0.16);
+  --accent: #BE00D7;
+  --accent-soft: #8b00a0;
+  --accent-2: #006d77;
+  --accent-contrast: #ffffff;
+  --glow: 0 8px 24px rgba(20, 17, 27, 0.08);
+  --shadow-card: 0 10px 30px rgba(20, 17, 27, 0.08);
+
+  --background: 264 33% 97%;
+  --foreground: 258 24% 9%;
+  --card: 0 0% 100%;
+  --card-foreground: 258 24% 9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 258 24% 9%;
+  --primary: 293 100% 42%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 260 36% 94%;
+  --secondary-foreground: 258 24% 9%;
+  --muted: 260 36% 94%;
+  --muted-foreground: 258 13% 31%;
+  --accent: 260 36% 94%;
+  --accent-foreground: 258 24% 9%;
+  --destructive: 0 72% 45%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 258 16% 84%;
+  --input: 258 16% 80%;
+  --ring: 293 100% 42%;
 }
 
 .admin-theme-light {
@@ -171,11 +224,138 @@
 }
 
 body {
-  background-color: #000000;
-  color: #ffffff;
+  background-color: var(--bg);
+  color: var(--text);
   margin: 0;
   padding: 0;
   min-height: 100vh;
+}
+
+/* ==========================================================================
+   Light Mode Overrides (Bootstrap 5.2.1, Timeline, and Site Surfaces)
+   ========================================================================== */
+[data-theme="light"] .navbar-toggler-icon {
+  filter: invert(1);
+}
+
+[data-theme="light"] .form-control,
+[data-theme="light"] .form-select,
+[data-theme="light"] .dark-input {
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .form-control::placeholder,
+[data-theme="light"] .dark-input::placeholder {
+  color: var(--muted) !important;
+}
+
+[data-theme="light"] .modal-content {
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .btn-outline-light {
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .btn-outline-light:hover {
+  background-color: var(--surface-2) !important;
+  color: var(--text) !important;
+}
+
+[data-theme="light"] .text-white {
+  color: var(--text) !important;
+}
+
+[data-theme="light"] .text-muted {
+  color: var(--muted) !important;
+}
+
+/* Event Timeline light mode */
+[data-theme="light"] .technoriti-timeline-shell img[src*="/timeline/"] {
+  filter: invert(0.92) hue-rotate(180deg) saturate(1.15);
+}
+
+[data-theme="light"] .technoriti-timeline-shell .text-white\/70,
+[data-theme="light"] .technoriti-timeline-shell .text-white\/80 {
+  color: var(--muted) !important;
+}
+
+[data-theme="light"] .technoriti-timeline-shell .border-white\/10,
+[data-theme="light"] .technoriti-timeline-shell .border-white\/30 {
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .technoriti-timeline-shell button[aria-pressed="false"] {
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+}
+
+[data-theme="light"] .technoriti-timeline-shell button[aria-pressed="false"]:hover {
+  background-color: var(--surface-2) !important;
+  border-color: var(--accent) !important;
+}
+
+/* Dark-surface screens & components mapped to light tokens */
+[data-theme="light"] .Events,
+[data-theme="light"] .About,
+[data-theme="light"] .Accommodation,
+[data-theme="light"] .Sponsors,
+[data-theme="light"] .Teams,
+[data-theme="light"] .FaqPage,
+[data-theme="light"] .Contact,
+[data-theme="light"] .register-page-wrapper,
+[data-theme="light"] .big_side_heading,
+[data-theme="light"] .halo-featured-section {
+  background-color: var(--bg) !important;
+  color: var(--text) !important;
+}
+
+[data-theme="light"] .view-mode-selector,
+[data-theme="light"] .filter-pill,
+[data-theme="light"] .search-input-wrap input,
+[data-theme="light"] .registration-card,
+[data-theme="light"] .option-card,
+[data-theme="light"] .accard,
+[data-theme="light"] .card_outer_div,
+[data-theme="light"] .event-card-modern,
+[data-theme="light"] .btn-with-icon {
+  background-color: var(--surface) !important;
+  color: var(--text) !important;
+  border-color: var(--border) !important;
+  box-shadow: var(--shadow-card) !important;
+}
+
+[data-theme="light"] .filter-pill.active,
+[data-theme="light"] .view-mode-btn.active {
+  background-color: var(--accent) !important;
+  color: var(--accent-contrast) !important;
+  border-color: var(--accent) !important;
+}
+
+[data-theme="light"] .view-mode-btn:not(.active) {
+  color: var(--muted) !important;
+}
+
+[data-theme="light"] .cinematic-item-title,
+[data-theme="light"] .cinematic-item-desc,
+[data-theme="light"] .wrapper__heading,
+[data-theme="light"] .bs_heading_1,
+[data-theme="light"] .bs_heading_2,
+[data-theme="light"] .content_style,
+[data-theme="light"] .introtextpara {
+  color: var(--text) !important;
+}
+
+[data-theme="light"] .cinematic-item-num,
+[data-theme="light"] .cinematic-item-subtitle,
+[data-theme="light"] .events-count-badge {
+  color: var(--muted) !important;
 }
 
 .blur-xs {

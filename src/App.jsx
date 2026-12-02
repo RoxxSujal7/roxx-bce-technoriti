@@ -22,7 +22,7 @@ function HaloFeaturedShowcase() {
       <div className="container-fluid px-3 px-md-5">
         <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap" style={{ borderBottom: "1px solid rgba(255,255,255,0.1)", paddingBottom: "1.2rem" }}>
           <div>
-            <div style={{ color: "#e879f9", fontWeight: 700, letterSpacing: "3px", textTransform: "uppercase", fontSize: "0.85rem", marginBottom: "6px" }}>
+            <div style={{ color: "var(--accent-soft)", fontWeight: 700, letterSpacing: "3px", textTransform: "uppercase", fontSize: "0.85rem", marginBottom: "6px" }}>
               3D Interactive Showcase
             </div>
             <h2 className="wrapper__heading" style={{ margin: 0, fontSize: "clamp(2rem, 5vw, 3.5rem)" }}>
@@ -51,7 +51,7 @@ function HaloFeaturedShowcase() {
                 {activeArena?.subtitle && (
                   <div
                     style={{
-                      color: "#00ffff",
+                      color: "var(--accent-2)",
                       fontSize: "0.85rem",
                       fontWeight: 700,
                       letterSpacing: "3px",

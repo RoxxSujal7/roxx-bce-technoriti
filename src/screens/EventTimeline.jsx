@@ -113,7 +113,7 @@ function EventTimeline() {
           <div className="mt-14 pt-8 border-x-0 border-b-0 border-t border-solid border-white/10 flex flex-col sm:!flex-row items-center justify-between [gap:1rem]">
             <Link
               to="/events"
-              className="inline-flex items-center [gap:0.5rem] min-h-[44px] py-2 text-sm font-medium text-white/80 hover:text-[#00ffff] transition-colors duration-200 motion-reduce:transition-none no-underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9]"
+              className="inline-flex items-center [gap:0.5rem] min-h-[44px] py-2 text-sm font-medium text-[var(--text)] hover:text-[var(--accent-2)] transition-colors duration-200 motion-reduce:transition-none no-underline rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9]"
             >
               <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               Back to All 29 Arenas
