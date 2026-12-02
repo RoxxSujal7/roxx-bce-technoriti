@@ -1,7 +1,7 @@
 # ROXX TECHNORITI
 
-> **Official web application for TECHNORITI '27 — the annual technical festival of Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur).**
-> **Project Owner & Sole Contributor:** Sujal Kumar
+> **Official web application for TECHNORITI '27 (January 2027) — the annual technical festival of Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur).**
+> **Contributors:** Sujal Sah (`RoxxSujal7`), `mishra-aashu`
 
 ---
 
@@ -31,7 +31,7 @@
 | **Core Framework** | React `18.2.0`, React DOM `18.2.0`, Create React App (`react-scripts` `5.0.1`) |
 | **Language & Typings** | TypeScript (`4.9.5`), JavaScript ES2022 |
 | **Styling & UI Primitives** | Tailwind CSS (`3.1.8`), Sass (`1.54.9`), Bootstrap `5.2.1`, `react-bootstrap` `2.5.0`, `@shadcn/react` `0.3.1`, Radix UI |
-| **Animation & Visualization** | Framer Motion (`11.0.0`), Motion (`14.14.0`), Recharts (`2.15.4`), Canvas 2D API |
+| **Animation & Visualization** | Framer Motion (`11.0.0`), Motion (`14.14.0`), Three.js (`0.187.0`), Recharts (`2.15.4`), Canvas 2D API |
 | **Icons & Utilities** | Lucide React (`1.78.0`), React Icons (`4.4.0`), `clsx`, `tailwind-merge`, `class-variance-authority`, `qrcode` |
 | **Routing** | React Router DOM (`6.4.0`) with `HashRouter` and lazy-loaded route chunks |
 | **Backend & Security** | Supabase (`@supabase/supabase-js` `2.119.2`), PostgreSQL RLS migrations, Deno Edge Functions |
@@ -227,10 +227,10 @@ npx tsc --noEmit
 git diff --check
 
 # Production build bundle (CI=true mirrors Vercel)
-npm run build
+CI=true npm run build
 
 # Run unit and security tests
-npm test -- --watchAll=false
+CI=true npm test -- --watchAll=false
 ```
 
 ---
@@ -255,7 +255,7 @@ Before deploying on Vercel:
 ## 10. Ownership, Identity & Credits
 
 - **Project Name:** ROXX TECHNORITI
-- **Festival Represented:** TECHNORITI '27
+- **Festival Represented:** TECHNORITI '27 (January 2027)
 - **Hosting Institution:** Bhagalpur College of Engineering, Bhagalpur (BCE Bhagalpur)
-- **Project Owner & Sole Contributor:** **Sujal Kumar**
-- **License:** Proprietary / All rights reserved by Sujal Kumar and BCE Bhagalpur for TECHNORITI '27.
+- **Contributors:** Sujal Sah (`RoxxSujal7`), `mishra-aashu`
+- **License:** Proprietary / All rights reserved by BCE Bhagalpur for TECHNORITI '27.
