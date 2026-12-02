@@ -138,26 +138,13 @@ export const leadershipSections = [
     },
 ];
 
-export const hostelLogistics = [
-    {
-        content: 'Prof. Kumar Jyotiraditya',
-        name: 'Prof. Kumar Jyotiraditya',
-        role: 'Boys Hostel Logistics',
-        department: 'BCE Bhagalpur',
-        phone: '7004618331',
-        bio: 'Faculty Coordinator for accommodation & boys hostel logistics.',
-        img: '',
-    },
-    {
-        content: 'Prof. Sarika Kushwaha',
-        name: 'Prof. Sarika Kushwaha',
-        role: 'Girls Hostel Logistics',
-        department: 'BCE Bhagalpur',
-        phone: '7321018753',
-        bio: 'Faculty Coordinator for accommodation & girls hostel logistics.',
-        img: '',
-    },
-];
+export const digitalVision = {
+    title: 'THE PERSON BEHIND THE DIGITAL VISION',
+    name: 'Sujal Kumar',
+    department: 'Electronics and Communication Engineering (ECE)',
+    batch: '2024–2028',
+    institution: 'Bhagalpur College of Engineering'
+};
 
 export const teams = [
     {

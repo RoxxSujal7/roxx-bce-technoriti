@@ -56,44 +56,63 @@
     }
 }
 
+.digital-vision-name {
+    font-size: calc(1.375rem + 1.5vw);
+    font-weight: 500;
+    line-height: 1.2;
+    margin-top: 0;
+    margin-bottom: 0.5rem;
+
+    @media (min-width: 1200px) {
+        font-size: 2.5rem;
+    }
+}
+
 .team-leader-grid {
     display: grid;
     gap: 1.25rem;
     width: 100%;
 
     &--featured {
-        grid-template-columns: minmax(0, 560px);
-        justify-content: start;
+        --member-photo: 200px;
+        grid-template-columns: minmax(0, 1fr);
+        justify-items: center;
+
+        @media (max-width: 1199px) {
+            --member-photo: 170px;
+        }
+
+        @media (max-width: 767px) {
+            --member-photo: 128px;
+        }
     }
 
     &--prominent {
+        --member-photo: 150px;
         grid-template-columns: repeat(2, minmax(0, 1fr));
 
+        @media (max-width: 1199px) {
+            --member-photo: 128px;
+        }
+
         @media (max-width: 767px) {
+            --member-photo: 104px;
             grid-template-columns: minmax(0, 1fr);
         }
     }
 
-    &--secondary {
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-
-        @media (max-width: 991px) {
-            grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-
-        @media (max-width: 575px) {
-            grid-template-columns: minmax(0, 1fr);
-        }
-    }
-
+    &--secondary,
     &--grid {
+        --member-photo: 150px;
         grid-template-columns: repeat(3, minmax(0, 1fr));
 
-        @media (max-width: 991px) {
+        @media (max-width: 1199px) {
+            --member-photo: 128px;
             grid-template-columns: repeat(2, minmax(0, 1fr));
         }
 
-        @media (max-width: 575px) {
+        @media (max-width: 767px) {
+            --member-photo: 104px;
             grid-template-columns: minmax(0, 1fr);
         }
     }
@@ -102,7 +121,7 @@
 .team-leader-card {
     display: flex;
     align-items: center;
-    gap: 1.15rem;
+    gap: 1.25rem;
     padding: 1.25rem 1.35rem;
     border-radius: 16px;
     background: var(--surface, rgba(255, 255, 255, 0.04));
@@ -111,7 +130,10 @@
     min-width: 0;
 
     &--featured {
-        padding: 1.5rem 1.75rem;
+        width: fit-content;
+        max-width: min(100%, 640px);
+        margin-inline: auto;
+        padding: 1.5rem 1.85rem;
         border-color: var(--accent, currentColor);
     }
 
@@ -123,27 +145,44 @@
         flex-direction: column;
         align-items: flex-start;
         padding: 1.1rem 1.15rem;
+
+        &--featured {
+            width: 100%;
+        }
     }
 }
 
 .team-leader-portrait-wrap {
     flex-shrink: 0;
-    width: 88px;
-    height: 88px;
-    border-radius: 14px;
+    width: var(--member-photo, 96px);
+    height: var(--member-photo, 96px);
+    aspect-ratio: 1 / 1;
+    border-radius: 16px;
     overflow: hidden;
     border: 1px solid var(--border, rgba(255, 255, 255, 0.2));
-
-    .team-leader-card--featured & {
-        width: 108px;
-        height: 108px;
-    }
 }
 
 .team-leader-portrait {
     width: 100%;
     height: 100%;
     object-fit: cover;
+    object-position: top center;
+    display: block;
+}
+
+.team-leader-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--surface-2, rgba(255, 255, 255, 0.06));
+    color: var(--muted, rgba(255, 255, 255, 0.45));
+}
+
+.team-leader-silhouette {
+    width: 52%;
+    height: 52%;
     display: block;
 }
 
@@ -155,28 +194,52 @@
 .team-leader-name {
     font-family: 'Poppins', sans-serif;
     font-weight: 700;
-    font-size: 1.1rem;
+    font-size: 1.375rem;
     line-height: 1.3;
-    margin: 0 0 0.3rem 0;
+    margin: 0 0 0.35rem 0;
     color: var(--text, currentColor);
     overflow-wrap: anywhere;
 
     .team-leader-card--featured & {
-        font-size: 1.35rem;
+        font-size: 1.75rem;
     }
 
-    .team-leader-card--prominent & {
-        font-size: 1.2rem;
+    @media (max-width: 767px) {
+        font-size: 1.15rem;
+
+        .team-leader-card--featured & {
+            font-size: 1.35rem;
+        }
     }
 }
 
 .team-leader-designation {
-    font-size: 0.9rem;
+    font-size: 0.95rem;
     line-height: 1.45;
     margin: 0;
     color: var(--muted, currentColor);
     opacity: 0.85;
     overflow-wrap: anywhere;
+
+    .team-leader-card--featured & {
+        font-size: 1rem;
+    }
+
+    @media (max-width: 767px) {
+        font-size: 0.85rem;
+
+        .team-leader-card--featured & {
+            font-size: 0.9rem;
+        }
+    }
+}
+
+.team-notice-attribution {
+    font-size: 0.85rem;
+    line-height: 1.5;
+    margin: 0;
+    color: var(--muted, currentColor);
+    opacity: 0.78;
 }
 
 .team-notice-attribution {
