@@ -40,6 +40,24 @@ jest.mock('./lib/supabaseClient', () => {
   };
 });
 
+jest.mock('./components/ui/asteroid-belt-planet', () => function AsteroidBeltPlanetStub() {
+  return <div data-testid="asteroid-belt-planet-stub" />;
+});
+
+jest.mock('framer-motion', () => {
+  const mockReact = require('react');
+  const actual = jest.requireActual('framer-motion');
+  const stripMotionProps = ({ initial, animate, exit, transition, variants, whileHover, whileTap, layout, ...rest }) => rest;
+  return {
+    __esModule: true,
+    ...actual,
+    AnimatePresence: ({ children }) => mockReact.createElement(mockReact.Fragment, null, children),
+    motion: new Proxy({}, {
+      get: (_, tag) => ({ children, ...props }) => mockReact.createElement(tag, stripMotionProps(props), children),
+    }),
+  };
+});
+
 beforeEach(() => {
   if (typeof window !== 'undefined') {
     Object.defineProperty(window, 'matchMedia', {
@@ -72,13 +90,24 @@ beforeAll(() => {
 });
 
 describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () => {
+  const fillDelegateStepAndAdvance = async ({ fullName = 'Test User', rollNumber = '24103123001' } = {}) => {
+    fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: fullName } });
+    fireEvent.change(screen.getByPlaceholderText(/24103123001/i), { target: { value: rollNumber } });
+    fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
+    fireEvent.change(screen.getByLabelText(/College \/ University Name/i), { target: { value: 'Bhagalpur College of Engineering, Bhagalpur' } });
+    fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/02 \/\/ Arena Selection/i);
+  };
+
   afterEach(() => {
     supabaseClientModule.__resetMockSupabase?.();
     sessionStorage.clear();
     jest.restoreAllMocks();
   });
 
-  test('Register refuses offline submission when backend is not configured (never fakes verification)', () => {
+  test('Register refuses offline submission when backend is not configured (never fakes verification)', async () => {
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction');
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: false,
       loading: false,
@@ -97,16 +126,16 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
 
-    fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: 'Test User' } });
-    fireEvent.change(screen.getByPlaceholderText(/24103123001/i), { target: { value: '24103123001' } });
-    fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
-    fireEvent.change(screen.getByPlaceholderText(/Bhagalpur College of Engineering/i), { target: { value: 'BCE Bhagalpur' } });
-    fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
+    await fillDelegateStepAndAdvance();
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    const submitBtn = await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i });
+    fireEvent.click(submitBtn);
 
     expect(screen.getByRole('alert')).toHaveTextContent(/Backend service is not configured/i);
     expect(screen.queryByAltText('UPI Payment QR Code')).not.toBeInTheDocument();
+    expect(callEdgeSpy).not.toHaveBeenCalled();
   });
 
   test('Register sends no client price/role fields, generates offline QR without external QR API, enforces 12-digit UTR, and sets PENDING VERIFICATION', async () => {
@@ -161,20 +190,21 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
 
+    await fillDelegateStepAndAdvance();
+
     // Dynamic team size range respects Nukkad (6-15) rules
     fireEvent.change(screen.getByDisplayValue(/RoboWar/i), { target: { value: 'nukkad' } });
     const teamSelect = screen.getByDisplayValue(/6 Members/i);
     expect(teamSelect).toBeInTheDocument();
 
-    // Switch back to RoboWar & fill form
+    // Switch back to RoboWar & advance to Step 3 -> Step 4
     fireEvent.change(screen.getByDisplayValue(/Nukkad/i), { target: { value: 'robowar' } });
-    fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: 'Test User' } });
-    fireEvent.change(screen.getByPlaceholderText(/24103123001/i), { target: { value: '24103123001' } });
-    fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
-    fireEvent.change(screen.getByPlaceholderText(/Bhagalpur College of Engineering/i), { target: { value: 'BCE Bhagalpur' } });
-    fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
 
-    fireEvent.click(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
+    const submitBtn = await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i });
+    fireEvent.click(submitBtn);
 
     await waitFor(() => {
       expect(screen.getByText('TR26-SERVER99')).toBeInTheDocument();
@@ -1077,7 +1107,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       });
     }
 
-    // 6. Entry points exist in Navbar, Footer, and #/signin
+    // 6. Entry points exist in Footer and #/signin (Navbar Admin Login link was removed in commit a91e4b3)
     AuthContext.useAuth.mockReturnValue(baseAuth);
     rerender(
       <MemoryRouter>
@@ -1087,7 +1117,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     const adminLoginLinks = screen.getAllByRole('link', { name: /Admin Login/i });
-    expect(adminLoginLinks.length).toBeGreaterThanOrEqual(3);
+    expect(adminLoginLinks.length).toBeGreaterThanOrEqual(2);
   });
 
   test('AuthProvider resolves missing profile fail-closed as profileLoadError without infinite spinner, and Admin blocks sole-factor removal in UI', async () => {
@@ -1428,18 +1458,19 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
 
-    // Pre-selected from URL query params
+    // Step 1 -> Step 2: verify ?arena=hackathon pre-selection
+    await fillDelegateStepAndAdvance({ fullName: 'Deep Link Delegate', rollNumber: '24103123999' });
     expect(screen.getByDisplayValue(/Hackathon/i)).toBeInTheDocument();
+
+    // Step 2 -> Step 3: verify ?plan=both pre-selection, then Step 4 and submit
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
     const bothRadio = document.querySelector('input[name="accommodation"][value="both"]');
     expect(bothRadio?.checked).toBe(true);
 
-    fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: 'Deep Link Delegate' } });
-    fireEvent.change(screen.getByPlaceholderText(/24103123001/i), { target: { value: '24103123999' } });
-    fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
-    fireEvent.change(screen.getByPlaceholderText(/Bhagalpur College of Engineering/i), { target: { value: 'BCE Bhagalpur' } });
-    fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    const submitBtn = await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i });
+    fireEvent.click(submitBtn);
 
     expect(await screen.findByText('TR26-UNCONF01')).toBeInTheDocument();
     expect(screen.queryByAltText('UPI Payment QR Code')).not.toBeInTheDocument();
