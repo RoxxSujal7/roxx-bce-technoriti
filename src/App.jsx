@@ -124,7 +124,7 @@ function App() {
             <HaloFeaturedShowcase />
           </ThemedGravityStars>
 
-          <ThemedGravityStars count={180}>
+          <ThemedGravityStars count={180} className="overflow-clip">
             <div className="row approw about_us_section">
             <BigSideHeading
               heading1="About"
