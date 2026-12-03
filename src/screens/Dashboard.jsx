@@ -6,6 +6,7 @@ import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
 import { callEdgeFunction, supabase, UPI_CONFIG } from '../lib/supabaseClient';
 import './Register.scss';
 
@@ -55,6 +56,7 @@ const Dashboard = () => {
     branch: '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const [isOtherCollege, setIsOtherCollege] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [profileError, setProfileError] = useState('');
 
@@ -84,13 +86,15 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (profile) {
+      const collegeVal = profile.college || '';
       setProfileForm({
         full_name: profile.full_name || '',
         roll_number: profile.roll_number || '',
         phone: profile.phone || '',
-        college: profile.college || '',
+        college: collegeVal,
         branch: profile.branch || '',
       });
+      setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
     }
   }, [profile]);
 
@@ -298,11 +302,34 @@ const Dashboard = () => {
                   </Form.Group>
                   <Form.Group controlId="dash-college" className="mb-2">
                     <Form.Label className="text-white-50 small">College</Form.Label>
-                    <Form.Control
+                    <Form.Select
+                      aria-label="College"
                       className="dark-input"
-                      value={profileForm.college}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, college: e.target.value }))}
-                    />
+                      value={isOtherCollege ? OTHER_COLLEGE : profileForm.college}
+                      onChange={(e) => {
+                        const other = e.target.value === OTHER_COLLEGE;
+                        setIsOtherCollege(other);
+                        setProfileForm((p) => ({ ...p, college: other ? '' : e.target.value }));
+                      }}
+                    >
+                      <option value="">Select college</option>
+                      {biharEngineeringColleges.map((name) => (
+                        <option key={name} value={name}>{name}</option>
+                      ))}
+                      <option value={OTHER_COLLEGE}>Other (enter manually)</option>
+                    </Form.Select>
+                    {isOtherCollege && (
+                      <div className="mt-2">
+                        <Form.Control
+                          id="dash-college-other"
+                          aria-label="Enter college name"
+                          placeholder="Enter college name"
+                          className="dark-input"
+                          value={profileForm.college}
+                          onChange={(e) => setProfileForm((p) => ({ ...p, college: e.target.value }))}
+                        />
+                      </div>
+                    )}
                   </Form.Group>
                   <Form.Group controlId="dash-branch" className="mb-3">
                     <Form.Label className="text-white-50 small">Branch</Form.Label>
