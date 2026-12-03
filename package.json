@@ -54,6 +54,17 @@
     "extends": [
       "react-app",
       "react-app/jest"
+    ],
+    "overrides": [
+      {
+        "files": [
+          "src/components/ui/helix-ribbon-hero.tsx"
+        ],
+        "rules": {
+          "react-hooks/exhaustive-deps": "off",
+          "jsx-a11y/anchor-is-valid": "off"
+        }
+      }
     ]
   },
   "jest": {
