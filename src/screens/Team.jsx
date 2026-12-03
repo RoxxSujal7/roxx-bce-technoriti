@@ -45,6 +45,7 @@ const Teams = () => {
                             title="Leadership"
                             meta="TECHNORITI '27"
                             description={team_page_subtitle}
+                            captionLines={4}
                             backgroundColor="var(--site-bg, #000000)"
                             textColor="var(--site-fg, #ffffff)"
                             mutedColor="var(--site-fg-muted, rgba(255, 255, 255, 0.65))"
