@@ -60,6 +60,12 @@ module.exports = {
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },
+      aspectRatio: {
+        '4/5': '4 / 5',
+      },
+      zIndex: {
+        60: '60',
+      },
     },
   },
   plugins: [],
