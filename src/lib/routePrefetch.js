@@ -5,6 +5,7 @@ const routeLoaders = {
   '/accommodation': () => import('../screens/Accommodation'),
   '/sponsors': () => import('../screens/Sponsors'),
   '/team': () => import('../screens/Team'),
+  '/developers': () => import('../screens/Developers'),
   '/faq': () => import('../screens/FaqPage'),
   '/contact': () => import('../screens/Contact'),
   '/policies': () => import('../screens/Legal'),

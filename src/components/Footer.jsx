@@ -83,6 +83,7 @@ const Footer = () => {
               <li><Link to="/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleFooterNavClick("/accommodation")}>Campus Accommodation</Link></li>
               <li><Link to="/sponsors" {...prefetchProps("/sponsors")} onClick={() => handleFooterNavClick("/sponsors")}>Sponsors & Partners</Link></li>
               <li><Link to="/team" {...prefetchProps("/team")} onClick={() => handleFooterNavClick("/team")}>Steering Committee</Link></li>
+              <li><Link to="/developers" {...prefetchProps("/developers")} onClick={() => handleFooterNavClick("/developers")}>Developers</Link></li>
             </ul>
           </div>
 

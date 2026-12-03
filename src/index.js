@@ -19,6 +19,7 @@ import { getRouteLoader, scheduleIdleRoutePrefetch } from './lib/routePrefetch';
 const Events = lazy(getRouteLoader('/events'));
 const EventTimeline = lazy(getRouteLoader('/events/timeline'));
 const Team = lazy(getRouteLoader('/team'));
+const Developers = lazy(getRouteLoader('/developers'));
 const Auth = lazy(getRouteLoader('/signin'));
 const About = lazy(getRouteLoader('/about'));
 const Accommodation = lazy(getRouteLoader('/accommodation'));
@@ -105,6 +106,7 @@ function AppLayout() {
                 <Route path="/accommodation" element={<Accommodation />} />
                 <Route path="/sponsors" element={<Sponsors />} />
                 <Route path="/team" element={<Team />} />
+                <Route path="/developers" element={<Developers />} />
                 <Route path="/faq" element={<FaqPage />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/policies" element={<Legal />} />
