@@ -93,6 +93,7 @@ const NavigationBar = () => {
                             <Nav.Link href="#/" onClick={closeMenu} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
                             <Nav.Link href="#/events" onClick={closeMenu} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
                             <Nav.Link href="#/accommodation" onClick={closeMenu} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
+                            <Nav.Link href="#/downloads" onClick={closeMenu} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
                             <Nav.Link href="#/team" onClick={closeMenu} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
                             <Nav.Link href={session ? "#/register" : "#/signup"} onClick={closeMenu} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
                             {!session && <Nav.Link href="#/signin" onClick={closeMenu} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}

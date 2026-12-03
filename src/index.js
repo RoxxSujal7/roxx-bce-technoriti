@@ -29,6 +29,7 @@ const Dashboard = lazy(() => import('./screens/Dashboard'));
 const Admin = lazy(() => import('./screens/Admin'));
 const AdminLogin = lazy(() => import('./screens/AdminLogin'));
 const Legal = lazy(() => import('./screens/Legal'));
+const Downloads = lazy(() => import('./screens/Downloads'));
 
 const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 
@@ -94,6 +95,7 @@ function AppLayout() {
               <Route path="/faq" element={<FaqPage />} />
               <Route path="/contact" element={<Contact />} />
               <Route path="/policies" element={<Legal />} />
+              <Route path="/downloads" element={<Downloads />} />
               <Route path="/register" element={<Register />} />
               <Route path="/signin" element={<Auth />} />
               <Route path="/signup" element={<Auth />} />
