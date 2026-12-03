@@ -122,44 +122,44 @@ const THEME_PRESETS = {
   light: {
     bgHex: '#faf8fc',
     fadeRgb: '250, 248, 252',
-    trailFadeAlpha: 0.019,
-    glowRgb: '232, 130, 248',
-    glowMultiplier: 0.036,
-    glowMax: 0.085,
-    auraRgb: '236, 142, 250',
-    auraAlpha: 0.065,
-    bottomMistAlpha: 0.34,
+    trailFadeAlpha: 0.013,
+    glowRgb: '168, 0, 212',
+    glowMultiplier: 0.11,
+    glowMax: 0.24,
+    auraRgb: '162, 0, 208',
+    auraAlpha: 0.14,
+    bottomMistAlpha: 0.28,
     palette: [
-      { r: 241, g: 180, b: 251, alpha: 0.14 },
-      { r: 235, g: 146, b: 249, alpha: 0.18 },
-      { r: 224, g: 112, b: 245, alpha: 0.22 },
-      { r: 245, g: 198, b: 253, alpha: 0.12 },
-      { r: 214, g: 94, b: 239, alpha: 0.24 },
+      { r: 98, g: 0, b: 148, alpha: 0.36 },
+      { r: 138, g: 0, b: 196, alpha: 0.42 },
+      { r: 176, g: 0, b: 224, alpha: 0.48 },
+      { r: 118, g: 14, b: 176, alpha: 0.34 },
+      { r: 210, g: 16, b: 245, alpha: 0.50 },
     ],
   },
   dark: {
     bgHex: '#000000',
     fadeRgb: '0, 0, 0',
-    trailFadeAlpha: 0.021,
-    glowRgb: '185, 28, 224',
-    glowMultiplier: 0.048,
-    glowMax: 0.11,
-    auraRgb: '190, 0, 215',
-    auraAlpha: 0.095,
-    bottomMistAlpha: 0.38,
+    trailFadeAlpha: 0.015,
+    glowRgb: '198, 0, 240',
+    glowMultiplier: 0.095,
+    glowMax: 0.22,
+    auraRgb: '204, 0, 245',
+    auraAlpha: 0.15,
+    bottomMistAlpha: 0.34,
     palette: [
-      { r: 108, g: 22, b: 158, alpha: 0.18 },
-      { r: 148, g: 30, b: 198, alpha: 0.22 },
-      { r: 190, g: 0, b: 215, alpha: 0.26 },
-      { r: 124, g: 58, b: 214, alpha: 0.16 },
-      { r: 222, g: 82, b: 242, alpha: 0.28 },
+      { r: 112, g: 0, b: 168, alpha: 0.32 },
+      { r: 154, g: 0, b: 214, alpha: 0.38 },
+      { r: 196, g: 0, b: 235, alpha: 0.44 },
+      { r: 132, g: 16, b: 198, alpha: 0.30 },
+      { r: 232, g: 24, b: 255, alpha: 0.48 },
     ],
   },
 };
 
 const FLOW_CONFIG = {
-  baseLineWidth: 0.35,
-  colorIntensity: 1.45,
+  baseLineWidth: 0.58,
+  colorIntensity: 1.75,
   flowSpeed: 1.25,
   cursorForce: 1.5,
 };
@@ -529,7 +529,7 @@ export default function FlowFieldCanvas({ className = 'hero-flow-canvas' }) {
       const palette = preset.palette;
       for (let c = 0; c < palette.length; c++) {
         const pal = palette[c];
-        const effectiveAlpha = Math.min(0.48, pal.alpha * FLOW_CONFIG.colorIntensity);
+        const effectiveAlpha = Math.min(0.78, pal.alpha * FLOW_CONFIG.colorIntensity);
         ctx.strokeStyle = `rgba(${pal.r}, ${pal.g}, ${pal.b}, ${effectiveAlpha.toFixed(3)})`;
         ctx.lineWidth = FLOW_CONFIG.baseLineWidth;
         ctx.beginPath();
