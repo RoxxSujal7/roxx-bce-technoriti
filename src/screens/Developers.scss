@@ -1,0 +1,26 @@
+.developers-page {
+  background-color: var(--site-bg, #000000);
+  color: var(--site-fg, #ffffff);
+
+  /* === Site-Navbar Override Block (Measured real heights: 320px/390px = 59px, 768px = 61px, 1440px = 62.61px) ===
+     Remove this block and set height="100svh" in Developers.tsx to re-enable .hrh-nav. */
+  --dev-nav-h: 59px;
+
+  @media (min-width: 768px) {
+    --dev-nav-h: 61px;
+  }
+
+  @media (min-width: 992px) {
+    --dev-nav-h: 63px;
+  }
+
+  .hrh-nav {
+    display: none;
+  }
+
+  .hrh-stage {
+    top: var(--dev-nav-h);
+    height: calc(100svh - var(--dev-nav-h)) !important;
+  }
+  /* === End Site-Navbar Override Block === */
+}
