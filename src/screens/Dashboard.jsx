@@ -714,7 +714,7 @@ const Dashboard = () => {
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
                 {/* Join Team by Code / Invite Link */}
-                <div className="p-3 rounded-3 border border-secondary mb-4 dashboard-reg-card">
+                <div className="p-3 p-sm-4 mb-4 dashboard-reg-card">
                   <Form onSubmit={handleJoinByCode} className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div className="small text-white-75">
                       <div className="d-flex align-items-center gap-2">
@@ -732,7 +732,7 @@ const Dashboard = () => {
                         aria-label="Team invite code"
                         placeholder="Enter team code (e.g. TR27-...)"
                         className="dark-input"
-                        style={{ minHeight: '36px', padding: '6px 12px' }}
+                        style={{ minHeight: '38px', padding: '6px 14px' }}
                         value={joinCodeInput}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                       />
@@ -755,7 +755,7 @@ const Dashboard = () => {
                 {loadingData ? (
                   <p className="text-white-50 small">Loading your registrations...</p>
                 ) : registrations.length === 0 && joinedRegistrations.length === 0 ? (
-                  <div className="text-center py-5 border border-secondary rounded-3">
+                  <div className="text-center py-5 dashboard-reg-card">
                     <p className="text-white-50 mb-3">You have not registered for any arenas yet.</p>
                     <Link to="/register" className="btn btn-purple btn-sm px-4">
                       Register Now
@@ -771,7 +771,7 @@ const Dashboard = () => {
                       const occupiedSlots = 1 + members.length;
 
                       return (
-                        <div key={reg.id} className="p-3 rounded-3 border border-secondary dashboard-reg-card">
+                        <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
                           <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                             <div className="d-flex align-items-center flex-wrap gap-2">
                               <span className="badge bg-purple-glow">{reg.pass_code}</span>
@@ -905,7 +905,7 @@ const Dashboard = () => {
                         reg.member_id &&
                         (joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'REJECTED');
                       return (
-                        <div key={`joined-${reg.id}`} className="p-3 rounded-3 border border-secondary dashboard-reg-card">
+                        <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
                           <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                             <div className="d-flex align-items-center flex-wrap gap-2">
                               <span className="badge bg-purple-glow">{reg.pass_code}</span>
