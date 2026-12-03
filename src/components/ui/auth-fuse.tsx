@@ -413,7 +413,7 @@ export function SignInForm({
       return;
     }
     if (!configured || !supabase) {
-      setErrorMsg("Authentication backend is not configured (.env missing Supabase settings).");
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
     if (!cleanEmail || !password) {
@@ -567,7 +567,7 @@ function SignUpForm({
       return;
     }
     if (!configured || !supabase) {
-      setErrorMsg("Authentication backend is not configured (.env missing Supabase settings).");
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
     setSubmitting(true);
@@ -714,7 +714,7 @@ export function RecoveryRequestForm({
     setErrorMsg(null);
     setStatusMsg(null);
     if (!configured || !supabase) {
-      setErrorMsg("Authentication backend is not configured (.env missing Supabase settings).");
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
     setSubmitting(true);
@@ -809,7 +809,7 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
       return;
     }
     if (!supabase) {
-      setErrorMsg("Authentication backend is not configured (.env missing Supabase settings).");
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
     setSubmitting(true);
@@ -1007,7 +1007,7 @@ function AuthFormContainer({
   const handleGoogleSignIn = async () => {
     setOauthError(null);
     if (!configured || !supabase) {
-      setOauthError("Authentication backend is not configured (.env missing Supabase settings).");
+      setOauthError("Authentication service is currently unavailable. Please try again later.");
       return;
     }
     onBeforeOAuth?.();

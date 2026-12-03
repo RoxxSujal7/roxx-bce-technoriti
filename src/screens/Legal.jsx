@@ -18,12 +18,12 @@ const Legal = () => {
           <Card className="registration-card p-4 p-md-5 rounded-4">
             <h2 className="h5 text-purple fw-bold mb-3">01 // Participant Data &amp; Privacy Notice</h2>
             <p className="text-white-75 small mb-2">
-              TECHNORITI &apos;26 (Bhagalpur College of Engineering, Sabour, Bhagalpur, Bihar 813210) collects delegate account
+              TECHNORITI &apos;27 (Bhagalpur College of Engineering, Sabour, Bhagalpur, Bihar 813210) collects delegate account
               credentials, college/roll details, contact phone numbers, competition selections, and 12-digit UPI UTR references
               solely for event registration, pass issuance, on-campus verification, and competition coordination.
             </p>
             <p className="text-white-75 small mb-0">
-              Authentication and role-based access are enforced via Supabase Auth and PostgreSQL Row-Level Security. Assigned competition
+              Authentication and role-based access are strictly enforced on the server. Assigned competition
               coordinators can view non-financial participant rosters only for their assigned arenas.
             </p>
           </Card>
@@ -31,7 +31,7 @@ const Legal = () => {
           <Card className="registration-card p-4 p-md-5 rounded-4">
             <h2 className="h5 text-purple fw-bold mb-3">02 // Payment Verification &amp; Institutional Settlement</h2>
             <p className="text-white-75 small mb-2">
-              All registration totals are computed authoritatively on the server from live PostgreSQL fee and accommodation catalogs.
+              All registration totals are computed authoritatively on the server from official fee and accommodation schedules.
               UPI payments are settled directly to the official BCE Bhagalpur VPA and require manual UTR reconciliation by the
               authorized Accounts Desk before an official pass moves to VERIFIED status.
             </p>

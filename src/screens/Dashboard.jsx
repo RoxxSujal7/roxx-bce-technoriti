@@ -238,9 +238,9 @@ const Dashboard = () => {
       <Container className="py-5">
         {!configured ? (
           <Card className="registration-card p-4 rounded-4 text-center">
-            <h4 className="text-white">Backend Not Configured</h4>
+            <h4 className="text-white">Service Temporarily Unavailable</h4>
             <p className="text-white-50 small mb-0">
-              Configure <code>REACT_APP_SUPABASE_URL</code> and <code>REACT_APP_SUPABASE_ANON_KEY</code> in your environment.
+              Account services are currently offline. Please try again shortly.
             </p>
           </Card>
         ) : (

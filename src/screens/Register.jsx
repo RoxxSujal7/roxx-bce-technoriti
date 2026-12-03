@@ -380,7 +380,7 @@ const Register = () => {
     }
 
     if (!configured) {
-      setFormError('Backend service is not configured (.env missing Supabase URL/Key). Registration cannot be persisted without backend connection.');
+      setFormError('Backend service is not configured. Registration cannot be completed right now.');
       return;
     }
 

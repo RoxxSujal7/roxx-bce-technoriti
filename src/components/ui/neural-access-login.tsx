@@ -1,6 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, Lock, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
 import {
   GoogleMarkIcon,
   getRedirectUrl,
@@ -14,6 +14,7 @@ import {
   useAuth,
 } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabaseClient';
+import { useTheme } from '../../context/ThemeContext';
 import { cn } from '../../lib/utils';
 import './neural-access-login.scss';
 
@@ -72,18 +73,13 @@ function MercurySubmitButton({
   label,
   loadingLabel,
   disabled,
-  gooeyId,
 }: {
   label: string;
   loadingLabel?: string;
   disabled?: boolean;
-  gooeyId: string;
 }) {
   return (
     <div className="mercury-submit-wrap">
-      <span className="mercury-goo-layer" style={{ filter: `url(#${gooeyId})` }} aria-hidden="true">
-        <span className="mercury-drop" />
-      </span>
       <button type="submit" disabled={disabled} className="mercury-btn-base">
         {disabled && loadingLabel ? loadingLabel : label}
       </button>
@@ -97,6 +93,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   onPasswordUpdated,
   className,
 }) => {
+  const { isLight, toggleTheme } = useTheme();
   const {
     configured,
     loading,
@@ -271,7 +268,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     clearAuthError?.();
 
     if (!configured || !supabase) {
-      setLoginError('Authentication backend is not configured (.env missing Supabase settings).');
+      setLoginError('Authentication service is currently unavailable. Please try again later.');
       return;
     }
 
@@ -316,7 +313,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     clearAuthError?.();
 
     if (!configured || !supabase) {
-      setOauthError('Authentication backend is not configured (.env missing Supabase settings).');
+      setOauthError('Authentication service is currently unavailable. Please try again later.');
       return;
     }
 
@@ -361,7 +358,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     setRecoveryStatus(null);
 
     if (!configured || !supabase) {
-      setRecoveryError('Authentication backend is not configured (.env missing Supabase settings).');
+      setRecoveryError('Authentication service is currently unavailable. Please try again later.');
       return;
     }
 
@@ -412,7 +409,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return;
     }
     if (!supabase) {
-      setUpdateError('Authentication backend is not configured (.env missing Supabase settings).');
+      setUpdateError('Authentication service is currently unavailable. Please try again later.');
       return;
     }
 
@@ -490,24 +487,15 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   };
 
   const renderBody = () => {
-    if (!configured) {
-      return (
-        <MercuryNotice variant="info" title="Backend Not Configured">
-          Configure <code>REACT_APP_SUPABASE_URL</code> and <code>REACT_APP_SUPABASE_ANON_KEY</code>{' '}
-          to authenticate administrative accounts.
-        </MercuryNotice>
-      );
-    }
-
     if (loading || (session && !profile && !profileLoadError)) {
       return (
         <div role="status" className="py-6 text-center">
           <div className="mercury-spinner" aria-hidden="true" />
-          <p className="m-0 text-sm font-semibold tracking-wide text-white">
+          <p className="m-0 text-sm font-semibold tracking-wide">
             Verifying administrative privileges...
           </p>
-          <p className="mt-2 text-xs text-white/75">
-            Checking authenticated session, server profile, and AAL2 status.
+          <p className="mt-2 text-xs mercury-muted-copy">
+            Verifying your session and staff permissions.
           </p>
         </div>
       );
@@ -520,11 +508,11 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return (
         <form onSubmit={handleMfaVerify} noValidate>
           <div className="mb-6">
-            <h2 className="m-0 text-lg font-bold tracking-tight text-white">
+            <h2 className="m-0 text-lg font-bold tracking-tight">
               Two-factor verification
             </h2>
-            <p className="mt-1 text-xs leading-relaxed text-white/75">
-              Enter the 6-digit TOTP code from your authenticator app to elevate this session to AAL2.
+            <p className="mt-1 text-xs leading-relaxed mercury-muted-copy">
+              Enter the 6-digit verification code from your authenticator app to continue.
             </p>
           </div>
 
@@ -574,7 +562,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             label="Verify & Continue"
             loadingLabel="Verifying..."
             disabled={mfaVerifying}
-            gooeyId={gooeyId}
           />
 
           <div className="mercury-footer-nav">
@@ -594,8 +581,8 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return (
         <form onSubmit={handleUpdatePassword} noValidate>
           <div className="mb-6">
-            <h2 className="m-0 text-lg font-bold tracking-tight text-white">Set new password</h2>
-            <p className="mt-1 text-xs text-white/75">
+            <h2 className="m-0 text-lg font-bold tracking-tight">Set new password</h2>
+            <p className="mt-1 text-xs mercury-muted-copy">
               Choose a strong password to complete account recovery.
             </p>
           </div>
@@ -668,7 +655,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             label="Update Password"
             loadingLabel="Updating..."
             disabled={updateSubmitting}
-            gooeyId={gooeyId}
           />
         </form>
       );
@@ -718,10 +704,10 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return (
         <form onSubmit={handleRecoverySubmit} noValidate>
           <div className="mb-6">
-            <h2 className="m-0 text-lg font-bold tracking-tight text-white">
+            <h2 className="m-0 text-lg font-bold tracking-tight">
               Encrypted Recovery
             </h2>
-            <p className="mt-1 text-xs text-white/75">
+            <p className="mt-1 text-xs mercury-muted-copy">
               Enter your administrator email address to receive a recovery link.
             </p>
           </div>
@@ -753,7 +739,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             label="Send Recovery Link"
             loadingLabel="Transmitting..."
             disabled={recoverySubmitting}
-            gooeyId={gooeyId}
           />
 
           <div className="mercury-footer-nav">
@@ -837,7 +822,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             label="Initialize Stream"
             loadingLabel="Authenticating..."
             disabled={submitting}
-            gooeyId={gooeyId}
           />
         </form>
 
@@ -895,7 +879,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       <div
         className="mercury-stage"
         data-testid="mercury-stage"
-        style={{ filter: `url(#${gooeyId})` }}
         aria-hidden="true"
       >
         {MERCURY_BLOBS.map((data, index) => (
@@ -905,7 +888,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
               blobRefs.current[index] = el;
             }}
             data-testid="mercury-blob"
-            className="mercury-blob"
+            className={cn('mercury-blob', `mercury-blob-${index % 3}`)}
             style={{
               width: `${data.size}px`,
               height: `${data.size}px`,
@@ -923,20 +906,34 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Back to Website</span>
         </Link>
-        <span className="mercury-brand-id m-0">TECHNORITI &apos;26 // ADMIN PORTAL</span>
+        <div className="mercury-topbar-right">
+          <span className="mercury-portal-tag">TECHNORITI &apos;27 // ADMIN PORTAL</span>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+            title={isLight ? 'Switch to dark mode' : 'Switch to light mode'}
+            className="mercury-theme-btn"
+          >
+            {isLight ? <Moon className="h-4 w-4" aria-hidden="true" /> : <Sun className="h-4 w-4" aria-hidden="true" />}
+          </button>
+        </div>
       </div>
 
       <div className="mercury-center-stage">
         <main className="mercury-auth-container" aria-labelledby={`${gooeyId}-heading`}>
           <header className="mercury-header">
-            <span className="mercury-brand-id">System Node: 0x992</span>
+            <span className="mercury-brand-id">
+              <span className="mercury-node-dot" aria-hidden="true" />
+              System Node: 0x992
+            </span>
             <h1 id={`${gooeyId}-heading`}>
               NEURAL
               <br />
               ACCESS
             </h1>
             <p className="mercury-subtitle">
-              Admin Portal · Server-enforced Supabase Auth &amp; TOTP AAL2
+              Staff &amp; Coordinator Portal · Authorized Access Only
             </p>
           </header>
 
@@ -945,7 +942,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       </div>
 
       <footer className="mercury-bottom-bar">
-        BCE Bhagalpur · Authorized Staff &amp; Coordinators Only · PostgreSQL RLS Protected
+        BCE Bhagalpur · Authorized Staff &amp; Coordinators Only
       </footer>
     </div>
   );

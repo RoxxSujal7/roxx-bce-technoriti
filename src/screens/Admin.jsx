@@ -724,7 +724,7 @@ const Admin = () => {
     setMfaMsg('');
     setMfaErr('');
     if (!supabase?.auth?.mfa?.enroll) {
-      setMfaErr('Supabase MFA SDK unavailable in this environment.');
+      setMfaErr('Two-factor authentication setup is currently unavailable.');
       return;
     }
     setMfaBusy(true);
@@ -773,7 +773,7 @@ const Admin = () => {
       setMfaEnrollData(null);
       setMfaEnrollQr('');
       setMfaEnrollCode('');
-      setMfaMsg('TOTP authenticator enrolled and verified (session elevated to AAL2).');
+      setMfaMsg('Authenticator app enrolled and verified.');
       await refreshMfaStatus?.();
     } catch {
       if (mountedRef.current) setMfaErr('Unable to verify TOTP enrollment.');
@@ -921,11 +921,10 @@ const Admin = () => {
     return (
       <AdminPortalGateCard
         badgeText="Staff & Accounts Desk Portal"
-        title="Backend Not Configured"
-        subtitle="Supabase connection details are required before administrative access is unlocked."
+        title="Service Temporarily Unavailable"
+        subtitle="Administrative services are currently offline. Please try again shortly."
       >
-        Configure <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">REACT_APP_SUPABASE_URL</code> and{' '}
-        <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">REACT_APP_SUPABASE_ANON_KEY</code> to access the staff portal.
+        Unable to establish a secure connection right now. Please contact the technical team if this persists.
       </AdminPortalGateCard>
     );
   }
@@ -995,7 +994,7 @@ const Admin = () => {
   if (needsMfaChallenge) {
     return (
       <AdminPortalGateCard
-        badgeText="AAL2 Verification Required"
+        badgeText="Security Verification Required"
         title="Two-Factor Verification"
         subtitle="Your privileged account has TOTP MFA enabled. Enter your 6-digit authenticator code to unlock admin operations."
       >
@@ -1714,7 +1713,7 @@ const Admin = () => {
                   <div>
                     <CardTitle className="text-lg">Audit History</CardTitle>
                     <CardDescription>
-                      Immutable administrative, verification, and staff action records from PostgreSQL.
+                      Immutable administrative, verification, and staff action records.
                     </CardDescription>
                   </div>
                   <div className="w-full sm:w-64">
@@ -1812,7 +1811,7 @@ const Admin = () => {
                 <CardHeader>
                   <CardTitle className="text-lg">Security &amp; Multi-Factor Authentication</CardTitle>
                   <CardDescription>
-                    Manage official Supabase TOTP two-factor authentication for your privileged account without locking out existing access during staged rollout.
+                    Manage TOTP two-factor authentication for your privileged account.
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
@@ -1835,7 +1834,7 @@ const Admin = () => {
                           : 'Single-factor session (Password or Google OAuth)'}
                       </p>
                       <p className="m-0 text-xs text-muted-foreground">
-                        When TOTP is enrolled, admin APIs enforce server-side AAL2 verification.
+                        When TOTP is enrolled, admin operations require verified two-factor authentication.
                       </p>
                     </div>
 
@@ -1854,7 +1853,7 @@ const Admin = () => {
                           : 'No TOTP authenticator enrolled yet'}
                       </p>
                       <p className="m-0 text-xs text-muted-foreground">
-                        Required for super_admin and admin accounts before running strict MFA cutover (enable_strict_mfa.sql / ENFORCE_PRIVILEGED_MFA). GoTrue enforces AAL2 to unenroll factors API-side, and strict mode drops PostgREST &amp; Edge access on AAL1 even if a factor is removed directly.
+                        Required for super_admin and admin accounts to protect privileged operations.
                       </p>
                     </div>
                   </div>
