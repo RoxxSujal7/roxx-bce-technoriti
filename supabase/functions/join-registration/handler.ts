@@ -36,7 +36,7 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
 
     const rawCode = cleanText(parsed.data.pass_code, 5, 32);
     if (!rawCode) {
-      return errorResponse(400, "VALIDATION_ERROR", "Please enter a valid team code (e.g. TR26-...).", corsHeaders);
+      return errorResponse(400, "VALIDATION_ERROR", "Please enter a valid team code (e.g. TR27-...).", corsHeaders);
     }
 
     const normalizedCode = rawCode.toUpperCase();

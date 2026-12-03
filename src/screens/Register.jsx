@@ -273,7 +273,7 @@ const Register = () => {
   const isUpiConfigured = Boolean(upiPaymentInfo?.configured && upiPaymentInfo?.vpa);
   const officialVpa = isUpiConfigured ? upiPaymentInfo.vpa : '';
   const officialPayeeName = upiPaymentInfo?.payee_name || UPI_CONFIG.payeeName;
-  const passRef = serverRegistration?.pass_code || 'TR26-PREVIEW';
+  const passRef = serverRegistration?.pass_code || 'TR27-PREVIEW';
   const upiUrl = isUpiConfigured
     ? `upi://pay?pa=${encodeURIComponent(officialVpa)}&pn=${encodeURIComponent(officialPayeeName)}&am=${authoritativeTotal}&cu=INR&tn=${encodeURIComponent(passRef)}`
     : '';

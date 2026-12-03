@@ -730,7 +730,7 @@ const Dashboard = () => {
                       <Form.Control
                         size="sm"
                         aria-label="Team invite code"
-                        placeholder="Enter team code (e.g. TR26-...)"
+                        placeholder="Enter team code (e.g. TR27-...)"
                         className="dark-input"
                         style={{ minHeight: '36px', padding: '6px 12px' }}
                         value={joinCodeInput}
