@@ -32,7 +32,20 @@ const DEVELOPER_LINKS = [
 const DEVELOPER_BIO =
   "ECE student at Bhagalpur College of Engineering. I build websites for clubs and libraries, like UDAAN, Sargam and the BR Ambedkar Digital Library, and I shoot photography on the side.";
 
+function isLowPowerDevice(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & {
+    connection?: { saveData?: boolean };
+    deviceMemory?: number;
+  };
+  if (nav.connection?.saveData === true) return true;
+  if (typeof nav.hardwareConcurrency === "number" && nav.hardwareConcurrency <= 2) return true;
+  if (typeof nav.deviceMemory === "number" && nav.deviceMemory <= 2) return true;
+  return false;
+}
+
 const Developers = () => {
+  const [lowPower] = React.useState(isLowPowerDevice);
   React.useLayoutEffect(() => {
     window.scrollTo(0, 0);
     if (document.documentElement) document.documentElement.scrollTop = 0;
@@ -55,7 +68,7 @@ const Developers = () => {
         background="var(--site-bg, #000000)"
         foreground="var(--site-fg, #ffffff)"
         height="calc(100svh - var(--dev-nav-h, 63px))"
-        autoPlay={true}
+        autoPlay={!lowPower}
         fontHref={null}
       />
     </div>
