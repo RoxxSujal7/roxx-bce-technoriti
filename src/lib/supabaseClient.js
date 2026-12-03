@@ -113,3 +113,23 @@ export async function callEdgeFunction(
 
   return payload;
 }
+
+export function getWebsiteDocumentUrl(doc) {
+  const storagePath =
+    typeof doc?.storage_path === 'string' ? doc.storage_path.trim().replace(/^\/+/, '') : '';
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin ? window.location.origin : '';
+
+  if (storagePath) {
+    return `${origin}/files/${storagePath}`;
+  }
+  if (typeof doc?.file_url === 'string' && doc.file_url) {
+    const marker = '/storage/v1/object/public/official-documents/';
+    const idx = doc.file_url.indexOf(marker);
+    if (idx !== -1) {
+      return `${origin}/files/${doc.file_url.slice(idx + marker.length)}`;
+    }
+    return doc.file_url;
+  }
+  return '';
+}

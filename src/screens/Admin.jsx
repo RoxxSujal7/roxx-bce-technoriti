@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   KeyRound,
@@ -43,7 +44,7 @@ import {
   getRegistrationTrends,
 } from '../components/ui/app-1-utils/app-1-data';
 import { useAuth } from '../context/AuthContext';
-import { callEdgeFunction, supabase } from '../lib/supabaseClient';
+import { callEdgeFunction, getWebsiteDocumentUrl, supabase } from '../lib/supabaseClient';
 import { competitionsList } from '../content/events';
 
 const ALLOWED_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
@@ -1999,7 +2000,9 @@ const Admin = () => {
                           </tr>
                         </thead>
                         <tbody className={TBODY_CLASS}>
-                          {documents.map((doc) => (
+                          {documents.map((doc) => {
+                            const docSiteUrl = getWebsiteDocumentUrl(doc);
+                            return (
                             <tr key={doc.id} className={ROW_HOVER_CLASS}>
                               <td className={TD_CLASS}>
                                 <div className="flex items-center gap-1.5 font-semibold text-foreground">
@@ -2019,16 +2022,32 @@ const Admin = () => {
                                 <Badge variant="secondary">{doc.category}</Badge>
                               </td>
                               <td className={TD_CLASS}>
-                                {doc.file_url ? (
-                                  <a
-                                    href={doc.file_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-                                  >
-                                    <span>{doc.format_label || 'FILE'}</span>
-                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                                  </a>
+                                {docSiteUrl ? (
+                                  <div className="flex items-center gap-2">
+                                    <a
+                                      href={docSiteUrl}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                    >
+                                      <span>{doc.format_label || 'FILE'}</span>
+                                      <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                    </a>
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      className="h-6 px-1.5 text-xs gap-1"
+                                      onClick={() => {
+                                        navigator.clipboard?.writeText(docSiteUrl).then(() => {
+                                          setDocMsg(`Copied website link for "${doc.title}".`);
+                                        }).catch(() => {});
+                                      }}
+                                    >
+                                      <Copy className="h-3 w-3" aria-hidden="true" />
+                                      <span>Copy Link</span>
+                                    </Button>
+                                  </div>
                                 ) : (
                                   <span className="text-xs text-muted-foreground">Notice only</span>
                                 )}
@@ -2071,7 +2090,8 @@ const Admin = () => {
                                 </div>
                               </td>
                             </tr>
-                          ))}
+                            );
+                          })}
                           {documents.length === 0 && (
                             <tr>
                               <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">

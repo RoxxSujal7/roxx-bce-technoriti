@@ -4,7 +4,7 @@ import { Bell, Check, Download, ExternalLink, FileText, FolderOpen, Pin, Search 
 import TitleJumbotron from '../components/Title_Jumbotron';
 import ButtonWithIcon from '../components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
-import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { getWebsiteDocumentUrl, isSupabaseConfigured, supabase } from '../lib/supabaseClient';
 import './Downloads.scss';
 
 // Static fallback downloads if needed; live notices & files come from Supabase official_documents.
@@ -40,7 +40,7 @@ const Downloads = () => {
     let mounted = true;
     supabase
       .from('official_documents')
-      .select('id, title, description, category, file_url, file_name, format_label, mime_type, size_bytes, is_pinned, uploader_name, created_at')
+      .select('id, title, description, category, storage_path, file_url, file_name, format_label, mime_type, size_bytes, is_pinned, uploader_name, created_at')
       .eq('is_active', true)
       .order('is_pinned', { ascending: false })
       .order('created_at', { ascending: false })
@@ -53,7 +53,7 @@ const Downloads = () => {
               title: doc.title,
               description: doc.description || '',
               category: doc.category || 'Notice',
-              href: doc.file_url || '',
+              href: getWebsiteDocumentUrl(doc),
               filename: doc.file_name || doc.title,
               format: doc.format_label || (doc.file_url ? 'FILE' : 'NOTICE'),
               sizeLabel: formatFileSize(doc.size_bytes),

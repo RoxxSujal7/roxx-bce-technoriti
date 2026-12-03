@@ -4,6 +4,12 @@
   "installCommand": "npm install --legacy-peer-deps",
   "buildCommand": "npm run build",
   "outputDirectory": "build",
+  "rewrites": [
+    {
+      "source": "/files/:path*",
+      "destination": "https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/:path*"
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
