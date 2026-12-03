@@ -6,13 +6,15 @@ import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
 import { Eye, EyeOff } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, useAuth } from "../../context/AuthContext";
+import { useTheme } from "../../context/ThemeContext";
 import { supabase } from "../../lib/supabaseClient";
 
-const AsteroidBeltPlanet = lazy(() => import("./asteroid-belt-planet"));
+const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -170,7 +172,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
       <input
         type={type}
         className={cn(
-          "flex h-11 w-full rounded-lg border border-white/25 bg-[#0d0d10] px-3.5 py-2.5 text-sm text-white shadow-sm transition-colors placeholder:text-white/55 focus-visible:border-[#e879f9] focus-visible:ring-2 focus-visible:ring-[#e879f9] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-10 w-full rounded-lg border border-white/25 bg-[#0d0d10] px-3.5 py-2 text-sm text-white shadow-sm transition-colors placeholder:text-white/55 focus-visible:border-[#e879f9] focus-visible:ring-2 focus-visible:ring-[#e879f9] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}
@@ -260,11 +262,103 @@ export function GoogleMarkIcon({ className = "mr-2 h-4 w-4 shrink-0" }: { classN
   );
 }
 
+const AUTH_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function AuthSlideTransition({
+  motionKey,
+  direction = 1,
+  children,
+}: {
+  motionKey: string;
+  direction?: 1 | -1;
+  children: React.ReactNode;
+}) {
+  const prefersReducedMotion = useReducedMotion();
+  const offset = prefersReducedMotion ? 0 : 18 * direction;
+  const duration = prefersReducedMotion ? 0 : 0.22;
+
+  return (
+    <AnimatePresence mode="wait" initial={false} custom={direction}>
+      <motion.div
+        key={motionKey}
+        custom={direction}
+        initial={{ opacity: 0, x: offset }}
+        animate={{ opacity: 1, x: 0 }}
+        exit={{ opacity: 0, x: -offset }}
+        transition={{ duration, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {children}
+      </motion.div>
+    </AnimatePresence>
+  );
+}
+
+function EmailStepField({
+  emailId,
+  email,
+  onEmailChange,
+  label = "Email",
+  placeholder = "m@example.com",
+}: {
+  emailId: string;
+  email: string;
+  onEmailChange: (value: string) => void;
+  label?: string;
+  placeholder?: string;
+}) {
+  return (
+    <>
+      <div className="grid gap-1.5">
+        <Label htmlFor={emailId} className="text-white">{label}</Label>
+        <Input
+          id={emailId}
+          name="email"
+          type="email"
+          value={email}
+          onChange={(e) => onEmailChange(e.target.value)}
+          placeholder={placeholder}
+          required
+          autoComplete="email"
+        />
+      </div>
+      <ButtonWithIcon type="submit" className="w-full">
+        Continue
+      </ButtonWithIcon>
+    </>
+  );
+}
+
+function SelectedEmailBar({
+  email,
+  onChangeEmail,
+}: {
+  email: string;
+  onChangeEmail: () => void;
+}) {
+  return (
+    <div className="auth-email-chip flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-xs text-white">
+      <span className="truncate font-medium" title={email}>
+        {email}
+      </span>
+      <button
+        type="button"
+        onClick={onChangeEmail}
+        className="shrink-0 bg-transparent border-0 p-0 text-xs font-semibold text-[#e879f9] hover:text-[#f5d0fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+      >
+        Change
+      </button>
+    </div>
+  );
+}
+
 export function SignInForm({
   onForgotPassword,
   onSuccess,
+  onStepChange,
+  onEmailCommitted,
   heading = "Sign in to your account",
-  subtitle = "Enter your email below to sign in",
+  subtitle = "Use email or Google to continue",
+  detailsSubtitle = "Enter your password to sign in",
   emailLabel = "Email",
   emailPlaceholder = "m@example.com",
   forgotLabel = "Forgot password?",
@@ -272,8 +366,11 @@ export function SignInForm({
 }: {
   onForgotPassword: () => void;
   onSuccess?: () => void;
+  onStepChange?: (step: "email" | "details") => void;
+  onEmailCommitted?: (email: string) => void;
   heading?: string;
   subtitle?: string;
+  detailsSubtitle?: string;
   emailLabel?: string;
   emailPlaceholder?: string;
   forgotLabel?: string;
@@ -286,6 +383,7 @@ export function SignInForm({
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+  const [step, setStep] = useState<"email" | "details">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -293,16 +391,31 @@ export function SignInForm({
 
   const displayError = errorMsg || authError;
 
+  const updateStep = (next: "email" | "details") => {
+    setStep(next);
+    onStepChange?.(next);
+  };
+
   const handleSignIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
     clearAuthError?.();
+    const cleanEmail = email.trim().toLowerCase();
+    if (step === "email") {
+      if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
+        setErrorMsg("Enter a valid email address.");
+        return;
+      }
+      setEmail(cleanEmail);
+      onEmailCommitted?.(cleanEmail);
+      updateStep("details");
+      return;
+    }
     if (!configured || !supabase) {
       setErrorMsg("Authentication backend is not configured (.env missing Supabase settings).");
       return;
     }
-    const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
       setErrorMsg("Enter both email and password.");
       return;
@@ -331,11 +444,13 @@ export function SignInForm({
   };
 
   return (
-    <form onSubmit={handleSignIn} autoComplete="on" className="flex flex-col gap-5">
+    <form onSubmit={handleSignIn} autoComplete="on" className="flex flex-col gap-3.5">
       {!hideHeader && (
-        <div className="flex flex-col items-center gap-2 text-center">
-          <h1 className="text-2xl font-bold text-white">{heading}</h1>
-          <p className="text-balance text-sm text-white/75">{subtitle}</p>
+        <div className="flex flex-col items-center gap-1 text-center">
+          <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">{heading}</h1>
+          <p className="text-balance text-xs sm:text-sm text-white/75">
+            {step === "email" ? subtitle : detailsSubtitle}
+          </p>
         </div>
       )}
       {displayError && (
@@ -344,48 +459,67 @@ export function SignInForm({
         </div>
       )}
       <div className="grid gap-4">
-        <div className="grid gap-2">
-          <Label htmlFor={emailId} className="text-white">{emailLabel}</Label>
-          <Input
-            id={emailId}
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder={emailPlaceholder}
-            required
-            autoComplete="email"
-          />
-        </div>
-        <PasswordInput
-          name="password"
-          label="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          autoComplete="current-password"
-          placeholder="Password"
-        />
-        <div className="flex justify-end">
-          <button
-            type="button"
-            onClick={onForgotPassword}
-            className="bg-transparent border-0 p-0 text-xs text-[#e879f9] hover:text-[#f5d0fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
-          >
-            {forgotLabel}
-          </button>
-        </div>
-        <div className="mt-1 flex justify-center">
-          <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
-            {submitting ? "Signing In..." : "Sign In"}
-          </ButtonWithIcon>
-        </div>
+        <AuthSlideTransition
+          motionKey={step}
+          direction={step === "details" ? 1 : -1}
+        >
+          <div className="grid gap-4">
+            {step === "email" ? (
+              <EmailStepField
+                emailId={emailId}
+                email={email}
+                onEmailChange={setEmail}
+                label={emailLabel}
+                placeholder={emailPlaceholder}
+              />
+            ) : (
+              <>
+                <SelectedEmailBar
+                  email={email}
+                  onChangeEmail={() => {
+                    setErrorMsg(null);
+                    setPassword("");
+                    updateStep("email");
+                  }}
+                />
+                <PasswordInput
+                  name="password"
+                  label="Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  autoFocus
+                  autoComplete="current-password"
+                  placeholder="Password"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={onForgotPassword}
+                    className="bg-transparent border-0 p-0 text-xs text-[#e879f9] hover:text-[#f5d0fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+                  >
+                    {forgotLabel}
+                  </button>
+                </div>
+                <div className="mt-1 flex justify-center">
+                  <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
+                    {submitting ? "Signing In..." : "Sign In"}
+                  </ButtonWithIcon>
+                </div>
+              </>
+            )}
+          </div>
+        </AuthSlideTransition>
       </div>
     </form>
   );
 }
 
-function SignUpForm() {
+function SignUpForm({
+  onStepChange,
+}: {
+  onStepChange?: (step: "email" | "details") => void;
+}) {
   const { configured } = useAuth();
   const fullNameId = useId();
   const emailId = useId();
@@ -394,6 +528,7 @@ function SignUpForm() {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+  const [step, setStep] = useState<"email" | "details">("email");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -402,11 +537,26 @@ function SignUpForm() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
 
+  const updateStep = (next: "email" | "details") => {
+    setStep(next);
+    onStepChange?.(next);
+  };
+
   const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
     setInfoMsg(null);
+    const cleanEmail = email.trim().toLowerCase();
+    if (step === "email") {
+      if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
+        setErrorMsg("Enter a valid email address.");
+        return;
+      }
+      setEmail(cleanEmail);
+      updateStep("details");
+      return;
+    }
     const pwErr = validateStrongPassword(password);
     if (pwErr) {
       setErrorMsg(pwErr);
@@ -423,7 +573,7 @@ function SignUpForm() {
     setSubmitting(true);
     try {
       const { data, error } = await supabase.auth.signUp({
-        email: email.trim().toLowerCase(),
+        email: cleanEmail,
         password,
         options: {
           data: { full_name: fullName.trim() },
@@ -452,10 +602,14 @@ function SignUpForm() {
   };
 
   return (
-    <form onSubmit={handleSignUp} autoComplete="on" className="flex flex-col gap-5">
-      <div className="flex flex-col items-center gap-2 text-center">
-        <h1 className="text-2xl font-bold text-white">Create an account</h1>
-        <p className="text-balance text-sm text-white/75">Enter your details below to sign up</p>
+    <form onSubmit={handleSignUp} autoComplete="on" className="flex flex-col gap-3.5">
+      <div className="flex flex-col items-center gap-1 text-center">
+        <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">Create an account</h1>
+        <p className="text-balance text-xs sm:text-sm text-white/75">
+          {step === "email"
+            ? "Use email or Google to continue"
+            : "Complete your profile and password to finish"}
+        </p>
       </div>
       {errorMsg && (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
@@ -468,60 +622,73 @@ function SignUpForm() {
         </div>
       )}
       <div className="grid gap-3.5">
-        <div className="grid gap-1">
-          <Label htmlFor={fullNameId} className="text-white">Full Name</Label>
-          <Input
-            id={fullNameId}
-            name="name"
-            type="text"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            placeholder="John Doe"
-            required
-            autoComplete="name"
-          />
-        </div>
-        <div className="grid gap-2">
-          <Label htmlFor={emailId} className="text-white">Email</Label>
-          <Input
-            id={emailId}
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="m@example.com"
-            required
-            autoComplete="email"
-          />
-        </div>
-        <PasswordInput
-          name="password"
-          label="Password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          required
-          minLength={12}
-          autoComplete="new-password"
-          placeholder="Minimum 12 characters"
-        />
-        <PasswordInput
-          name="confirm-password"
-          label="Confirm Password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          required
-          minLength={12}
-          autoComplete="new-password"
-          placeholder="Re-enter your password"
-        />
-        <p className="m-0 text-[11px] text-white/75">
-          Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
-        </p>
-        <div className="mt-1 flex justify-center">
-          <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
-            {submitting ? "Creating Account..." : "Sign Up"}
-          </ButtonWithIcon>
-        </div>
+        <AuthSlideTransition
+          motionKey={step}
+          direction={step === "details" ? 1 : -1}
+        >
+          <div className="grid gap-3.5">
+            {step === "email" ? (
+              <EmailStepField
+                emailId={emailId}
+                email={email}
+                onEmailChange={setEmail}
+              />
+            ) : (
+              <>
+                <SelectedEmailBar
+                  email={email}
+                  onChangeEmail={() => {
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                    updateStep("email");
+                  }}
+                />
+                <div className="grid gap-1">
+                  <Label htmlFor={fullNameId} className="text-white">Full Name</Label>
+                  <Input
+                    id={fullNameId}
+                    name="name"
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="John Doe"
+                    required
+                    autoFocus
+                    autoComplete="name"
+                  />
+                </div>
+                <PasswordInput
+                  name="password"
+                  label="Password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                  minLength={12}
+                  autoComplete="new-password"
+                  placeholder="Minimum 12 characters"
+                />
+                <PasswordInput
+                  name="confirm-password"
+                  label="Confirm Password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={12}
+                  autoComplete="new-password"
+                  placeholder="Re-enter your password"
+                />
+                <p className="m-0 text-[11px] text-white/75">
+                  Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
+                </p>
+                <div className="mt-1 flex justify-center">
+                  <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
+                    {submitting ? "Creating Account..." : "Sign Up"}
+                  </ButtonWithIcon>
+                </div>
+              </>
+            )}
+          </div>
+        </AuthSlideTransition>
       </div>
     </form>
   );
@@ -530,12 +697,14 @@ function SignUpForm() {
 export function RecoveryRequestForm({
   onBack,
   originPath,
+  initialEmail = "",
 }: {
   onBack: () => void;
   originPath?: string;
+  initialEmail?: string;
 }) {
   const { configured } = useAuth();
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -812,18 +981,25 @@ function AuthFormContainer({
   onToggle,
   onBeforeOAuth,
   onAuthSuccess,
+  onVisualSwitch,
 }: {
   isSignIn: boolean;
   onToggle: () => void;
   onBeforeOAuth?: () => void;
   onAuthSuccess?: () => void;
+  onVisualSwitch?: (direction: 1 | -1) => void;
 }) {
   const { configured, isPasswordRecovery, needsMfaChallenge } = useAuth();
+  const prefersReducedMotion = useReducedMotion();
+  const [authStep, setAuthStep] = useState<"email" | "details">("email");
+  const [committedEmail, setCommittedEmail] = useState("");
   const [showRecovery, setShowRecovery] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
 
   useEffect(() => {
+    setAuthStep("email");
+    setCommittedEmail("");
     setShowRecovery(false);
     setOauthError(null);
   }, [isSignIn]);
@@ -853,80 +1029,115 @@ function AuthFormContainer({
     }
   };
 
-  if (needsMfaChallenge) {
-    return (
-      <div className="mx-auto grid w-full max-w-[350px] gap-3">
-        <MfaChallengeForm onSuccess={() => onAuthSuccess?.()} />
-      </div>
-    );
-  }
+  const handleStepChange = (nextStep: "email" | "details") => {
+    setAuthStep(nextStep);
+    onVisualSwitch?.(nextStep === "details" ? 1 : -1);
+  };
 
-  if (isPasswordRecovery) {
-    return (
-      <div className="mx-auto grid w-full max-w-[350px] gap-3">
-        <UpdatePasswordForm onDone={() => onAuthSuccess?.()} />
-      </div>
-    );
-  }
+  const handleShowRecovery = (show: boolean) => {
+    setShowRecovery(show);
+    onVisualSwitch?.(show ? 1 : -1);
+  };
 
-  if (showRecovery) {
+  if (needsMfaChallenge || isPasswordRecovery || showRecovery) {
+    const viewKey = needsMfaChallenge ? "mfa" : isPasswordRecovery ? "recovery-update" : "recovery-request";
     return (
-      <div className="mx-auto grid w-full max-w-[350px] gap-3">
-        <RecoveryRequestForm onBack={() => setShowRecovery(false)} />
-      </div>
+      <AuthSlideTransition motionKey={viewKey} direction={1}>
+        <div className="w-full grid gap-4">
+          {needsMfaChallenge ? (
+            <MfaChallengeForm onSuccess={() => onAuthSuccess?.()} />
+          ) : isPasswordRecovery ? (
+            <UpdatePasswordForm onDone={() => onAuthSuccess?.()} />
+          ) : (
+            <RecoveryRequestForm initialEmail={committedEmail} onBack={() => handleShowRecovery(false)} />
+          )}
+        </div>
+      </AuthSlideTransition>
     );
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-[350px] gap-3">
-      {isSignIn ? (
-        <SignInForm onForgotPassword={() => setShowRecovery(true)} onSuccess={onAuthSuccess} />
-      ) : (
-        <SignUpForm />
-      )}
-      <div className="text-center text-sm text-white/75">
-        {isSignIn ? "Don't have an account?" : "Already have an account?"}{" "}
-        <Button variant="link" className="pl-1 text-[#e879f9] hover:text-[#f5d0fe] font-semibold bg-transparent border-0 inline" onClick={onToggle}>
-          {isSignIn ? "Sign up" : "Sign in"}
-        </Button>
-      </div>
-      <div className="relative text-center text-sm my-1 after:absolute after:inset-0 after:top-1/2 after:z-0 after:flex after:items-center after:border-t after:border-white/20">
-        <span className="relative z-10 bg-black px-3 text-xs uppercase tracking-wider text-white/75">Or continue with</span>
-      </div>
-      {oauthError && (
-        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
-          {oauthError}
+    <AuthSlideTransition
+      motionKey={isSignIn ? "signin" : "signup"}
+      direction={isSignIn ? -1 : 1}
+    >
+      <div className="w-full flex flex-col gap-3">
+        {isSignIn ? (
+          <SignInForm
+            key="signin"
+            onForgotPassword={() => handleShowRecovery(true)}
+            onSuccess={onAuthSuccess}
+            onStepChange={handleStepChange}
+            onEmailCommitted={setCommittedEmail}
+          />
+        ) : (
+          <SignUpForm key="signup" onStepChange={handleStepChange} />
+        )}
+        <AnimatePresence initial={false}>
+          {authStep === "email" && (
+            <motion.div
+              key="oauth-options"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: prefersReducedMotion ? 0 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+              className="overflow-hidden flex flex-col gap-2.5"
+            >
+              <div className="flex items-center gap-3">
+                <span className="auth-divider-line h-px flex-1 bg-white/15" />
+                <span className="text-[11px] font-medium uppercase tracking-widest text-white/60">Or</span>
+                <span className="auth-divider-line h-px flex-1 bg-white/15" />
+              </div>
+              {oauthError && (
+                <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+                  {oauthError}
+                </div>
+              )}
+              <Button
+                variant="outline"
+                type="button"
+                disabled={oauthLoading}
+                onClick={handleGoogleSignIn}
+                className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+              >
+                <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                <span className="text-white">{oauthLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+              </Button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <div className="auth-footer-sep border-t border-white/10 pt-2.5 mt-0.5 flex flex-col gap-1.5 text-center">
+          <div className="text-xs sm:text-sm text-white/75">
+            {isSignIn ? "New here?" : "Already have an account?"}
+            <button
+              type="button"
+              onClick={onToggle}
+              className="ml-1.5 inline bg-transparent border-0 p-0 text-xs sm:text-sm font-semibold text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+            >
+              {isSignIn ? "Sign up" : "Sign in"}
+            </button>
+          </div>
+          {isSignIn && authStep === "email" && (
+            <div className="text-xs text-white/75">
+              Staff?{" "}
+              <a
+                href="#/admin-login"
+                className="font-medium text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline"
+              >
+                Admin Login
+              </a>
+            </div>
+          )}
+          <p className="text-[11px] leading-snug text-white/70 m-0">
+            By continuing, you agree to our{" "}
+            <a href="#/policies" className="text-[#e879f9] hover:text-[#f5d0fe] underline underline-offset-2">
+              Policies &amp; Privacy
+            </a>
+            .
+          </p>
         </div>
-      )}
-      <Button
-        variant="outline"
-        type="button"
-        disabled={oauthLoading}
-        onClick={handleGoogleSignIn}
-        className="w-full bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium py-2.5 flex items-center justify-center gap-2 transition-all cursor-pointer"
-      >
-        <GoogleMarkIcon />
-        <span className="text-white">{oauthLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
-      </Button>
-      {isSignIn && (
-        <div className="pt-1 text-center text-xs text-white/75">
-          Staff or coordinator?{" "}
-          <a
-            href="#/admin-login"
-            className="font-medium text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline"
-          >
-            Admin Login
-          </a>
-        </div>
-      )}
-      <p className="pt-1 text-center text-[11px] text-white/70 m-0">
-        By continuing, you acknowledge the{" "}
-        <a href="#/policies" className="text-[#e879f9] hover:text-[#f5d0fe] underline underline-offset-2">
-          Event Policies &amp; Privacy Notice
-        </a>
-        .
-      </p>
-    </div>
+      </div>
+    </AuthSlideTransition>
   );
 }
 
@@ -972,24 +1183,14 @@ const defaultSignUpContent = {
   }
 };
 
-const MOBILE_SIGNIN_PLANET_PARAMS = {
-  center: [0.5, 0.5] as [number, number],
-  size: 0.78,
+const MOBILE_PLANET_PARAMS = {
+  center: [0.5, 0.22] as [number, number],
+  size: 0.68,
 };
 
-const TABLET_SIGNIN_PLANET_PARAMS = {
-  center: [0.5, 0.11] as [number, number],
-  size: 0.3,
-};
-
-const MOBILE_SIGNUP_PLANET_PARAMS = {
-  center: [0.5, 0.5] as [number, number],
-  size: 0.78,
-};
-
-const TABLET_SIGNUP_PLANET_PARAMS = {
-  center: [0.5, 0.08] as [number, number],
-  size: 0.22,
+const TABLET_PLANET_PARAMS = {
+  center: [0.68, 0.48] as [number, number],
+  size: 0.85,
 };
 
 type ViewportTier = "mobile" | "tablet" | "desktop";
@@ -1001,6 +1202,48 @@ function getViewportTier(): ViewportTier {
   return "desktop";
 }
 
+function AuthSceneLoader({ isLight }: { isLight: boolean }) {
+  const prefersReducedMotion = useReducedMotion();
+
+  return (
+    <motion.div
+      key="auth-scene-loader"
+      role="status"
+      aria-live="polite"
+      aria-label="Loading"
+      initial={{ opacity: 1 }}
+      animate={{ opacity: 1 }}
+      exit={{
+        opacity: 0,
+        transition: { duration: prefersReducedMotion ? 0 : 0.35, ease: "easeOut" },
+      }}
+      className={
+        isLight
+          ? "fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#faf9fc] text-[#14111a] select-none"
+          : "fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-[#030306] text-white select-none"
+      }
+    >
+      <span
+        aria-hidden="true"
+        className={
+          isLight
+            ? "h-7 w-7 rounded-full border-2 border-[#9300a8]/20 border-t-[#9300a8] animate-spin"
+            : "h-7 w-7 rounded-full border-2 border-white/20 border-t-[#e879f9] animate-spin"
+        }
+      />
+      <span
+        className={
+          isLight
+            ? "text-xs font-medium tracking-wide text-[#524b60]"
+            : "text-xs font-medium tracking-wide text-white/65"
+        }
+      >
+        Loading...
+      </span>
+    </motion.div>
+  );
+}
+
 export function AuthUI({
   signInContent = {},
   signUpContent = {},
@@ -1009,12 +1252,32 @@ export function AuthUI({
   onBeforeOAuth,
   onAuthSuccess,
 }: AuthUIProps) {
+  const { isLight } = useTheme();
   const [isSignIn, setIsSignIn] = useState(initialIsSignIn);
   const [viewportTier, setViewportTier] = useState<ViewportTier>(getViewportTier);
+  const [planetReady, setPlanetReady] = useState(false);
+  const [planetImpulse, setPlanetImpulse] = useState<{ key: number; direction: 1 | -1 }>({
+    key: 0,
+    direction: 1,
+  });
+  const prevSignInRef = useRef(initialIsSignIn);
+
+  useEffect(() => {
+    const fallbackTimer = window.setTimeout(() => setPlanetReady(true), 4000);
+    return () => window.clearTimeout(fallbackTimer);
+  }, []);
+
+  const triggerPlanetRotate = React.useCallback((direction: 1 | -1) => {
+    setPlanetImpulse((prev) => ({ key: prev.key + 1, direction }));
+  }, []);
 
   useEffect(() => {
     setIsSignIn(initialIsSignIn);
-  }, [initialIsSignIn]);
+    if (prevSignInRef.current !== initialIsSignIn) {
+      prevSignInRef.current = initialIsSignIn;
+      triggerPlanetRotate(initialIsSignIn ? -1 : 1);
+    }
+  }, [initialIsSignIn, triggerPlanetRotate]);
 
   useEffect(() => {
     const mqMobile = window.matchMedia("(max-width: 767px)");
@@ -1033,7 +1296,12 @@ export function AuthUI({
     if (onToggleMode) {
       onToggleMode();
     } else {
-      setIsSignIn((prev) => !prev);
+      setIsSignIn((prev) => {
+        const next = !prev;
+        prevSignInRef.current = next;
+        triggerPlanetRotate(next ? -1 : 1);
+        return next;
+      });
     }
   };
 
@@ -1049,20 +1317,33 @@ export function AuthUI({
   const currentContent = isSignIn ? finalSignInContent : finalSignUpContent;
   const planetParams =
     viewportTier === "mobile"
-      ? (isSignIn ? MOBILE_SIGNIN_PLANET_PARAMS : MOBILE_SIGNUP_PLANET_PARAMS)
+      ? MOBILE_PLANET_PARAMS
       : viewportTier === "tablet"
-      ? (isSignIn ? TABLET_SIGNIN_PLANET_PARAMS : TABLET_SIGNUP_PLANET_PARAMS)
-      : undefined;
+        ? TABLET_PLANET_PARAMS
+        : undefined;
 
   return (
-    <div className="auth-fuse-shell dark relative isolate w-full min-h-screen overflow-hidden md:grid md:grid-cols-2">
+    <div
+      className={
+        isLight
+          ? "site-public-shell auth-fuse-shell relative isolate w-full min-h-screen overflow-hidden md:grid md:grid-cols-2"
+          : "dark auth-fuse-shell relative isolate w-full min-h-screen overflow-hidden md:grid md:grid-cols-2"
+      }
+    >
+      <AnimatePresence>
+        {!planetReady && <AuthSceneLoader isLight={isLight} />}
+      </AnimatePresence>
       <div className="auth-fuse-planet absolute inset-0 z-0">
         <Suspense fallback={null}>
-          <AsteroidBeltPlanet
+          <LightAsteroidPlanet
+            isLight={isLight}
             height="100%"
             className="h-full w-full"
             interactive={true}
             params={planetParams}
+            spinImpulseKey={planetImpulse.key}
+            spinImpulseDirection={planetImpulse.direction}
+            onReady={() => setPlanetReady(true)}
           />
         </Suspense>
       </div>
@@ -1071,37 +1352,15 @@ export function AuthUI({
         input[type="password"]::-ms-clear {
           display: none;
         }
-        @media (max-width: 767px) {
-          .auth-fuse-shell {
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            background: #000;
-          }
-          .auth-fuse-form-wrap {
-            order: 1;
-            min-height: auto;
-            width: 100%;
-            padding: 4.75rem 1.5rem 1rem;
-          }
-          .auth-fuse-planet {
-            order: 2;
-            position: relative;
-            inset: auto;
-            width: clamp(220px, 68vw, 380px);
-            aspect-ratio: 1 / 1;
-            height: auto;
-            margin: 0.5rem auto 1.5rem;
-          }
-        }
       `}</style>
-      <div className="auth-fuse-form-wrap relative z-10 pointer-events-none flex min-h-screen items-center justify-center p-6 md:h-auto md:p-0 md:py-12">
-        <div className="w-full max-w-[350px] pointer-events-auto">
+      <div className="auth-fuse-form-wrap relative z-10 pointer-events-none flex min-h-screen items-end justify-center px-3.5 pt-44 pb-5 md:h-auto md:items-center md:p-8 md:py-12">
+        <div className="auth-fuse-card w-full max-w-[390px] sm:max-w-[400px] pointer-events-auto">
           <AuthFormContainer
             isSignIn={isSignIn}
             onToggle={toggleForm}
             onBeforeOAuth={onBeforeOAuth}
             onAuthSuccess={onAuthSuccess}
+            onVisualSwitch={triggerPlanetRotate}
           />
         </div>
       </div>
@@ -1109,15 +1368,19 @@ export function AuthUI({
       <div className="hidden md:block relative z-10 pointer-events-none">
 
         <div className="relative z-10 flex h-full flex-col items-center justify-end p-6 pb-10">
-          <blockquote className="space-y-3 text-center text-white max-w-lg">
+          <blockquote className="auth-fuse-quote space-y-3 text-center text-white max-w-lg">
             <p className="text-xl font-medium tracking-wide">
-              “<Typewriter
-                key={currentContent.quote.text}
-                text={currentContent.quote.text}
-                speed={50}
-              />”
+              “{planetReady ? (
+                <Typewriter
+                  key={currentContent.quote.text}
+                  text={currentContent.quote.text}
+                  speed={50}
+                />
+              ) : (
+                <span>{currentContent.quote.text}</span>
+              )}”
             </p>
-            <cite className="block text-sm font-semibold tracking-wider text-[#e879f9] not-italic">
+            <cite className="auth-fuse-quote-author block text-sm font-semibold tracking-wider text-[#e879f9] not-italic">
               — {currentContent.quote.author}
             </cite>
           </blockquote>

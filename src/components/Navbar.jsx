@@ -16,7 +16,7 @@ const NavigationBar = () => {
     const [colorChange, setColorchange] = useState(false);
     const { session, profile } = useAuth();
     const { isLight, toggleTheme } = useTheme();
-    const isStaff = profile?.role && ["super_admin", "admin", "coordinator"].includes(profile.role);
+    const isStaff = Boolean(profile?.is_active && ["super_admin", "admin", "coordinator"].includes(profile.role));
 
     useEffect(() => {
         const changeNavbarColor = () => {
@@ -72,7 +72,7 @@ const NavigationBar = () => {
                             <Nav.Link href="#/" className="nav-item">Home</Nav.Link>
                             <Nav.Link href="#/events" className="nav-item">Events</Nav.Link>
                             <Nav.Link href="#/team" className="nav-item">Leadership</Nav.Link>
-                            <Nav.Link href="#/register" className="nav-item">Register</Nav.Link>
+                            <Nav.Link href={session ? "#/register" : "#/signup"} className="nav-item">Register</Nav.Link>
                             {!session && <Nav.Link href="#/signin" className="nav-item">Sign In</Nav.Link>}
                             {session && <Nav.Link href="#/dashboard" className="nav-item">Dashboard</Nav.Link>}
                             {isStaff && <Nav.Link href="#/admin" className="nav-item nav-item-admin">Admin</Nav.Link>}

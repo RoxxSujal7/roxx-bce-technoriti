@@ -18,9 +18,9 @@ function HaloFeaturedShowcase() {
   }, []);
 
   return (
-    <div className="row approw halo-featured-section py-5">
+    <div className="row approw halo-featured-section py-4 py-md-5">
       <div className="container-fluid px-3 px-md-5">
-        <div className="d-flex justify-content-between align-items-end mb-4 flex-wrap halo-featured-header">
+        <div className="d-flex justify-content-between align-items-end mb-3 mb-md-4 flex-wrap halo-featured-header">
           <div>
             <div className="halo-featured-eyebrow">
               3D Interactive Showcase
@@ -90,7 +90,7 @@ function HaloFeaturedShowcase() {
         </div>
 
         {/* Mobile Dynamic Arena Title (visible only on viewports < 640px) */}
-        <div className="d-block d-sm-none text-center my-3 px-2">
+        <div className="d-block d-sm-none text-center mt-2 mb-3 px-2">
           {activeArena?.subtitle && (
             <div className="halo-center-subtitle" style={{ fontSize: "0.72rem", letterSpacing: "2px" }}>
               {activeArena.subtitle}

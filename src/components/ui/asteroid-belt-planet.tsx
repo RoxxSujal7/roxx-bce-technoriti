@@ -126,6 +126,20 @@ export type AsteroidBeltPlanetProps = {
   children?: React.ReactNode
   className?: string
   "aria-label"?: string
+  /** Optional light-mode daylight & sun rendering driven by lightesteriod.tsx. */
+  daylight?: boolean
+  /** Warm sunlight colour used when daylight is true. */
+  sunColor?: Hex
+  /** Dark-mode baseline palette/angle so theme switches morph smoothly without rebuilding WebGL. */
+  darkInk?: Hex
+  darkBackground?: Hex
+  darkLightAngle?: number
+  /** Optional trigger to give the planet & belt a gentle rotational burst (e.g. on view/step switch). */
+  spinImpulseKey?: number | string
+  /** Direction of the rotational burst (+1 forward, -1 reverse). */
+  spinImpulseDirection?: 1 | -1
+  /** Called once the first WebGL frame is rendered (or if WebGL initialization fails). */
+  onReady?: () => void
 }
 
 export const BELT_PLANET_DEFAULTS: BeltPlanetParams = {
@@ -652,7 +666,7 @@ varying float vLum;
 void main() {
   vec2 c = gl_PointCoord - 0.5;
   float a = smoothstep(0.5, 0.2, length(c));
-  gl_FragColor = vec4(vec3(vLum * a), 1.0);
+  gl_FragColor = vec4(vec3(vLum * a), 0.0);
 }
 `
 
@@ -681,7 +695,7 @@ void main() {
   float n = noise3(q) * 0.6 + noise3(q * 2.7 + 5.0) * 0.4;
   float d = beltDensity(r) * smoothstep(0.22, 0.85, n);
   float lum = d * uHaze * 0.13 * (0.12 + 0.88 * planetShadow(vWorld));
-  gl_FragColor = vec4(vec3(lum), 1.0);
+  gl_FragColor = vec4(vec3(lum), 0.0);
 }
 `
 
@@ -734,10 +748,11 @@ void main() {
 `
 
 const STAR_FRAG = /* glsl */ `
+uniform float uStarFade;
 varying float vLum;
 void main() {
   float a = smoothstep(0.5, 0.1, length(gl_PointCoord - 0.5));
-  gl_FragColor = vec4(vec3(vLum * a), 1.0);
+  gl_FragColor = vec4(vec3(vLum * a * uStarFade), 0.0);
 }
 `
 
@@ -755,6 +770,11 @@ uniform float uExposure;
 uniform float uGrain;
 uniform vec3 uInk;
 uniform vec3 uBg;
+uniform vec3 uDarkInk;
+uniform vec3 uDarkBg;
+uniform float uSunMix;
+uniform vec2 uSunUv;
+uniform vec3 uSunColor;
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -768,6 +788,7 @@ float tone(vec2 uv) {
 }
 void main() {
   vec2 fc = gl_FragCoord.xy;
+  vec2 uv = fc / uRes;
   float v;
   if (uMode < 0.5) {
     // Dither: one tone per grain cell, thresholded against blue-ish noise.
@@ -790,10 +811,65 @@ void main() {
     float aa = 0.7 / p;
     v = smoothstep(rad + aa, rad - aa, dist);
   } else {
-    float L = tone(fc / uRes);
+    float L = tone(uv);
     v = clamp(L + uGrain * 0.03 * (hash12(fc) - 0.5), 0.0, 1.0);
   }
-  gl_FragColor = vec4(mix(uBg, uInk, v), 1.0);
+  if (uSunMix <= 0.001) {
+    gl_FragColor = vec4(mix(uDarkBg, uDarkInk, v), 1.0);
+    return;
+  }
+
+  vec3 darkCol = mix(uDarkBg, uDarkInk, v);
+
+  // Light mode: render rising/setting sun + corona + sunlit sky, with non-inverted planet/belt shading.
+  vec4 sc = texture2D(uScene, uv);
+  // Only opaque 3D bodies (planet + rocks) write alpha = 1; haze/dust keep alpha = 0.
+  float solid = smoothstep(0.15, 0.85, sc.a);
+  float dustMask = (1.0 - solid) * smoothstep(0.03, 0.85, v);
+
+  float sunPresence = smoothstep(0.02, 0.55, uSunMix);
+  float skyMix = smoothstep(0.10, 0.92, uSunMix);
+  float bodyMix = smoothstep(0.16, 0.88, uSunMix);
+  float twilight = clamp(uSunMix * (1.0 - uSunMix) * 4.0, 0.0, 1.0);
+
+  float aspect = uRes.x / max(uRes.y, 1.0);
+  vec2 dSun = (uv - uSunUv) * vec2(aspect, 1.0);
+  float sunDist2 = dot(dSun, dSun);
+  float sunDist = sqrt(sunDist2);
+  vec2 sunDir = dSun / max(sunDist, 1e-4);
+  float beamBase = max(dot(sunDir, vec2(-0.832, -0.554)), 0.0);
+  float beam = beamBase * beamBase;
+  float corona = (0.48 / (1.0 + sunDist2 * 22.0) + 0.24 / (1.0 + sunDist2 * 3.8)) * sunPresence;
+  float rays = (0.14 * beam / (1.0 + sunDist2 * 4.5)) * sunPresence;
+  float sunCore = smoothstep(0.068, 0.008, sunDist) * sunPresence;
+
+  // Sunset / sunrise shifts the solar glow warmer mid-transition.
+  vec3 activeSunColor = mix(uSunColor, vec3(1.0, 0.56, 0.24), twilight * 0.62);
+  vec3 warmGlow = mix(activeSunColor, vec3(1.0, 0.985, 0.93), sunCore * 0.82);
+
+  vec3 daySky = mix(uBg, warmGlow, clamp(corona + rays, 0.0, 0.85));
+  daySky = mix(daySky, vec3(1.0, 0.995, 0.96), sunCore * 0.92);
+
+  // Dawn/dusk sky: blend from dark space + rising solar glow into bright daylight sky.
+  vec3 darkSkyWithSun = darkCol + warmGlow * clamp(corona * 0.95 + rays * 0.8 + sunCore * 0.95, 0.0, 1.0);
+  vec3 skyCol = mix(darkSkyWithSun, daySky, skyMix);
+
+  // Soft warm-violet/amber dust & belt haze floating over the daylight sky (no black ring plate).
+  vec3 dustCol = mix(mix(uInk, uBg, 0.55), warmGlow, 0.35);
+  vec3 dayDustSky = mix(skyCol, dustCol, clamp(dustMask * 0.48, 0.0, 0.55));
+  skyCol = mix(skyCol, dayDustSky, bodyMix);
+
+  // Non-inverted 3D bodies: shadow ink (uInk) -> warm sunlit ivory/gold.
+  vec3 sunlitBody = mix(vec3(0.995, 0.988, 0.97), warmGlow, 0.36);
+  vec3 dayBody = mix(uInk, sunlitBody, v);
+  float v2 = v * v;
+  dayBody = mix(dayBody, warmGlow, v2 * 0.22);
+  vec3 bodyCol = mix(darkCol, dayBody, bodyMix);
+
+  vec3 finalCol = mix(skyCol, bodyCol, solid);
+  // Subtle sunlit atmospheric scatter across the scene.
+  finalCol = mix(finalCol, warmGlow, clamp((corona * 0.14 + rays * 0.18) * (1.0 - solid * 0.5) * sunPresence, 0.0, 0.24));
+  gl_FragColor = vec4(finalCol, 1.0);
 }
 `
 
@@ -860,7 +936,7 @@ function buildKey(p: BeltPlanetParams) {
 }
 
 type Scene = {
-  render: (o: { time: number; width: number; height: number; dpr: number; par: [number, number]; quality: number; tiltOffset: number }) => void
+  render: (o: { time: number; width: number; height: number; dpr: number; par: [number, number]; quality: number; tiltOffset: number; sunMix: number; sunColor: string; darkInk: string; darkBackground: string; darkLightAngle: number; planetSpinExtra: number }) => void
   dispose: () => void
   /** Lift the rock under a CSS point out of the belt. False if there is none. */
   grab: (x: number, y: number, w: number, h: number) => boolean
@@ -1109,7 +1185,7 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
     const g = keep(new THREE.BufferGeometry())
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3))
     g.setAttribute("aStar", new THREE.BufferAttribute(st, 2))
-    starMat = material(STAR_VERT, STAR_FRAG, { uDpr: { value: 1 } }, {
+    starMat = material(STAR_VERT, STAR_FRAG, { uDpr: { value: 1 }, uStarFade: { value: 1 } }, {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
@@ -1133,6 +1209,11 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
         uGrain: { value: 1 },
         uInk: { value: new THREE.Vector3() },
         uBg: { value: new THREE.Vector3() },
+        uDarkInk: { value: new THREE.Vector3(0.949, 0.941, 0.918) },
+        uDarkBg: { value: new THREE.Vector3(0, 0, 0) },
+        uSunMix: { value: 0 },
+        uSunUv: { value: new THREE.Vector2(0.86, 0.84) },
+        uSunColor: { value: new THREE.Vector3(1.0, 0.84, 0.45) },
       },
       vertexShader: POST_VERT,
       fragmentShader: POST_FRAG,
@@ -1492,7 +1573,7 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
     return { x: c.x, y: c.y, r: free.pick.s * 1.25 * c.ppu }
   }
 
-  const render: Scene["render"] = ({ time, width, height, dpr, par, quality, tiltOffset }) => {
+  const render: Scene["render"] = ({ time, width, height, dpr, par, quality, tiltOffset, sunMix, sunColor, darkInk, darkBackground, darkLightAngle, planetSpinExtra }) => {
     const p = paramsRef.current
     // Scene buffer: capped at 1.5x, below the canvas on dense screens.
     const sceneScale = (Math.min(dpr, 1.5) / dpr) * quality
@@ -1500,9 +1581,11 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
     const sh = Math.max(1, Math.round(height * sceneScale))
     if (sceneTarget.width !== sw || sceneTarget.height !== sh) sceneTarget.setSize(sw, sh)
 
-    // Light from lightAngle on screen, a little in front.
-    const la = (p.lightAngle * Math.PI) / 180
-    shared.uLight.value.set(Math.cos(la) * 0.9, Math.sin(la) * 0.9, p.lightFront).normalize()
+    // Smoothly sweep light angle from darkAngle -> lightAngle as the sun rises/sets.
+    const activeAngle = darkLightAngle + (p.lightAngle - darkLightAngle) * sunMix
+    const la = (activeAngle * Math.PI) / 180
+    const activeFront = BELT_PLANET_DEFAULTS.lightFront + (p.lightFront - BELT_PLANET_DEFAULTS.lightFront) * sunMix
+    shared.uLight.value.set(Math.cos(la) * 0.9, Math.sin(la) * 0.9, activeFront).normalize()
     shared.uTime.value = time
     shared.uOmega.value = ORBIT_K
 
@@ -1513,11 +1596,15 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
     planetMat.uniforms.uBeltN.value.copy(beltN)
     planetMat.uniforms.uRelief.value = p.relief
     planetMat.uniforms.uBeltShadow.value = p.beltShadow
-    planet.rotation.y = time * 0.018 * p.spin
+    planet.rotation.y = time * 0.018 * p.spin + planetSpinExtra
     planet.updateMatrixWorld(true)
     planetMat.uniforms.uRot.value.setFromMatrix4(planet.matrixWorld)
     for (const m of hazeMats) m.uniforms.uHaze.value = p.haze
-    if (starMat) starMat.uniforms.uDpr.value = dpr * sceneScale
+    if (starMat) {
+      starMat.uniforms.uDpr.value = dpr * sceneScale
+      const starFade = Math.max(0, 1 - Math.min(1, sunMix / 0.55))
+      starMat.uniforms.uStarFade.value = starFade * starFade
+    }
     pxU.value = sh / (2 * Math.tan((FOV * Math.PI) / 360))
     if (free) {
       free.mesh.setMatrixAt(0, tmpM.compose(free.pos, free.quat, free.scale))
@@ -1538,7 +1625,7 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
 
     renderer.setRenderTarget(sceneTarget)
-    renderer.setClearColor(0x000000, 1)
+    renderer.setClearColor(0x000000, 0)
     renderer.clear()
     renderer.render(scene, camera)
     renderer.setRenderTarget(null)
@@ -1548,13 +1635,31 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
     u.uCell.value = Math.max(1, Math.round(p.stippleSize * dpr))
     u.uMode.value = STIPPLES.indexOf(p.stipple)
     u.uLevels.value = p.levels
-    u.uExposure.value = p.exposure
-    u.uGrain.value = p.grain
+    u.uExposure.value = BELT_PLANET_DEFAULTS.exposure + (p.exposure - BELT_PLANET_DEFAULTS.exposure) * sunMix
+    u.uGrain.value = BELT_PLANET_DEFAULTS.grain + (p.grain - BELT_PLANET_DEFAULTS.grain) * sunMix
     const [ir, ig, ib] = hexToRgb(p.ink)
     const [br, bg, bb] = hexToRgb(p.background)
+    const [dir, dig, dib] = hexToRgb(darkInk)
+    const [dbr, dbg, dbb] = hexToRgb(darkBackground)
     // The post shader writes display values directly, so the hex goes in as is.
     u.uInk.value.set(ir, ig, ib)
     u.uBg.value.set(br, bg, bb)
+    u.uDarkInk.value.set(dir, dig, dib)
+    u.uDarkBg.value.set(dbr, dbg, dbb)
+    u.uSunMix.value = sunMix
+    if (sunMix > 0.001) {
+      const targetRad = (p.lightAngle * Math.PI) / 180
+      const endX = Math.max(0.08, Math.min(0.92, 0.5 + Math.cos(targetRad) * 0.48 - par[0] * 0.03))
+      const endY = Math.max(0.12, Math.min(0.90, 0.5 + Math.sin(targetRad) * 0.48 - par[1] * 0.03))
+      const startX = Math.min(0.96, endX + 0.12)
+      const startY = -0.16
+      const arc = sunMix * (1 - sunMix) * 0.10
+      const sunX = startX + (endX - startX) * sunMix + arc * 0.4
+      const sunY = startY + (endY - startY) * sunMix
+      u.uSunUv.value.set(sunX, sunY)
+      const [sr, sg, sb] = hexToRgb(sunColor)
+      u.uSunColor.value.set(sr, sg, sb)
+    }
     renderer.render(postScene, orthoCam)
   }
 
@@ -1587,6 +1692,14 @@ export default function AsteroidBeltPlanet({
   children,
   className = "",
   "aria-label": ariaLabel = "A cratered planet with a belt of asteroids revolving around it",
+  daylight = false,
+  sunColor = "#ffd87a",
+  darkInk = BELT_PLANET_DEFAULTS.ink,
+  darkBackground = BELT_PLANET_DEFAULTS.background,
+  darkLightAngle = BELT_PLANET_DEFAULTS.lightAngle,
+  spinImpulseKey,
+  spinImpulseDirection = 1,
+  onReady,
 }: AsteroidBeltPlanetProps) {
   const rootRef = React.useRef(null as HTMLElement | null)
   const canvasRef = React.useRef(null as HTMLCanvasElement | null)
@@ -1607,13 +1720,29 @@ export default function AsteroidBeltPlanet({
   // The loop reads through refs, so retuning a uniform never rebuilds the scene.
   const paramsRef = React.useRef(P)
   paramsRef.current = P
+  const daylightRef = React.useRef(daylight)
+  daylightRef.current = daylight
+  const sunColorRef = React.useRef(sunColor)
+  sunColorRef.current = sunColor
+  const darkInkRef = React.useRef(darkInk)
+  darkInkRef.current = darkInk
+  const darkBackgroundRef = React.useRef(darkBackground)
+  darkBackgroundRef.current = darkBackground
+  const darkLightAngleRef = React.useRef(darkLightAngle)
+  darkLightAngleRef.current = darkLightAngle
   const timeRef = React.useRef(fixedTime)
   timeRef.current = fixedTime
+  const spinImpulseKeyRef = React.useRef(spinImpulseKey)
+  spinImpulseKeyRef.current = spinImpulseKey
+  const spinImpulseDirectionRef = React.useRef(spinImpulseDirection)
+  spinImpulseDirectionRef.current = spinImpulseDirection
+  const onReadyRef = React.useRef(onReady)
+  onReadyRef.current = onReady
   const repaintRef = React.useRef(() => {})
 
   React.useEffect(() => {
     repaintRef.current()
-  }, [P, fixedTime])
+  }, [P, fixedTime, daylight, sunColor])
 
   React.useEffect(() => {
     const canvas = canvasRef.current
@@ -1625,6 +1754,7 @@ export default function AsteroidBeltPlanet({
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" })
     } catch {
       setFailed(true)
+      onReadyRef.current?.()
       return
     }
     renderer.setPixelRatio(1)
@@ -1658,15 +1788,43 @@ export default function AsteroidBeltPlanet({
     // vertical opens or closes it. Both ease back after release.
     let fling = 0
     let tiltOffset = 0
+    let sunProgress = daylightRef.current ? 1 : 0
+    let lastDaylight = daylightRef.current
+    let lastSpinImpulseKey = spinImpulseKeyRef.current
+    let spinBurst = 0
+    let planetSpinExtra = 0
     let drag: { id: number; x: number; y: number; rock: boolean; t: number } | null = null
     // Shattered text, and when it broke.
     const broken = new Map<HTMLElement, number>()
 
+    let notifiedReady = false
     const draw = () => {
-      built.render({ time: timeRef.current ?? time, width, height, dpr, par, quality, tiltOffset })
+      const sunMix = sunProgress * sunProgress * (3 - 2 * sunProgress)
+      built.render({
+        time: timeRef.current ?? time,
+        width,
+        height,
+        dpr,
+        par,
+        quality,
+        tiltOffset,
+        sunMix,
+        sunColor: sunColorRef.current,
+        darkInk: darkInkRef.current,
+        darkBackground: darkBackgroundRef.current,
+        darkLightAngle: darkLightAngleRef.current,
+        planetSpinExtra,
+      })
+      if (!notifiedReady) {
+        notifiedReady = true
+        requestAnimationFrame(() => onReadyRef.current?.())
+      }
     }
     repaintRef.current = () => {
-      if (still) draw()
+      if (still) {
+        sunProgress = daylightRef.current ? 1 : 0
+        draw()
+      }
     }
 
     const observer = new ResizeObserver(() => {
@@ -1768,8 +1926,30 @@ export default function AsteroidBeltPlanet({
       const dt = Math.min(raw / 1000, 0.05)
       last = now
       clock += dt
+      if (daylightRef.current !== lastDaylight) {
+        lastDaylight = daylightRef.current
+        fling = 12
+        spinBurst = 3.2
+      }
+      if (spinImpulseKeyRef.current !== lastSpinImpulseKey) {
+        lastSpinImpulseKey = spinImpulseKeyRef.current
+        const dir = spinImpulseDirectionRef.current === -1 ? -1 : 1
+        fling = 9 * dir
+        spinBurst = 2.6 * dir
+        tiltOffset = Math.max(-TILT_SWING, Math.min(TILT_SWING, tiltOffset + 4.5 * dir))
+      }
       time += dt * (paramsRef.current.speed + fling)
-      fling = approach(fling, 0, dt, drag ? 0.6 : 0.8)
+      planetSpinExtra += dt * spinBurst
+      spinBurst = approach(spinBurst, 0, dt, 1.35)
+      const targetSun = daylightRef.current ? 1 : 0
+      if (sunProgress !== targetSun) {
+        const sunStep = dt / 1.25
+        sunProgress =
+          targetSun > sunProgress
+            ? Math.min(1, sunProgress + sunStep)
+            : Math.max(0, sunProgress - sunStep)
+      }
+      fling = approach(fling, 0, dt, drag ? 0.6 : 1.15)
       if (!drag) tiltOffset = approach(tiltOffset, 0, dt, 0.9)
       built.step(dt, cssW, cssH)
       const hit = shatter ? built.rockCircle(cssW, cssH) : null
@@ -1845,7 +2025,7 @@ export default function AsteroidBeltPlanet({
     <section
       ref={rootRef}
       className={"relative isolate w-full overflow-hidden " + className}
-      style={{ height: cssHeight, backgroundColor: P.background, color: P.ink, cursor: interactive && !reduced ? "grab" : undefined, touchAction: interactive ? "pan-y" : undefined, userSelect: interactive && !reduced ? "none" : undefined }}
+      style={{ height: cssHeight, backgroundColor: daylight ? P.background : darkBackground, color: daylight ? P.ink : darkInk, cursor: interactive && !reduced ? "grab" : undefined, touchAction: interactive ? "pan-y" : undefined, userSelect: interactive && !reduced ? "none" : undefined }}
       aria-label={ariaLabel}
     >
       {failed ? (

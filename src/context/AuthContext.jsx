@@ -174,7 +174,6 @@ export function AuthProvider({ children }) {
         urlError: urlSearch.get('error_description') || urlSearch.get('error'),
         isRecoveryLink: urlSearch.get('type') === 'recovery' || window.location.hash.includes('type=recovery'),
       };
-      sanitizeAuthCallbackUrl();
     }
 
     const { hadOAuthCode, urlError, isRecoveryLink } = urlCallbackRef.current;
@@ -339,6 +338,12 @@ export function AuthProvider({ children }) {
         if (active && mountedRef.current && !initialResolved) {
           initialResolved = true;
           setLoading(false);
+        }
+      })
+      .finally(() => {
+        // Strip callback params only after initializePromise/getSession settles so PKCE code exchange is never raced.
+        if (active && mountedRef.current) {
+          sanitizeAuthCallbackUrl();
         }
       });
 

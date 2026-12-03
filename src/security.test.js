@@ -40,20 +40,41 @@ jest.mock('./lib/supabaseClient', () => {
   };
 });
 
-jest.mock('./components/ui/asteroid-belt-planet', () => function AsteroidBeltPlanetStub() {
-  return <div data-testid="asteroid-belt-planet-stub" />;
+jest.mock('./components/ui/asteroid-belt-planet', () => {
+  const mockReact = require('react');
+  return {
+    __esModule: true,
+    BELT_PLANET_DEFAULTS: {
+      ink: '#f2f0ea',
+      background: '#000000',
+      lightAngle: 140,
+      stars: 1,
+    },
+    default: function AsteroidBeltPlanetStub({ onReady }) {
+      mockReact.useEffect(() => {
+        onReady?.();
+      }, [onReady]);
+      return <div data-testid="asteroid-belt-planet-stub" />;
+    },
+  };
 });
 
 jest.mock('framer-motion', () => {
   const mockReact = require('react');
   const actual = jest.requireActual('framer-motion');
-  const stripMotionProps = ({ initial, animate, exit, transition, variants, whileHover, whileTap, layout, ...rest }) => rest;
+  const stripMotionProps = ({ initial, animate, exit, transition, variants, whileHover, whileTap, layout, custom, ...rest }) => rest;
+  const motionCache = {};
   return {
     __esModule: true,
     ...actual,
     AnimatePresence: ({ children }) => mockReact.createElement(mockReact.Fragment, null, children),
     motion: new Proxy({}, {
-      get: (_, tag) => ({ children, ...props }) => mockReact.createElement(tag, stripMotionProps(props), children),
+      get: (_, tag) => {
+        if (!motionCache[tag]) {
+          motionCache[tag] = ({ children, ...props }) => mockReact.createElement(tag, stripMotionProps(props), children);
+        }
+        return motionCache[tag];
+      },
     }),
   };
 });
@@ -310,10 +331,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     render(<AuthUI />);
 
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'test@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
     fireEvent.change(screen.getByPlaceholderText('Password'), { target: { value: 'TestPass123!' } });
     fireEvent.click(screen.getByRole('button', { name: /Sign In/i }));
-    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
 
     expect(logSpy).not.toHaveBeenCalled();
   });
@@ -561,8 +583,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     const { rerender } = render(<AuthUI initialIsSignIn={false} />);
 
-    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Delegate One' } });
     fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'delegate@bce.edu' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Delegate One' } });
     fireEvent.change(screen.getByPlaceholderText('Minimum 12 characters'), { target: { value: 'short123!' } });
     fireEvent.change(screen.getByPlaceholderText('Re-enter your password'), { target: { value: 'short123!' } });
     fireEvent.click(screen.getByRole('button', { name: /Sign Up/i }));

@@ -42,6 +42,11 @@
     border-radius: 18px;
     border: 1px solid rgba(190, 0, 215, 0.45);
     background-color: #121016;
+
+    @media (max-width: 639px) {
+      border-radius: 14px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.78), 0 0 14px rgba(190, 0, 215, 0.3);
+    }
   }
 
   .bg-card {

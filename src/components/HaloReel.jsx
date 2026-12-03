@@ -99,19 +99,16 @@ export function HaloReel({
   }, []);
 
   const isCompactStage = size.w > 0 && size.w < 640;
-  const effectiveCenterXRatio = isCompactStage ? 0.5 : centerXRatio;
-  const effectiveRadiusXRatio = isCompactStage ? 0.24 : radiusXRatio;
-  const effectiveRadiusYRatio = isCompactStage ? 0.2 : radiusYRatio;
+  const effectiveCenterXRatio = isCompactStage ? 0.37 : centerXRatio;
+  const effectiveRadiusXRatio = isCompactStage ? 0.23 : radiusXRatio;
+  const effectiveRadiusYRatio = isCompactStage ? 0.29 : radiusYRatio;
 
   const radiusX = size.w * effectiveRadiusXRatio;
   const radiusY = size.h * effectiveRadiusYRatio;
 
-  // The ring is sized by the stage and *filled* by repeating the items — the
-  // one way a wide ring and close cards can both be true. Neighbours sit
-  // `radius × step` apart at the widest point of each axis, so the tighter
-  // axis decides how many slots the ring needs; below that number a wider ring
-  // just means bigger gaps.
-  const slots = clamp(
+  // On compact mobile viewports, show 13 slots around the bounded ellipse so
+  // rich cards appear in the back arc while the main front card stays prominent.
+  const desktopSlots = clamp(
     Math.ceil(
       TAU *
         Math.max(
@@ -122,19 +119,27 @@ export function HaloReel({
     count,
     Math.max(count, maxCards),
   );
+  const slots = isCompactStage ? Math.min(count, 13) : desktopSlots;
   const step = slots ? TAU / slots : 0;
 
   // Cards shrink continuously to fit whatever box they are given, instead of
   // stepping at a breakpoint — a ring that jumps at 768px reads as broken on
   // every width either side of it.
+  const stageCenterX = size.w * effectiveCenterXRatio;
+  const maxFit = isCompactStage ? 0.82 : 1;
   const fit = size.w
     ? clamp(
         Math.min(
-          size.w / ((isCompactStage ? 2 * radiusX + 20 : radiusX) + cardWidth),
-          size.h / (2 * radiusY + cardHeight + (isCompactStage ? 24 : 0)),
+          isCompactStage
+            ? ((size.w - stageCenterX - radiusX - 16) * 2) / cardWidth
+            : size.w / (radiusX + cardWidth),
+          isCompactStage
+            ? ((stageCenterX - radiusX - 12) * 2) / Math.max(cardWidth * minScale, 1)
+            : Infinity,
+          size.h / (2 * radiusY * 0.72 + cardHeight * maxFit + (isCompactStage ? 24 : 0)),
         ),
         0.45,
-        1,
+        maxFit,
       )
     : 1;
   const cardW = cardWidth * fit;
@@ -146,8 +151,7 @@ export function HaloReel({
 
     const notifyFrontItem = (r) => {
       const rawSlot = Math.round(-r / step);
-      const slotIdx = ((rawSlot % slots) + slots) % slots;
-      const itemIdx = slotIdx % count;
+      const itemIdx = ((rawSlot % count) + count) % count;
       if (itemIdx !== lastActiveIndexRef.current) {
         lastActiveIndexRef.current = itemIdx;
         onActiveItemChangeRef.current?.(items[itemIdx], itemIdx);
@@ -213,7 +217,7 @@ export function HaloReel({
     // flat side turns the ring by the same amount as one along its tall side.
     return Math.atan2(
       (e.clientY - top - size.h / 2) / (radiusY || 1),
-      (e.clientX - left - size.w * effectiveCenterXRatio) / (radiusX || 1),
+      (e.clientX - left - stageCenterX) / (radiusX || 1),
     );
   };
 
@@ -288,7 +292,7 @@ export function HaloReel({
       onPointerUp={endDrag}
       onPointerCancel={endDrag}
       className={cn(
-        "relative h-[420px] sm:h-[560px] lg:h-[78vh] lg:max-h-[760px] w-full touch-pan-y select-none overflow-hidden outline-none",
+        "relative h-[390px] sm:h-[540px] lg:h-[78vh] lg:max-h-[760px] w-full touch-pan-y select-none overflow-hidden outline-none",
         draggable && "cursor-grab active:cursor-grabbing",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         className,
@@ -313,17 +317,18 @@ export function HaloReel({
       {Array.from({ length: slots }, (_, i) => (
         <WheelCard
           key={i}
-          item={items[i % count]}
-          // The ring repeats `items` to stay dense. A screen reader should hear
-          // each image once, not once per lap, so only the first pass is real
-          // content and the copies are decoration.
+          items={items}
+          slots={slots}
           decorative={i >= count}
           index={i}
           step={step}
           rotation={rotation}
           radiusX={radiusX}
           radiusY={radiusY}
+          centerX={stageCenterX}
           centerXRatio={effectiveCenterXRatio}
+          isCompact={isCompactStage}
+          hasSize={size.w > 0}
           minScale={minScale}
           width={cardW}
           height={cardH}
@@ -339,34 +344,63 @@ export function HaloReel({
 /* ── card ────────────────────────────────────────────────────── */
 
 function WheelCard({
-  item,
+  items,
+  slots,
   index,
   step,
   rotation,
   radiusX,
   radiusY,
+  centerX,
   centerXRatio,
+  isCompact,
+  hasSize,
   minScale,
   width,
   height,
   decorative,
   onHoverChange,
 }) {
+  const count = items.length;
+  const resolveItemIdx = React.useCallback(
+    (r) => {
+      if (slots >= count) return index % count;
+      const lap = Math.round((index * step + r) / TAU);
+      return (((index - lap * slots) % count) + count) % count;
+    },
+    [count, index, slots, step],
+  );
+  const [itemIdx, setItemIdx] = React.useState(() => resolveItemIdx(rotation.get()));
+  const item = items[itemIdx] ?? items[index % count];
+
+  React.useEffect(() => {
+    setItemIdx(resolveItemIdx(rotation.get()));
+    if (slots >= count) return undefined;
+    return rotation.on("change", (r) => {
+      const next = resolveItemIdx(r);
+      setItemIdx((prev) => (prev === next ? prev : next));
+    });
+  }, [count, resolveItemIdx, rotation, slots]);
+
   const cos = useTransform(rotation, (r) => Math.cos(index * step + r));
   const sin = useTransform(rotation, (r) => Math.sin(index * step + r));
   const [imgFailed, setImgFailed] = React.useState(false);
 
   React.useEffect(() => {
     setImgFailed(false);
-  }, [item.src]);
+  }, [item?.src]);
 
   const x = useTransform(cos, (c) => c * radiusX);
   const y = useTransform(sin, (s) => s * radiusY);
-  const scale = useTransform(
-    cos,
-    (c) => minScale + (1 - minScale) * ((c + 1) / 2),
-  );
+  const scale = useTransform(cos, (c) => {
+    const t = clamp((c + 1) / 2, 0, 1);
+    const shaped = isCompact ? Math.pow(t, 1.7) : t;
+    return minScale + (1 - minScale) * shaped;
+  });
   const zIndex = useTransform(scale, (s) => Math.round(s * 1000));
+  const opacity = useTransform(cos, (c) =>
+    isCompact ? clamp(0.45 + 0.55 * ((c + 1) / 2), 0.45, 1) : 1,
+  );
 
   return (
     <motion.div
@@ -379,10 +413,11 @@ function WheelCard({
         x,
         y,
         scale,
+        opacity,
         zIndex,
         width,
         height,
-        left: `${centerXRatio * 100}%`,
+        left: hasSize ? centerX : `${centerXRatio * 100}%`,
         top: "50%",
         marginLeft: -width / 2,
         marginTop: -height / 2,
