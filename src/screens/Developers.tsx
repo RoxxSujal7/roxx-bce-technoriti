@@ -33,6 +33,12 @@ const DEVELOPER_BIO =
   "ECE student at Bhagalpur College of Engineering. I build websites for clubs and libraries, like UDAAN, Sargam and the BR Ambedkar Digital Library, and I shoot photography on the side.";
 
 const Developers = () => {
+  React.useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+  }, []);
+
   return (
     <div className="developers-page">
       <HelixRibbonHero
@@ -49,7 +55,7 @@ const Developers = () => {
         background="var(--site-bg, #000000)"
         foreground="var(--site-fg, #ffffff)"
         height="calc(100svh - var(--dev-nav-h, 63px))"
-        autoPlay={false}
+        autoPlay={true}
         fontHref={null}
       />
     </div>
