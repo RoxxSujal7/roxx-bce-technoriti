@@ -159,6 +159,7 @@ const Admin = () => {
 
   // Admin registrations state
   const [adminRegs, setAdminRegs] = useState([]);
+  const [memberPayments, setMemberPayments] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, total_pages: 1 });
   const [summary, setSummary] = useState({});
   const [adminAnalytics, setAdminAnalytics] = useState(null);
@@ -174,6 +175,7 @@ const Admin = () => {
 
   // Detail & Payment verification drawer
   const [selectedReg, setSelectedReg] = useState(null);
+  const [selectedMemberPay, setSelectedMemberPay] = useState(null);
   const [confirmedAmount, setConfirmedAmount] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -190,11 +192,16 @@ const Admin = () => {
   const [staffError, setStaffError] = useState('');
 
   // Catalog tariffs state
-  const [catalog, setCatalog] = useState({ competitions: [], accommodation_plans: [] });
+  const [catalog, setCatalog] = useState({
+    competitions: [],
+    accommodation_plans: [],
+    pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+  });
   const [tariffMsg, setTariffMsg] = useState('');
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
   const [editingAccom, setEditingAccom] = useState(null);
+  const [editingPricing, setEditingPricing] = useState(null);
   const [catalogSaveError, setCatalogSaveError] = useState('');
 
   // MFA Enrollment & Challenge state
@@ -289,6 +296,7 @@ const Admin = () => {
       });
       if (!mountedRef.current || seq !== adminSeqRef.current) return;
       setAdminRegs(res.registrations || []);
+      setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
       setPagination(res.pagination || { page: 1, limit: 20, total: 0, total_pages: 1 });
       setSummary(res.summary || {});
       setAdminAnalytics(res.analytics || null);
@@ -360,7 +368,11 @@ const Admin = () => {
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
       if (!mountedRef.current) return;
-      setCatalog({ competitions: res.competitions || [], accommodation_plans: res.accommodation_plans || [] });
+      setCatalog({
+        competitions: res.competitions || [],
+        accommodation_plans: res.accommodation_plans || [],
+        pricing_settings: res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      });
     } catch (err) {
       if (mountedRef.current) {
         setTariffError(err.message || 'Unable to load competition tariffs.');
@@ -433,14 +445,24 @@ const Admin = () => {
 
   const handleVerifyDecision = async (decision) => {
     setVerifyError('');
-    const payments = sortPaymentsNewestFirst(selectedReg?.payments);
-    const pendingPayment = payments.find((p) => p.status === 'PENDING_VERIFICATION');
-    if (!pendingPayment) {
-      setVerifyError('No pending payment submission found on this registration.');
-      return;
+    let body = { decision };
+
+    if (selectedMemberPay) {
+      if (selectedMemberPay.payment_status !== 'PENDING_VERIFICATION') {
+        setVerifyError('This team join payment is not awaiting verification.');
+        return;
+      }
+      body = { member_id: selectedMemberPay.id, decision };
+    } else {
+      const payments = sortPaymentsNewestFirst(selectedReg?.payments);
+      const pendingPayment = payments.find((p) => p.status === 'PENDING_VERIFICATION');
+      if (!pendingPayment) {
+        setVerifyError('No pending payment submission found on this registration.');
+        return;
+      }
+      body = { payment_id: pendingPayment.id, decision };
     }
 
-    const body = { payment_id: pendingPayment.id, decision };
     if (decision === 'VERIFIED') {
       const rawAmt = String(confirmedAmount).trim();
       const amt = /^\d+$/.test(rawAmt) ? Number(rawAmt) : NaN;
@@ -462,6 +484,7 @@ const Admin = () => {
       await callEdgeFunction('verify-payment', { method: 'POST', body });
       if (!mountedRef.current) return;
       setSelectedReg(null);
+      setSelectedMemberPay(null);
       setConfirmedAmount('');
       setRejectionReason('');
       await loadAdminRegs();
@@ -681,6 +704,48 @@ const Admin = () => {
       setEditingAccom((cur) => (cur?.id === targetId ? null : cur));
     } catch (err) {
       if (mountedRef.current) setCatalogSaveError(err.message || 'Unable to update accommodation tariff.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleSavePricingSettings = async (e) => {
+    e.preventDefault();
+    if (!editingPricing) return;
+    setCatalogSaveError('');
+    setTariffMsg('');
+
+    const rawFirst = String(editingPricing.first_team_fee_inr ?? '').trim();
+    const rawRepeat = String(editingPricing.repeat_team_fee_inr ?? '').trim();
+    const firstFee = /^\d+$/.test(rawFirst) ? Number(rawFirst) : NaN;
+    const repeatFee = /^\d+$/.test(rawRepeat) ? Number(rawRepeat) : NaN;
+
+    if (!Number.isInteger(firstFee) || firstFee < 0 || firstFee > 50000) {
+      setCatalogSaveError('First team fee must be a whole integer between 0 and 50000 INR.');
+      return;
+    }
+    if (!Number.isInteger(repeatFee) || repeatFee < 0 || repeatFee > 50000) {
+      setCatalogSaveError('Repeat team fee must be a whole integer between 0 and 50000 INR.');
+      return;
+    }
+
+    const key = 'save_team_pricing';
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'pricing_settings',
+          first_team_fee_inr: firstFee,
+          repeat_team_fee_inr: repeatFee,
+        },
+      });
+      await loadCatalog();
+      if (!mountedRef.current) return;
+      setTariffMsg(`Updated team pass pricing (1st Team: ₹${firstFee}, Repeat Team: ₹${repeatFee}).`);
+      setEditingPricing(null);
+    } catch (err) {
+      if (mountedRef.current) setCatalogSaveError(err.message || 'Unable to update team pass pricing.');
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1297,6 +1362,7 @@ const Admin = () => {
                                       aria-label={`Inspect ${reg.pass_code}`}
                                       onClick={() => {
                                         setVerifyError('');
+                                        setSelectedMemberPay(null);
                                         setConfirmedAmount(String(reg.computed_total_inr ?? ''));
                                         setRejectionReason('');
                                         setSelectedReg({ ...reg, payments });
@@ -1344,6 +1410,80 @@ const Admin = () => {
                           Next
                         </Button>
                       </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+            {(activeSection === 'registrations' || activeSection === 'pending-verification') &&
+              memberPayments.length > 0 && (
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Team Join Pass Payments</CardTitle>
+                    <CardDescription>
+                      Reconcile pass fees paid by teammates joining existing team codes (first-team vs repeat-team tier).
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Team join member payments">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Team Code</th>
+                            <th scope="col" className={TH_CLASS}>Member</th>
+                            <th scope="col" className={TH_CLASS}>Fee</th>
+                            <th scope="col" className={TH_CLASS}>UTR</th>
+                            <th scope="col" className={TH_CLASS}>Status</th>
+                            <th scope="col" className={TH_CLASS}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          {memberPayments
+                            .filter((m) =>
+                              activeSection === 'pending-verification'
+                                ? m.payment_status === 'PENDING_VERIFICATION'
+                                : !filters.status || m.payment_status === filters.status,
+                            )
+                            .map((m) => (
+                              <tr key={m.id} className={ROW_HOVER_CLASS}>
+                                <td className={`${TD_CLASS} font-mono text-xs font-medium`}>
+                                  {m.registration?.pass_code || '—'}
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <div className="font-semibold text-foreground">{m.full_name}</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {m.roll_number || '—'} • {m.profile?.email || ''}
+                                  </div>
+                                </td>
+                                <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                                  ₹{m.fee_inr}
+                                </td>
+                                <td className={`${TD_CLASS} font-mono text-xs`}>
+                                  {m.utr_number || '—'}
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Badge variant={getStatusBadgeVariant(m.payment_status)}>{m.payment_status}</Badge>
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    aria-label={`Inspect join payment ${m.registration?.pass_code || m.id}`}
+                                    onClick={() => {
+                                      setVerifyError('');
+                                      setSelectedReg(null);
+                                      setConfirmedAmount(String(m.fee_inr ?? ''));
+                                      setRejectionReason('');
+                                      setSelectedMemberPay(m);
+                                    }}
+                                  >
+                                    Inspect
+                                  </Button>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
                     </div>
                   </CardContent>
                 </Card>
@@ -1483,6 +1623,7 @@ const Admin = () => {
                                         onClick={() => {
                                           setCatalogSaveError('');
                                           setEditingComp(null);
+                                          setEditingPricing(null);
                                           setEditingAccom({
                                             id: plan.id,
                                             name: plan.name,
@@ -1517,6 +1658,66 @@ const Admin = () => {
                     </CardContent>
                   </Card>
                 )}
+
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <CardTitle className="text-lg">Team Pass Pricing (First vs Repeat Team)</CardTitle>
+                        <CardDescription>
+                          Database-enforced per-user pass fee applied when registering or joining a team.
+                        </CardDescription>
+                      </div>
+                      {role === 'super_admin' && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setCatalogSaveError('');
+                            setEditingComp(null);
+                            setEditingAccom(null);
+                            setEditingPricing({
+                              first_team_fee_inr: catalog.pricing_settings?.first_team_fee_inr ?? 250,
+                              repeat_team_fee_inr: catalog.pricing_settings?.repeat_team_fee_inr ?? 100,
+                            });
+                          }}
+                        >
+                          Edit Team Pricing
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Team pass pricing tiers">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Tier</th>
+                            <th scope="col" className={TH_CLASS}>Applies To</th>
+                            <th scope="col" className={TH_CLASS}>Pass Fee (INR)</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          <tr className={ROW_HOVER_CLASS}>
+                            <td className={`${TD_CLASS} font-medium`}>First Team Action</td>
+                            <td className={TD_CLASS}>User&apos;s 1st team creation or team join</td>
+                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                              ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250}
+                            </td>
+                          </tr>
+                          <tr className={ROW_HOVER_CLASS}>
+                            <td className={`${TD_CLASS} font-medium`}>Next / Repeat Team Action</td>
+                            <td className={TD_CLASS}>Every subsequent team creation or join by the same user</td>
+                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                              ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
             )}
 
@@ -1963,10 +2164,22 @@ const Admin = () => {
       </App1>
 
       {/* Theme-Aware Registration & Payment Reconciliation Drawer */}
-      <Sheet open={Boolean(selectedReg)} onOpenChange={(open) => !open && !verifying && setSelectedReg(null)}>
+      <Sheet
+        open={Boolean(selectedReg || selectedMemberPay)}
+        onOpenChange={(open) => {
+          if (!open && !verifying) {
+            setSelectedReg(null);
+            setSelectedMemberPay(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
           <SheetHeader>
-            <SheetTitle>Reconcile Registration • {selectedReg?.pass_code}</SheetTitle>
+            <SheetTitle>
+              {selectedMemberPay
+                ? `Reconcile Team Join Fee • ${selectedMemberPay.registration?.pass_code || ''}`
+                : `Reconcile Registration • ${selectedReg?.pass_code}`}
+            </SheetTitle>
             <SheetDescription>
               Verify delegate details and reconcile submitted 12-digit UTR against bank/UPI credits.
             </SheetDescription>
@@ -1974,6 +2187,81 @@ const Admin = () => {
 
           <div className="mt-5 space-y-5 text-sm">
             {verifyError && <AdminNotice variant="error">{verifyError}</AdminNotice>}
+
+            {selectedMemberPay && (
+              <>
+                <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-1.5">
+                  <div>
+                    <span className="text-muted-foreground">Member:</span>{' '}
+                    <strong className="text-foreground">{selectedMemberPay.full_name}</strong> ({selectedMemberPay.roll_number || '—'})
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Email:</span> {selectedMemberPay.profile?.email || '—'}
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Team Code:</span>{' '}
+                    <code className="font-mono text-xs">{selectedMemberPay.registration?.pass_code || '—'}</code>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Join Pass Fee:</span>{' '}
+                    <strong className="tabular-nums text-foreground">₹{selectedMemberPay.fee_inr}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Submitted UTR:</span>{' '}
+                    <code className="font-mono text-xs font-semibold">{selectedMemberPay.utr_number || '—'}</code>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Status:</span>{' '}
+                    <Badge variant={getStatusBadgeVariant(selectedMemberPay.payment_status)}>
+                      {selectedMemberPay.payment_status}
+                    </Badge>
+                  </div>
+                </div>
+
+                {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
+                  <div className="border-t border-border pt-4 space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="admin-confirmed-amount">Confirmed Bank / UPI Statement Amount (₹)</Label>
+                      <Input
+                        id="admin-confirmed-amount"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={confirmedAmount}
+                        onChange={(e) => setConfirmedAmount(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      className="w-full"
+                      disabled={verifying}
+                      onClick={() => handleVerifyDecision('VERIFIED')}
+                    >
+                      {verifying ? 'Processing...' : 'Approve & Verify Join Pass'}
+                    </Button>
+
+                    <div className="space-y-2 pt-2 border-t border-border">
+                      <Label htmlFor="admin-rejection-reason">Rejection Reason (Required to Reject)</Label>
+                      <Input
+                        id="admin-rejection-reason"
+                        placeholder="e.g. UTR not found in bank statement / amount mismatch"
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="w-full"
+                      disabled={verifying}
+                      onClick={() => handleVerifyDecision('REJECTED')}
+                    >
+                      {verifying ? 'Processing...' : 'Reject UTR Submission'}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
 
             {selectedReg && (
               <>
@@ -2067,16 +2355,18 @@ const Admin = () => {
         </SheetContent>
       </Sheet>
 
-      {/* Competition & Accommodation Tariff Editor Drawer */}
+      {/* Competition, Accommodation & Team Pricing Tariff Editor Drawer */}
       <Sheet
-        open={Boolean(editingComp || editingAccom)}
+        open={Boolean(editingComp || editingAccom || editingPricing)}
         onOpenChange={(open) => {
           const savingCatalog =
             (editingComp && isBusy(`save_comp_${editingComp.id}`)) ||
-            (editingAccom && isBusy(`save_accom_${editingAccom.id}`));
+            (editingAccom && isBusy(`save_accom_${editingAccom.id}`)) ||
+            (editingPricing && isBusy('save_team_pricing'));
           if (!open && !savingCatalog) {
             setEditingComp(null);
             setEditingAccom(null);
+            setEditingPricing(null);
             setCatalogSaveError('');
           }
         }}
@@ -2084,12 +2374,18 @@ const Admin = () => {
         <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
           <SheetHeader>
             <SheetTitle>
-              {editingComp ? `Edit Competition • ${editingComp.title}` : `Edit Plan • ${editingAccom?.name || ''}`}
+              {editingComp
+                ? `Edit Competition • ${editingComp.title}`
+                : editingAccom
+                  ? `Edit Plan • ${editingAccom?.name || ''}`
+                  : 'Edit Team Pass Pricing'}
             </SheetTitle>
             <SheetDescription>
               {editingComp
                 ? 'Update venue and event schedule. Fee changes require Super Admin privileges.'
-                : 'Update server-enforced institutional accommodation tariff (Super Admin only).'}
+                : editingAccom
+                  ? 'Update server-enforced institutional accommodation tariff (Super Admin only).'
+                  : 'Update database-enforced first-team and repeat-team pass fees (Super Admin only).'}
             </SheetDescription>
           </SheetHeader>
 
@@ -2208,6 +2504,54 @@ const Admin = () => {
                     variant="outline"
                     disabled={isBusy(`save_accom_${editingAccom.id}`)}
                     onClick={() => setEditingAccom(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {editingPricing && (
+              <form onSubmit={handleSavePricingSettings} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-first-team-fee">First Team Action Fee (INR)</Label>
+                  <Input
+                    id="edit-first-team-fee"
+                    type="number"
+                    min={0}
+                    max={50000}
+                    step={1}
+                    required
+                    value={editingPricing.first_team_fee_inr}
+                    onChange={(e) =>
+                      setEditingPricing((p) => ({ ...p, first_team_fee_inr: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-repeat-team-fee">Next / Repeat Team Action Fee (INR)</Label>
+                  <Input
+                    id="edit-repeat-team-fee"
+                    type="number"
+                    min={0}
+                    max={50000}
+                    step={1}
+                    required
+                    value={editingPricing.repeat_team_fee_inr}
+                    onChange={(e) =>
+                      setEditingPricing((p) => ({ ...p, repeat_team_fee_inr: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <Button type="submit" className="flex-1" disabled={isBusy('save_team_pricing')}>
+                    {isBusy('save_team_pricing') ? 'Saving...' : 'Save Team Pricing'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isBusy('save_team_pricing')}
+                    onClick={() => setEditingPricing(null)}
                   >
                     Cancel
                   </Button>

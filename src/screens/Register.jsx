@@ -91,6 +91,8 @@ const Register = () => {
 
   const [catalog, setCatalog] = useState(competitionsList);
   const [accomRates, setAccomRates] = useState({ none: 0, lodging: 50, mess: 125, both: 175 });
+  const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
+  const [priorTeamCount, setPriorTeamCount] = useState(0);
   const [catalogWarning, setCatalogWarning] = useState('');
 
   // Form State (supports ?arena=...&plan=... deep links)
@@ -161,10 +163,17 @@ const Register = () => {
     Promise.all([
       supabase.from('competitions').select('id, title, fee_type, fee_inr, min_team_size, max_team_size, prize_pool, venue, is_active').eq('is_active', true).order('num_id', { ascending: true }),
       supabase.from('accommodation_plans').select('id, price_per_person_inr, is_active').eq('is_active', true),
-    ]).then(([cRes, aRes]) => {
+      supabase.from('pricing_settings').select('first_team_fee_inr, repeat_team_fee_inr').eq('id', 'default').maybeSingle(),
+    ]).then(([cRes, aRes, pRes]) => {
       if (!mounted) return;
       if (cRes.error || aRes.error) {
         setCatalogWarning('Live catalog sync unavailable; showing bundled rates. Server-side checkout totals remain authoritative.');
+      }
+      if (pRes?.data) {
+        setPricingSettings({
+          first_team_fee_inr: Number(pRes.data.first_team_fee_inr ?? 250),
+          repeat_team_fee_inr: Number(pRes.data.repeat_team_fee_inr ?? 100),
+        });
       }
       if (Array.isArray(cRes.data) && cRes.data.length > 0) {
         const dbById = new Map(cRes.data.map((r) => [r.id, r]));
@@ -214,6 +223,27 @@ const Register = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !session?.user?.id) {
+      setPriorTeamCount(0);
+      return;
+    }
+    let active = true;
+    const uid = session.user.id;
+    Promise.all([
+      supabase.from('registrations').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      supabase.from('registration_members').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+    ])
+      .then(([rCount, mCount]) => {
+        if (!active) return;
+        setPriorTeamCount((rCount.count || 0) + (mCount.count || 0));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id]);
+
   const primaryComp = useMemo(
     () => catalog.find((c) => c.id === formData.primaryArena) || catalog[0] || competitionsList[0],
     [catalog, formData.primaryArena],
@@ -236,7 +266,8 @@ const Register = () => {
     return acc + getArenaCost(comp, 1);
   }, 0);
   const accomCost = (accomRates[formData.accommodation] ?? 0) * parsedTeamSize;
-  const previewTotal = primaryCost + additionalCost + accomCost;
+  const passFee = priorTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr;
+  const previewTotal = passFee + primaryCost + additionalCost + accomCost;
 
   const authoritativeTotal = serverRegistration ? Number(serverRegistration.computed_total_inr) : previewTotal;
   const isUpiConfigured = Boolean(upiPaymentInfo?.configured && upiPaymentInfo?.vpa);
@@ -950,6 +981,9 @@ const Register = () => {
                               <span className="fs-6 text-white-50 fw-normal ms-2">
                                 ({parsedTeamSize} Member{parsedTeamSize !== 1 ? 's' : ''})
                               </span>
+                            </div>
+                            <div className="small text-white-75 mt-1">
+                              {priorTeamCount === 0 ? '1st Team Pass' : 'Next Team Pass'}: ₹{passFee} · Events: ₹{primaryCost + additionalCost} · Stay: ₹{accomCost}
                             </div>
                           </div>
                           <div className="w-100 mt-1">

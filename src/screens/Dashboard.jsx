@@ -81,6 +81,8 @@ const Dashboard = () => {
 
   const [registrations, setRegistrations] = useState([]);
   const [joinedRegistrations, setJoinedRegistrations] = useState([]);
+  const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
+  const [userTeamCount, setUserTeamCount] = useState(0);
   const [upiConfig, setUpiConfig] = useState({
     configured: false,
     vpa: '',
@@ -184,6 +186,18 @@ const Dashboard = () => {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setRegistrations(Array.isArray(res.registrations) ? res.registrations : []);
       setJoinedRegistrations(Array.isArray(res.joined_registrations) ? res.joined_registrations : []);
+      if (res.pricing_settings) {
+        setPricingSettings({
+          first_team_fee_inr: Number(res.pricing_settings.first_team_fee_inr ?? 250),
+          repeat_team_fee_inr: Number(res.pricing_settings.repeat_team_fee_inr ?? 100),
+        });
+      }
+      setUserTeamCount(
+        typeof res.user_team_count === 'number'
+          ? res.user_team_count
+          : (Array.isArray(res.registrations) ? res.registrations.length : 0) +
+            (Array.isArray(res.joined_registrations) ? res.joined_registrations.length : 0),
+      );
       setUpiConfig({
         configured: Boolean(res.upi_config?.configured && res.upi_config?.vpa),
         vpa: res.upi_config?.vpa || '',
@@ -252,7 +266,8 @@ const Dashboard = () => {
       return;
     }
     let mounted = true;
-    const upiStr = `upi://pay?pa=${encodeURIComponent(upiConfig.vpa)}&pn=${encodeURIComponent(upiConfig.payeeName)}&am=${Number(activeReg.computed_total_inr)}&cu=INR&tn=${encodeURIComponent(activeReg.pass_code)}`;
+    const txnNote = activeReg.is_member_payment ? `${activeReg.pass_code} JOIN` : activeReg.pass_code;
+    const upiStr = `upi://pay?pa=${encodeURIComponent(upiConfig.vpa)}&pn=${encodeURIComponent(upiConfig.payeeName)}&am=${Number(activeReg.computed_total_inr)}&cu=INR&tn=${encodeURIComponent(txnNote)}`;
     QRCode.toDataURL(upiStr, { width: 200, margin: 2 })
       .then((url) => {
         if (mounted) setQrDataUrl(url);
@@ -325,9 +340,12 @@ const Dashboard = () => {
     }
     setSubmittingUtr(true);
     try {
+      const payload = activeReg.is_member_payment && activeReg.member_id
+        ? { member_id: activeReg.member_id, utr_number: clean }
+        : { registration_id: activeReg.id, utr_number: clean };
       await callEdgeFunction('submit-utr', {
         method: 'POST',
-        body: { registration_id: activeReg.id, utr_number: clean },
+        body: payload,
       });
       if (!mountedRef.current) return;
       setActiveReg(null);
@@ -419,8 +437,27 @@ const Dashboard = () => {
       setDashboardNotice(
         membership?.already_joined
           ? `You are already part of team ${membership.pass_code}.`
-          : `Joined team ${membership?.pass_code || code} successfully.`,
+          : membership?.fee_inr > 0 && membership?.payment_status !== 'VERIFIED'
+            ? `Joined team ${membership?.pass_code || code}! Please complete the ₹${membership.fee_inr} pass fee via UPI below.`
+            : `Joined team ${membership?.pass_code || code} successfully.`,
       );
+      if (
+        membership &&
+        membership.role === 'member' &&
+        membership.member_id &&
+        Number(membership.fee_inr) > 0 &&
+        membership.payment_status !== 'VERIFIED'
+      ) {
+        setUtrError('');
+        setUtrInput('');
+        setActiveReg({
+          id: membership.registration_id,
+          member_id: membership.member_id,
+          pass_code: membership.pass_code,
+          computed_total_inr: Number(membership.fee_inr),
+          is_member_payment: true,
+        });
+      }
       await loadDashboard();
     } catch (err) {
       if (mountedRef.current) {
@@ -448,7 +485,7 @@ const Dashboard = () => {
 
   const editPreviewTotal = useMemo(() => {
     const members = Math.min(Math.max(Number(editForm.team_size) || 1, editTeamRange.min), editTeamRange.max);
-    let total = getArenaCost(editPrimaryComp, members);
+    let total = Number(editingReg?.team_entry_fee_snapshot_inr ?? 0) + getArenaCost(editPrimaryComp, members);
     for (const aId of editForm.additional_arena_ids) {
       const comp = catalog.find((c) => c.id === aId);
       if (comp) {
@@ -679,9 +716,15 @@ const Dashboard = () => {
                 {/* Join Team by Code / Invite Link */}
                 <div className="p-3 rounded-3 border border-secondary mb-4 dashboard-reg-card">
                   <Form onSubmit={handleJoinByCode} className="d-flex flex-wrap align-items-center justify-content-between gap-2">
-                    <div className="d-flex align-items-center gap-2 small text-white-75">
-                      <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
-                      <span>Have a teammate&apos;s code?</span>
+                    <div className="small text-white-75">
+                      <div className="d-flex align-items-center gap-2">
+                        <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
+                        <span>Have a teammate&apos;s code?</span>
+                      </div>
+                      <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
+                        Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
+                        {' '}(1st team ₹{pricingSettings.first_team_fee_inr} · next teams ₹{pricingSettings.repeat_team_fee_inr})
+                      </div>
                     </div>
                     <div className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end" style={{ maxWidth: '400px' }}>
                       <Form.Control
@@ -855,6 +898,12 @@ const Dashboard = () => {
 
                     {joinedRegistrations.map((reg) => {
                       const members = Array.isArray(reg.members) ? reg.members : [];
+                      const joinFee = Number(reg.member_fee_inr ?? 0);
+                      const joinPayStatus = reg.member_payment_status || (joinFee === 0 ? 'VERIFIED' : 'PENDING_PAYMENT');
+                      const canPayJoinFee =
+                        joinFee > 0 &&
+                        reg.member_id &&
+                        (joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'REJECTED');
                       return (
                         <div key={`joined-${reg.id}`} className="p-3 rounded-3 border border-secondary dashboard-reg-card">
                           <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
@@ -866,17 +915,49 @@ const Dashboard = () => {
                               <Badge bg="secondary">TEAM MEMBER</Badge>
                             </div>
                             <Badge
-                              bg={STATUS_BADGE[reg.status] || 'secondary'}
-                              className={reg.status === 'PENDING_PAYMENT' || reg.status === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}
+                              bg={STATUS_BADGE[joinPayStatus] || 'secondary'}
+                              className={joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}
                             >
-                              {(reg.status || 'UNKNOWN').replace(/_/g, ' ')}
+                              {joinPayStatus.replace(/_/g, ' ')}
                             </Badge>
                           </div>
                           <div className="row g-2 small text-white-50">
-                            <div className="col-sm-4">Leader: <strong className="text-white">{reg.full_name}</strong></div>
-                            <div className="col-sm-4">Team Slots: <strong className="text-white">{1 + members.length}/{reg.team_size}</strong></div>
-                            <div className="col-sm-4">Stay: <strong className="text-white text-capitalize">{reg.accommodation_id}</strong></div>
+                            <div className="col-sm-3">Leader: <strong className="text-white">{reg.full_name}</strong></div>
+                            <div className="col-sm-3">Team Slots: <strong className="text-white">{1 + members.length}/{reg.team_size}</strong></div>
+                            <div className="col-sm-3">Stay: <strong className="text-white text-capitalize">{reg.accommodation_id}</strong></div>
+                            <div className="col-sm-3">Join Fee: <strong className="text-purple">₹{joinFee}</strong></div>
                           </div>
+                          {reg.member_utr_number && (
+                            <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
+                              Your UTR: <code className="text-white">{reg.member_utr_number}</code> • {joinPayStatus.replace(/_/g, ' ')}
+                              {reg.member_rejection_reason && (
+                                <div className="text-danger mt-1">
+                                  Rejection Reason: {reg.member_rejection_reason}
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {canPayJoinFee && (
+                            <div className="mt-3">
+                              <Button
+                                size="sm"
+                                variant="purple"
+                                onClick={() => {
+                                  setUtrError('');
+                                  setUtrInput('');
+                                  setActiveReg({
+                                    id: reg.id,
+                                    member_id: reg.member_id,
+                                    pass_code: reg.pass_code,
+                                    computed_total_inr: joinFee,
+                                    is_member_payment: true,
+                                  });
+                                }}
+                              >
+                                {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
+                              </Button>
+                            </div>
+                          )}
                         </div>
                       );
                     })}

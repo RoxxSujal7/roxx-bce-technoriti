@@ -11,6 +11,7 @@ export interface JoinRegistrationDeps {
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
   }>;
+  upiConfig?: { vpa: string; payeeName: string };
 }
 
 export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedOrigins?: string[]) {
@@ -59,6 +60,26 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return errorResponse(500, "JOIN_FAILED", "Could not join team registration.", corsHeaders);
     }
 
-    return jsonResponse({ membership: data }, 200, corsHeaders);
+    const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
+    const upiPayeeName =
+      (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti 2026 BCE").trim() ||
+      "Technoriti 2026 BCE";
+    const feeInr = Number(data.fee_inr ?? 0);
+    const passCode = String(data.pass_code ?? normalizedCode);
+
+    return jsonResponse(
+      {
+        membership: data,
+        upi_payment: {
+          configured: Boolean(upiVpa),
+          vpa: upiVpa || null,
+          payee_name: upiPayeeName,
+          amount_inr: feeInr,
+          transaction_note: `${passCode} JOIN`,
+        },
+      },
+      200,
+      corsHeaders,
+    );
   }, allowedOrigins);
 }

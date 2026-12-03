@@ -85,21 +85,35 @@ Deno.serve((req) => {
       }
       auditQuery = auditQuery.range(q.auditOffset, q.auditOffset + q.auditLimit - 1);
 
-      const [rowsRes, summaryRes, analyticsRes, auditRes] = await Promise.all([
+      const memberPaymentsQuery = admin
+        .from("registration_members")
+        .select(
+          `
+          id, registration_id, user_id, full_name, roll_number, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at,
+          profile:profiles!registration_members_user_id_fkey(email, phone, college),
+          registration:registrations(id, pass_code, primary_arena_id, full_name)
+        `,
+        )
+        .order("submitted_at", { ascending: false, nullsFirst: false })
+        .order("joined_at", { ascending: false })
+        .limit(200);
+
+      const [rowsRes, summaryRes, analyticsRes, memberPayRes, auditRes] = await Promise.all([
         query,
         admin.rpc("get_registration_summary"),
         admin.rpc("get_admin_dashboard_analytics"),
+        memberPaymentsQuery,
         auditQuery,
       ]);
 
       if (rowsRes.error) {
-        return { rows: [], total: 0, summary: {}, analytics: null, auditLogs: [], auditTotal: 0, error: rowsRes.error.message };
+        return { rows: [], total: 0, summary: {}, analytics: null, memberPayments: [], auditLogs: [], auditTotal: 0, error: rowsRes.error.message };
       }
       if (summaryRes.error) {
-        return { rows: [], total: 0, summary: {}, analytics: null, auditLogs: [], auditTotal: 0, error: summaryRes.error.message };
+        return { rows: [], total: 0, summary: {}, analytics: null, memberPayments: [], auditLogs: [], auditTotal: 0, error: summaryRes.error.message };
       }
       if (auditRes.error) {
-        return { rows: [], total: 0, summary: {}, analytics: null, auditLogs: [], auditTotal: 0, error: auditRes.error.message };
+        return { rows: [], total: 0, summary: {}, analytics: null, memberPayments: [], auditLogs: [], auditTotal: 0, error: auditRes.error.message };
       }
 
       // deno-lint-ignore no-explicit-any
@@ -120,6 +134,7 @@ Deno.serve((req) => {
         total: rowsRes.count ?? 0,
         summary,
         analytics: analyticsRes?.error ? null : (analyticsRes?.data ?? null),
+        memberPayments: memberPayRes.error ? [] : (memberPayRes.data ?? []),
         auditLogs: sanitizedAuditLogs,
         auditTotal: auditRes.count ?? sanitizedAuditLogs.length,
         error: null,

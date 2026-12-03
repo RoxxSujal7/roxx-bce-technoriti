@@ -7,7 +7,12 @@ import { cleanText, isValidCompetitionId, parseStrictInt } from "../_shared/vali
 export interface ManageCompetitionsDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
-  listCatalog(): Promise<{ competitions: Record<string, unknown>[]; accommodationPlans: Record<string, unknown>[]; error: string | null }>;
+  listCatalog(): Promise<{
+    competitions: Record<string, unknown>[];
+    accommodationPlans: Record<string, unknown>[];
+    pricingSettings?: Record<string, unknown> | null;
+    error: string | null;
+  }>;
   updateCompetition(
     id: string,
     updates: Record<string, unknown>,
@@ -17,6 +22,11 @@ export interface ManageCompetitionsDeps {
     id: string,
     updates: Record<string, unknown>,
     actorId?: string,
+  ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
+  updatePricingSettings?(
+    firstTeamFeeInr: number,
+    repeatTeamFeeInr: number,
+    actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   writeAuditLog(entry: { actor_id: string; actor_role: string; action: string; target_table: string; target_id: string; details: Record<string, unknown> }): Promise<void>;
 }
@@ -46,12 +56,51 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
     if (req.method === "GET") {
       const cat = await deps.listCatalog();
       if (cat.error) return errorResponse(500, "FETCH_FAILED", "Could not fetch catalog.", corsHeaders);
-      return jsonResponse({ competitions: cat.competitions, accommodation_plans: cat.accommodationPlans }, 200, corsHeaders);
+      const payload: Record<string, unknown> = {
+        competitions: cat.competitions,
+        accommodation_plans: cat.accommodationPlans,
+      };
+      if (cat.pricingSettings !== undefined) {
+        payload.pricing_settings = cat.pricingSettings;
+      }
+      return jsonResponse(payload, 200, corsHeaders);
     }
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
     if (!parsed.ok) return errorResponse(parsed.status, "INVALID_JSON", parsed.message, corsHeaders);
     const body = parsed.data;
+
+    if (body.target === "pricing_settings") {
+      if (actor.role !== "super_admin") {
+        return errorResponse(403, "FORBIDDEN", "Only super_admin can modify team pass pricing.", corsHeaders);
+      }
+      if (!deps.updatePricingSettings) {
+        return errorResponse(500, "UNCONFIGURED", "Pricing settings updater is not configured.", corsHeaders);
+      }
+      const firstFee = parseStrictInt(body.first_team_fee_inr, 0, 50000);
+      const repeatFee = parseStrictInt(body.repeat_team_fee_inr, 0, 50000);
+      if (firstFee === null || repeatFee === null) {
+        return errorResponse(
+          400,
+          "VALIDATION_ERROR",
+          "first_team_fee_inr and repeat_team_fee_inr must be integers between 0 and 50000.",
+          corsHeaders,
+        );
+      }
+      const res = await deps.updatePricingSettings(firstFee, repeatFee, actor.id);
+      if (res.error) return errorResponse(400, "UPDATE_FAILED", "Could not update team pass pricing.", corsHeaders);
+      if (!res.audited) {
+        await deps.writeAuditLog({
+          actor_id: actor.id,
+          actor_role: actor.role,
+          action: "TARIFF_UPDATED",
+          target_table: "pricing_settings",
+          target_id: "default",
+          details: { first_team_fee_inr: firstFee, repeat_team_fee_inr: repeatFee },
+        });
+      }
+      return jsonResponse({ pricing_settings: res.data }, 200, corsHeaders);
+    }
 
     if (body.target === "accommodation") {
       if (actor.role !== "super_admin") {
