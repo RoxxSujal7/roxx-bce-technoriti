@@ -3,27 +3,18 @@
     width: 100%;
     background-color: var(--site-bg, black);
     color: var(--site-fg, white);
-
-    @media (min-width: 768px) {
-        min-height: 145vh;
-        padding-top: 2vh;
-        padding-bottom: 4vh;
-    }
+    padding: clamp(1.5rem, 4vh, 3rem) 0;
 }
 
 .big_side_heading {
+    position: relative;
     background-color: var(--site-bg, black);
     color: var(--site-fg, white);
-    padding: clamp(2.5rem, 6vw, 5rem) clamp(1.25rem, 4vw, 3rem);
+    padding: clamp(1.25rem, 3vw, 2.5rem) clamp(1.25rem, 4vw, 3rem);
     width: 100%;
     max-width: 1320px;
     margin: 0 auto;
-
-    @media (min-width: 768px) {
-        position: sticky;
-        top: clamp(84px, 16vh, 148px);
-        overflow-x: clip;
-    }
+    overflow-x: clip;
 }
 
 .bs_grid_layout {
@@ -36,6 +27,18 @@
         // 1 : 2 ratio mirrors 4 : 8 columns so translateX(100%) centers heading_column exactly in the container
         grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
         gap: clamp(2rem, 4vw, 4rem);
+
+        &.bs_grid_reversed {
+            grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+
+            .heading_column {
+                order: 2;
+            }
+
+            .content_style {
+                order: 1;
+            }
+        }
     }
 }
 
@@ -67,7 +70,7 @@
 .bs_heading_2 {
     font-family: 'Space Grotesk', 'Poppins', sans-serif;
     font-weight: 800;
-    font-size: clamp(3.2rem, 6.8vw, 6.4rem);
+    font-size: clamp(2.6rem, 5.2vw, 5.2rem);
     line-height: 0.98;
     letter-spacing: -0.02em;
 }
@@ -79,10 +82,44 @@
 
 .heading_column {
     display: flex;
+    flex-direction: column;
     align-items: center;
     justify-content: center;
     will-change: transform, opacity;
     transform-origin: center center;
+}
+
+.bs_logo_badge {
+    width: clamp(92px, 11vw, 128px);
+    height: clamp(92px, 11vw, 128px);
+    border-radius: 9999px;
+    padding: 6px;
+    margin-bottom: clamp(0.85rem, 1.8vh, 1.35rem);
+    background: #ffffff;
+    border: 2px solid var(--site-accent-border, rgba(190, 0, 215, 0.38));
+    box-shadow:
+        0 10px 30px rgba(0, 0, 0, 0.25),
+        0 0 24px var(--site-accent-soft, rgba(190, 0, 215, 0.18));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 280ms ease;
+
+    &:hover {
+        transform: translateY(-2px) scale(1.03);
+        box-shadow:
+            0 14px 36px rgba(0, 0, 0, 0.32),
+            0 0 32px rgba(190, 0, 215, 0.32);
+    }
+}
+
+.bs_logo_img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    border-radius: 9999px;
 }
 
 .content_style {
@@ -91,6 +128,60 @@
     justify-content: center;
     font-size: clamp(1rem, 1.3vw, 1.2rem);
     line-height: 1.75;
+    white-space: pre-line;
     color: var(--site-fg-secondary, rgba(255, 255, 255, 0.88));
     will-change: transform, opacity;
+}
+
+.bs_rich_content {
+    display: flex;
+    flex-direction: column;
+    gap: 1.15rem;
+    white-space: normal;
+
+    p {
+        margin: 0;
+    }
+}
+
+.bs_lead_highlight {
+    padding: 1rem 1.25rem;
+    border-left: 3px solid var(--site-accent, #be00d7);
+    border-radius: 0 12px 12px 0;
+    background: var(--site-accent-soft, rgba(190, 0, 215, 0.1));
+    box-shadow: inset 0 0 0 1px var(--site-accent-border, rgba(190, 0, 215, 0.2));
+}
+
+.bs_text_highlight {
+    color: var(--site-fg, #ffffff);
+    font-weight: 700;
+    background: linear-gradient(120deg, rgba(190, 0, 215, 0.22) 0%, rgba(232, 121, 249, 0.16) 100%);
+    border-bottom: 2px solid var(--site-accent, #be00d7);
+    padding: 0.04em 0.32em;
+    border-radius: 5px;
+    box-decoration-break: clone;
+    -webkit-box-decoration-break: clone;
+}
+
+.bs_text_accent {
+    color: var(--site-accent-bright, #e879f9);
+    font-weight: 700;
+}
+
+.bs_text_strong {
+    color: var(--site-fg, #ffffff);
+    font-weight: 600;
+}
+
+html.site-theme-light {
+    .bs_lead_highlight {
+        background: rgba(147, 0, 168, 0.06);
+        box-shadow: inset 0 0 0 1px rgba(147, 0, 168, 0.16);
+    }
+
+    .bs_text_highlight {
+        color: #14111a;
+        background: linear-gradient(120deg, rgba(147, 0, 168, 0.14) 0%, rgba(192, 132, 252, 0.18) 100%);
+        border-bottom-color: #9300a8;
+    }
 }

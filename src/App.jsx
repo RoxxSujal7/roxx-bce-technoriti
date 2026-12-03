@@ -3,13 +3,14 @@ import './App.scss';
 import TitleJumbotron from './components/Title_Jumbotron';
 import SliderSection from './components/slider_section';
 import BigSideHeading from './components/big_side_heading';
-import about_us_text from './content/about_us';
+import about_us_text, { about_college_text } from './content/about_us';
 import Faq from './components/Faq';
 import { homepage_subtitle } from './content/subtitle_texts';
 import { HaloReel } from './components/HaloReel';
 import { getHaloReelItems } from './content/events';
 import ButtonWithIcon from './components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
+import bceLogo from './assets/bce-logo.png';
 
 function HaloFeaturedShowcase() {
   const haloItems = useMemo(() => getHaloReelItems(), []);
@@ -131,6 +132,17 @@ function App() {
               heading2="Us"
               content={about_us_text}
               className='about_us_container'
+            ></BigSideHeading>
+            </div>
+            <div className="row approw about_college_section">
+            <BigSideHeading
+              heading1="About"
+              heading2="College"
+              content={about_college_text}
+              className='about_college_container'
+              logoSrc={bceLogo}
+              logoAlt="Bhagalpur College of Engineering Official Seal"
+              reverse
             ></BigSideHeading>
             </div>
             <div className="row approw">

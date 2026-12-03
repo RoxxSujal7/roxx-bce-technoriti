@@ -62,7 +62,7 @@ const Title_Jumbotron = (props) => {
                     </h1>
                 </div>
                 <div className="row back_dot" aria-hidden="true">
-                    <div className="col-12 d-flex flex-column flex-md-row align-items-start align-items-md-end hero_title_row p-0">
+                    <div className="col-12 d-flex flex-column align-items-start hero_title_row p-0">
                         <div className='back_dot_text'>{props.bigHeaderCaps}<span className='dot_color'>.</span></div>
                         {props.collegeLabel && (
                             <div className='hero_college_block'>

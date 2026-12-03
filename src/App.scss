@@ -60,8 +60,9 @@ html.site-theme-light .halo-center-title {
   display: none;
 }
 
-.about_us_section {
-    margin-bottom: clamp(3rem, 8vw, 7rem);
+.about_us_section,
+.about_college_section {
+    margin-bottom: clamp(0.5rem, 1.5vw, 1.25rem);
 }
 
 .emptybox{
@@ -73,7 +74,14 @@ html.site-theme-light .halo-center-title {
   padding : 0;
 }
 
-.approw,.appcol{
-  margin : 0;
+.approw,
+.appcol {
+  margin: 0;
+  padding: 0;
+}
+
+.approw > * {
+  padding-left: 0;
+  padding-right: 0;
 }
 
