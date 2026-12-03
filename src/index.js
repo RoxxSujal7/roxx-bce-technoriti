@@ -40,7 +40,12 @@ function RouteFallback() {
       role="status"
       aria-label="Loading page"
       style={{
-        minHeight: '70vh',
+        minHeight:
+          typeof CSS !== 'undefined' &&
+          typeof CSS.supports === 'function' &&
+          CSS.supports('min-height', '100svh')
+            ? '100svh'
+            : '100vh',
         backgroundColor: 'var(--site-bg, #000000)',
       }}
     />
