@@ -57,8 +57,12 @@ function isLowPowerDevice(): boolean {
   return false;
 }
 
+const AUTOPLAY_SAFETY_MS = 18200;
+
 const Developers = () => {
   const [lowPower] = React.useState(isLowPowerDevice);
+  const [finished, setFinished] = React.useState(false);
+  const wrapperRef = React.useRef<HTMLDivElement | null>(null);
   const selectedLinks = SELECTED_WORKS.filter((work) => Boolean(work.url));
 
   React.useLayoutEffect(() => {
@@ -67,8 +71,93 @@ const Developers = () => {
     if (document.body) document.body.scrollTop = 0;
   }, []);
 
+  React.useEffect(() => {
+    if (lowPower || finished) return undefined;
+    if (typeof window === "undefined") return undefined;
+    if (window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches) return undefined;
+
+    let cancelled = false;
+    let sawGridPhase = false;
+    let pollId: number | undefined;
+    let safetyId: number | undefined;
+    let settleId: number | undefined;
+
+    const cleanup = () => {
+      cancelled = true;
+      if (pollId !== undefined) window.clearInterval(pollId);
+      if (safetyId !== undefined) window.clearTimeout(safetyId);
+      if (settleId !== undefined) window.clearTimeout(settleId);
+      window.removeEventListener("wheel", onInteract);
+      window.removeEventListener("touchstart", onInteract);
+      window.removeEventListener("keydown", onInteract);
+      window.removeEventListener("scroll", onScroll);
+    };
+
+    const onInteract = () => cleanup();
+    const onScroll = () => {
+      if (window.scrollY > 4) cleanup();
+    };
+
+    window.addEventListener("wheel", onInteract, { passive: true });
+    window.addEventListener("touchstart", onInteract, { passive: true });
+    window.addEventListener("keydown", onInteract);
+    window.addEventListener("scroll", onScroll, { passive: true });
+
+    const checkCycleEnd = () => {
+      if (cancelled) return;
+      const host = wrapperRef.current;
+      if (!host) return;
+      const root = host.querySelector(".hrh-root");
+      if (!root || root.getAttribute("data-ready") !== "true") return;
+
+      if (safetyId === undefined) {
+        safetyId = window.setTimeout(() => {
+          if (!cancelled) {
+            cleanup();
+            setFinished(true);
+          }
+        }, AUTOPLAY_SAFETY_MS);
+      }
+
+      const cards = Array.from(host.querySelectorAll(".hrh-card"));
+      const l1 = host.querySelector(".hrh-view h1.hrh-line");
+      const group = host.querySelector(".hrh-group");
+      const foot = host.querySelector(".hrh-foot");
+      if (!cards.length || !l1 || !group || !foot) return;
+
+      const maxCardOp = Math.max(
+        0,
+        ...cards.map((el) => Number.parseFloat(getComputedStyle(el).opacity) || 0)
+      );
+      const l1Op = Number.parseFloat(getComputedStyle(l1).opacity) || 0;
+      const footOp = Number.parseFloat(getComputedStyle(foot).opacity) || 0;
+      const helixHidden = getComputedStyle(group).visibility === "hidden";
+
+      if (maxCardOp > 0.5 && l1Op < 0.05) {
+        sawGridPhase = true;
+      }
+
+      // Stop autoplay during the post-rewind rest window once the hero settles at cur ≈ 0.
+      if (sawGridPhase && helixHidden && maxCardOp <= 0.02 && l1Op >= 0.99 && footOp >= 0.99) {
+        if (pollId !== undefined) {
+          window.clearInterval(pollId);
+          pollId = undefined;
+        }
+        settleId = window.setTimeout(() => {
+          if (!cancelled) {
+            cleanup();
+            setFinished(true);
+          }
+        }, 120);
+      }
+    };
+
+    pollId = window.setInterval(checkCycleEnd, 120);
+    return cleanup;
+  }, [lowPower, finished]);
+
   return (
-    <div className="developers-page">
+    <div ref={wrapperRef} className="developers-page">
       <HelixRibbonHero
         greeting="Hey, I'm"
         name="Sujal"
@@ -83,7 +172,7 @@ const Developers = () => {
         background="var(--site-bg, #000000)"
         foreground="var(--site-fg, #ffffff)"
         height="calc(100svh - var(--dev-nav-h, 63px))"
-        autoPlay={!lowPower}
+        autoPlay={!lowPower && !finished}
         fontHref={null}
       />
 
