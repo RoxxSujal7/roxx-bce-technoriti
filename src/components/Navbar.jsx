@@ -10,6 +10,7 @@ import { Moon, Sun } from "lucide-react";
 import logo from "../assets/synergy-nav.svg";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { prefetchRoute } from "../lib/routePrefetch";
 
 const NavigationBar = () => {
     const [colorChange, setColorchange] = useState(false);
@@ -31,6 +32,11 @@ const NavigationBar = () => {
             window.scrollTo({ top: 0, behavior: "smooth" });
         }
     };
+    const prefetchProps = (target) => ({
+        onMouseEnter: () => prefetchRoute(target),
+        onFocus: () => prefetchRoute(target),
+        onTouchStart: () => prefetchRoute(target),
+    });
 
     useEffect(() => {
         const changeNavbarColor = () => {
@@ -92,14 +98,14 @@ const NavigationBar = () => {
                             navbarScroll
                         >
                             <Nav.Link href="#/" onClick={() => handleNavClick("/")} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
-                            <Nav.Link href="#/events" onClick={() => handleNavClick("/events")} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
-                            <Nav.Link href="#/accommodation" onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
-                            <Nav.Link href="#/downloads" onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
-                            <Nav.Link href="#/team" onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
-                            <Nav.Link href={session ? "#/register" : "#/signup"} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
-                            {!session && <Nav.Link href="#/signin" onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
-                            {session && <Nav.Link href="#/dashboard" onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
-                            {isStaff && <Nav.Link href="#/admin" onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
+                            <Nav.Link href="#/events" {...prefetchProps("/events")} onClick={() => handleNavClick("/events")} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
+                            <Nav.Link href="#/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
+                            <Nav.Link href="#/downloads" {...prefetchProps("/downloads")} onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
+                            <Nav.Link href="#/team" {...prefetchProps("/team")} onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
+                            <Nav.Link href={session ? "#/register" : "#/signup"} {...prefetchProps(session ? "/register" : "/signup")} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
+                            {!session && <Nav.Link href="#/signin" {...prefetchProps("/signin")} onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
+                            {session && <Nav.Link href="#/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
+                            {isStaff && <Nav.Link href="#/admin" {...prefetchProps("/admin")} onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
                         </Nav>
                         <div className="d-flex align-items-center">
                             <span className="nav-icons">
