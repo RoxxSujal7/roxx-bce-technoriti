@@ -25,4 +25,81 @@
     height: calc(100svh - var(--dev-nav-h)) !important;
   }
   /* === End Site-Navbar Override Block === */
+
+  .selected-works-section {
+    width: 100%;
+    padding: clamp(2.5rem, 5vw, 4rem) clamp(1rem, 3vw, 2rem) clamp(3.5rem, 6vw, 5rem);
+    background-color: var(--site-bg, #000000);
+    color: var(--site-fg, #ffffff);
+    border-top: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
+    box-sizing: border-box;
+  }
+
+  .selected-works-inner {
+    max-width: 820px;
+    margin: 0 auto;
+  }
+
+  .selected-works-heading {
+    margin: 0 0 1rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.65));
+  }
+
+  .selected-works-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border-top: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
+  }
+
+  .selected-works-item {
+    border-bottom: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
+  }
+
+  .selected-works-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: 100%;
+    min-height: 48px;
+    padding: 0.75rem 0.25rem;
+    color: var(--site-fg, #ffffff);
+    text-decoration: none;
+    font-size: clamp(0.95rem, 1.4vw, 1.05rem);
+    font-weight: 500;
+    transition: color 180ms ease, opacity 180ms ease;
+    box-sizing: border-box;
+
+    &:hover {
+      color: var(--site-accent-bright, #e879f9);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--site-accent, #be00d7);
+      outline-offset: 2px;
+      border-radius: 4px;
+    }
+  }
+
+  .selected-works-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .selected-works-icon {
+    flex-shrink: 0;
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.65));
+    transition: transform 180ms ease, color 180ms ease;
+  }
+
+  .selected-works-link:hover .selected-works-icon,
+  .selected-works-link:focus-visible .selected-works-icon {
+    color: var(--site-accent-bright, #e879f9);
+    transform: translate(2px, -2px);
+  }
 }

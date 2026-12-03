@@ -1,4 +1,5 @@
 import React from "react";
+import { ArrowUpRight } from "lucide-react";
 import "@fontsource/anton/400.css";
 import "@fontsource/inter-tight/500.css";
 import "@fontsource/inter-tight/600.css";
@@ -20,6 +21,18 @@ const DEVELOPER_PROJECTS: HelixProject[] = [
   { src: work4Img, title: "Portfolio" },
   { src: work5Img, title: "Photography" },
   { src: work6Img, title: "Technoriti '27" },
+];
+
+type SelectedWorkLink = {
+  title: string;
+  url: string;
+};
+
+const SELECTED_WORKS: SelectedWorkLink[] = [
+  { title: "UDAAN", url: "https://roxx-udaan-bce.pages.dev/" },
+  { title: "BR Ambedkar Digital Library", url: "https://ambedkar-archive.vercel.app/" },
+  { title: "Portfolio", url: "https://portfolio-roxx.vercel.app/" },
+  { title: "Technoriti '27", url: "https://roxx-bce-technoriti-7.vercel.app/#/" },
 ];
 
 const DEVELOPER_LINKS = [
@@ -46,6 +59,8 @@ function isLowPowerDevice(): boolean {
 
 const Developers = () => {
   const [lowPower] = React.useState(isLowPowerDevice);
+  const selectedLinks = SELECTED_WORKS.filter((work) => Boolean(work.url));
+
   React.useLayoutEffect(() => {
     window.scrollTo(0, 0);
     if (document.documentElement) document.documentElement.scrollTop = 0;
@@ -71,6 +86,32 @@ const Developers = () => {
         autoPlay={!lowPower}
         fontHref={null}
       />
+
+      {selectedLinks.length > 0 && (
+        <section className="selected-works-section" aria-labelledby="selected-works-heading">
+          <div className="selected-works-inner">
+            <h2 id="selected-works-heading" className="selected-works-heading">
+              Selected works
+            </h2>
+            <ul className="selected-works-list">
+              {selectedLinks.map((work) => (
+                <li key={work.title} className="selected-works-item">
+                  <a
+                    href={work.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="selected-works-link"
+                    aria-label={`${work.title} (opens in a new tab)`}
+                  >
+                    <span className="selected-works-title">{work.title}</span>
+                    <ArrowUpRight className="selected-works-icon" size={16} aria-hidden="true" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      )}
     </div>
   );
 };
