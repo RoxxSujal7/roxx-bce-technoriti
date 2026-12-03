@@ -521,7 +521,7 @@ const Register = () => {
               )}
 
               {/* Multistep Progress Indicator */}
-              <div className="multistep-progress mb-4" aria-label="Registration steps">
+              <div className="multistep-progress mb-4">
                 <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
                   {STEPS.map((step, index) => {
                     const reachable = index <= currentStep;
@@ -530,6 +530,8 @@ const Register = () => {
                         key={step.id}
                         type="button"
                         disabled={!reachable}
+                        aria-label={`Step ${index + 1}: ${step.title}`}
+                        aria-current={index === currentStep ? 'step' : undefined}
                         onClick={() => reachable && setCurrentStep(index)}
                         className={cn(
                           'multistep-step-btn bg-transparent border-0 p-0 d-flex flex-column align-items-center',
@@ -578,7 +580,7 @@ const Register = () => {
                     {/* Step 1: Delegate Personal Details */}
                     {currentStep === 0 && (
                       <div>
-                        <h5 className="section-divider-title text-purple mb-3">01 // Delegate Information</h5>
+                        <h3 className="section-divider-title text-purple mb-3">01 // Delegate Information</h3>
                         <Row className="gy-3 mb-4">
                           <Col md={6}>
                             <QuestionnaireItem name="fullName" required hidden={false} inert={false}>
@@ -700,7 +702,7 @@ const Register = () => {
                     {/* Step 2: Competition Arena Selection */}
                     {currentStep === 1 && (
                       <div>
-                        <h5 className="section-divider-title text-purple mb-3">02 // Arena Selection</h5>
+                        <h3 className="section-divider-title text-purple mb-3">02 // Arena Selection</h3>
                         <Row className="gy-3 mb-4">
                           <Col md={8}>
                             <Form.Group controlId="reg-primary-arena">
@@ -874,7 +876,7 @@ const Register = () => {
                     {/* Step 4: Review & Checkout */}
                     {currentStep === 3 && (
                       <div>
-                        <h5 className="section-divider-title text-purple mb-3">04 // Review &amp; Checkout</h5>
+                        <h3 className="section-divider-title text-purple mb-3">04 // Review &amp; Checkout</h3>
                         <div className="review-summary-grid p-3 rounded-3 mb-4">
                           <div className="row gy-2 small">
                             <div className="col-sm-6">
