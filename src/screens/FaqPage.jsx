@@ -1,87 +1,75 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Container } from 'react-bootstrap';
+import { Link } from 'react-router-dom';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import CinematicList from '../components/CinematicList';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
-
-const FAQ_DIRECTORY = [
-  {
-    id: "01",
-    title: "What are the official dates and venue for Technoriti '27?",
-    location: "DATES & VENUE",
-    answer: (
-      <p>
-        Technoriti '27 will be hosted in <strong>January 2027</strong> at the historic campus of{" "}
-        <strong>Bhagalpur College of Engineering (BCE Bhagalpur)</strong>, Sabour, Bihar - 813210.
-      </p>
-    ),
-  },
-  {
-    id: "02",
-    title: "Who is eligible to participate?",
-    location: "ELIGIBILITY",
-    answer: (
-      <p>
-        Undergraduate and postgraduate students from any recognized university, technical institute, or college
-        across India are eligible. Inter-college teams are permitted in specific open arenas like Hackathons and RoboWar.
-      </p>
-    ),
-  },
-  {
-    id: "03",
-    title: "Can I participate in multiple competitions?",
-    location: "REGISTRATION",
-    answer: (
-      <p>
-        Yes! You can select a primary arena and add additional competitions on the Registration page, provided
-        their event schedules do not clash.
-      </p>
-    ),
-  },
-  {
-    id: "04",
-    title: "How are cash prizes distributed?",
-    location: "AWARDS & PRIZES",
-    answer: (
-      <p>
-        Cash prizes totaling over ₹1,00,000 are awarded during the Grand Valedictory Ceremony in January 2027.
-        Prize amounts are transferred directly to winning team bank accounts via NEFT/UPI along with official merit certificates.
-      </p>
-    ),
-  },
-  {
-    id: "05",
-    title: "What are the campus accommodation charges?",
-    location: "HOSPITALITY",
-    answer: (
-      <p>
-        Campus hostel lodging is ₹50 per person per day. Mess dining (all 3 meals) is ₹125 per day. The complete
-        all-inclusive combo package is ₹175 per head per day, with special flat discounts for groups over 4 and 12 members.
-      </p>
-    ),
-  },
-];
+import faqs from '../content/faq';
 
 const FaqPage = () => {
+  const faqItems = useMemo(
+    () =>
+      faqs.map((faq, idx) => ({
+        id: faq.id || String(idx + 1).padStart(2, '0'),
+        title: faq.question,
+        location: faq.category || 'GENERAL',
+        answer: <p>{faq.answer}</p>,
+      })),
+    []
+  );
+
   return (
-    <div className="faq-page-wrapper" style={{ backgroundColor: 'var(--site-bg, #000000)', color: 'var(--site-fg, #ffffff)', minHeight: '100vh', paddingBottom: '80px' }}>
+    <div
+      className="faq-page-wrapper"
+      style={{
+        backgroundColor: 'var(--site-bg, #000000)',
+        color: 'var(--site-fg, #ffffff)',
+        minHeight: '100vh',
+        paddingBottom: '80px',
+        transition: 'background-color 520ms cubic-bezier(0.22, 1, 0.36, 1), color 520ms cubic-bezier(0.22, 1, 0.36, 1)',
+      }}
+    >
       <TitleJumbotron
-        bigHeader="FREQUENTLY"
-        bigHeaderCaps="ASKED QUESTIONS"
-        subtitle="ESSENTIAL FESTIVAL DIRECTORY • TECHNORITI '27 • BCE BHAGALPUR"
+        bigHeader="Frequently"
+        bigHeaderCaps="Asked Questions"
+        subtitle="Answers on eligibility, competitions, prizes, and campus stay."
       />
 
       <ThemedGravityStars count={180}>
-      <Container className="py-5" style={{ maxWidth: '1000px' }}>
-        <div className="mb-4 text-center">
-          <span style={{ color: 'var(--site-accent, #BE00D7)', fontWeight: 700, letterSpacing: '2px', fontSize: '0.8rem', textTransform: 'uppercase' }}>
-            KNOWLEDGE BASE
-          </span>
-          <h2 className="display-6 fw-bold text-white mt-1">Festival Guide & Participant Policies</h2>
-        </div>
+        <Container className="py-5" style={{ maxWidth: '1000px' }}>
+          <div className="mb-4 text-center">
+            <span
+              style={{
+                color: 'var(--site-accent, #BE00D7)',
+                fontWeight: 700,
+                letterSpacing: '2px',
+                fontSize: '0.78rem',
+                textTransform: 'uppercase',
+              }}
+            >
+              Festival Help Center
+            </span>
+            <h2 className="display-6 fw-bold text-white mt-1">
+              Participant Guide &amp; FAQs
+            </h2>
+          </div>
 
-        <CinematicList items={FAQ_DIRECTORY} variant="faq" />
-      </Container>
+          <CinematicList items={faqItems} variant="faq" />
+
+          <div className="text-center mt-5">
+            <p className="text-white-50 small mb-3">
+              Still have a question about events, stay, or group bookings?
+            </p>
+            <div className="d-flex justify-content-center gap-2 flex-wrap">
+              <Link to="/contact" className="btn btn-outline-light rounded-pill px-4">
+                Contact Helpline
+              </Link>
+              <Link to="/register" className="btn btn-purple rounded-pill px-4" style={{ backgroundColor: 'var(--site-accent, #BE00D7)', color: '#fff', border: 'none' }}>
+                Register Now
+              </Link>
+            </div>
+          </div>
+        </Container>
       </ThemedGravityStars>
     </div>
   );
