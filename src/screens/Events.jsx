@@ -1,16 +1,17 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import TitleJumbotron from "../components/Title_Jumbotron";
 import { events_page_subtitle } from '../content/subtitle_texts';
 import EventCard from "../components/event_card";
 import { competitionsList, getLensSlides, getCinematicItems } from "../content/events";
-import CurvedLensCarousel from "../components/CurvedLensCarousel";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import './Events.scss';
+
+const CurvedLensCarousel = lazy(() => import("../components/CurvedLensCarousel"));
 
 const CATEGORIES = [
     { id: "all", label: "All Competitions" },
@@ -232,15 +233,17 @@ function Events() {
                             borderBottom: "1px solid var(--site-border, rgba(255,255,255,0.1))"
                         }}
                     >
-                        <CurvedLensCarousel
-                            slides={lensSlides}
-                            label="TECHNORITI '27"
-                            bend={0.55}
-                            background={isLight ? "#f4f1f8" : "#040208"}
-                            ink={isLight ? "#14111a" : "#ffffff"}
-                            height="100%"
-                            onChange={(idx) => setCurrentIndex(idx)}
-                        />
+                        <Suspense fallback={<div className="d-flex align-items-center justify-content-center h-100 text-white-50">Loading 3D Lens...</div>}>
+                            <CurvedLensCarousel
+                                slides={lensSlides}
+                                label="TECHNORITI '27"
+                                bend={0.55}
+                                background={isLight ? "#f4f1f8" : "#040208"}
+                                ink={isLight ? "#14111a" : "#ffffff"}
+                                height="100%"
+                                onChange={(idx) => setCurrentIndex(idx)}
+                            />
+                        </Suspense>
                     </div>
 
                     {currentComp && (

@@ -1,10 +1,10 @@
 // Technoriti '27 - Official Leadership, Coordinators & Attribution Dataset
 // Sourced from BCE Notice No. 2363 dated 28 September 2026 & institutional records
 
-import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.jpg';
-import abhinavImg from '../assets/patrons/dr_abhinav_kumar.jpg';
-import shashankImg from '../assets/patrons/prof_shashank_shekhar.png';
-import pushpalataImg from '../assets/patrons/dr_pushpalata.png';
+import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.webp';
+import abhinavImg from '../assets/patrons/dr_abhinav_kumar.webp';
+import shashankImg from '../assets/patrons/prof_shashank_shekhar.webp';
+import pushpalataImg from '../assets/patrons/dr_pushpalata.webp';
 
 export const noticeAttribution = 'As per Notice No. 2363 dated 28 September 2026';
 

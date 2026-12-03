@@ -11,24 +11,26 @@ import { ThemeProvider } from './context/ThemeContext';
 import { MotionProvider } from './context/MotionContext';
 
 import "bootstrap/dist/css/bootstrap.min.css";
-import "bootstrap/dist/js/bootstrap.bundle.min";
 import './tailwind.css';
 import './index.scss';
 
-const Events = lazy(() => import('./screens/Events'));
-const EventTimeline = lazy(() => import('./screens/EventTimeline'));
-const Team = lazy(() => import('./screens/Team'));
-const Auth = lazy(() => import('./screens/Auth'));
-const About = lazy(() => import('./screens/About'));
-const Accommodation = lazy(() => import('./screens/Accommodation'));
-const Sponsors = lazy(() => import('./screens/Sponsors'));
-const Register = lazy(() => import('./screens/Register'));
-const FaqPage = lazy(() => import('./screens/FaqPage'));
-const Contact = lazy(() => import('./screens/Contact'));
-const Dashboard = lazy(() => import('./screens/Dashboard'));
-const Admin = lazy(() => import('./screens/Admin'));
-const AdminLogin = lazy(() => import('./screens/AdminLogin'));
-const Legal = lazy(() => import('./screens/Legal'));
+import { getRouteLoader, scheduleIdleRoutePrefetch } from './lib/routePrefetch';
+
+const Events = lazy(getRouteLoader('/events'));
+const EventTimeline = lazy(getRouteLoader('/events/timeline'));
+const Team = lazy(getRouteLoader('/team'));
+const Auth = lazy(getRouteLoader('/signin'));
+const About = lazy(getRouteLoader('/about'));
+const Accommodation = lazy(getRouteLoader('/accommodation'));
+const Sponsors = lazy(getRouteLoader('/sponsors'));
+const Register = lazy(getRouteLoader('/register'));
+const FaqPage = lazy(getRouteLoader('/faq'));
+const Contact = lazy(getRouteLoader('/contact'));
+const Dashboard = lazy(getRouteLoader('/dashboard'));
+const Admin = lazy(getRouteLoader('/admin'));
+const AdminLogin = lazy(getRouteLoader('/admin-login'));
+const Legal = lazy(getRouteLoader('/policies'));
+const Downloads = lazy(getRouteLoader('/downloads'));
 
 const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 
@@ -36,21 +38,32 @@ function RouteFallback() {
   return (
     <div
       role="status"
-      className="d-flex align-items-center justify-content-center"
+      aria-label="Loading page"
       style={{
-        minHeight: '60vh',
+        minHeight: '70vh',
         backgroundColor: 'var(--site-bg, #000000)',
-        color: 'var(--site-fg, #ffffff)',
       }}
-    >
-      <span>Loading...</span>
-    </div>
+    />
   );
 }
 
 function AppLayout() {
   const location = useLocation();
   const { configured, loading, session, profile } = useAuth();
+
+  React.useEffect(() => {
+    return scheduleIdleRoutePrefetch();
+  }, []);
+
+  React.useLayoutEffect(() => {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+  }, [location.pathname, location.search]);
   const isAuthPage =
     location.pathname === '/signin' ||
     location.pathname === '/signup' ||
@@ -82,27 +95,30 @@ function AppLayout() {
         </a>
         {!isAuthPage && !isStaffPortal && <NavigationBar />}
         <main id="main-content" tabIndex={-1}>
-          <Suspense fallback={<RouteFallback />}>
-            <Routes>
-              <Route path="/" element={<App />} />
-              <Route path="/about" element={<About />} />
-              <Route path="/events" element={<Events />} />
-              <Route path="/events/timeline" element={<EventTimeline />} />
-              <Route path="/accommodation" element={<Accommodation />} />
-              <Route path="/sponsors" element={<Sponsors />} />
-              <Route path="/team" element={<Team />} />
-              <Route path="/faq" element={<FaqPage />} />
-              <Route path="/contact" element={<Contact />} />
-              <Route path="/policies" element={<Legal />} />
-              <Route path="/register" element={<Register />} />
-              <Route path="/signin" element={<Auth />} />
-              <Route path="/signup" element={<Auth />} />
-              <Route path="/admin-login" element={<AdminLogin />} />
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/admin" element={<Admin />} />
-              <Route path="*" element={<App />} />
-            </Routes>
-          </Suspense>
+          <div key={location.pathname} className="route-transition-shell">
+            <Suspense fallback={<RouteFallback />}>
+              <Routes>
+                <Route path="/" element={<App />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/events" element={<Events />} />
+                <Route path="/events/timeline" element={<EventTimeline />} />
+                <Route path="/accommodation" element={<Accommodation />} />
+                <Route path="/sponsors" element={<Sponsors />} />
+                <Route path="/team" element={<Team />} />
+                <Route path="/faq" element={<FaqPage />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/policies" element={<Legal />} />
+                <Route path="/downloads" element={<Downloads />} />
+                <Route path="/register" element={<Register />} />
+                <Route path="/signin" element={<Auth />} />
+                <Route path="/signup" element={<Auth />} />
+                <Route path="/admin-login" element={<AdminLogin />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/admin" element={<Admin />} />
+                <Route path="*" element={<App />} />
+              </Routes>
+            </Suspense>
+          </div>
         </main>
         {!isAuthPage && !isStaffPortal && <Footer />}
       </div>

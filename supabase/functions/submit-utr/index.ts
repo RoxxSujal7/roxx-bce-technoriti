@@ -13,6 +13,10 @@ Deno.serve((req) => {
       const { data, error } = await admin.rpc("submit_utr_tx", params);
       return { data, error };
     },
+    submitMemberUtrRpc: async (params) => {
+      const { data, error } = await admin.rpc("submit_member_utr_tx", params);
+      return { data, error };
+    },
     sendEmail: (opts) => sendTransactionalEmail(admin, opts),
   });
   return handler(req);

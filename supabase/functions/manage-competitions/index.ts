@@ -9,14 +9,33 @@ Deno.serve((req) => {
     authLookup: createSupabaseAuthLookup(admin),
     rateLimiter: createDbRateLimiter(admin),
     async listCatalog() {
-      const [cRes, aRes] = await Promise.all([
+      const [cRes, aRes, pRes] = await Promise.all([
         admin.from("competitions").select("*").order("num_id", { ascending: true }),
         admin.from("accommodation_plans").select("*"),
+        admin.from("pricing_settings").select("*").eq("id", "default").maybeSingle(),
       ]);
       if (cRes.error || aRes.error) {
-        return { competitions: [], accommodationPlans: [], error: cRes.error?.message ?? aRes.error?.message ?? "Failed" };
+        return {
+          competitions: [],
+          accommodationPlans: [],
+          pricingSettings: null,
+          error: cRes.error?.message ?? aRes.error?.message ?? "Failed",
+        };
       }
-      return { competitions: cRes.data ?? [], accommodationPlans: aRes.data ?? [], error: null };
+      return {
+        competitions: cRes.data ?? [],
+        accommodationPlans: aRes.data ?? [],
+        pricingSettings: pRes.data ?? { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        error: null,
+      };
+    },
+    async updatePricingSettings(firstTeamFeeInr, repeatTeamFeeInr, actorId) {
+      const { data, error } = await admin.rpc("admin_update_pricing_settings_tx", {
+        p_actor_id: actorId,
+        p_first_team_fee_inr: firstTeamFeeInr,
+        p_repeat_team_fee_inr: repeatTeamFeeInr,
+      });
+      return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },
     async updateCompetition(id, updates, actorId) {
       const { data, error } = await admin.rpc("admin_update_competition_tx", {

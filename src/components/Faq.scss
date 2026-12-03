@@ -2,6 +2,25 @@
     margin-bottom: 15px;
     background-color: var(--site-bg, black) !important;
     color: var(--site-fg, white);
+    transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.faq-header-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+    padding-left: 0.5rem;
+    padding-right: 0.5rem;
+
+    @media (max-width: 767px) {
+        flex-direction: column;
+        align-items: center;
+        text-align: center;
+    }
 }
 
 .faq-heading {
@@ -9,13 +28,11 @@
     font-style: normal;
     font-weight: 800;
     font-size: clamp(2.2rem, 6.5vw, 5.25rem);
-    line-height: 1.15;
-    margin-left: 1.5vw;
-    margin-bottom: 1.5rem;
+    line-height: 1.05;
+    margin: 0;
     color: var(--site-fg, white);
     @media(max-width : 767px){
         font-size: clamp(2.2rem, 10vw, 3.25rem);
-        margin-left: 0;
         text-align: center;
     }
 }

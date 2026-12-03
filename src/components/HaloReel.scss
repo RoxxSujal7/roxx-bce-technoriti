@@ -1,9 +1,13 @@
 /* Halo Reel CSS utilities scoped strictly to HaloReel containers so global tokens never leak */
 .halo-reel-wrapper {
-  background: radial-gradient(circle at center, rgba(30, 16, 42, 0.6) 0%, rgba(0, 0, 0, 0.95) 70%);
+  position: relative;
+  background-color: var(--site-bg, #000000);
+  background-image: radial-gradient(circle at center, rgba(190, 0, 215, 0.14) 0%, transparent 70%);
   border-top: 1px solid rgba(190, 0, 215, 0.2);
   border-bottom: 1px solid rgba(190, 0, 215, 0.2);
   padding: 2rem 0;
+  transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .halo-stage-wrapper,
@@ -88,7 +92,8 @@
 }
 
 html.site-theme-light .halo-reel-wrapper {
-  background: radial-gradient(circle at center, rgba(147, 0, 168, 0.08) 0%, #faf8fc 72%);
+  background-color: var(--site-bg, #faf8fc);
+  background-image: radial-gradient(circle at center, rgba(147, 0, 168, 0.08) 0%, transparent 72%);
   border-top: 1px solid rgba(147, 0, 168, 0.22);
   border-bottom: 1px solid rgba(147, 0, 168, 0.22);
 }

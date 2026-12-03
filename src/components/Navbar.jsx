@@ -4,14 +4,13 @@ import Container from 'react-bootstrap/Container';
 import Nav from 'react-bootstrap/Nav';
 import Navbar from 'react-bootstrap/Navbar';
 import './Navbar.scss';
-import { BsInstagram, BsLinkedin } from "react-icons/bs";
-import { FaTwitter, FaYoutube } from "react-icons/fa";
-import { isMobile } from "react-device-detect";
+import { TwitterIcon, InstagramIcon, LinkedinIcon, YoutubeIcon } from "./ui/SocialIcons";
 import { Moon, Sun } from "lucide-react";
 
 import logo from "../assets/synergy-nav.svg";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
+import { prefetchRoute } from "../lib/routePrefetch";
 
 const NavigationBar = () => {
     const [colorChange, setColorchange] = useState(false);
@@ -27,19 +26,27 @@ const NavigationBar = () => {
     };
 
     const closeMenu = () => setExpanded(false);
+    const handleNavClick = (target) => {
+        closeMenu();
+        if (pathname === target) {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    };
+    const prefetchProps = (target) => ({
+        onMouseEnter: () => prefetchRoute(target),
+        onFocus: () => prefetchRoute(target),
+        onTouchStart: () => prefetchRoute(target),
+    });
 
     useEffect(() => {
         const changeNavbarColor = () => {
-            if (window.scrollY >= 80 || isMobile || window.innerWidth <= 767) {
-                setColorchange(true);
-            } else {
-                setColorchange(false);
-            }
+            const shouldBeSolid = window.scrollY >= 80 || window.innerWidth <= 767;
+            setColorchange((prev) => (prev === shouldBeSolid ? prev : shouldBeSolid));
         };
 
         changeNavbarColor();
-        window.addEventListener('scroll', changeNavbarColor);
-        window.addEventListener('resize', changeNavbarColor);
+        window.addEventListener('scroll', changeNavbarColor, { passive: true });
+        window.addEventListener('resize', changeNavbarColor, { passive: true });
 
         return () => {
             window.removeEventListener('scroll', changeNavbarColor);
@@ -90,33 +97,35 @@ const NavigationBar = () => {
                             className="mx-lg-auto my-2 my-lg-0 nav-links-group"
                             navbarScroll
                         >
-                            <Nav.Link href="#/" onClick={closeMenu} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
-                            <Nav.Link href="#/events" onClick={closeMenu} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
-                            <Nav.Link href="#/team" onClick={closeMenu} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
-                            <Nav.Link href={session ? "#/register" : "#/signup"} onClick={closeMenu} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
-                            {!session && <Nav.Link href="#/signin" onClick={closeMenu} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
-                            {session && <Nav.Link href="#/dashboard" onClick={closeMenu} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
-                            {isStaff && <Nav.Link href="#/admin" onClick={closeMenu} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
+                            <Nav.Link href="#/" onClick={() => handleNavClick("/")} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
+                            <Nav.Link href="#/events" {...prefetchProps("/events")} onClick={() => handleNavClick("/events")} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
+                            <Nav.Link href="#/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
+                            <Nav.Link href="#/downloads" {...prefetchProps("/downloads")} onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
+                            <Nav.Link href="#/team" {...prefetchProps("/team")} onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
+                            <Nav.Link href={session ? "#/register" : "#/signup"} {...prefetchProps(session ? "/register" : "/signup")} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
+                            {!session && <Nav.Link href="#/signin" {...prefetchProps("/signin")} onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
+                            {session && <Nav.Link href="#/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
+                            {isStaff && <Nav.Link href="#/admin" {...prefetchProps("/admin")} onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
                         </Nav>
                         <div className="d-flex align-items-center">
                             <span className="nav-icons">
                                 <a href="https://twitter.com/bce_bhagalpur" target="_blank" rel="noopener noreferrer" title="Twitter / X" aria-label="Twitter / X">
-                                    <FaTwitter style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <TwitterIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://instagram.com/bcebhagalpur_official" target="_blank" rel="noopener noreferrer" title="Instagram" aria-label="Instagram">
-                                    <BsInstagram style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <InstagramIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://linkedin.com/in/bhagalpur-college-of-engineering-897354228" target="_blank" rel="noopener noreferrer" title="LinkedIn" aria-label="LinkedIn">
-                                    <BsLinkedin style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <LinkedinIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://www.youtube.com/@bcebhagalpurofficial" target="_blank" rel="noopener noreferrer" title="YouTube" aria-label="YouTube">
-                                    <FaYoutube style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <YoutubeIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                         </div>

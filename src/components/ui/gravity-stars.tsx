@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "../../lib/utils";
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "framer-motion";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export interface GravityStarsProps {
@@ -157,11 +157,125 @@ const TWINKLE_RATE_SPREAD = 0.8;
 const TWINKLE_DEPTH = 0.5;
 const SIZE_JITTER = 0.5;
 
-const SPRITE_PX = 128;
+const SPRITE_PX = 64;
 const SPRITE_LEVELS = 5;
 const SEED = 987_654_321;
 const LEHMER_MULTIPLIER = 16_807;
 const LEHMER_MODULUS = 2_147_483_647;
+const POINTER_SMOOTH_RATE = 18;
+const STAR_STRIDE = 7;
+const LINE_STRIDE = 3;
+
+const STAR_VERT_SRC = `
+attribute vec2 aPos;
+attribute float aSize;
+attribute vec3 aColor;
+attribute float aAlpha;
+uniform vec2 uResolution;
+uniform float uDpr;
+uniform float uMaxPointSize;
+varying vec3 vColor;
+varying float vAlpha;
+
+void main() {
+  vec2 ndc = (aPos / uResolution) * 2.0 - 1.0;
+  gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+  gl_PointSize = min(aSize * uDpr, uMaxPointSize);
+  vColor = aColor;
+  vAlpha = aAlpha;
+}
+`;
+
+const STAR_FRAG_SRC = `
+precision mediump float;
+varying vec3 vColor;
+varying float vAlpha;
+
+void main() {
+  float d = length(gl_PointCoord - vec2(0.5)) * 2.0;
+  if (d >= 1.0) discard;
+  float glow;
+  if (d < 0.06) {
+    glow = mix(1.0, 0.95, d / 0.06);
+  } else if (d < 0.14) {
+    glow = mix(0.95, 0.50, (d - 0.06) / 0.08);
+  } else if (d < 0.28) {
+    glow = mix(0.50, 0.16, (d - 0.14) / 0.14);
+  } else if (d < 0.55) {
+    glow = mix(0.16, 0.04, (d - 0.28) / 0.27);
+  } else {
+    glow = mix(0.04, 0.0, (d - 0.55) / 0.45);
+  }
+  gl_FragColor = vec4(vColor, vAlpha * glow);
+}
+`;
+
+const LINE_VERT_SRC = `
+attribute vec2 aPos;
+attribute float aAlpha;
+uniform vec2 uResolution;
+varying float vAlpha;
+
+void main() {
+  vec2 ndc = (aPos / uResolution) * 2.0 - 1.0;
+  gl_Position = vec4(ndc.x, -ndc.y, 0.0, 1.0);
+  vAlpha = aAlpha;
+}
+`;
+
+const LINE_FRAG_SRC = `
+precision mediump float;
+uniform vec3 uColor;
+varying float vAlpha;
+
+void main() {
+  gl_FragColor = vec4(uColor, vAlpha);
+}
+`;
+
+const compileProgram = (
+  gl: WebGLRenderingContext,
+  vertSrc: string,
+  fragSrc: string,
+): WebGLProgram | null => {
+  const vs = gl.createShader(gl.VERTEX_SHADER);
+  const fs = gl.createShader(gl.FRAGMENT_SHADER);
+  if (!vs || !fs) {
+    if (vs) gl.deleteShader(vs);
+    if (fs) gl.deleteShader(fs);
+    return null;
+  }
+  gl.shaderSource(vs, vertSrc);
+  gl.compileShader(vs);
+  if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return null;
+  }
+  gl.shaderSource(fs, fragSrc);
+  gl.compileShader(fs);
+  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return null;
+  }
+  const program = gl.createProgram();
+  if (!program) {
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    return null;
+  }
+  gl.attachShader(program, vs);
+  gl.attachShader(program, fs);
+  gl.linkProgram(program);
+  gl.deleteShader(vs);
+  gl.deleteShader(fs);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    gl.deleteProgram(program);
+    return null;
+  }
+  return program;
+};
 
 /**
  * Half the neighbourhood as flat `(dCol, dRow)` pairs, so every pair of cells is
@@ -269,6 +383,15 @@ const paintSprite = (sprite: HTMLCanvasElement, color: Rgb) => {
  * how far each step travels away from the base colour, so 0 collapses the whole
  * ramp back onto a single flat hue.
  */
+const computeTintRgb = (palette: Palette, tint: number, level: number, last: number): Rgb => {
+  const ramp = level / last;
+  return [
+    Math.round(mix(palette.base[0], mix(palette.cool[0], palette.warm[0], ramp), tint)),
+    Math.round(mix(palette.base[1], mix(palette.cool[1], palette.warm[1], ramp), tint)),
+    Math.round(mix(palette.base[2], mix(palette.cool[2], palette.warm[2], ramp), tint)),
+  ];
+};
+
 const paintSprites = (
   sprites: HTMLCanvasElement[],
   palette: Palette,
@@ -276,19 +399,7 @@ const paintSprites = (
 ) => {
   const last = Math.max(sprites.length - 1, 1);
   for (let level = 0; level < sprites.length; level++) {
-    const ramp = level / last;
-    const color: Rgb = [
-      Math.round(
-        mix(palette.base[0], mix(palette.cool[0], palette.warm[0], ramp), tint),
-      ),
-      Math.round(
-        mix(palette.base[1], mix(palette.cool[1], palette.warm[1], ramp), tint),
-      ),
-      Math.round(
-        mix(palette.base[2], mix(palette.cool[2], palette.warm[2], ramp), tint),
-      ),
-    ];
-    paintSprite(sprites[level], color);
+    paintSprite(sprites[level], computeTintRgb(palette, tint, level, last));
   }
 };
 
@@ -302,18 +413,111 @@ const samePalette = (a: Palette, b: Palette) =>
 const createStarController = (
   canvas: HTMLCanvasElement,
 ): StarController | null => {
-  const context = canvas.getContext("2d");
-  if (!context) {
+  const gl =
+    (canvas.getContext("webgl2", {
+      alpha: true,
+      antialias: true,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: false,
+      powerPreference: "high-performance",
+    }) as WebGLRenderingContext | null) ??
+    (canvas.getContext("webgl", {
+      alpha: true,
+      antialias: true,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: true,
+      preserveDrawingBuffer: false,
+      powerPreference: "high-performance",
+    }) as WebGLRenderingContext | null);
+
+  let starProgram: WebGLProgram | null = null;
+  let lineProgram: WebGLProgram | null = null;
+  let starVbo: WebGLBuffer | null = null;
+  let lineVbo: WebGLBuffer | null = null;
+  let maxPointSize = 128;
+
+  if (gl) {
+    starProgram = compileProgram(gl, STAR_VERT_SRC, STAR_FRAG_SRC);
+    lineProgram = compileProgram(gl, LINE_VERT_SRC, LINE_FRAG_SRC);
+    starVbo = gl.createBuffer();
+    lineVbo = gl.createBuffer();
+    const range = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE) as Float32Array | number[] | null;
+    if (range && range.length >= 2) {
+      maxPointSize = Math.max(range[1], 1);
+    }
+    if (!starProgram || !lineProgram || !starVbo || !lineVbo) {
+      if (starProgram) gl.deleteProgram(starProgram);
+      if (lineProgram) gl.deleteProgram(lineProgram);
+      if (starVbo) gl.deleteBuffer(starVbo);
+      if (lineVbo) gl.deleteBuffer(lineVbo);
+      starProgram = null;
+      lineProgram = null;
+      starVbo = null;
+      lineVbo = null;
+    }
+  }
+
+  const useWebGl = Boolean(gl && starProgram && lineProgram && starVbo && lineVbo);
+  const context = useWebGl
+    ? null
+    : canvas.getContext("2d", { alpha: true, desynchronized: true }) ?? canvas.getContext("2d");
+
+  if (!useWebGl && !context) {
     return null;
   }
 
+  const starLocs =
+    useWebGl && gl && starProgram
+      ? {
+          aPos: gl.getAttribLocation(starProgram, "aPos"),
+          aSize: gl.getAttribLocation(starProgram, "aSize"),
+          aColor: gl.getAttribLocation(starProgram, "aColor"),
+          aAlpha: gl.getAttribLocation(starProgram, "aAlpha"),
+          uResolution: gl.getUniformLocation(starProgram, "uResolution"),
+          uDpr: gl.getUniformLocation(starProgram, "uDpr"),
+          uMaxPointSize: gl.getUniformLocation(starProgram, "uMaxPointSize"),
+        }
+      : null;
+
+  const lineLocs =
+    useWebGl && gl && lineProgram
+      ? {
+          aPos: gl.getAttribLocation(lineProgram, "aPos"),
+          aAlpha: gl.getAttribLocation(lineProgram, "aAlpha"),
+          uResolution: gl.getUniformLocation(lineProgram, "uResolution"),
+          uColor: gl.getUniformLocation(lineProgram, "uColor"),
+        }
+      : null;
+
   const sprites: HTMLCanvasElement[] = [];
-  for (let level = 0; level < SPRITE_LEVELS; level++) {
-    const sprite = document.createElement("canvas");
-    sprite.width = SPRITE_PX;
-    sprite.height = SPRITE_PX;
-    sprites.push(sprite);
+  if (!useWebGl) {
+    for (let level = 0; level < SPRITE_LEVELS; level++) {
+      const sprite = document.createElement("canvas");
+      sprite.width = SPRITE_PX;
+      sprite.height = SPRITE_PX;
+      sprites.push(sprite);
+    }
   }
+
+  const tintRgbNorm = new Float32Array(SPRITE_LEVELS * 3);
+  const cachedLineStrokes: string[] = new Array(LINE_LEVELS).fill("");
+  const syncTintColors = (palette: Palette, tint: number) => {
+    const last = Math.max(SPRITE_LEVELS - 1, 1);
+    for (let level = 0; level < SPRITE_LEVELS; level++) {
+      const [r, g, b] = computeTintRgb(palette, tint, level, last);
+      tintRgbNorm[level * 3] = r / 255;
+      tintRgbNorm[level * 3 + 1] = g / 255;
+      tintRgbNorm[level * 3 + 2] = b / 255;
+    }
+    const [br, bg, bb] = palette.base;
+    for (let level = 0; level < LINE_LEVELS; level++) {
+      const alpha = (LINE_BASE_ALPHA * (level + 1)) / LINE_LEVELS;
+      cachedLineStrokes[level] = `rgba(${br}, ${bg}, ${bb}, ${alpha})`;
+    }
+  };
 
   const posX = new Float32Array(MAX_COUNT);
   const posY = new Float32Array(MAX_COUNT);
@@ -352,6 +556,19 @@ const createStarController = (
   const maxSegments = MAX_COUNT * MAX_LINKS_PER_STAR;
   const segments = new Float32Array(maxSegments * 4);
   const segmentLevel = new Uint8Array(maxSegments);
+  const segmentAlpha = new Float32Array(maxSegments);
+  const starVerts = new Float32Array(MAX_COUNT * STAR_STRIDE);
+  const lineVerts = new Float32Array(maxSegments * 2 * LINE_STRIDE);
+
+  if (useWebGl && gl && starVbo && lineVbo) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, starVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, starVerts.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+    gl.bufferData(gl.ARRAY_BUFFER, lineVerts.byteLength, gl.DYNAMIC_DRAW);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.clearColor(0, 0, 0, 0);
+  }
 
   let cellStart = new Int32Array(1);
   let cellCursor = new Int32Array(1);
@@ -372,25 +589,53 @@ const createStarController = (
     tint: DEFAULT_TINT,
     twinkle: DEFAULT_TWINKLE,
   };
-  paintSprites(sprites, settings.palette, settings.tint);
+  if (!useWebGl) {
+    paintSprites(sprites, settings.palette, settings.tint);
+  }
+  syncTintColors(settings.palette, settings.tint);
 
   let width = 1;
   let height = 1;
+  let currentDpr = 1;
   let activeCount = 0;
   let seeded = false;
   let pointerX = 0;
   let pointerY = 0;
+  let targetPointerX = 0;
+  let targetPointerY = 0;
   let pointerActive = false;
+  let pointerStrength = 0;
   let lastFrameAt = startedAt;
   let frame = 0;
   let running = false;
   let destroyed = false;
+  let contextLost = false;
+
+  const handleContextLost = (e: Event) => {
+    e.preventDefault();
+    contextLost = true;
+  };
+  const handleContextRestored = () => {
+    contextLost = false;
+  };
+  if (useWebGl) {
+    canvas.addEventListener("webglcontextlost", handleContextLost);
+    canvas.addEventListener("webglcontextrestored", handleContextRestored);
+  }
+
+  const isLowPowerDevice = () => {
+    if (typeof navigator === "undefined") return false;
+    const cores = navigator.hardwareConcurrency ?? 8;
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    return cores <= 4 || mem <= 4;
+  };
 
   const effectiveCount = () => {
     const base = clamp(Math.round(settings.count), MIN_COUNT, MAX_COUNT);
-    return width < SMALL_VIEWPORT_WIDTH
-      ? Math.max(MIN_COUNT, Math.round(base * SMALL_VIEWPORT_RATIO))
-      : base;
+    if (width < SMALL_VIEWPORT_WIDTH) {
+      return Math.max(MIN_COUNT, Math.round(base * (isLowPowerDevice() ? 0.4 : 0.5)));
+    }
+    return isLowPowerDevice() ? Math.max(MIN_COUNT, Math.round(base * 0.65)) : base;
   };
 
   const seedPositions = (next: number) => {
@@ -406,7 +651,10 @@ const createStarController = (
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const maxAllowedDpr =
+      rect.width < SMALL_VIEWPORT_WIDTH || isLowPowerDevice() ? 1 : MAX_DPR;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxAllowedDpr);
+    currentDpr = dpr;
     const previousWidth = width;
     const previousHeight = height;
     width = Math.max(1, rect.width);
@@ -417,7 +665,11 @@ const createStarController = (
       canvas.width = pixelWidth;
       canvas.height = pixelHeight;
     }
-    context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (useWebGl && gl) {
+      gl.viewport(0, 0, pixelWidth, pixelHeight);
+    } else if (context) {
+      context.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
 
     const next = effectiveCount();
     if (!seeded || next !== activeCount) {
@@ -495,7 +747,8 @@ const createStarController = (
         MAX_ACCEL,
       ) *
       fade *
-      fade;
+      fade *
+      pointerStrength;
     const nx = dx / softened;
     const ny = dy / softened;
     out[0] += nx * strength - ny * strength * SWIRL;
@@ -507,11 +760,22 @@ const createStarController = (
   const step = (delta: number) => {
     const damping = (1 - settings.drag) ** (delta * REFERENCE_FPS);
     const { speed } = settings;
+    const pointerBlend = 1 - Math.exp(-POINTER_SMOOTH_RATE * delta);
+    if (pointerActive) {
+      pointerX += (targetPointerX - pointerX) * pointerBlend;
+      pointerY += (targetPointerY - pointerY) * pointerBlend;
+      pointerStrength += (1 - pointerStrength) * pointerBlend;
+    } else if (pointerStrength > 0.001) {
+      pointerStrength *= 1 - pointerBlend;
+    } else {
+      pointerStrength = 0;
+    }
+    const hasGravityWell = pointerStrength > 0.002;
 
     for (let i = 0; i < activeCount; i++) {
       accel[0] = 0;
       accel[1] = 0;
-      if (pointerActive) {
+      if (hasGravityWell) {
         applyPointer(i, accel);
       }
 
@@ -574,6 +838,7 @@ const createStarController = (
       segments[offset + 2] = posX[b];
       segments[offset + 3] = posY[b];
       segmentLevel[segmentTotal] = level;
+      segmentAlpha[segmentTotal] = LINE_BASE_ALPHA * closeness * depthWeight;
       segmentTotal++;
     };
 
@@ -613,10 +878,9 @@ const createStarController = (
    * individually would blow the frame budget on its own.
    */
   const drawLinks = (segmentTotal: number) => {
-    const [r, g, b] = settings.palette.base;
+    if (!context) return;
     for (let level = 0; level < LINE_LEVELS; level++) {
-      const alpha = (LINE_BASE_ALPHA * (level + 1)) / LINE_LEVELS;
-      context.strokeStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
+      context.strokeStyle = cachedLineStrokes[level];
       context.lineWidth = LINE_MIN_WIDTH + level * LINE_WIDTH_STEP;
       context.beginPath();
       let drew = false;
@@ -635,14 +899,13 @@ const createStarController = (
     }
   };
 
-  const drawStars = () => {
-    const elapsed = (performance.now() - startedAt) / MS_PER_SECOND;
+  const drawStars2d = (now: number) => {
+    if (!context) return;
+    const elapsed = (now - startedAt) / MS_PER_SECOND;
     const { glow, starSize, still, twinkle } = settings;
 
     for (let i = 0; i < activeCount; i++) {
       const z = depth[i];
-      // Each star carries its own phase and rate, so the field never pulses in
-      // unison. When still, the wave is frozen at the seeded phase.
       const wave = still
         ? Math.sin(phase[i])
         : Math.sin(elapsed * rate[i] + phase[i]);
@@ -667,36 +930,138 @@ const createStarController = (
     context.globalAlpha = 1;
   };
 
-  const draw = (segmentTotal: number) => {
+  const drawWebGl = (segmentTotal: number, now: number) => {
+    if (!gl || !starProgram || !lineProgram || !starVbo || !lineVbo || !starLocs || !lineLocs || contextLost) {
+      return;
+    }
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    if (settings.connect && segmentTotal > 0) {
+      for (let s = 0; s < segmentTotal; s++) {
+        const src = s * 4;
+        const dst = s * 2 * LINE_STRIDE;
+        const a = segmentAlpha[s];
+        lineVerts[dst] = segments[src];
+        lineVerts[dst + 1] = segments[src + 1];
+        lineVerts[dst + 2] = a;
+        lineVerts[dst + 3] = segments[src + 2];
+        lineVerts[dst + 4] = segments[src + 3];
+        lineVerts[dst + 5] = a;
+      }
+      gl.useProgram(lineProgram);
+      gl.uniform2f(lineLocs.uResolution, width, height);
+      gl.uniform3f(
+        lineLocs.uColor,
+        settings.palette.base[0] / 255,
+        settings.palette.base[1] / 255,
+        settings.palette.base[2] / 255,
+      );
+      gl.bindBuffer(gl.ARRAY_BUFFER, lineVbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineVerts.subarray(0, segmentTotal * 2 * LINE_STRIDE));
+      const floatSize = Float32Array.BYTES_PER_ELEMENT;
+      gl.enableVertexAttribArray(lineLocs.aPos);
+      gl.vertexAttribPointer(lineLocs.aPos, 2, gl.FLOAT, false, LINE_STRIDE * floatSize, 0);
+      gl.enableVertexAttribArray(lineLocs.aAlpha);
+      gl.vertexAttribPointer(lineLocs.aAlpha, 1, gl.FLOAT, false, LINE_STRIDE * floatSize, 2 * floatSize);
+      gl.drawArrays(gl.LINES, 0, segmentTotal * 2);
+      gl.disableVertexAttribArray(lineLocs.aPos);
+      gl.disableVertexAttribArray(lineLocs.aAlpha);
+    }
+
+    const elapsed = (now - startedAt) / MS_PER_SECOND;
+    const { glow, starSize, still, twinkle } = settings;
+    let visibleStars = 0;
+
+    for (let i = 0; i < activeCount; i++) {
+      const z = depth[i];
+      const wave = still
+        ? Math.sin(phase[i])
+        : Math.sin(elapsed * rate[i] + phase[i]);
+      const brightness =
+        (FAR_ALPHA_FLOOR + z * NEAR_ALPHA_GAIN) *
+        (1 - twinkle * TWINKLE_DEPTH * (1 - wave));
+      const alpha = clamp(brightness, 0, 1);
+      if (alpha <= MIN_VISIBLE_ALPHA) {
+        continue;
+      }
+      const core = starSize * (FAR_SIZE_FLOOR + z * NEAR_SIZE_GAIN) * jitter[i];
+      const halo = core * glow * (FAR_HALO_FLOOR + z * NEAR_HALO_GAIN);
+      const tIdx = tintLevel[i] * 3;
+      const dst = visibleStars * STAR_STRIDE;
+      starVerts[dst] = posX[i];
+      starVerts[dst + 1] = posY[i];
+      starVerts[dst + 2] = halo * 2;
+      starVerts[dst + 3] = tintRgbNorm[tIdx];
+      starVerts[dst + 4] = tintRgbNorm[tIdx + 1];
+      starVerts[dst + 5] = tintRgbNorm[tIdx + 2];
+      starVerts[dst + 6] = alpha;
+      visibleStars++;
+    }
+
+    if (visibleStars > 0) {
+      gl.useProgram(starProgram);
+      gl.uniform2f(starLocs.uResolution, width, height);
+      gl.uniform1f(starLocs.uDpr, currentDpr);
+      gl.uniform1f(starLocs.uMaxPointSize, maxPointSize);
+      gl.bindBuffer(gl.ARRAY_BUFFER, starVbo);
+      gl.bufferSubData(gl.ARRAY_BUFFER, 0, starVerts.subarray(0, visibleStars * STAR_STRIDE));
+      const floatSize = Float32Array.BYTES_PER_ELEMENT;
+      gl.enableVertexAttribArray(starLocs.aPos);
+      gl.vertexAttribPointer(starLocs.aPos, 2, gl.FLOAT, false, STAR_STRIDE * floatSize, 0);
+      gl.enableVertexAttribArray(starLocs.aSize);
+      gl.vertexAttribPointer(starLocs.aSize, 1, gl.FLOAT, false, STAR_STRIDE * floatSize, 2 * floatSize);
+      gl.enableVertexAttribArray(starLocs.aColor);
+      gl.vertexAttribPointer(starLocs.aColor, 3, gl.FLOAT, false, STAR_STRIDE * floatSize, 3 * floatSize);
+      gl.enableVertexAttribArray(starLocs.aAlpha);
+      gl.vertexAttribPointer(starLocs.aAlpha, 1, gl.FLOAT, false, STAR_STRIDE * floatSize, 6 * floatSize);
+      gl.drawArrays(gl.POINTS, 0, visibleStars);
+      gl.disableVertexAttribArray(starLocs.aPos);
+      gl.disableVertexAttribArray(starLocs.aSize);
+      gl.disableVertexAttribArray(starLocs.aColor);
+      gl.disableVertexAttribArray(starLocs.aAlpha);
+    }
+  };
+
+  const draw = (segmentTotal: number, now: number) => {
+    if (useWebGl) {
+      drawWebGl(segmentTotal, now);
+      return;
+    }
+    if (!context) return;
     context.clearRect(0, 0, width, height);
     if (settings.connect && segmentTotal > 0) {
       drawLinks(segmentTotal);
     }
-    drawStars();
+    drawStars2d(now);
   };
 
   const renderStatic = () => {
     const { cell, cols, rows } = gridGeometry();
     sortIntoGrid(cell, cols, rows);
     const segmentTotal = settings.connect ? buildSegments(cols, rows) : 0;
-    draw(segmentTotal);
+    draw(segmentTotal, performance.now());
   };
 
-  const tick = () => {
+  const tick = (now: number) => {
     if (destroyed || !running) {
       return;
     }
-    const now = performance.now();
-    const delta = Math.min((now - lastFrameAt) / MS_PER_SECOND, MAX_DELTA);
+    const minFrameMs = isLowPowerDevice() ? 32 : 0;
+    if (minFrameMs > 0 && now - lastFrameAt < minFrameMs) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
+    const delta = clamp((now - lastFrameAt) / MS_PER_SECOND, 0, MAX_DELTA);
     lastFrameAt = now;
     step(delta);
     let segmentTotal = 0;
-    if (settings.connect) {
+    const shouldConnect = settings.connect && !(isLowPowerDevice() && width < SMALL_VIEWPORT_WIDTH);
+    if (shouldConnect) {
       const { cell, cols, rows } = gridGeometry();
       sortIntoGrid(cell, cols, rows);
       segmentTotal = buildSegments(cols, rows);
     }
-    draw(segmentTotal);
+    draw(segmentTotal, now);
     frame = requestAnimationFrame(tick);
   };
 
@@ -707,8 +1072,17 @@ const createStarController = (
       destroyed = true;
       running = false;
       cancelAnimationFrame(frame);
-      context.setTransform(1, 0, 0, 1, 0, 0);
-      context.clearRect(0, 0, canvas.width, canvas.height);
+      if (useWebGl && gl) {
+        canvas.removeEventListener("webglcontextlost", handleContextLost);
+        canvas.removeEventListener("webglcontextrestored", handleContextRestored);
+        if (starProgram) gl.deleteProgram(starProgram);
+        if (lineProgram) gl.deleteProgram(lineProgram);
+        if (starVbo) gl.deleteBuffer(starVbo);
+        if (lineVbo) gl.deleteBuffer(lineVbo);
+      } else if (context) {
+        context.setTransform(1, 0, 0, 1, 0, 0);
+        context.clearRect(0, 0, canvas.width, canvas.height);
+      }
       canvas.width = 0;
       canvas.height = 0;
       for (const sprite of sprites) {
@@ -727,8 +1101,12 @@ const createStarController = (
       }
     },
     setPointer: (x: number, y: number, active: boolean) => {
-      pointerX = x;
-      pointerY = y;
+      if (active && !pointerActive) {
+        pointerX = x;
+        pointerY = y;
+      }
+      targetPointerX = x;
+      targetPointerY = y;
       pointerActive = active;
     },
     setRunning: (next: boolean) => {
@@ -750,7 +1128,10 @@ const createStarController = (
         !samePalette(next.palette, settings.palette);
       settings = next;
       if (changedSprites) {
-        paintSprites(sprites, next.palette, next.tint);
+        if (!useWebGl) {
+          paintSprites(sprites, next.palette, next.tint);
+        }
+        syncTintColors(next.palette, next.tint);
       }
       if (changedCount) {
         seedPositions(effectiveCount());
@@ -900,10 +1281,21 @@ const GravityStars = ({
       return;
     }
 
+    let cachedRect: DOMRect | null = null;
+    const invalidateRect = () => {
+      cachedRect = null;
+    };
+    const getRect = () => {
+      if (!cachedRect) {
+        cachedRect = canvas.getBoundingClientRect();
+      }
+      return cachedRect;
+    };
+
     // Pointer events, not hover: the well has to answer a dragged finger as
     // well as a mouse.
     const handleMove = (event: PointerEvent) => {
-      const rect = canvas.getBoundingClientRect();
+      const rect = getRect();
       controllerRef.current?.setPointer(
         event.clientX - rect.left,
         event.clientY - rect.top,
@@ -914,14 +1306,20 @@ const GravityStars = ({
       controllerRef.current?.setPointer(0, 0, false);
     };
 
+    host.addEventListener("pointerenter", invalidateRect, { passive: true });
     host.addEventListener("pointermove", handleMove, { passive: true });
     host.addEventListener("pointerleave", handleLeave);
     host.addEventListener("pointercancel", handleLeave);
+    window.addEventListener("scroll", invalidateRect, { passive: true });
+    window.addEventListener("resize", invalidateRect, { passive: true });
 
     return () => {
+      host.removeEventListener("pointerenter", invalidateRect);
       host.removeEventListener("pointermove", handleMove);
       host.removeEventListener("pointerleave", handleLeave);
       host.removeEventListener("pointercancel", handleLeave);
+      window.removeEventListener("scroll", invalidateRect);
+      window.removeEventListener("resize", invalidateRect);
     };
   }, [shouldReduceMotion]);
 
@@ -936,8 +1334,20 @@ const GravityStars = ({
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
+          style={{
+            transform: "translate3d(0, 0, 0)",
+            willChange: "transform",
+            contain: "strict",
+          }}
         >
-          <canvas className="h-full w-full" ref={canvasRef} />
+          <canvas
+            className="block h-full w-full"
+            ref={canvasRef}
+            style={{
+              transform: "translateZ(0)",
+              willChange: "transform",
+            }}
+          />
         </div>
       ) : (
         <div

@@ -145,7 +145,8 @@ export function hwfFitSize(measured: number, width: number) {
 const HWF_CSS = `
 .hwf-root {
   position: relative; width: 100%; overflow: hidden; isolation: isolate;
-  background: var(--hwf-bg); color: var(--hwf-ink); -webkit-font-smoothing: antialiased;
+  background-color: var(--hwf-bg); color: var(--hwf-ink); -webkit-font-smoothing: antialiased;
+  transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1), color 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .hwf-root canvas {
   position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none;
@@ -209,7 +210,9 @@ export default function HalftoneWordmarkFooter({
   const canvasRef = React.useRef(null as HTMLCanvasElement | null)
   const opts = React.useRef({ colors, dotGap, radius, crop, grain, interactive, fontFamily, fontWeight, wordmark })
   opts.current = { colors, dotGap, radius, crop, grain, interactive, fontFamily, fontWeight, wordmark }
-  const key = [wordmark, dotGap, crop, grain, fontFamily, fontWeight, colors.background, colors.ink, colors.warm].join("|")
+  const key = [wordmark, dotGap, crop, grain, fontFamily, fontWeight].join("|")
+  const drawRef = React.useRef<((now: number) => void) | null>(null)
+  const updatePaletteRef = React.useRef<(() => void) | null>(null)
 
   React.useEffect(() => {
     const root = rootRef.current
@@ -238,25 +241,31 @@ export default function HalftoneWordmarkFooter({
     let count = 0
     let grainTile = null as HTMLCanvasElement | null
     let grainPattern = null as CanvasPattern | null
-    const ink = hwfHex(opts.current.colors.ink) || [233, 228, 218]
-    const warm = hwfHex(opts.current.colors.warm) || [233, 118, 43]
-    const colorStops = Array.from({ length: 9 }, (_, b) => {
-      if (b === 0) return opts.current.colors.ink
-      const k = b / 8
-      return (
-        "rgb(" +
-        Math.round(ink[0] + (warm[0] - ink[0]) * k) + "," +
-        Math.round(ink[1] + (warm[1] - ink[1]) * k) + "," +
-        Math.round(ink[2] + (warm[2] - ink[2]) * k) + ")"
-      )
-    })
+    let colorStops: string[] = []
+    const syncColorStops = () => {
+      const ink = hwfHex(opts.current.colors.ink) || [233, 228, 218]
+      const warm = hwfHex(opts.current.colors.warm) || [233, 118, 43]
+      colorStops = Array.from({ length: 9 }, (_, b) => {
+        if (b === 0) return opts.current.colors.ink
+        const k = b / 8
+        return (
+          "rgb(" +
+          Math.round(ink[0] + (warm[0] - ink[0]) * k) + "," +
+          Math.round(ink[1] + (warm[1] - ink[1]) * k) + "," +
+          Math.round(ink[2] + (warm[2] - ink[2]) * k) + ")"
+        )
+      })
+    }
+    syncColorStops()
+    updatePaletteRef.current = syncColorStops
 
     const layout = () => {
       const o = opts.current
       const rect = root.getBoundingClientRect()
       w = Math.max(1, Math.round(rect.width))
       h = Math.max(1, Math.round(rect.height))
-      dpr = Math.min(window.devicePixelRatio || 1, 1.75)
+      const isCompact = w < 768
+      dpr = Math.min(window.devicePixelRatio || 1, isCompact ? 1.25 : 1.75)
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
 
@@ -279,7 +288,7 @@ export default function HalftoneWordmarkFooter({
       m.fillText(word, (w - box.width) / 2, h + cap * c)
       const img = m.getImageData(0, 0, w, h).data
 
-      const gap = Math.max(3, o.dotGap)
+      const gap = Math.max(isCompact ? 9 : 3, o.dotGap)
       const cols = Math.ceil(w / gap)
       const rows = Math.ceil(h / gap)
       const tmp = []
@@ -329,8 +338,7 @@ export default function HalftoneWordmarkFooter({
     const draw = (now: number) => {
       const o = opts.current
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      ctx.fillStyle = o.colors.background
-      ctx.fillRect(0, 0, w, h)
+      ctx.clearRect(0, 0, w, h)
 
       const r = o.interactive && !reduced ? Math.max(0, o.radius) : 0
       const ringAge = ring.t < 0 ? 1e9 : now - ring.t
@@ -456,6 +464,7 @@ export default function HalftoneWordmarkFooter({
       wake()
     }
 
+    drawRef.current = draw
     layout()
     draw(performance.now())
     wake()
@@ -491,6 +500,8 @@ export default function HalftoneWordmarkFooter({
 
     return () => {
       alive = false
+      drawRef.current = null
+      updatePaletteRef.current = null
       cancelAnimationFrame(raf)
       ro.disconnect()
       io.disconnect()
@@ -499,6 +510,11 @@ export default function HalftoneWordmarkFooter({
       root.removeEventListener("pointerdown", onDown)
     }
   }, [key])
+
+  React.useEffect(() => {
+    updatePaletteRef.current?.()
+    drawRef.current?.(performance.now())
+  }, [colors.background, colors.ink, colors.warm])
 
   const toTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" })

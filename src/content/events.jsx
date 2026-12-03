@@ -918,14 +918,17 @@ competitionsList.forEach((c) => {
 
 /** Formats competition list for CurvedLensCarousel */
 export const getLensSlides = (list = competitionsList) => {
-    return list.map((c) => ({
-        title: c.title,
-        kicker: c.category.toUpperCase(),
-        caption: `${c.prize_pool || "₹5,000"} Prize Pool • ${c.venue || "BCE Bhagalpur"}`,
-        image: c.cover_img || competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
-        alt: c.title,
-        id: c.id
-    }));
+    return list.map((c) => {
+        const baseImg = c.cover_img || competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
+        return {
+            title: c.title,
+            kicker: c.category.toUpperCase(),
+            caption: `${c.prize_pool || "₹5,000"} Prize Pool • ${c.venue || "BCE Bhagalpur"}`,
+            image: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
+            alt: c.title,
+            id: c.id
+        };
+    });
 };
 
 /** Formats competition list for HaloReel */
@@ -933,7 +936,7 @@ export const getHaloReelItems = (list = competitionsList) => {
     return list.map((c) => {
         const baseImg = c.cover_img || competitionImages[c.id];
         return {
-            src: typeof baseImg === "string" ? baseImg.replace("w=800", "w=400") : baseImg,
+            src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=400&fm=webp&q=75") : baseImg,
             title: c.title,
             subtitle: c.category,
             alt: c.title,
@@ -946,17 +949,20 @@ export const getHaloReelItems = (list = competitionsList) => {
 
 /** Formats competition list for CinematicList */
 export const getCinematicItems = (list = competitionsList) => {
-    return list.map((c, idx) => ({
-        id: String(idx + 1).padStart(2, "0"),
-        title: c.title,
-        location: c.category,
-        src: c.cover_img || competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
-        alt: `${c.title} — ${c.category} Competition`,
-        prize: `${c.prize_pool || "₹5,000"} Prize Pool`,
-        venue: c.venue || "BCE Bhagalpur",
-        teamSize: c.team_size || "1–4 Members",
-        rawId: c.id
-    }));
+    return list.map((c, idx) => {
+        const baseImg = c.cover_img || competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
+        return {
+            id: String(idx + 1).padStart(2, "0"),
+            title: c.title,
+            location: c.category,
+            src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
+            alt: `${c.title} — ${c.category} Competition`,
+            prize: `${c.prize_pool || "₹5,000"} Prize Pool`,
+            venue: c.venue || "BCE Bhagalpur",
+            teamSize: c.team_size || "1–4 Members",
+            rawId: c.id
+        };
+    });
 };
 
 export default eventmap;

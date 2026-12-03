@@ -1,18 +1,28 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Container } from "react-bootstrap";
-import { AiFillInstagram, AiFillYoutube } from "react-icons/ai";
-import { BsLinkedin } from "react-icons/bs";
-import { FaTwitter } from "react-icons/fa";
+import { InstagramIcon, LinkedinIcon, TwitterIcon, YoutubeIcon } from "./ui/SocialIcons";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
 import { useTheme } from "../context/ThemeContext";
+import { prefetchRoute } from "../lib/routePrefetch";
 import "./Footer.scss";
 
 const Footer = () => {
   const { isLight } = useTheme();
+  const { pathname } = useLocation();
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
+  const handleFooterNavClick = (targetPath) => {
+    if (pathname === targetPath) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+  const prefetchProps = (targetPath) => ({
+    onMouseEnter: () => prefetchRoute(targetPath),
+    onFocus: () => prefetchRoute(targetPath),
+    onTouchStart: () => prefetchRoute(targetPath),
+  });
 
   return (
     <footer className="technoriti-footer" id="festivalFooter">
@@ -67,12 +77,12 @@ const Footer = () => {
           <div className="footer-col footer-nav-col">
             <h4 className="footer-col-heading">Festival Portal</h4>
             <ul className="footer-links-list">
-              <li><Link to="/">Home</Link></li>
-              <li><Link to="/about">About Technoriti</Link></li>
-              <li><Link to="/events">29 Competition Arenas</Link></li>
-              <li><Link to="/accommodation">Campus Accommodation</Link></li>
-              <li><Link to="/sponsors">Sponsors & Partners</Link></li>
-              <li><Link to="/team">Steering Committee</Link></li>
+              <li><Link to="/" onClick={() => handleFooterNavClick("/")}>Home</Link></li>
+              <li><Link to="/about" {...prefetchProps("/about")} onClick={() => handleFooterNavClick("/about")}>About Technoriti</Link></li>
+              <li><Link to="/events" {...prefetchProps("/events")} onClick={() => handleFooterNavClick("/events")}>29 Competition Arenas</Link></li>
+              <li><Link to="/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleFooterNavClick("/accommodation")}>Campus Accommodation</Link></li>
+              <li><Link to="/sponsors" {...prefetchProps("/sponsors")} onClick={() => handleFooterNavClick("/sponsors")}>Sponsors & Partners</Link></li>
+              <li><Link to="/team" {...prefetchProps("/team")} onClick={() => handleFooterNavClick("/team")}>Steering Committee</Link></li>
             </ul>
           </div>
 
@@ -80,13 +90,13 @@ const Footer = () => {
           <div className="footer-col footer-nav-col">
             <h4 className="footer-col-heading">Participant Desk</h4>
             <ul className="footer-links-list">
-              <li><Link to="/register">Event Registration</Link></li>
-              <li><Link to="/dashboard">Delegate Dashboard</Link></li>
-              <li><Link to="/signin">Participant Sign In</Link></li>
-              <li><Link to="/signup">Create Account</Link></li>
-              <li><Link to="/admin-login">Admin Login</Link></li>
-              <li><Link to="/faq">Hospitality FAQs</Link></li>
-              <li><Link to="/contact">Helpline & Contacts</Link></li>
+              <li><Link to="/register" {...prefetchProps("/register")} onClick={() => handleFooterNavClick("/register")}>Event Registration</Link></li>
+              <li><Link to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleFooterNavClick("/dashboard")}>Delegate Dashboard</Link></li>
+              <li><Link to="/signin" {...prefetchProps("/signin")} onClick={() => handleFooterNavClick("/signin")}>Participant Sign In</Link></li>
+              <li><Link to="/signup" {...prefetchProps("/signup")} onClick={() => handleFooterNavClick("/signup")}>Create Account</Link></li>
+              <li><Link to="/admin-login" {...prefetchProps("/admin-login")} onClick={() => handleFooterNavClick("/admin-login")}>Admin Login</Link></li>
+              <li><Link to="/faq" {...prefetchProps("/faq")} onClick={() => handleFooterNavClick("/faq")}>Hospitality FAQs</Link></li>
+              <li><Link to="/contact" {...prefetchProps("/contact")} onClick={() => handleFooterNavClick("/contact")}>Helpline & Contacts</Link></li>
             </ul>
           </div>
 
@@ -101,7 +111,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="LinkedIn"
               >
-                <BsLinkedin aria-hidden="true" />
+                <LinkedinIcon />
               </a>
               <a
                 href="https://instagram.com/bcebhagalpur_official"
@@ -110,7 +120,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="Instagram"
               >
-                <AiFillInstagram aria-hidden="true" />
+                <InstagramIcon />
               </a>
               <a
                 href="https://twitter.com/bce_bhagalpur"
@@ -119,7 +129,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="Twitter / X"
               >
-                <FaTwitter aria-hidden="true" />
+                <TwitterIcon />
               </a>
               <a
                 href="https://www.youtube.com/@bcebhagalpurofficial"
@@ -128,7 +138,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="YouTube"
               >
-                <AiFillYoutube aria-hidden="true" />
+                <YoutubeIcon />
               </a>
             </div>
 
@@ -149,7 +159,7 @@ const Footer = () => {
         <div className="footer-bottom-divider">
           <p className="footer-copyright-text">
             © 2026 TECHNORITI, BCE Bhagalpur. All Rights Reserved. • East India's Premier Technical Festival •{' '}
-            <Link to="/policies" className="footer-nav-link d-inline">Policies &amp; Privacy</Link>
+            <Link to="/policies" {...prefetchProps("/policies")} onClick={() => handleFooterNavClick("/policies")} className="footer-nav-link d-inline">Policies &amp; Privacy</Link>
           </p>
           <button type="button" className="footer-top-btn" onClick={scrollToTop}>
             Back to top ↑
@@ -168,7 +178,7 @@ const Footer = () => {
           backToTop={false}
           palette={
             isLight
-              ? { background: "#f4f1f8", ink: "#1b1424", warm: "#9300a8" }
+              ? { background: "#faf8fc", ink: "#1b1424", warm: "#9300a8" }
               : { background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }
           }
           dotGap={6}

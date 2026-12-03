@@ -9,7 +9,9 @@ export interface VerifyPaymentDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
   verifyPaymentRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
+  verifyMemberPaymentRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   fetchPaymentOwnerContext(registrationId: string): Promise<{ email: string; full_name: string; pass_code: string } | null>;
+  fetchMemberOwnerContext?(memberId: string): Promise<{ email: string; full_name: string; pass_code: string; registration_id: string } | null>;
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
 }
 
@@ -40,9 +42,10 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
     const body = parsed.data;
 
     const paymentId = body.payment_id;
+    const memberId = body.member_id;
     const decision = body.decision;
-    if (!isValidUuid(paymentId)) {
-      return errorResponse(400, "VALIDATION_ERROR", "Valid payment_id UUID is required.", corsHeaders);
+    if (!isValidUuid(paymentId) && !isValidUuid(memberId)) {
+      return errorResponse(400, "VALIDATION_ERROR", "Valid payment_id or member_id UUID is required.", corsHeaders);
     }
     if (decision !== "VERIFIED" && decision !== "REJECTED") {
       return errorResponse(400, "VALIDATION_ERROR", "decision must be 'VERIFIED' or 'REJECTED'.", corsHeaders);
@@ -62,6 +65,65 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
       if (!rejectionReason) {
         return errorResponse(400, "VALIDATION_ERROR", "A rejection_reason (5-300 characters) is required when rejecting payment.", corsHeaders);
       }
+    }
+
+    if (isValidUuid(memberId)) {
+      if (!deps.verifyMemberPaymentRpc) {
+        return errorResponse(500, "UNCONFIGURED", "Member payment verifier is not configured.", corsHeaders);
+      }
+
+      const { data, error } = await deps.verifyMemberPaymentRpc({
+        p_admin_id: actor.id,
+        p_member_id: memberId.trim(),
+        p_decision: decision,
+        p_rejection_reason: rejectionReason,
+        p_confirmed_amount_inr: confirmedAmount,
+      });
+
+      if (error || !data) {
+        const code = error?.code ?? "";
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", "Admin authorization required.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", "Team join payment record not found.", corsHeaders);
+        }
+        if (code === "22023") {
+          const msg = error?.message ?? "Invalid payment verification state.";
+          const status = msg.includes("already been processed") ? 409 : 400;
+          return errorResponse(status, status === 409 ? "ALREADY_PROCESSED" : "VALIDATION_ERROR", msg, corsHeaders);
+        }
+        logSecurityEvent("verify_member_payment_rpc_failed", { adminId: actor.id, code });
+        return errorResponse(500, "VERIFICATION_FAILED", "Could not verify team join payment.", corsHeaders);
+      }
+
+      let emailOutcome: EmailOutcome = { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      const memberCtx = deps.fetchMemberOwnerContext
+        ? await deps.fetchMemberOwnerContext(String(data.id))
+        : null;
+      if (memberCtx?.email) {
+        if (decision === "VERIFIED") {
+          emailOutcome = await deps.sendEmail({
+            registrationId: memberCtx.registration_id,
+            eventType: "PAYMENT_VERIFIED",
+            recipientEmail: memberCtx.email,
+            subject: `TECHNORITI '26 Team Join Pass Confirmed (${memberCtx.pass_code})`,
+            html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong> has been verified for team <strong>${escapeHtml(memberCtx.pass_code)}</strong>.</p>`,
+            idempotencyKey: `member_pay_verified:${String(data.id)}:${String(data.verified_at ?? "")}`,
+          });
+        } else {
+          emailOutcome = await deps.sendEmail({
+            registrationId: memberCtx.registration_id,
+            eventType: "PAYMENT_REJECTED",
+            recipientEmail: memberCtx.email,
+            subject: `TECHNORITI '26 Team Join Payment Action Required (${memberCtx.pass_code})`,
+            html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your submitted UTR for team <strong>${escapeHtml(memberCtx.pass_code)}</strong> could not be verified. Reason: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>Please sign in to submit a valid UTR retry from your dashboard.</p>`,
+            idempotencyKey: `member_pay_rejected:${String(data.id)}:${String(data.verified_at ?? "")}`,
+          });
+        }
+      }
+
+      return jsonResponse({ member_payment: data, notification: emailOutcome }, 200, corsHeaders);
     }
 
     const { data, error } = await deps.verifyPaymentRpc({

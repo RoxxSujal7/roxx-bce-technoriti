@@ -75,10 +75,10 @@
 
     .brand-subtitle {
         font-family: 'Space Grotesk', 'Inter', sans-serif;
-        font-size: clamp(0.54rem, 2vw, 0.62rem);
-        font-weight: 500;
-        letter-spacing: 0.16em;
-        color: var(--site-fg-secondary, rgba(255, 255, 255, 0.76));
+        font-size: clamp(0.62rem, 2vw, 0.72rem);
+        font-weight: 600;
+        letter-spacing: 0.14em;
+        color: var(--site-fg-secondary, rgba(255, 255, 255, 0.8));
         margin-top: 2px;
         white-space: nowrap;
         transition: color 240ms ease;
@@ -122,11 +122,11 @@
         color: var(--site-navbar-fg, white);
         font-family: 'Space Grotesk', 'Poppins', sans-serif;
         font-style: normal;
-        font-weight: 500;
-        font-size: clamp(0.88rem, 0.96vw, 0.96rem);
-        letter-spacing: 0.03em;
+        font-weight: 600;
+        font-size: clamp(0.98rem, 1.06vw, 1.1rem);
+        letter-spacing: 0.02em;
         line-height: 1.25;
-        padding: 0.48rem 0.95rem !important;
+        padding: 0.5rem 1rem !important;
         margin: 0;
         border-radius: 9999px;
         white-space: nowrap;
@@ -139,9 +139,9 @@
         &::after {
             content: "";
             position: absolute;
-            left: 0.95rem;
-            right: 0.95rem;
-            bottom: 0.22rem;
+            left: 1rem;
+            right: 1rem;
+            bottom: 0.24rem;
             height: 2px;
             border-radius: 9999px;
             background: linear-gradient(90deg, var(--site-accent, #be00d7), var(--site-accent-bright, #e879f9));
@@ -165,7 +165,7 @@
 
         &.active {
             color: #ffffff !important;
-            font-weight: 600;
+            font-weight: 700;
             background: rgba(190, 0, 215, 0.22);
 
             &::after {
@@ -174,20 +174,30 @@
             }
         }
 
-        @media screen and (min-width: 992px) and (max-width: 1199px) {
-            font-size: 0.88rem;
-            padding: 0.44rem 0.72rem !important;
+        @media screen and (min-width: 1200px) and (max-width: 1360px) {
+            font-size: 0.96rem;
+            padding: 0.46rem 0.78rem !important;
 
             &::after {
-                left: 0.72rem;
-                right: 0.72rem;
+                left: 0.78rem;
+                right: 0.78rem;
+            }
+        }
+
+        @media screen and (min-width: 992px) and (max-width: 1199px) {
+            font-size: 0.85rem;
+            padding: 0.4rem 0.52rem !important;
+
+            &::after {
+                left: 0.52rem;
+                right: 0.52rem;
             }
         }
 
         @media screen and (max-width: 991px) {
             width: 100%;
-            font-size: 1rem;
-            padding: 0.65rem 0.9rem !important;
+            font-size: 1.06rem;
+            padding: 0.68rem 0.95rem !important;
             border-radius: 10px;
 
             &::after {
@@ -269,7 +279,9 @@
 
 .navbar_transparent,
 .navbar-transparent {
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.25) 65%, rgba(0, 0, 0, 0) 100%);
+    background-color: rgba(0, 0, 0, 0.42);
+    border-bottom: 1px solid transparent;
+    backdrop-filter: blur(10px);
 
     .nav-item,
     .navbar-social-icons {
@@ -319,8 +331,9 @@ html.site-theme-light .navbar-main {
 
 html.site-theme-light .navbar_transparent,
 html.site-theme-light .navbar-transparent {
-    background: linear-gradient(to bottom, rgba(250, 248, 252, 0.94) 0%, rgba(250, 248, 252, 0.72) 72%, rgba(250, 248, 252, 0) 100%);
-    backdrop-filter: blur(10px);
+    background-color: rgba(250, 248, 252, 0.86);
+    border-bottom: 1px solid rgba(20, 17, 26, 0.06);
+    backdrop-filter: blur(12px);
 
     .nav-icons a {
         background: rgba(255, 255, 255, 0.9);
@@ -438,6 +451,25 @@ html.site-theme-light .navbar_black {
         padding-top: 0.65rem;
         border-top: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
         margin-top: 0.5rem;
+    }
+}
+
+@media (max-width: 767px) {
+    .navbar-main,
+    .navbar_transparent,
+    .navbar_black,
+    .navbar-main .nav-icons a,
+    .navbar-main .navbar-collapse {
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+    }
+
+    .navbar_black {
+        background: rgba(6, 5, 10, 0.96);
+    }
+
+    html.site-theme-light .navbar_black {
+        background: rgba(250, 248, 252, 0.97);
     }
 }
 

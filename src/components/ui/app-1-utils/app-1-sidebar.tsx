@@ -13,6 +13,7 @@ import {
   ShieldCheck,
   TicketCheck,
   Trophy,
+  Upload,
 } from "lucide-react";
 
 import {
@@ -88,6 +89,12 @@ export function App1Sidebar({
       key: "competitions",
       label: "Competitions & Tariffs",
       icon: Trophy,
+      roles: ["super_admin", "admin"],
+    },
+    {
+      key: "documents",
+      label: "Notices & Downloads",
+      icon: Upload,
       roles: ["super_admin", "admin"],
     },
     {

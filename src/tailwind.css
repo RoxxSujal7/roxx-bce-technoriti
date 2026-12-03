@@ -182,7 +182,7 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100vh;
-  transition: background-color 200ms ease, color 200ms ease;
+  transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1), color 520ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 /* Public Site Light Mode (isolated from .technoriti-admin-shell & admin portals) */

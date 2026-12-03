@@ -1,12 +1,109 @@
+import { useEffect, useRef } from 'react';
 import './Title_Jumbotron.scss';
-import { BsArrowDownCircle } from 'react-icons/bs';
-import FlowFieldCanvas from './FlowFieldCanvas';
+import { ArrowDownCircle } from 'lucide-react';
 import { useMotion } from '../context/MotionContext';
 import { useTheme } from '../context/ThemeContext';
+
+const DARK_MP4 = '/140733-775596128_medium.mp4';
+const DARK_WEBM = '/140733-775596128_medium.webm';
+const DARK_POSTER = '/hero-dark-poster.webp';
+const LIGHT_MP4 = '/236653.mp4';
+const LIGHT_POSTER = '/hero-light-poster.webp';
+
+const safePlay = (video) => {
+    if (!video || typeof video.play !== 'function') return;
+    try {
+        const res = video.play();
+        if (res && typeof res.catch === 'function') {
+            res.catch(() => {});
+        }
+    } catch {
+        // Ignore media playback errors in headless/test environments
+    }
+};
+
+const safePause = (video) => {
+    if (!video || typeof video.pause !== 'function') return;
+    try {
+        video.pause();
+    } catch {
+        // Ignore media pause errors in headless/test environments
+    }
+};
 
 const Title_Jumbotron = (props) => {
     const { introStage, isIntroDone } = useMotion();
     const { isLight } = useTheme();
+    const stackRef = useRef(null);
+    const darkVideoRef = useRef(null);
+    const lightVideoRef = useRef(null);
+    const hasMountedRef = useRef(false);
+    const saveData =
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.connection && navigator.connection.saveData);
+
+    useEffect(() => {
+        const stack = stackRef.current;
+        const darkVideo = darkVideoRef.current;
+        const lightVideo = lightVideoRef.current;
+        const activeVideo = isLight ? lightVideo : darkVideo;
+        const inactiveVideo = isLight ? darkVideo : lightVideo;
+
+        const prefersReduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        if (prefersReduced || saveData) {
+            safePause(darkVideo);
+            safePause(lightVideo);
+            return undefined;
+        }
+
+        let inView = true;
+        let pauseTimer = null;
+
+        const syncPlayback = (forcePlayActive = false) => {
+            if (inView && !document.hidden) {
+                if (forcePlayActive) {
+                    safePlay(activeVideo);
+                }
+            } else {
+                safePause(darkVideo);
+                safePause(lightVideo);
+            }
+        };
+
+        if (hasMountedRef.current) {
+            syncPlayback(true);
+            pauseTimer = window.setTimeout(() => {
+                safePause(inactiveVideo);
+            }, 580);
+        } else {
+            hasMountedRef.current = true;
+        }
+
+        let io;
+        if (stack && typeof IntersectionObserver !== 'undefined') {
+            io = new IntersectionObserver(
+                (entries) => {
+                    inView = entries[0] ? entries[0].isIntersecting : true;
+                    syncPlayback(inView);
+                },
+                { rootMargin: '80px 0px' }
+            );
+            io.observe(stack);
+        }
+
+        const onVisibilityChange = () => syncPlayback(!document.hidden);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            if (pauseTimer) window.clearTimeout(pauseTimer);
+            io?.disconnect();
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [isLight, saveData]);
+
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
@@ -21,7 +118,37 @@ const Title_Jumbotron = (props) => {
             : 'hero-stage-waiting';
 
     return <div className={`container-fluid title_background ${heroStageClass}`}>
-        {isLight && <FlowFieldCanvas className="hero-flow-canvas" />}
+        <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
+            <video
+                ref={darkVideoRef}
+                className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
+                poster={DARK_POSTER}
+                autoPlay={!saveData && !isLight}
+                loop
+                muted
+                playsInline
+                preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
+                aria-hidden="true"
+                disablePictureInPicture
+            >
+                <source src={DARK_WEBM} type="video/webm" />
+                <source src={DARK_MP4} type="video/mp4" />
+            </video>
+            <video
+                ref={lightVideoRef}
+                className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
+                poster={LIGHT_POSTER}
+                autoPlay={!saveData && isLight}
+                loop
+                muted
+                playsInline
+                preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
+                aria-hidden="true"
+                disablePictureInPicture
+            >
+                <source src={LIGHT_MP4} type="video/mp4" />
+            </video>
+        </div>
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">
@@ -34,7 +161,7 @@ const Title_Jumbotron = (props) => {
                     </h1>
                 </div>
                 <div className="row back_dot" aria-hidden="true">
-                    <div className="col-12 d-flex flex-column flex-md-row align-items-start align-items-md-end hero_title_row p-0">
+                    <div className="col-12 d-flex flex-column align-items-start hero_title_row p-0">
                         <div className='back_dot_text'>{props.bigHeaderCaps}<span className='dot_color'>.</span></div>
                         {props.collegeLabel && (
                             <div className='hero_college_block'>
@@ -65,7 +192,7 @@ const Title_Jumbotron = (props) => {
                     onClick={slideDown}
                     aria-label="Scroll down to explore"
                 >
-                    <BsArrowDownCircle className='down_arrow_icon' aria-hidden="true" />
+                    <ArrowDownCircle className='down_arrow_icon' aria-hidden="true" />
                 </button>
             </div>
         </div>

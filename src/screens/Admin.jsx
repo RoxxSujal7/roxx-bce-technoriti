@@ -5,10 +5,14 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  ExternalLink,
   KeyRound,
   Lock,
+  Pin,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 import App1 from '../components/ui/app-1';
 import { Badge } from '../components/ui/badge';
@@ -159,6 +163,7 @@ const Admin = () => {
 
   // Admin registrations state
   const [adminRegs, setAdminRegs] = useState([]);
+  const [memberPayments, setMemberPayments] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, total_pages: 1 });
   const [summary, setSummary] = useState({});
   const [adminAnalytics, setAdminAnalytics] = useState(null);
@@ -174,6 +179,7 @@ const Admin = () => {
 
   // Detail & Payment verification drawer
   const [selectedReg, setSelectedReg] = useState(null);
+  const [selectedMemberPay, setSelectedMemberPay] = useState(null);
   const [confirmedAmount, setConfirmedAmount] = useState('');
   const [rejectionReason, setRejectionReason] = useState('');
   const [verifying, setVerifying] = useState(false);
@@ -190,12 +196,30 @@ const Admin = () => {
   const [staffError, setStaffError] = useState('');
 
   // Catalog tariffs state
-  const [catalog, setCatalog] = useState({ competitions: [], accommodation_plans: [] });
+  const [catalog, setCatalog] = useState({
+    competitions: [],
+    accommodation_plans: [],
+    pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+  });
   const [tariffMsg, setTariffMsg] = useState('');
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
   const [editingAccom, setEditingAccom] = useState(null);
+  const [editingPricing, setEditingPricing] = useState(null);
   const [catalogSaveError, setCatalogSaveError] = useState('');
+
+  // Official Notices & Downloads Manager state
+  const [documents, setDocuments] = useState([]);
+  const [docForm, setDocForm] = useState({
+    title: '',
+    category: 'Notice',
+    description: '',
+    is_pinned: false,
+  });
+  const [docFile, setDocFile] = useState(null);
+  const [docFileKey, setDocFileKey] = useState(0);
+  const [docMsg, setDocMsg] = useState('');
+  const [docError, setDocError] = useState('');
 
   // MFA Enrollment & Challenge state
   const [selectedMfaFactorId, setSelectedMfaFactorId] = useState('');
@@ -289,6 +313,7 @@ const Admin = () => {
       });
       if (!mountedRef.current || seq !== adminSeqRef.current) return;
       setAdminRegs(res.registrations || []);
+      setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
       setPagination(res.pagination || { page: 1, limit: 20, total: 0, total_pages: 1 });
       setSummary(res.summary || {});
       setAdminAnalytics(res.analytics || null);
@@ -360,10 +385,30 @@ const Admin = () => {
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
       if (!mountedRef.current) return;
-      setCatalog({ competitions: res.competitions || [], accommodation_plans: res.accommodation_plans || [] });
+      setCatalog({
+        competitions: res.competitions || [],
+        accommodation_plans: res.accommodation_plans || [],
+        pricing_settings: res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      });
     } catch (err) {
       if (mountedRef.current) {
         setTariffError(err.message || 'Unable to load competition tariffs.');
+      }
+    }
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role]);
+
+  const loadDocuments = useCallback(async () => {
+    if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
+      return;
+    }
+    setDocError('');
+    try {
+      const res = await callEdgeFunction('manage-documents', { method: 'GET' });
+      if (!mountedRef.current) return;
+      setDocuments(Array.isArray(res?.documents) ? res.documents : []);
+    } catch (err) {
+      if (mountedRef.current) {
+        setDocError(err.message || 'Unable to load official notices and documents.');
       }
     }
   }, [configured, userId, isActiveStaff, needsMfaChallenge, role]);
@@ -383,11 +428,14 @@ const Admin = () => {
     if (!isActiveStaff || needsMfaChallenge) return;
     if (role === 'admin' || role === 'super_admin') {
       loadCatalog();
+      if (activeSection === 'documents') {
+        loadDocuments();
+      }
       if (role === 'super_admin') {
         loadStaff();
       }
     }
-  }, [isActiveStaff, needsMfaChallenge, currentAal, role, loadCatalog, loadStaff]);
+  }, [isActiveStaff, needsMfaChallenge, currentAal, role, activeSection, loadCatalog, loadDocuments, loadStaff]);
 
   const handleExportCsv = async () => {
     if (isBusy('export_csv')) return;
@@ -433,14 +481,24 @@ const Admin = () => {
 
   const handleVerifyDecision = async (decision) => {
     setVerifyError('');
-    const payments = sortPaymentsNewestFirst(selectedReg?.payments);
-    const pendingPayment = payments.find((p) => p.status === 'PENDING_VERIFICATION');
-    if (!pendingPayment) {
-      setVerifyError('No pending payment submission found on this registration.');
-      return;
+    let body = { decision };
+
+    if (selectedMemberPay) {
+      if (selectedMemberPay.payment_status !== 'PENDING_VERIFICATION') {
+        setVerifyError('This team join payment is not awaiting verification.');
+        return;
+      }
+      body = { member_id: selectedMemberPay.id, decision };
+    } else {
+      const payments = sortPaymentsNewestFirst(selectedReg?.payments);
+      const pendingPayment = payments.find((p) => p.status === 'PENDING_VERIFICATION');
+      if (!pendingPayment) {
+        setVerifyError('No pending payment submission found on this registration.');
+        return;
+      }
+      body = { payment_id: pendingPayment.id, decision };
     }
 
-    const body = { payment_id: pendingPayment.id, decision };
     if (decision === 'VERIFIED') {
       const rawAmt = String(confirmedAmount).trim();
       const amt = /^\d+$/.test(rawAmt) ? Number(rawAmt) : NaN;
@@ -462,6 +520,7 @@ const Admin = () => {
       await callEdgeFunction('verify-payment', { method: 'POST', body });
       if (!mountedRef.current) return;
       setSelectedReg(null);
+      setSelectedMemberPay(null);
       setConfirmedAmount('');
       setRejectionReason('');
       await loadAdminRegs();
@@ -681,6 +740,176 @@ const Admin = () => {
       setEditingAccom((cur) => (cur?.id === targetId ? null : cur));
     } catch (err) {
       if (mountedRef.current) setCatalogSaveError(err.message || 'Unable to update accommodation tariff.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleSavePricingSettings = async (e) => {
+    e.preventDefault();
+    if (!editingPricing) return;
+    setCatalogSaveError('');
+    setTariffMsg('');
+
+    const rawFirst = String(editingPricing.first_team_fee_inr ?? '').trim();
+    const rawRepeat = String(editingPricing.repeat_team_fee_inr ?? '').trim();
+    const firstFee = /^\d+$/.test(rawFirst) ? Number(rawFirst) : NaN;
+    const repeatFee = /^\d+$/.test(rawRepeat) ? Number(rawRepeat) : NaN;
+
+    if (!Number.isInteger(firstFee) || firstFee < 0 || firstFee > 50000) {
+      setCatalogSaveError('First team fee must be a whole integer between 0 and 50000 INR.');
+      return;
+    }
+    if (!Number.isInteger(repeatFee) || repeatFee < 0 || repeatFee > 50000) {
+      setCatalogSaveError('Repeat team fee must be a whole integer between 0 and 50000 INR.');
+      return;
+    }
+
+    const key = 'save_team_pricing';
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'pricing_settings',
+          first_team_fee_inr: firstFee,
+          repeat_team_fee_inr: repeatFee,
+        },
+      });
+      await loadCatalog();
+      if (!mountedRef.current) return;
+      setTariffMsg(`Updated team pass pricing (1st Team: ₹${firstFee}, Repeat Team: ₹${repeatFee}).`);
+      setEditingPricing(null);
+    } catch (err) {
+      if (mountedRef.current) setCatalogSaveError(err.message || 'Unable to update team pass pricing.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handlePublishDocument = async (e) => {
+    e.preventDefault();
+    if (isBusy('publish_doc')) return;
+    setDocError('');
+    setDocMsg('');
+
+    const cleanTitle = docForm.title.trim();
+    if (cleanTitle.length < 2) {
+      setDocError('Please enter a notice or document title (at least 2 characters).');
+      return;
+    }
+
+    if (docFile && docFile.size > 26_214_400) {
+      setDocError('Selected file exceeds the 25 MB upload limit.');
+      return;
+    }
+
+    startBusy('publish_doc');
+    try {
+      let storageMeta = {};
+      if (docFile) {
+        if (!supabase?.storage) {
+          throw new Error('Supabase Storage client is unavailable.');
+        }
+        const mime = docFile.type || 'application/pdf';
+        const prep = await callEdgeFunction('manage-documents', {
+          method: 'POST',
+          body: {
+            action: 'prepare_upload',
+            file_name: docFile.name,
+            mime_type: mime,
+            size_bytes: docFile.size,
+          },
+        });
+        if (!prep?.path || !prep?.token) {
+          throw new Error('Could not initialize storage upload URL.');
+        }
+
+        const { error: uploadErr } = await supabase.storage
+          .from('official-documents')
+          .uploadToSignedUrl(prep.path, prep.token, docFile, {
+            contentType: mime,
+            upsert: false,
+          });
+        if (uploadErr) {
+          throw new Error(uploadErr.message || 'Failed to upload file to Supabase Storage.');
+        }
+
+        storageMeta = {
+          storage_path: prep.path,
+          file_name: docFile.name,
+          mime_type: mime,
+          size_bytes: docFile.size,
+        };
+      }
+
+      await callEdgeFunction('manage-documents', {
+        method: 'POST',
+        body: {
+          action: 'create_document',
+          title: cleanTitle,
+          category: docForm.category,
+          description: docForm.description.trim(),
+          is_pinned: Boolean(docForm.is_pinned),
+          is_active: true,
+          ...storageMeta,
+        },
+      });
+
+      await loadDocuments();
+      if (!mountedRef.current) return;
+      setDocForm({ title: '', category: 'Notice', description: '', is_pinned: false });
+      setDocFile(null);
+      setDocFileKey((k) => k + 1);
+      setDocMsg(`Published "${cleanTitle}" cleanly to the Downloads & Notices Center.`);
+    } catch (err) {
+      if (mountedRef.current) setDocError(err.message || 'Failed to publish notice/document.');
+    } finally {
+      if (mountedRef.current) stopBusy('publish_doc');
+    }
+  };
+
+  const handleToggleDocumentField = async (doc, field) => {
+    const key = `doc_${field}_${doc.id}`;
+    if (isBusy(key)) return;
+    setDocError('');
+    setDocMsg('');
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-documents', {
+        method: 'PATCH',
+        body: { id: doc.id, [field]: !doc[field] },
+      });
+      await loadDocuments();
+      if (mountedRef.current) {
+        setDocMsg(
+          field === 'is_pinned'
+            ? `${!doc.is_pinned ? 'Pinned' : 'Unpinned'} "${doc.title}".`
+            : `${!doc.is_active ? 'Published' : 'Hidden'} "${doc.title}".`,
+        );
+      }
+    } catch (err) {
+      if (mountedRef.current) setDocError(err.message || 'Could not update document.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleDeleteDocument = async (doc) => {
+    const key = `doc_del_${doc.id}`;
+    if (isBusy(key)) return;
+    setDocError('');
+    setDocMsg('');
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-documents', {
+        method: 'POST',
+        body: { action: 'delete_document', id: doc.id },
+      });
+      await loadDocuments();
+      if (mountedRef.current) setDocMsg(`Deleted "${doc.title}" and cleaned up stored file.`);
+    } catch (err) {
+      if (mountedRef.current) setDocError(err.message || 'Could not delete document.');
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1297,6 +1526,7 @@ const Admin = () => {
                                       aria-label={`Inspect ${reg.pass_code}`}
                                       onClick={() => {
                                         setVerifyError('');
+                                        setSelectedMemberPay(null);
                                         setConfirmedAmount(String(reg.computed_total_inr ?? ''));
                                         setRejectionReason('');
                                         setSelectedReg({ ...reg, payments });
@@ -1344,6 +1574,80 @@ const Admin = () => {
                           Next
                         </Button>
                       </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              )}
+
+            {(activeSection === 'registrations' || activeSection === 'pending-verification') &&
+              memberPayments.length > 0 && (
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Team Join Pass Payments</CardTitle>
+                    <CardDescription>
+                      Reconcile pass fees paid by teammates joining existing team codes (first-team vs repeat-team tier).
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Team join member payments">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Team Code</th>
+                            <th scope="col" className={TH_CLASS}>Member</th>
+                            <th scope="col" className={TH_CLASS}>Fee</th>
+                            <th scope="col" className={TH_CLASS}>UTR</th>
+                            <th scope="col" className={TH_CLASS}>Status</th>
+                            <th scope="col" className={TH_CLASS}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          {memberPayments
+                            .filter((m) =>
+                              activeSection === 'pending-verification'
+                                ? m.payment_status === 'PENDING_VERIFICATION'
+                                : !filters.status || m.payment_status === filters.status,
+                            )
+                            .map((m) => (
+                              <tr key={m.id} className={ROW_HOVER_CLASS}>
+                                <td className={`${TD_CLASS} font-mono text-xs font-medium`}>
+                                  {m.registration?.pass_code || '—'}
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <div className="font-semibold text-foreground">{m.full_name}</div>
+                                  <div className="text-xs text-muted-foreground">
+                                    {m.roll_number || '—'} • {m.profile?.email || ''}
+                                  </div>
+                                </td>
+                                <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                                  ₹{m.fee_inr}
+                                </td>
+                                <td className={`${TD_CLASS} font-mono text-xs`}>
+                                  {m.utr_number || '—'}
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Badge variant={getStatusBadgeVariant(m.payment_status)}>{m.payment_status}</Badge>
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    aria-label={`Inspect join payment ${m.registration?.pass_code || m.id}`}
+                                    onClick={() => {
+                                      setVerifyError('');
+                                      setSelectedReg(null);
+                                      setConfirmedAmount(String(m.fee_inr ?? ''));
+                                      setRejectionReason('');
+                                      setSelectedMemberPay(m);
+                                    }}
+                                  >
+                                    Inspect
+                                  </Button>
+                                </td>
+                              </tr>
+                            ))}
+                        </tbody>
+                      </table>
                     </div>
                   </CardContent>
                 </Card>
@@ -1483,6 +1787,7 @@ const Admin = () => {
                                         onClick={() => {
                                           setCatalogSaveError('');
                                           setEditingComp(null);
+                                          setEditingPricing(null);
                                           setEditingAccom({
                                             id: plan.id,
                                             name: plan.name,
@@ -1517,6 +1822,268 @@ const Admin = () => {
                     </CardContent>
                   </Card>
                 )}
+
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <CardTitle className="text-lg">Team Pass Pricing (First vs Repeat Team)</CardTitle>
+                        <CardDescription>
+                          Database-enforced per-user pass fee applied when registering or joining a team.
+                        </CardDescription>
+                      </div>
+                      {role === 'super_admin' && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setCatalogSaveError('');
+                            setEditingComp(null);
+                            setEditingAccom(null);
+                            setEditingPricing({
+                              first_team_fee_inr: catalog.pricing_settings?.first_team_fee_inr ?? 250,
+                              repeat_team_fee_inr: catalog.pricing_settings?.repeat_team_fee_inr ?? 100,
+                            });
+                          }}
+                        >
+                          Edit Team Pricing
+                        </Button>
+                      )}
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Team pass pricing tiers">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Tier</th>
+                            <th scope="col" className={TH_CLASS}>Applies To</th>
+                            <th scope="col" className={TH_CLASS}>Pass Fee (INR)</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          <tr className={ROW_HOVER_CLASS}>
+                            <td className={`${TD_CLASS} font-medium`}>First Team Action</td>
+                            <td className={TD_CLASS}>User&apos;s 1st team creation or team join</td>
+                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                              ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250}
+                            </td>
+                          </tr>
+                          <tr className={ROW_HOVER_CLASS}>
+                            <td className={`${TD_CLASS} font-medium`}>Next / Repeat Team Action</td>
+                            <td className={TD_CLASS}>Every subsequent team creation or join by the same user</td>
+                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                              ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            {activeSection === 'documents' && (
+              <div className="space-y-6">
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Publish Notice or Official File</CardTitle>
+                    <CardDescription>
+                      Upload brochures, competition rulebooks, circulars, or text notices directly to Supabase Storage so they appear live on the Downloads Center page. Both Admins and Super Admins can publish or manage notices.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {docError && <AdminNotice variant="error">{docError}</AdminNotice>}
+                    {docMsg && <AdminNotice variant="success">{docMsg}</AdminNotice>}
+
+                    <form onSubmit={handlePublishDocument} className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
+                      <div className="grid gap-4 md:grid-cols-12">
+                        <div className="space-y-1.5 md:col-span-7">
+                          <Label htmlFor="doc-title">Title / Headline *</Label>
+                          <Input
+                            id="doc-title"
+                            required
+                            minLength={2}
+                            maxLength={160}
+                            placeholder="e.g. Official Technoriti '27 Schedule Circular or RoboWar Rulebook"
+                            value={docForm.title}
+                            onChange={(e) => setDocForm((f) => ({ ...f, title: e.target.value }))}
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-5">
+                          <Label htmlFor="doc-category">Category</Label>
+                          <select
+                            id="doc-category"
+                            className="admin-select"
+                            value={docForm.category}
+                            onChange={(e) => setDocForm((f) => ({ ...f, category: e.target.value }))}
+                          >
+                            <option value="Notice">Notice</option>
+                            <option value="Circular">Circular</option>
+                            <option value="Brochure">Brochure</option>
+                            <option value="Rulebook">Rulebook</option>
+                            <option value="Schedule">Schedule</option>
+                            <option value="Result">Result</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="doc-description">Notice Details / Description</Label>
+                        <textarea
+                          id="doc-description"
+                          rows={3}
+                          maxLength={1200}
+                          placeholder="Add clear instructions, dates, venue updates, or summary details visible to participants..."
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          value={docForm.description}
+                          onChange={(e) => setDocForm((f) => ({ ...f, description: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-12 items-end">
+                        <div className="space-y-1.5 md:col-span-8">
+                          <Label htmlFor="doc-file-input">Attachment File (Optional · PDF, Image, Word, Excel, PPT, CSV · max 25 MB)</Label>
+                          <Input
+                            key={docFileKey}
+                            id="doc-file-input"
+                            type="file"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                            onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                          />
+                          {docFile && (
+                            <div className="text-xs text-muted-foreground">
+                              Selected: <strong className="text-foreground">{docFile.name}</strong> ({(docFile.size / 1024).toFixed(1)} KB)
+                            </div>
+                          )}
+                        </div>
+                        <div className="md:col-span-4 flex flex-wrap items-center justify-between gap-3">
+                          <label className="inline-flex items-center gap-2 text-sm font-medium text-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={docForm.is_pinned}
+                              onChange={(e) => setDocForm((f) => ({ ...f, is_pinned: e.target.checked }))}
+                            />
+                            <span>Pin to top</span>
+                          </label>
+                          <Button type="submit" disabled={isBusy('publish_doc')} className="gap-1.5">
+                            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{isBusy('publish_doc') ? 'Publishing...' : 'Publish Notice / File'}</span>
+                          </Button>
+                        </div>
+                      </div>
+                    </form>
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Published Notices &amp; Files ({documents.length})</CardTitle>
+                    <CardDescription>
+                      Manage active visibility, pinned announcements, or delete outdated files from Supabase Storage.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Published notices and files">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Title &amp; Details</th>
+                            <th scope="col" className={TH_CLASS}>Category</th>
+                            <th scope="col" className={TH_CLASS}>Attachment</th>
+                            <th scope="col" className={TH_CLASS}>Status</th>
+                            <th scope="col" className={TH_CLASS}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          {documents.map((doc) => (
+                            <tr key={doc.id} className={ROW_HOVER_CLASS}>
+                              <td className={TD_CLASS}>
+                                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                                  {doc.is_pinned && <Pin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />}
+                                  <span>{doc.title}</span>
+                                </div>
+                                {doc.description && (
+                                  <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
+                                    {doc.description}
+                                  </div>
+                                )}
+                                <div className="text-xs text-muted-foreground mt-1">
+                                  By {doc.uploader_name || 'Admin Desk'} • {new Date(doc.created_at).toLocaleDateString('en-IN')}
+                                </div>
+                              </td>
+                              <td className={TD_CLASS}>
+                                <Badge variant="secondary">{doc.category}</Badge>
+                              </td>
+                              <td className={TD_CLASS}>
+                                {doc.file_url ? (
+                                  <a
+                                    href={doc.file_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                  >
+                                    <span>{doc.format_label || 'FILE'}</span>
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </a>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">Notice only</span>
+                                )}
+                              </td>
+                              <td className={TD_CLASS}>
+                                <Badge variant={doc.is_active ? 'success' : 'secondary'}>
+                                  {doc.is_active ? 'Live' : 'Hidden'}
+                                </Badge>
+                              </td>
+                              <td className={TD_CLASS}>
+                                <div className="flex flex-wrap gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isBusy(`doc_is_pinned_${doc.id}`)}
+                                    onClick={() => handleToggleDocumentField(doc, 'is_pinned')}
+                                  >
+                                    {doc.is_pinned ? 'Unpin' : 'Pin'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isBusy(`doc_is_active_${doc.id}`)}
+                                    onClick={() => handleToggleDocumentField(doc, 'is_active')}
+                                  >
+                                    {doc.is_active ? 'Hide' : 'Publish'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    aria-label={`Delete ${doc.title}`}
+                                    disabled={isBusy(`doc_del_${doc.id}`)}
+                                    onClick={() => handleDeleteDocument(doc)}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                          {documents.length === 0 && (
+                            <tr>
+                              <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                No notices or files published yet. Use the form above to publish one.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
               </div>
             )}
 
@@ -1963,10 +2530,22 @@ const Admin = () => {
       </App1>
 
       {/* Theme-Aware Registration & Payment Reconciliation Drawer */}
-      <Sheet open={Boolean(selectedReg)} onOpenChange={(open) => !open && !verifying && setSelectedReg(null)}>
+      <Sheet
+        open={Boolean(selectedReg || selectedMemberPay)}
+        onOpenChange={(open) => {
+          if (!open && !verifying) {
+            setSelectedReg(null);
+            setSelectedMemberPay(null);
+          }
+        }}
+      >
         <SheetContent side="right" className="w-full sm:max-w-lg overflow-y-auto">
           <SheetHeader>
-            <SheetTitle>Reconcile Registration • {selectedReg?.pass_code}</SheetTitle>
+            <SheetTitle>
+              {selectedMemberPay
+                ? `Reconcile Team Join Fee • ${selectedMemberPay.registration?.pass_code || ''}`
+                : `Reconcile Registration • ${selectedReg?.pass_code}`}
+            </SheetTitle>
             <SheetDescription>
               Verify delegate details and reconcile submitted 12-digit UTR against bank/UPI credits.
             </SheetDescription>
@@ -1974,6 +2553,81 @@ const Admin = () => {
 
           <div className="mt-5 space-y-5 text-sm">
             {verifyError && <AdminNotice variant="error">{verifyError}</AdminNotice>}
+
+            {selectedMemberPay && (
+              <>
+                <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-1.5">
+                  <div>
+                    <span className="text-muted-foreground">Member:</span>{' '}
+                    <strong className="text-foreground">{selectedMemberPay.full_name}</strong> ({selectedMemberPay.roll_number || '—'})
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Email:</span> {selectedMemberPay.profile?.email || '—'}
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Team Code:</span>{' '}
+                    <code className="font-mono text-xs">{selectedMemberPay.registration?.pass_code || '—'}</code>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Join Pass Fee:</span>{' '}
+                    <strong className="tabular-nums text-foreground">₹{selectedMemberPay.fee_inr}</strong>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Submitted UTR:</span>{' '}
+                    <code className="font-mono text-xs font-semibold">{selectedMemberPay.utr_number || '—'}</code>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Status:</span>{' '}
+                    <Badge variant={getStatusBadgeVariant(selectedMemberPay.payment_status)}>
+                      {selectedMemberPay.payment_status}
+                    </Badge>
+                  </div>
+                </div>
+
+                {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
+                  <div className="border-t border-border pt-4 space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="admin-confirmed-amount">Confirmed Bank / UPI Statement Amount (₹)</Label>
+                      <Input
+                        id="admin-confirmed-amount"
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={confirmedAmount}
+                        onChange={(e) => setConfirmedAmount(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      className="w-full"
+                      disabled={verifying}
+                      onClick={() => handleVerifyDecision('VERIFIED')}
+                    >
+                      {verifying ? 'Processing...' : 'Approve & Verify Join Pass'}
+                    </Button>
+
+                    <div className="space-y-2 pt-2 border-t border-border">
+                      <Label htmlFor="admin-rejection-reason">Rejection Reason (Required to Reject)</Label>
+                      <Input
+                        id="admin-rejection-reason"
+                        placeholder="e.g. UTR not found in bank statement / amount mismatch"
+                        value={rejectionReason}
+                        onChange={(e) => setRejectionReason(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="w-full"
+                      disabled={verifying}
+                      onClick={() => handleVerifyDecision('REJECTED')}
+                    >
+                      {verifying ? 'Processing...' : 'Reject UTR Submission'}
+                    </Button>
+                  </div>
+                )}
+              </>
+            )}
 
             {selectedReg && (
               <>
@@ -2067,16 +2721,18 @@ const Admin = () => {
         </SheetContent>
       </Sheet>
 
-      {/* Competition & Accommodation Tariff Editor Drawer */}
+      {/* Competition, Accommodation & Team Pricing Tariff Editor Drawer */}
       <Sheet
-        open={Boolean(editingComp || editingAccom)}
+        open={Boolean(editingComp || editingAccom || editingPricing)}
         onOpenChange={(open) => {
           const savingCatalog =
             (editingComp && isBusy(`save_comp_${editingComp.id}`)) ||
-            (editingAccom && isBusy(`save_accom_${editingAccom.id}`));
+            (editingAccom && isBusy(`save_accom_${editingAccom.id}`)) ||
+            (editingPricing && isBusy('save_team_pricing'));
           if (!open && !savingCatalog) {
             setEditingComp(null);
             setEditingAccom(null);
+            setEditingPricing(null);
             setCatalogSaveError('');
           }
         }}
@@ -2084,12 +2740,18 @@ const Admin = () => {
         <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
           <SheetHeader>
             <SheetTitle>
-              {editingComp ? `Edit Competition • ${editingComp.title}` : `Edit Plan • ${editingAccom?.name || ''}`}
+              {editingComp
+                ? `Edit Competition • ${editingComp.title}`
+                : editingAccom
+                  ? `Edit Plan • ${editingAccom?.name || ''}`
+                  : 'Edit Team Pass Pricing'}
             </SheetTitle>
             <SheetDescription>
               {editingComp
                 ? 'Update venue and event schedule. Fee changes require Super Admin privileges.'
-                : 'Update server-enforced institutional accommodation tariff (Super Admin only).'}
+                : editingAccom
+                  ? 'Update server-enforced institutional accommodation tariff (Super Admin only).'
+                  : 'Update database-enforced first-team and repeat-team pass fees (Super Admin only).'}
             </SheetDescription>
           </SheetHeader>
 
@@ -2208,6 +2870,54 @@ const Admin = () => {
                     variant="outline"
                     disabled={isBusy(`save_accom_${editingAccom.id}`)}
                     onClick={() => setEditingAccom(null)}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </form>
+            )}
+
+            {editingPricing && (
+              <form onSubmit={handleSavePricingSettings} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="edit-first-team-fee">First Team Action Fee (INR)</Label>
+                  <Input
+                    id="edit-first-team-fee"
+                    type="number"
+                    min={0}
+                    max={50000}
+                    step={1}
+                    required
+                    value={editingPricing.first_team_fee_inr}
+                    onChange={(e) =>
+                      setEditingPricing((p) => ({ ...p, first_team_fee_inr: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="edit-repeat-team-fee">Next / Repeat Team Action Fee (INR)</Label>
+                  <Input
+                    id="edit-repeat-team-fee"
+                    type="number"
+                    min={0}
+                    max={50000}
+                    step={1}
+                    required
+                    value={editingPricing.repeat_team_fee_inr}
+                    onChange={(e) =>
+                      setEditingPricing((p) => ({ ...p, repeat_team_fee_inr: e.target.value }))
+                    }
+                  />
+                </div>
+                <div className="flex gap-2 pt-2">
+                  <Button type="submit" className="flex-1" disabled={isBusy('save_team_pricing')}>
+                    {isBusy('save_team_pricing') ? 'Saving...' : 'Save Team Pricing'}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={isBusy('save_team_pricing')}
+                    onClick={() => setEditingPricing(null)}
                   >
                     Cancel
                   </Button>

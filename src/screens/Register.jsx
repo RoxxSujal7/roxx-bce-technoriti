@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Modal, Badge } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
-import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Check, Loader2, LogIn, Plus, X, Printer } from 'lucide-react';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
@@ -91,6 +91,8 @@ const Register = () => {
 
   const [catalog, setCatalog] = useState(competitionsList);
   const [accomRates, setAccomRates] = useState({ none: 0, lodging: 50, mess: 125, both: 175 });
+  const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
+  const [priorTeamCount, setPriorTeamCount] = useState(0);
   const [catalogWarning, setCatalogWarning] = useState('');
 
   // Form State (supports ?arena=...&plan=... deep links)
@@ -161,10 +163,17 @@ const Register = () => {
     Promise.all([
       supabase.from('competitions').select('id, title, fee_type, fee_inr, min_team_size, max_team_size, prize_pool, venue, is_active').eq('is_active', true).order('num_id', { ascending: true }),
       supabase.from('accommodation_plans').select('id, price_per_person_inr, is_active').eq('is_active', true),
-    ]).then(([cRes, aRes]) => {
+      supabase.from('pricing_settings').select('first_team_fee_inr, repeat_team_fee_inr').eq('id', 'default').maybeSingle(),
+    ]).then(([cRes, aRes, pRes]) => {
       if (!mounted) return;
       if (cRes.error || aRes.error) {
         setCatalogWarning('Live catalog sync unavailable; showing bundled rates. Server-side checkout totals remain authoritative.');
+      }
+      if (pRes?.data) {
+        setPricingSettings({
+          first_team_fee_inr: Number(pRes.data.first_team_fee_inr ?? 250),
+          repeat_team_fee_inr: Number(pRes.data.repeat_team_fee_inr ?? 100),
+        });
       }
       if (Array.isArray(cRes.data) && cRes.data.length > 0) {
         const dbById = new Map(cRes.data.map((r) => [r.id, r]));
@@ -214,6 +223,27 @@ const Register = () => {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isSupabaseConfigured || !supabase || !session?.user?.id) {
+      setPriorTeamCount(0);
+      return;
+    }
+    let active = true;
+    const uid = session.user.id;
+    Promise.all([
+      supabase.from('registrations').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+      supabase.from('registration_members').select('id', { count: 'exact', head: true }).eq('user_id', uid),
+    ])
+      .then(([rCount, mCount]) => {
+        if (!active) return;
+        setPriorTeamCount((rCount.count || 0) + (mCount.count || 0));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id]);
+
   const primaryComp = useMemo(
     () => catalog.find((c) => c.id === formData.primaryArena) || catalog[0] || competitionsList[0],
     [catalog, formData.primaryArena],
@@ -236,13 +266,14 @@ const Register = () => {
     return acc + getArenaCost(comp, 1);
   }, 0);
   const accomCost = (accomRates[formData.accommodation] ?? 0) * parsedTeamSize;
-  const previewTotal = primaryCost + additionalCost + accomCost;
+  const passFee = priorTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr;
+  const previewTotal = passFee + primaryCost + additionalCost + accomCost;
 
   const authoritativeTotal = serverRegistration ? Number(serverRegistration.computed_total_inr) : previewTotal;
   const isUpiConfigured = Boolean(upiPaymentInfo?.configured && upiPaymentInfo?.vpa);
   const officialVpa = isUpiConfigured ? upiPaymentInfo.vpa : '';
   const officialPayeeName = upiPaymentInfo?.payee_name || UPI_CONFIG.payeeName;
-  const passRef = serverRegistration?.pass_code || 'TR26-PREVIEW';
+  const passRef = serverRegistration?.pass_code || 'TR27-PREVIEW';
   const upiUrl = isUpiConfigured
     ? `upi://pay?pa=${encodeURIComponent(officialVpa)}&pn=${encodeURIComponent(officialPayeeName)}&am=${authoritativeTotal}&cu=INR&tn=${encodeURIComponent(passRef)}`
     : '';
@@ -485,9 +516,9 @@ const Register = () => {
   return (
     <div className="register-page-wrapper">
       <TitleJumbotron
-        bigHeader="FESTIVAL"
-        bigHeaderCaps="REGISTRATION"
-        subtitle="SLOT BOOKING FOR 29 ARENAS & CAMPUS ACCOMMODATION • JAN 2027"
+        bigHeader="Event"
+        bigHeaderCaps="Registration"
+        subtitle="29 competitions & campus stay · January 2027"
       />
 
       <ThemedGravityStars count={180}>
@@ -496,20 +527,33 @@ const Register = () => {
           <Col lg={10}>
             <Card className="registration-card p-4 p-md-5 rounded-4">
               <div className="card-header-badge mb-4">
-                <span className="badge bg-purple-glow px-3 py-2">SLOT BOOKING LIVE // JAN 2027</span>
-                <h2 className="text-white fw-bold mt-2">Participant Registration Form</h2>
-                <p className="text-white-50 small mb-0">
-                  Fill in your academic and delegation details. Official fee calculation is verified server-side on submission.
+                <span className="register-status-pill">
+                  <span className="register-status-dot" aria-hidden="true" />
+                  <span>Registrations Open · Jan 2027</span>
+                </span>
+                <h2 className="register-form-title text-white fw-bold mt-3 mb-1">
+                  Participant Registration
+                </h2>
+                <p className="register-form-subtitle text-white-50 mb-0">
+                  Enter your details and choose your events to generate your festival pass.{' '}
+                  <Link to="/dashboard" className="text-purple text-decoration-none fw-semibold">
+                    Joining an existing team?
+                  </Link>
                 </p>
               </div>
 
               {configured && !session && (
-                <div className="alert alert-dark border-purple text-white d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4" style={{ backgroundColor: 'rgba(190, 0, 215, 0.1)', border: '1px solid rgba(190, 0, 215, 0.45)' }}>
-                  <div className="small">
-                    Sign in with your delegate account to save your registration and track UPI verification.
+                <div className="register-signin-banner d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
+                  <div className="d-flex align-items-center gap-2 register-signin-copy">
+                    <span className="register-signin-icon" aria-hidden="true">
+                      <LogIn size={16} />
+                    </span>
+                    <span>
+                      Sign in to save your registration and track payment status.
+                    </span>
                   </div>
-                  <Link to="/signin?redirect=/register" className="btn btn-purple btn-sm px-3">
-                    Sign In to Register
+                  <Link to="/signin?redirect=/register" className="btn btn-purple btn-sm rounded-pill px-3 py-2 flex-shrink-0">
+                    Sign In
                   </Link>
                 </div>
               )}
@@ -522,9 +566,19 @@ const Register = () => {
 
               {/* Multistep Progress Indicator */}
               <div className="multistep-progress mb-4">
-                <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
+                <div className="multistep-track" aria-hidden="true">
+                  <motion.div
+                    className="multistep-fill"
+                    initial={false}
+                    animate={{ width: `${(currentStep / (STEPS.length - 1)) * 100}%` }}
+                    transition={{ duration: 0.3 }}
+                  />
+                </div>
+                <div className="multistep-steps-row d-flex justify-content-between align-items-start gap-2">
                   {STEPS.map((step, index) => {
                     const reachable = index <= currentStep;
+                    const completed = index < currentStep;
+                    const active = index === currentStep;
                     return (
                       <button
                         key={step.id}
@@ -536,20 +590,22 @@ const Register = () => {
                         className={cn(
                           'multistep-step-btn bg-transparent border-0 p-0 d-flex flex-column align-items-center',
                           reachable ? 'is-reachable' : 'is-locked',
-                          index === currentStep && 'is-current',
+                          active && 'is-current',
                         )}
                       >
                         <span
                           className={cn(
                             'multistep-dot',
-                            index < currentStep && 'is-complete',
-                            index === currentStep && 'is-active',
+                            completed && 'is-complete',
+                            active && 'is-active',
                           )}
-                        />
+                        >
+                          {completed ? <Check size={14} strokeWidth={2.75} aria-hidden="true" /> : index + 1}
+                        </span>
                         <span
                           className={cn(
                             'multistep-label d-none d-sm-block mt-2',
-                            index === currentStep ? 'text-purple fw-semibold' : 'text-white-75',
+                            active ? 'text-purple fw-semibold' : 'text-white-75',
                           )}
                         >
                           {step.title}
@@ -557,14 +613,6 @@ const Register = () => {
                       </button>
                     );
                   })}
-                </div>
-                <div className="multistep-track">
-                  <motion.div
-                    className="multistep-fill"
-                    initial={false}
-                    animate={{ width: `${(currentStep / (STEPS.length - 1)) * 100}%` }}
-                    transition={{ duration: 0.3 }}
-                  />
                 </div>
               </div>
 
@@ -580,11 +628,11 @@ const Register = () => {
                     {/* Step 1: Delegate Personal Details */}
                     {currentStep === 0 && (
                       <div>
-                        <h3 className="section-divider-title text-purple mb-3">01 // Delegate Information</h3>
+                        <h3 className="section-divider-title text-purple mb-3">Participant Details</h3>
                         <Row className="gy-3 mb-4">
                           <Col md={6}>
                             <QuestionnaireItem name="fullName" required hidden={false} inert={false}>
-                              <QuestionnaireTitle className="text-white small mb-1">Full Name *</QuestionnaireTitle>
+                              <QuestionnaireTitle className="register-field-label text-white">Full Name *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-full-name"
                                 type="text"
@@ -596,12 +644,12 @@ const Register = () => {
                                 placeholder="e.g. Sujal Kumar"
                                 className="dark-input"
                               />
-                              <QuestionnaireError>Please enter your full name (2–120 characters).</QuestionnaireError>
+                              <QuestionnaireError>Enter your full name.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
                             <QuestionnaireItem name="rollNumber" required hidden={false} inert={false}>
-                              <QuestionnaireTitle className="text-white small mb-1">University / College Roll Number *</QuestionnaireTitle>
+                              <QuestionnaireTitle className="register-field-label text-white">Roll Number *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-roll-number"
                                 type="text"
@@ -610,15 +658,17 @@ const Register = () => {
                                 required
                                 minLength={2}
                                 maxLength={40}
-                                placeholder="e.g. 24103123001"
+                                placeholder="24103123001"
                                 className="dark-input"
                               />
-                              <QuestionnaireError>Please enter your college roll number.</QuestionnaireError>
+                              <QuestionnaireError>Enter your college roll number.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
                             <QuestionnaireItem name="phone" required hidden={false} inert={false}>
-                              <QuestionnaireTitle className="text-white small mb-1">WhatsApp / Contact Phone * (10 Digits)</QuestionnaireTitle>
+                              <QuestionnaireTitle className="register-field-label text-white">
+                                Mobile Number * <span className="register-label-hint">(WhatsApp)</span>
+                              </QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-phone"
                                 type="tel"
@@ -628,15 +678,15 @@ const Register = () => {
                                 value={formData.phone}
                                 onChange={(e) => handleFieldChange('phone', e.target.value)}
                                 required
-                                placeholder="e.g. 9876543210"
+                                placeholder="9876543210"
                                 className="dark-input"
                               />
-                              <QuestionnaireError>Please enter a valid 10-digit mobile number.</QuestionnaireError>
+                              <QuestionnaireError>Enter a valid 10-digit number.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
                             <QuestionnaireItem name="college" hidden={false} inert={false}>
-                              <QuestionnaireTitle className="text-white small mb-1">College / University Name *</QuestionnaireTitle>
+                              <QuestionnaireTitle className="register-field-label text-white">College / University Name *</QuestionnaireTitle>
                               <Form.Select
                                 id="reg-college"
                                 aria-label="College / University Name *"
@@ -650,16 +700,16 @@ const Register = () => {
                                   idempotencyKeyRef.current = null;
                                 }}
                               >
-                                <option value="" disabled>Select your college</option>
+                                <option value="" disabled>Select college</option>
                                 {biharEngineeringColleges.map((name) => (
                                   <option key={name} value={name}>{name}</option>
                                 ))}
-                                <option value={OTHER_COLLEGE}>Other (enter name)</option>
+                                <option value={OTHER_COLLEGE}>Other (enter manually)</option>
                               </Form.Select>
                               {isOtherCollege && (
                                 <div className="mt-2">
                                   <label htmlFor="reg-college-other" className="visually-hidden">
-                                    Enter your college / university name
+                                    College name
                                   </label>
                                   <QuestionnaireInput
                                     id="reg-college-other"
@@ -669,18 +719,18 @@ const Register = () => {
                                     required
                                     minLength={2}
                                     maxLength={160}
-                                    placeholder="Enter your college / university name"
+                                    placeholder="Enter college name"
                                     className="dark-input"
                                     autoFocus
                                   />
                                 </div>
                               )}
-                              <QuestionnaireError>Please select or enter your college name.</QuestionnaireError>
+                              <QuestionnaireError>Select or enter your college.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
                           <Col md={12}>
                             <QuestionnaireItem name="branch" required hidden={false} inert={false}>
-                              <QuestionnaireTitle className="text-white small mb-1">Branch &amp; Department *</QuestionnaireTitle>
+                              <QuestionnaireTitle className="register-field-label text-white">Branch &amp; Department *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-branch"
                                 type="text"
@@ -689,10 +739,10 @@ const Register = () => {
                                 required
                                 minLength={2}
                                 maxLength={120}
-                                placeholder="e.g. Electronics & Communication Engineering (ECE)"
+                                placeholder="Electronics & Communication Engineering (ECE)"
                                 className="dark-input"
                               />
-                              <QuestionnaireError>Please enter your branch &amp; department.</QuestionnaireError>
+                              <QuestionnaireError>Enter your branch or department.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
                         </Row>
@@ -702,11 +752,14 @@ const Register = () => {
                     {/* Step 2: Competition Arena Selection */}
                     {currentStep === 1 && (
                       <div>
-                        <h3 className="section-divider-title text-purple mb-3">02 // Arena Selection</h3>
+                        <h3 className="section-divider-title text-purple mb-3">
+                          Competition Selection
+                          <span className="visually-hidden"> 02 // Arena Selection</span>
+                        </h3>
                         <Row className="gy-3 mb-4">
                           <Col md={8}>
                             <Form.Group controlId="reg-primary-arena">
-                              <Form.Label className="text-white small">Primary Competition / Arena *</Form.Label>
+                              <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
                               <Form.Select
                                 name="primaryArena"
                                 value={formData.primaryArena}
@@ -719,15 +772,15 @@ const Register = () => {
                                   </option>
                                 ))}
                               </Form.Select>
-                              <Form.Text className="text-white-50 small">
-                                Prize: {primaryComp.prize_pool} • Venue: {primaryComp.venue}
+                              <Form.Text className="text-white-50 small d-block mt-1">
+                                Prize: {primaryComp.prize_pool} · Venue: {primaryComp.venue}
                               </Form.Text>
                             </Form.Group>
                           </Col>
 
                           <Col md={4}>
                             <Form.Group controlId="reg-team-size">
-                              <Form.Label className="text-white small">Team Members in Arena *</Form.Label>
+                              <Form.Label className="register-field-label text-white">Team Size *</Form.Label>
                               <Form.Select
                                 name="teamSize"
                                 value={String(parsedTeamSize)}
@@ -745,7 +798,9 @@ const Register = () => {
 
                           {/* Additional Arenas */}
                           <Col md={12}>
-                            <Form.Label htmlFor="reg-additional-arena" className="text-white small">Add Additional Competition (Optional)</Form.Label>
+                            <Form.Label htmlFor="reg-additional-arena" className="register-field-label text-white">
+                              Additional Competitions <span className="register-label-hint">(Optional)</span>
+                            </Form.Label>
                             <div className="d-flex gap-2">
                               <Form.Select
                                 id="reg-additional-arena"
@@ -753,7 +808,7 @@ const Register = () => {
                                 onChange={(e) => setAdditionalSelection(e.target.value)}
                                 className="dark-input"
                               >
-                                <option value="">Select another arena...</option>
+                                <option value="">Add another competition...</option>
                                 {catalog
                                   .filter((c) => c.id !== formData.primaryArena && !formData.additionalArenas.includes(c.id))
                                   .map((c) => (
@@ -767,9 +822,10 @@ const Register = () => {
                                 type="button"
                                 onClick={handleAddArena}
                                 disabled={!additionalSelection}
-                                className="px-4"
+                                className="d-inline-flex align-items-center gap-1 px-4 rounded-3 flex-shrink-0"
                               >
-                                ＋ Add
+                                <Plus size={16} aria-hidden="true" />
+                                <span>Add</span>
                               </Button>
                             </div>
 
@@ -781,17 +837,17 @@ const Register = () => {
                                     <Badge
                                       key={aId}
                                       bg="secondary"
-                                      className="p-2 d-flex align-items-center gap-2"
+                                      className="register-arena-chip px-3 py-2 d-inline-flex align-items-center gap-2"
                                     >
                                       <span>{c?.title} ({c?.fee})</span>
                                       <button
                                         type="button"
                                         aria-label={`Remove ${c?.title || aId}`}
-                                        className="bg-transparent border-0 text-white fw-bold p-0 ms-1 lh-1"
+                                        className="bg-transparent border-0 text-white fw-bold p-0 lh-1 d-inline-flex align-items-center"
                                         style={{ cursor: 'pointer' }}
                                         onClick={() => handleRemoveArena(aId)}
                                       >
-                                        ✕
+                                        <X size={14} aria-hidden="true" />
                                       </button>
                                     </Badge>
                                   );
@@ -807,10 +863,11 @@ const Register = () => {
                     {currentStep === 2 && (
                       <QuestionnaireItem name="accommodation" hidden={false} inert={false} className="mb-4">
                         <QuestionnaireTitle className="section-divider-title text-purple mb-2 float-none w-100 px-0">
-                          03 // Campus Accommodation Option (Flat Event Add-on Per Member)
+                          Stay &amp; Dining
+                          <span className="visually-hidden"> 03 // Campus Accommodation</span>
                         </QuestionnaireTitle>
                         <QuestionnaireDescription className="text-white-75 small mb-3">
-                          Select your preferred stay and dining package for the festival.
+                          Optional add-on per team member.
                         </QuestionnaireDescription>
                         <Row className="gy-3">
                           <Col md={12}>
@@ -876,11 +933,11 @@ const Register = () => {
                     {/* Step 4: Review & Checkout */}
                     {currentStep === 3 && (
                       <div>
-                        <h3 className="section-divider-title text-purple mb-3">04 // Review &amp; Checkout</h3>
+                        <h3 className="section-divider-title text-purple mb-3">Review Summary</h3>
                         <div className="review-summary-grid p-3 rounded-3 mb-4">
                           <div className="row gy-2 small">
                             <div className="col-sm-6">
-                              <span className="text-white-75">Delegate:</span>{' '}
+                              <span className="text-white-75">Name:</span>{' '}
                               <span className="text-white fw-semibold">{formData.fullName}</span>
                             </div>
                             <div className="col-sm-6">
@@ -888,7 +945,7 @@ const Register = () => {
                               <span className="text-white fw-semibold">{formData.rollNumber}</span>
                             </div>
                             <div className="col-sm-6">
-                              <span className="text-white-75">Phone:</span>{' '}
+                              <span className="text-white-75">Mobile:</span>{' '}
                               <span className="text-white fw-semibold">{formData.phone}</span>
                             </div>
                             <div className="col-sm-6">
@@ -900,11 +957,11 @@ const Register = () => {
                               <span className="text-white fw-semibold">{formData.college}</span>
                             </div>
                             <div className="col-sm-6">
-                              <span className="text-white-75">Primary Arena:</span>{' '}
+                              <span className="text-white-75">Competition:</span>{' '}
                               <span className="text-white fw-semibold">{primaryComp?.title} ({parsedTeamSize} Member{parsedTeamSize !== 1 ? 's' : ''})</span>
                             </div>
                             <div className="col-sm-6">
-                              <span className="text-white-75">Accommodation:</span>{' '}
+                              <span className="text-white-75">Stay Plan:</span>{' '}
                               <span className="text-white fw-semibold text-uppercase">{formData.accommodation}</span>
                             </div>
                           </div>
@@ -918,17 +975,22 @@ const Register = () => {
 
                         <div className="fee-summary-strip p-4 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
                           <div>
-                            <div className="text-white-50 small">ESTIMATED TOTAL (VERIFIED SERVER-SIDE AT CHECKOUT)</div>
-                            <div className="total-display text-white fw-bold fs-3">
+                            <div className="register-fee-eyebrow text-white-50 small">
+                              Total Payable
+                            </div>
+                            <div className="total-display text-white fw-bold fs-3 mt-1">
                               ₹{previewTotal}
-                              <span className="fs-6 text-white-50 ms-2">
+                              <span className="fs-6 text-white-50 fw-normal ms-2">
                                 ({parsedTeamSize} Member{parsedTeamSize !== 1 ? 's' : ''})
                               </span>
+                            </div>
+                            <div className="small text-white-75 mt-1">
+                              {priorTeamCount === 0 ? '1st Team Pass' : 'Next Team Pass'}: ₹{passFee} · Events: ₹{primaryCost + additionalCost} · Stay: ₹{accomCost}
                             </div>
                           </div>
                           <div className="w-100 mt-1">
                             <p className="small text-white-75 mb-0">
-                              By creating a registration, you acknowledge the{' '}
+                              By continuing, you agree to our{' '}
                               <Link to="/policies" className="text-purple">Event Policies &amp; Privacy Notice</Link>.
                             </p>
                           </div>
@@ -939,7 +1001,7 @@ const Register = () => {
                 </AnimatePresence>
 
                 {/* Multistep Footer Navigation */}
-                <div className="d-flex justify-content-between align-items-center pt-3 border-top border-secondary border-opacity-25 gap-2">
+                <div className="register-footer-nav d-flex justify-content-between align-items-center pt-3 mt-2 border-top border-secondary border-opacity-25 gap-2">
                   <Button
                     type="button"
                     variant="outline-light"
@@ -950,6 +1012,10 @@ const Register = () => {
                     <ChevronLeft size={16} aria-hidden="true" />
                     <span>Back</span>
                   </Button>
+
+                  <div className="d-none d-sm-block text-white-75 small fw-medium">
+                    Step {currentStep + 1} of {STEPS.length} · {STEPS[currentStep].title}
+                  </div>
 
                   {currentStep < STEPS.length - 1 ? (
                     <Button
@@ -968,16 +1034,17 @@ const Register = () => {
                       variant="purple"
                       disabled={!isStepValid() || creatingReg}
                       data-slot="questionnaire-submit"
+                      aria-label={creatingReg ? 'Creating Registration' : 'Proceed to Payment Gateway'}
                       className="d-inline-flex align-items-center gap-2 rounded-pill px-4"
                     >
                       {creatingReg ? (
                         <>
                           <Loader2 size={16} className="spin-icon" aria-hidden="true" />
-                          <span>CREATING REGISTRATION...</span>
+                          <span>Saving...</span>
                         </>
                       ) : (
                         <>
-                          <span>PROCEED TO PAYMENT GATEWAY</span>
+                          <span>Continue to Payment</span>
                           <Check size={16} aria-hidden="true" />
                         </>
                       )}
@@ -986,7 +1053,7 @@ const Register = () => {
                 </div>
               </Questionnaire>
 
-              <div className="mt-3 text-center text-white-75 small">
+              <div className="d-sm-none mt-3 text-center text-white-75 small">
                 Step {currentStep + 1} of {STEPS.length}: {STEPS[currentStep].title}
               </div>
             </Card>
@@ -1004,7 +1071,7 @@ const Register = () => {
       >
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
-            ⚡ OFFICIAL UPI PAYMENT GATEWAY // TECHNORITI '27
+            UPI Payment · Technoriti &apos;27
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-4 text-white">
@@ -1025,7 +1092,7 @@ const Register = () => {
               {/* Order Summary */}
               <div className="order-summary-box p-3 rounded-3 mb-4">
                 <div className="d-flex justify-content-between align-items-center mb-2">
-                  <span className="text-white-75 small">SERVER PASS REFERENCE:</span>
+                  <span className="text-white-75 small">Server Pass Reference</span>
                   <span className="badge bg-purple-glow">{passRef}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between small py-1">
@@ -1053,7 +1120,7 @@ const Register = () => {
                   <span className="text-white text-capitalize">{serverRegistration?.accommodation_id || formData.accommodation}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between fw-bold pt-2 border-top border-secondary mt-2">
-                  <span>SERVER VERIFIED PAYABLE:</span>
+                  <span>Payable Total (Verified)</span>
                   <span className="text-purple fs-5">₹{authoritativeTotal}</span>
                 </div>
               </div>
@@ -1067,7 +1134,7 @@ const Register = () => {
                     </div>
                   )}
                   <div className="upi-id-box d-flex align-items-center justify-content-center gap-2 mb-2 flex-wrap">
-                    <span className="text-white-75 small">OFFICIAL UPI VPA:</span>
+                    <span className="text-white-75 small">Official UPI VPA:</span>
                     <code className="text-purple fw-bold bg-dark px-2 py-1 rounded">{officialVpa}</code>
                     <Button
                       variant="outline-light"
@@ -1097,8 +1164,8 @@ const Register = () => {
               {/* UTR Input Form */}
               <Form onSubmit={handleFinalVerify}>
                 <Form.Group controlId="reg-utr-number" className="mb-3">
-                  <Form.Label className="small text-white fw-bold">
-                    ENTER 12-DIGIT UPI TRANSACTION REF / UTR NUMBER *
+                  <Form.Label className="small text-white fw-semibold">
+                    12-Digit UTR Number *
                   </Form.Label>
                   <Form.Control
                     type="text"
@@ -1107,13 +1174,13 @@ const Register = () => {
                     inputMode="numeric"
                     pattern="\d{12}"
                     maxLength={12}
-                    placeholder="e.g. 432109876543 (12 digits from your payment screen)"
+                    placeholder="432109876543"
                     value={utrNumber}
                     onChange={(e) => setUtrNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
                     className="dark-input"
                   />
                   <Form.Text className="text-white-75 small">
-                    Submitting your UTR sets status to PENDING VERIFICATION until reconciled by the accounts desk.
+                    Verified by the accounts desk after submission.
                   </Form.Text>
                 </Form.Group>
 
@@ -1122,17 +1189,18 @@ const Register = () => {
                     variant="outline-light"
                     type="button"
                     onClick={() => setShowCheckoutModal(false)}
-                    className="flex-fill"
+                    className="flex-fill rounded-pill"
                   >
-                    Pay Later (Saved)
+                    Pay Later
                   </Button>
                   <Button
                     variant="purple"
                     type="submit"
                     disabled={submittingUtr || !isUpiConfigured}
-                    className="flex-fill"
+                    aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
+                    className="flex-fill rounded-pill"
                   >
-                    {submittingUtr ? 'SUBMITTING UTR...' : 'SUBMIT UTR FOR VERIFICATION'}
+                    {submittingUtr ? 'Submitting...' : 'Submit UTR'}
                   </Button>
                 </div>
               </Form>
@@ -1164,9 +1232,10 @@ const Register = () => {
                 <Button
                   variant="outline-light"
                   onClick={() => window.print()}
-                  className="px-4"
+                  className="px-4 d-inline-flex align-items-center gap-2 rounded-pill"
                 >
-                  🖨 Print Slip
+                  <Printer size={15} aria-hidden="true" />
+                  <span>Print Slip</span>
                 </Button>
               </div>
             </div>

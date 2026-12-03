@@ -14,7 +14,7 @@ import { Button } from "./button";
 import { Separator } from "./separator";
 import { cn } from "../../lib/utils";
 import { Check, Flame } from "lucide-react";
-import { motion } from "motion/react";
+import { motion } from "framer-motion";
 
 export type PricingPlan = {
   plan_name: string;

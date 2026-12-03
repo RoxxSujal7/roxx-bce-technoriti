@@ -1,5 +1,5 @@
 import "./Card.scss";
-import { BsLinkedin } from "react-icons/bs";
+import { LinkedinIcon } from "./ui/SocialIcons";
 import { Row, Col } from "react-bootstrap";
 
 const getInitials = (name) => {
@@ -32,7 +32,7 @@ const Card = (props) => {
                     </Col>
                     <Col xs={3} className="text-end">
                         <a href={linkedinUrl} target="_blank" rel="noreferrer" className="footer-icon">
-                            <BsLinkedin style={{ color: "white", fontSize: "1.4em" }} className="ra-icon" />
+                            <LinkedinIcon style={{ color: "white", fontSize: "1.4em" }} className="ra-icon" />
                         </a>
                     </Col>
                 </Row>

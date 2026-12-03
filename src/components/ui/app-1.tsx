@@ -659,7 +659,7 @@ export function App1({
           <form onSubmit={handleHeaderSearch} className="mt-4 flex flex-col gap-3 sm:flex-row">
             <Input
               aria-label="Global search registrations input"
-              placeholder="e.g. TR26-, Sujal, BCE Bhagalpur, 9876543210"
+              placeholder="e.g. TR27-, Sujal, BCE Bhagalpur, 9876543210"
               value={draftSearch}
               onChange={(e) => setDraftSearch(e.target.value)}
               autoFocus

@@ -1,7 +1,45 @@
-const about_us_text = `TECHNORITI '27 is the premier annual technical festival of Bhagalpur College of Engineering (BCE Bhagalpur), Bihar. Established in 1960, BCE Bhagalpur stands as one of eastern India's pioneer technical institutions with a storied legacy of engineering excellence.
+const about_us_text = (
+  <div className="bs_rich_content">
+    <p className="bs_lead_highlight">
+      <strong className="bs_text_highlight">TECHNORITI &apos;27</strong> is the annual technical festival of{' '}
+      <strong className="bs_text_strong">Bhagalpur College of Engineering</strong>. Established in 1960, BCE Bhagalpur is
+      one of eastern India&apos;s oldest engineering institutions.
+    </p>
 
-TECHNORITI '27 serves as an aetherial confluence of technology, robotics, cyber systems, and pure innovation. Bringing together over 29 flagship competitions across Robotics (RoboWar, RoboSoccer, Dhanush LFR, AquaBot), Coding (36-Hour Hackathon, CFET Cyber Forensics, Competitive Programming), Esports, Structural Design, and Science Quizzes with an expansive ₹1,00,000+ prize pool.
+    <p>
+      The festival hosts <strong className="bs_text_highlight">29 competitions</strong> spanning Robotics, Coding &amp;
+      Cyber Forensics, Esports, Structural Design, and Science Quizzes, with a total prize pool exceeding{' '}
+      <strong className="bs_text_highlight">₹1,00,000</strong>.
+    </p>
 
-Whether you are designing combat bots, cracking forensic memory dumps, engineering truss bridges, or optimizing algorithms, TECHNORITI '27 is the arena to showcase your talent, intellect, and competitive edge. Join us at the BCE Bhagalpur campus this January 2027 for an unforgettable celebration of technology and engineering!`;
+    <p>
+      Join us at the BCE Bhagalpur campus in <strong className="bs_text_accent">January 2027</strong> for three days of
+      engineering competitions, workshops, and technical showcases.
+    </p>
+  </div>
+);
+
+export const about_college_text = (
+  <div className="bs_rich_content">
+    <p className="bs_lead_highlight">
+      <strong className="bs_text_highlight">Bhagalpur College of Engineering (BCE Bhagalpur)</strong>, founded in{' '}
+      1960 at Sabour, Bhagalpur (Bihar – 813210), operates under the{' '}
+      <strong className="bs_text_strong">
+        Department of Science, Technology &amp; Technical Education, Government of Bihar
+      </strong>
+      .
+    </p>
+
+    <p>
+      With departments in Computer Science, Electronics &amp; Communication, Electrical, Mechanical, and Civil
+      Engineering, the campus supports active technical clubs, robotics labs, and research projects.
+    </p>
+
+    <p>
+      In <strong className="bs_text_accent">January 2027</strong>, BCE Bhagalpur welcomes student teams from across the
+      country for TECHNORITI &apos;27.
+    </p>
+  </div>
+);
 
 export default about_us_text;

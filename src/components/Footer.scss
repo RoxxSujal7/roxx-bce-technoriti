@@ -1,12 +1,15 @@
 .technoriti-footer {
   width: 100%;
-  background: var(--site-bg, #000000);
+  background-color: var(--site-bg, #000000);
   color: var(--site-fg, #ffffff);
   position: relative;
   z-index: 10;
   border-top: 1px solid var(--site-accent-border, rgba(190, 0, 215, 0.22));
   padding: 64px 0 0 0;
   overflow: hidden;
+  transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 520ms ease;
 
   .footer-container {
     max-width: 1320px;
@@ -374,11 +377,12 @@
     width: 100%;
     max-width: 100%;
     position: relative;
-    background: var(--site-bg-soft, #000000);
+    background-color: var(--site-bg, #000000);
     overflow: hidden;
     margin-top: 24px;
     padding: 0;
     height: 240px;
+    transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1);
 
     @media (min-width: 1800px) {
       height: 300px;

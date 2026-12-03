@@ -1,31 +1,51 @@
 const faqs = [
     {
-        "question": "What is TECHNORITI '27 and who can participate?",
-        "answer": "TECHNORITI '27 is East India's premier technical festival hosted by Bhagalpur College of Engineering (BCE Bhagalpur). It is open to undergraduate and postgraduate students from all recognized universities, colleges, and polytechnics across India. Participants with valid college ID cards are welcome to compete."
+        id: "01",
+        category: "ELIGIBILITY",
+        question: "What is TECHNORITI '27 and who can participate?",
+        answer: "TECHNORITI '27 is the annual technical festival of Bhagalpur College of Engineering (BCE Bhagalpur). Undergraduate, postgraduate, and polytechnic students from any recognized college or university across India are eligible to participate with a valid student ID."
     },
     {
-        "question": "When and where will TECHNORITI '27 be held?",
-        "answer": "The festival will take place in January 2027 at the BCE Campus, Post - Sabour, Bhagalpur, Bihar - 813210. Offline arenas include the Robotics Arena, Computer Center, Civil Structural Lab, ECE Department, and the Central Auditorium."
+        id: "02",
+        category: "DATES & VENUE",
+        question: "When and where will TECHNORITI '27 be held?",
+        answer: "The festival takes place in January 2027 at the BCE Campus, Sabour, Bhagalpur, Bihar – 813210, across the Robotics Arena, Computer Center, Civil Structural Lab, ECE Department, and Central Auditorium."
     },
     {
-        "question": "What competitions are featured at TECHNORITI '27?",
-        "answer": "The festival features 29 verified technical competitions categorized into Robotics & Hardware (RoboWar, RoboSoccer, Dhanush LFR, AquaBot), Coding & Cyber (36-Hour Hackathon, CFET Forensic Hackathon, Competitive Programming, Bug Hunting), Esports & Gaming (Free-Fire, E-Chess), Design & Civil (Bridge Making, Survey King, AutoCAD, SolidWorks), and Quizzes & Literary."
+        id: "03",
+        category: "COMPETITIONS",
+        question: "What competitions are featured at TECHNORITI '27?",
+        answer: "There are 29 competitions across Robotics & Hardware (RoboWar, RoboSoccer, Dhanush LFR, AquaBot), Coding & Cyber (36-Hour Hackathon, CFET Forensic Hackathon, Competitive Programming), Esports & Gaming, Design & Civil, and Quizzes & Literary."
     },
     {
-        "question": "How do I register for campus accommodation?",
-        "answer": "Accommodation can be booked during registration. Check the 'Need Campus Accommodation' option. Boys and girls hostel facilities are separate and supervised by faculty coordinators Prof. Kumar Jyotiraditya (7004618331) and Prof. Sarika Kushwaha (7321018753)."
+        id: "04",
+        category: "REGISTRATION",
+        question: "Can I participate in multiple competitions?",
+        answer: "Yes. Select a primary event and add additional competitions during registration, provided their schedules do not overlap."
     },
     {
-        "question": "What are the accommodation charges and meal options?",
-        "answer": "Campus lodging is ₹50 per person per day. Mess dining (hygienic breakfast, lunch, and dinner served in the college dining hall) is ₹125 per day."
+        id: "05",
+        category: "PRIZES",
+        question: "How are cash prizes distributed?",
+        answer: "Total prizes worth ₹1,00,000+ are awarded during the valedictory ceremony. Cash awards are transferred directly to winning teams via NEFT/UPI alongside merit certificates."
     },
     {
-        "question": "What documents are mandatory for entry and room allotment?",
-        "answer": "1) Valid College ID Card (original + 2 photocopies), 2) Government Photo ID (Aadhaar / Voter ID / Driving License), 3) 3 passport size photographs, 4) College NOC / permission letter, and 5) Copy of registration and payment receipt."
+        id: "06",
+        category: "ACCOMMODATION",
+        question: "How do I book campus accommodation and what are the charges?",
+        answer: "Select a stay or meal package during event registration. Campus lodging is ₹50 per person per day, mess dining (3 meals) is ₹125 per day, and the combined stay + mess package is ₹175 per day. Separate supervised hostels are arranged for boys and girls."
     },
     {
-        "question": "Can college contingents or teams book accommodation together?",
-        "answer": "Yes, teams and contingents from the same institution of the same gender are allotted shared rooms together based on availability. Groups with over 4 participants receive group tariff arrangements."
+        id: "07",
+        category: "DOCUMENTS",
+        question: "What documents are required for entry and room allotment?",
+        answer: "Carry: (1) Original college ID card with 2 photocopies, (2) Government photo ID (Aadhaar / Voter ID / Driving License), (3) 3 passport-size photos, (4) College NOC or permission letter, and (5) Your registration and payment receipt."
+    },
+    {
+        id: "08",
+        category: "CONTINGENTS",
+        question: "Can college teams or contingents book stay together?",
+        answer: "Yes. Teams from the same institution are allotted shared rooms together based on availability, with group discounts available for contingents of more than 4 members."
     }
 ];
 
