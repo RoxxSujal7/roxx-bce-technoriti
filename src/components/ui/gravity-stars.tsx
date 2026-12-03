@@ -114,7 +114,6 @@ const FALLBACK_PALETTE: Palette = {
 const MAX_COUNT = 600;
 const MIN_COUNT = 8;
 const SMALL_VIEWPORT_WIDTH = 640;
-const SMALL_VIEWPORT_RATIO = 0.6;
 
 /** Gravity well tuning. Softening keeps the inverse square finite at r → 0. */
 const POINTER_RANGE = 260;
