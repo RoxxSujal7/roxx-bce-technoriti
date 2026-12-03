@@ -1,12 +1,28 @@
+import { useEffect, useRef } from 'react';
 import './Title_Jumbotron.scss';
 import { BsArrowDownCircle } from 'react-icons/bs';
-import FlowFieldCanvas from './FlowFieldCanvas';
 import { useMotion } from '../context/MotionContext';
 import { useTheme } from '../context/ThemeContext';
 
 const Title_Jumbotron = (props) => {
     const { introStage, isIntroDone } = useMotion();
     const { isLight } = useTheme();
+    const videoRef = useRef(null);
+    const videoSrc = isLight ? '/236653.mp4' : '/140733-775596128_medium.mp4';
+
+    useEffect(() => {
+        const video = videoRef.current;
+        if (!video) return;
+
+        const prefersReduced =
+            typeof window !== 'undefined' &&
+            window.matchMedia &&
+            window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+        if (prefersReduced && typeof video.pause === 'function') {
+            video.pause();
+        }
+    }, [videoSrc]);
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
@@ -21,7 +37,19 @@ const Title_Jumbotron = (props) => {
             : 'hero-stage-waiting';
 
     return <div className={`container-fluid title_background ${heroStageClass}`}>
-        {isLight && <FlowFieldCanvas className="hero-flow-canvas" />}
+        <video
+            key={videoSrc}
+            ref={videoRef}
+            className="hero-bg-video"
+            src={videoSrc}
+            autoPlay
+            loop
+            muted
+            playsInline
+            preload="auto"
+            aria-hidden="true"
+            disablePictureInPicture
+        />
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">
