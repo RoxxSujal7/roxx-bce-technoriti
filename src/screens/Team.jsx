@@ -1,3 +1,4 @@
+import { Suspense, lazy, useMemo } from "react";
 import TitleJumbotron from "../components/Title_Jumbotron";
 import { team_page_subtitle } from '../content/subtitle_texts';
 import "./Team.scss";
@@ -9,12 +10,49 @@ import {
     noticeAttribution,
 } from "../content/teams";
 
+const GsapFlipCard = lazy(() => import("../components/ui/gsap-card-flip"));
+
 const Teams = () => {
+    const photographedLeaders = useMemo(() => {
+        const items = [];
+        for (const section of leadershipSections || []) {
+            const members = Array.isArray(section?.members) ? section.members : [];
+            for (let idx = 0; idx < members.length; idx += 1) {
+                const member = members[idx];
+                const photoSrc = member?.img || member?.photo;
+                if (!photoSrc || !member?.name) continue;
+                items.push({
+                    id: `${section.id || "leader"}-${idx}`,
+                    image: photoSrc,
+                    alt: member.designation ? `${member.name} — ${member.designation}` : member.name,
+                    caption: member.designation ? `${member.name} — ${member.designation}` : member.name,
+                });
+            }
+        }
+        return items;
+    }, []);
+
     return (
         <div className="Teams">
             <TitleJumbotron bigHeader={"Meet the Team"} bigHeaderCaps={"TECHNORITI '27"} subtitle={team_page_subtitle} />
 
             <ThemedGravityStars count={180}>
+            {photographedLeaders.length > 0 && (
+                <section className="leadership-flip-section" aria-label="Leadership gallery">
+                    <Suspense fallback={<div className="leadership-flip-fallback" aria-hidden="true" />}>
+                        <GsapFlipCard
+                            items={photographedLeaders}
+                            title="Leadership"
+                            meta="TECHNORITI '27"
+                            description={team_page_subtitle}
+                            backgroundColor="var(--site-bg, #000000)"
+                            textColor="var(--site-fg, #ffffff)"
+                            mutedColor="var(--site-fg-muted, rgba(255, 255, 255, 0.65))"
+                        />
+                    </Suspense>
+                </section>
+            )}
+
             {/* Official Leadership & Committees (BCE Notice No. 2363) */}
             {(leadershipSections || []).map((section) => {
                 const members = Array.isArray(section?.members) ? section.members : [];

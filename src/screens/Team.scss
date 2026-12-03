@@ -204,3 +204,14 @@
     color: var(--site-fg-muted, currentColor);
     opacity: 0.85;
 }
+
+.leadership-flip-section {
+    padding-top: clamp(72px, 8vh, 88px);
+    scroll-margin-top: clamp(72px, 8vh, 88px);
+    background: var(--site-bg, #000000);
+}
+
+.leadership-flip-fallback {
+    min-height: 100svh;
+    background: var(--site-bg, #000000);
+}
