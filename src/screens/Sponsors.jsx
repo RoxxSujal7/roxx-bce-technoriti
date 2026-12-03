@@ -2,6 +2,7 @@ import React from 'react';
 import { Container, Row, Col, Card } from 'react-bootstrap';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import ButtonWithIcon from '../components/ui/ButtonWithIcon';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './Sponsors.scss';
 
 const sponsorsList = [
@@ -58,6 +59,7 @@ const Sponsors = () => {
         subtitle="COLLABORATION NETWORK & PATRONS • TECHNORITI '27"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5">
         {/* Intro Banner */}
         <div className="sponsors-intro-banner text-center mb-5 p-4 p-md-5 rounded-4">
@@ -115,6 +117,7 @@ const Sponsors = () => {
           </div>
         </div>
       </Container>
+      </ThemedGravityStars>
     </div>
   );
 };

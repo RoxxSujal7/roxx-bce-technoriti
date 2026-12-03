@@ -6,6 +6,7 @@ import TitleJumbotron from "../components/Title_Jumbotron";
 import Timeline from "../components/ui/timeline-02";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { Button } from "../components/ui/button";
+import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import { branches, timelineEvents } from "../content/event_timeline";
 import "./Events.scss";
 
@@ -48,6 +49,7 @@ function EventTimeline() {
         aria-label="Branch-wise event timeline"
         className="technoriti-timeline-shell py-12 md:py-16 bg-background overflow-x-clip"
       >
+        <ThemedGravityStars count={180}>
         <div className="max-w-7xl mx-auto !px-4 md:!px-8 lg:!px-16">
           {/* Branch Pill Filter Row */}
           <div className="mb-8">
@@ -124,6 +126,7 @@ function EventTimeline() {
             </ButtonWithIcon>
           </div>
         </div>
+        </ThemedGravityStars>
       </section>
 
       <div className="emptybox"></div>

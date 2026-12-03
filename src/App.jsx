@@ -9,6 +9,7 @@ import { homepage_subtitle } from './content/subtitle_texts';
 import { HaloReel } from './components/HaloReel';
 import { getHaloReelItems } from './content/events';
 import ButtonWithIcon from './components/ui/ButtonWithIcon';
+import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
 
 function HaloFeaturedShowcase() {
   const haloItems = useMemo(() => getHaloReelItems(), []);
@@ -115,24 +116,28 @@ function App() {
           <div className="row approw">
           <TitleJumbotron bigHeader={"TECHNORITI"} bigHeaderCaps={"'27"} collegeLabel={"At Bhagalpur College Of Engineering"} subtitle={homepage_subtitle} />
           </div>
-          <div className="row approw">
-          <SliderSection />
-          </div>
+          <ThemedGravityStars count={180}>
+            <div className="row approw">
+            <SliderSection />
+            </div>
 
-          <HaloFeaturedShowcase />
+            <HaloFeaturedShowcase />
+          </ThemedGravityStars>
 
-          <div className="row approw about_us_section">
-          <BigSideHeading
-            heading1="About"
-            heading2="Us"
-            content={about_us_text}
-            className='about_us_container'
-          ></BigSideHeading>
-          </div>
-          <div className="row approw">
-          <Faq className ='homepage_faq'/>
-          </div>
-          <div className='emptybox'></div>
+          <ThemedGravityStars count={180}>
+            <div className="row approw about_us_section">
+            <BigSideHeading
+              heading1="About"
+              heading2="Us"
+              content={about_us_text}
+              className='about_us_container'
+            ></BigSideHeading>
+            </div>
+            <div className="row approw">
+            <Faq className ='homepage_faq'/>
+            </div>
+            <div className='emptybox'></div>
+          </ThemedGravityStars>
       </div>
       {/* <Speakers title={"Speakers"} /> */}
     </div>

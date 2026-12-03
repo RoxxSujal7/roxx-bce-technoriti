@@ -108,6 +108,13 @@ beforeAll(() => {
       disconnect() { }
     };
   }
+  if (typeof window.IntersectionObserver === 'undefined') {
+    window.IntersectionObserver = class {
+      observe() { }
+      unobserve() { }
+      disconnect() { }
+    };
+  }
 });
 
 describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () => {

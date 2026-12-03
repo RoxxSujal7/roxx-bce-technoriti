@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Container from 'react-bootstrap/Container';
 import Card from 'react-bootstrap/Card';
 import TitleJumbotron from '../components/Title_Jumbotron';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 
 const Legal = () => {
   return (
@@ -13,6 +14,7 @@ const Legal = () => {
         subtitle="PRIVACY, VERIFICATION &amp; CONDUCT NOTICE • TECHNORITI '27"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5">
         <div className="d-flex flex-column gap-4" style={{ maxWidth: '860px', margin: '0 auto' }}>
           <Card className="registration-card p-4 p-md-5 rounded-4">
@@ -55,6 +57,7 @@ const Legal = () => {
           </Card>
         </div>
       </Container>
+      </ThemedGravityStars>
     </div>
   );
 };

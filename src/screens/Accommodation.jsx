@@ -3,6 +3,7 @@ import { Container, Row, Col } from 'react-bootstrap';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import CinematicList from '../components/CinematicList';
 import Pricing from '../components/ui/pricing-02';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './Accommodation.scss';
 
 const ACCOMMODATION_FAQS = [
@@ -73,8 +74,9 @@ const Accommodation = () => {
         subtitle="HOSTEL RESIDENCE & CAMPUS HOSPITALITY • BCE BHAGALPUR"
       />
 
+      <ThemedGravityStars count={180}>
       {/* Authoritative 21st.dev Animated Pricing-02 Component */}
-      <Pricing id="tariff-breakdown" />
+      <Pricing id="tariff-breakdown" className="bg-transparent" />
 
       <Container className="pb-5 pt-3">
         {/* Check-In Guidelines & Logistics Contacts */}
@@ -135,6 +137,7 @@ const Accommodation = () => {
           <CinematicList items={ACCOMMODATION_FAQS} variant="faq" />
         </div>
       </Container>
+      </ThemedGravityStars>
     </div>
   );
 };

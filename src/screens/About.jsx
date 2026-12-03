@@ -6,6 +6,7 @@ import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.jpg';
 import abhinavImg from '../assets/patrons/dr_abhinav_kumar.jpg';
 import shashankImg from '../assets/patrons/prof_shashank_shekhar.png';
 import pushpalataImg from '../assets/patrons/dr_pushpalata.png';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './About.scss';
 
 const About = () => {
@@ -17,6 +18,7 @@ const About = () => {
         subtitle="EAST INDIA'S PREMIER TECHNICAL FESTIVAL • BCE BHAGALPUR"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5">
         {/* Notice 2363 Banner */}
         <div className="official-notice-banner mb-5 p-4 rounded-3">
@@ -194,6 +196,7 @@ const About = () => {
           </Row>
         </div>
       </Container>
+      </ThemedGravityStars>
     </div>
   );
 };

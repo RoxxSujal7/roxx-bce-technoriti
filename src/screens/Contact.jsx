@@ -1,6 +1,7 @@
 import React from 'react';
 import { Container, Row, Col, Card } from 'react-bootstrap';
 import TitleJumbotron from '../components/Title_Jumbotron';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 
 const Contact = () => {
   return (
@@ -11,6 +12,7 @@ const Contact = () => {
         subtitle="BHAGALPUR COLLEGE OF ENGINEERING • OFFICIAL COMMUNICATION CHANNELS"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5">
         <Row className="gy-4 mb-5">
           {/* Principal & Convenor Desk */}
@@ -73,6 +75,7 @@ const Contact = () => {
           </Col>
         </Row>
       </Container>
+      </ThemedGravityStars>
     </div>
   );
 };

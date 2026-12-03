@@ -2,6 +2,7 @@ import React from 'react';
 import { Container } from 'react-bootstrap';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import CinematicList from '../components/CinematicList';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 
 const FAQ_DIRECTORY = [
   {
@@ -70,6 +71,7 @@ const FaqPage = () => {
         subtitle="ESSENTIAL FESTIVAL DIRECTORY • TECHNORITI '27 • BCE BHAGALPUR"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5" style={{ maxWidth: '1000px' }}>
         <div className="mb-4 text-center">
           <span style={{ color: 'var(--site-accent, #BE00D7)', fontWeight: 700, letterSpacing: '2px', fontSize: '0.8rem', textTransform: 'uppercase' }}>
@@ -80,6 +82,7 @@ const FaqPage = () => {
 
         <CinematicList items={FAQ_DIRECTORY} variant="faq" />
       </Container>
+      </ThemedGravityStars>
     </div>
   );
 };

@@ -9,6 +9,7 @@ import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
+import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import './Events.scss';
 
 const CATEGORIES = [
@@ -82,6 +83,7 @@ function Events() {
                 subtitle={events_page_subtitle}
             />
 
+            <ThemedGravityStars count={180}>
             <Container className="events-filter-section">
                 {/* View Mode Selector: Exactly Two Modes + Timeline Link */}
                 <div className="view-mode-selector-wrap mb-4 d-flex flex-wrap align-items-center justify-content-center gap-3">
@@ -271,6 +273,7 @@ function Events() {
             )}
 
             <div className='emptybox'></div>
+            </ThemedGravityStars>
         </div>
     );
 }

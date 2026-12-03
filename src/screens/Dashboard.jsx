@@ -3,6 +3,7 @@ import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-boo
 import { Link, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { callEdgeFunction, supabase, UPI_CONFIG } from '../lib/supabaseClient';
@@ -235,6 +236,7 @@ const Dashboard = () => {
         subtitle="OFFICIAL PASSES, PAYMENT RECONCILIATION & PROFILE • TECHNORITI '27"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5">
         {!configured ? (
           <Card className="registration-card p-4 rounded-4 text-center">
@@ -428,6 +430,7 @@ const Dashboard = () => {
           </Row>
         )}
       </Container>
+      </ThemedGravityStars>
 
       {/* Inline UTR Payment / Retry Modal */}
       <Modal show={Boolean(activeReg)} onHide={() => setActiveReg(null)} centered className="technoriti-payment-modal">

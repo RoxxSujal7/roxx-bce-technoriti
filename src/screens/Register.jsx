@@ -5,6 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Check, Loader2 } from 'lucide-react';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
+import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { competitionsList } from '../content/events';
 import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
 import { cn } from '../lib/utils';
@@ -489,6 +490,7 @@ const Register = () => {
         subtitle="SLOT BOOKING FOR 29 ARENAS & CAMPUS ACCOMMODATION • JAN 2027"
       />
 
+      <ThemedGravityStars count={180}>
       <Container className="py-5">
         <Row className="justify-content-center">
           <Col lg={10}>
@@ -989,6 +991,7 @@ const Register = () => {
           </Col>
         </Row>
       </Container>
+      </ThemedGravityStars>
 
       {/* UPI Payment Gateway Modal */}
       <Modal

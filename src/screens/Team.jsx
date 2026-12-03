@@ -2,6 +2,7 @@ import TitleJumbotron from "../components/Title_Jumbotron";
 import { team_page_subtitle } from '../content/subtitle_texts';
 import "./Team.scss";
 import { Container } from "react-bootstrap";
+import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import {
     digitalVision,
     leadershipSections,
@@ -13,6 +14,7 @@ const Teams = () => {
         <div className="Teams">
             <TitleJumbotron bigHeader={"Meet the Team"} bigHeaderCaps={"TECHNORITI '27"} subtitle={team_page_subtitle} />
 
+            <ThemedGravityStars count={180}>
             {/* Official Leadership & Committees (BCE Notice No. 2363) */}
             {(leadershipSections || []).map((section) => {
                 const members = Array.isArray(section?.members) ? section.members : [];
@@ -91,6 +93,7 @@ const Teams = () => {
             )}
 
             <div className='emptybox'></div>
+            </ThemedGravityStars>
         </div>
     );
 };
