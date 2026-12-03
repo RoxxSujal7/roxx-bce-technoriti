@@ -1,7 +1,9 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 
 export const SITE_THEME_STORAGE_KEY = 'technoriti_site_theme';
 export const SITE_LIGHT_CLASS = 'site-theme-light';
+export const SITE_TRANSITION_CLASS = 'site-theme-transitioning';
+const THEME_TRANSITION_MS = 580;
 
 const DEFAULT_THEME_CONTEXT = {
   theme: 'dark',
@@ -24,6 +26,8 @@ function readStoredTheme() {
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(readStoredTheme);
   const isLight = theme === 'light';
+  const hasMountedRef = useRef(false);
+  const transitionTimerRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -33,13 +37,38 @@ export function ThemeProvider({ children }) {
     }
 
     if (typeof document !== 'undefined') {
-      document.documentElement.classList.toggle(SITE_LIGHT_CLASS, isLight);
+      const root = document.documentElement;
+      if (hasMountedRef.current) {
+        root.classList.add(SITE_TRANSITION_CLASS);
+        if (transitionTimerRef.current) {
+          window.clearTimeout(transitionTimerRef.current);
+        }
+        transitionTimerRef.current = window.setTimeout(() => {
+          root.classList.remove(SITE_TRANSITION_CLASS);
+          transitionTimerRef.current = null;
+        }, THEME_TRANSITION_MS);
+      } else {
+        hasMountedRef.current = true;
+      }
+
+      root.classList.toggle(SITE_LIGHT_CLASS, isLight);
       const themeMeta = document.querySelector('meta[name="theme-color"]');
       if (themeMeta) {
         themeMeta.setAttribute('content', isLight ? '#faf8fc' : '#000000');
       }
     }
   }, [theme, isLight]);
+
+  useEffect(() => {
+    return () => {
+      if (transitionTimerRef.current) {
+        window.clearTimeout(transitionTimerRef.current);
+      }
+      if (typeof document !== 'undefined') {
+        document.documentElement.classList.remove(SITE_TRANSITION_CLASS);
+      }
+    };
+  }, []);
 
   const setTheme = useCallback((next) => {
     setThemeState(next === 'light' ? 'light' : 'dark');

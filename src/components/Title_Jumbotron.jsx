@@ -4,25 +4,47 @@ import { BsArrowDownCircle } from 'react-icons/bs';
 import { useMotion } from '../context/MotionContext';
 import { useTheme } from '../context/ThemeContext';
 
+const DARK_HERO_VIDEO = '/140733-775596128_medium.mp4';
+const LIGHT_HERO_VIDEO = '/236653.mp4';
+
 const Title_Jumbotron = (props) => {
     const { introStage, isIntroDone } = useMotion();
     const { isLight } = useTheme();
-    const videoRef = useRef(null);
-    const videoSrc = isLight ? '/236653.mp4' : '/140733-775596128_medium.mp4';
+    const darkVideoRef = useRef(null);
+    const lightVideoRef = useRef(null);
 
     useEffect(() => {
-        const video = videoRef.current;
-        if (!video) return;
+        const darkVideo = darkVideoRef.current;
+        const lightVideo = lightVideoRef.current;
+        const activeVideo = isLight ? lightVideo : darkVideo;
+        const inactiveVideo = isLight ? darkVideo : lightVideo;
 
         const prefersReduced =
             typeof window !== 'undefined' &&
             window.matchMedia &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        if (prefersReduced && typeof video.pause === 'function') {
-            video.pause();
+        if (prefersReduced) {
+            if (darkVideo && typeof darkVideo.pause === 'function') darkVideo.pause();
+            if (lightVideo && typeof lightVideo.pause === 'function') lightVideo.pause();
+            return undefined;
         }
-    }, [videoSrc]);
+
+        if (activeVideo && typeof activeVideo.play === 'function') {
+            const playPromise = activeVideo.play();
+            if (playPromise && typeof playPromise.catch === 'function') {
+                playPromise.catch(() => {});
+            }
+        }
+
+        const pauseTimer = window.setTimeout(() => {
+            if (inactiveVideo && typeof inactiveVideo.pause === 'function') {
+                inactiveVideo.pause();
+            }
+        }, 580);
+
+        return () => window.clearTimeout(pauseTimer);
+    }, [isLight]);
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
@@ -37,19 +59,32 @@ const Title_Jumbotron = (props) => {
             : 'hero-stage-waiting';
 
     return <div className={`container-fluid title_background ${heroStageClass}`}>
-        <video
-            key={videoSrc}
-            ref={videoRef}
-            className="hero-bg-video"
-            src={videoSrc}
-            autoPlay
-            loop
-            muted
-            playsInline
-            preload="auto"
-            aria-hidden="true"
-            disablePictureInPicture
-        />
+        <div className="hero-video-stack" aria-hidden="true">
+            <video
+                ref={darkVideoRef}
+                className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
+                src={DARK_HERO_VIDEO}
+                autoPlay={!isLight}
+                loop
+                muted
+                playsInline
+                preload={!isLight ? 'auto' : 'metadata'}
+                aria-hidden="true"
+                disablePictureInPicture
+            />
+            <video
+                ref={lightVideoRef}
+                className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
+                src={LIGHT_HERO_VIDEO}
+                autoPlay={isLight}
+                loop
+                muted
+                playsInline
+                preload={isLight ? 'auto' : 'metadata'}
+                aria-hidden="true"
+                disablePictureInPicture
+            />
+        </div>
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">

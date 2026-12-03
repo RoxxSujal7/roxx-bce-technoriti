@@ -168,7 +168,7 @@ const Footer = () => {
           backToTop={false}
           palette={
             isLight
-              ? { background: "#f4f1f8", ink: "#1b1424", warm: "#9300a8" }
+              ? { background: "#faf8fc", ink: "#1b1424", warm: "#9300a8" }
               : { background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }
           }
           dotGap={6}

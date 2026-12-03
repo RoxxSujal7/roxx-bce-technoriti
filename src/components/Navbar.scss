@@ -279,7 +279,9 @@
 
 .navbar_transparent,
 .navbar-transparent {
-    background: linear-gradient(to bottom, rgba(0, 0, 0, 0.65) 0%, rgba(0, 0, 0, 0.25) 65%, rgba(0, 0, 0, 0) 100%);
+    background-color: rgba(0, 0, 0, 0.42);
+    border-bottom: 1px solid transparent;
+    backdrop-filter: blur(10px);
 
     .nav-item,
     .navbar-social-icons {
@@ -329,8 +331,9 @@ html.site-theme-light .navbar-main {
 
 html.site-theme-light .navbar_transparent,
 html.site-theme-light .navbar-transparent {
-    background: linear-gradient(to bottom, rgba(250, 248, 252, 0.94) 0%, rgba(250, 248, 252, 0.72) 72%, rgba(250, 248, 252, 0) 100%);
-    backdrop-filter: blur(10px);
+    background-color: rgba(250, 248, 252, 0.86);
+    border-bottom: 1px solid rgba(20, 17, 26, 0.06);
+    backdrop-filter: blur(12px);
 
     .nav-icons a {
         background: rgba(255, 255, 255, 0.9);
