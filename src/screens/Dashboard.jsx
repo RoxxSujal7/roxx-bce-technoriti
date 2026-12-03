@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
-import { Link, useNavigate } from 'react-router-dom';
-import { Pencil, Plus, X } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Check, Copy, Pencil, Plus, Share2, Users, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
@@ -61,6 +61,7 @@ function sortPaymentsNewestFirst(payments) {
 
 const Dashboard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
   const { isLight } = useTheme();
   const {
     configured,
@@ -73,7 +74,13 @@ const Dashboard = () => {
     signOut,
   } = useAuth();
 
+  const initialJoinCode = useMemo(() => {
+    const raw = new URLSearchParams(location.search).get('join') || '';
+    return raw.trim().toUpperCase();
+  }, [location.search]);
+
   const [registrations, setRegistrations] = useState([]);
+  const [joinedRegistrations, setJoinedRegistrations] = useState([]);
   const [upiConfig, setUpiConfig] = useState({
     configured: false,
     vpa: '',
@@ -122,23 +129,36 @@ const Dashboard = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
   const [dashboardNotice, setDashboardNotice] = useState('');
+  const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
+  const [joiningTeam, setJoiningTeam] = useState(false);
+  const [joinError, setJoinError] = useState('');
+  const [copiedTarget, setCopiedTarget] = useState('');
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
+  const copyTimerRef = useRef(null);
   const userId = session?.user?.id || '';
+
+  useEffect(() => {
+    if (initialJoinCode) {
+      setJoinCodeInput(initialJoinCode);
+    }
+  }, [initialJoinCode]);
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
-      navigate('/signin?redirect=/dashboard', { replace: true });
+      const target = `/dashboard${location.search || ''}`;
+      navigate(`/signin?redirect=${encodeURIComponent(target)}`, { replace: true });
     }
-  }, [authLoading, configured, userId, navigate]);
+  }, [authLoading, configured, userId, navigate, location.search]);
 
   useEffect(() => {
     if (profile) {
@@ -163,6 +183,7 @@ const Dashboard = () => {
       const res = await callEdgeFunction('get-my-registrations', { method: 'GET' });
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setRegistrations(Array.isArray(res.registrations) ? res.registrations : []);
+      setJoinedRegistrations(Array.isArray(res.joined_registrations) ? res.joined_registrations : []);
       setUpiConfig({
         configured: Boolean(res.upi_config?.configured && res.upi_config?.vpa),
         vpa: res.upi_config?.vpa || '',
@@ -326,6 +347,90 @@ const Dashboard = () => {
   const handleSignOut = async () => {
     await signOut();
     navigate('/signin');
+  };
+
+  const getTeamInviteUrl = (passCode) => {
+    if (typeof window === 'undefined' || !passCode) return '';
+    return `${window.location.origin}/#/dashboard?join=${encodeURIComponent(passCode)}`;
+  };
+
+  const handleCopyText = async (text, targetKey) => {
+    if (!text) return;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        document.body.removeChild(area);
+      }
+      if (!mountedRef.current) return;
+      setCopiedTarget(targetKey);
+      if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        if (mountedRef.current) setCopiedTarget('');
+      }, 2200);
+    } catch {
+      // Ignore clipboard permission denials cleanly
+    }
+  };
+
+  const handleShareInvite = async (reg) => {
+    if (!reg?.pass_code) return;
+    const inviteUrl = getTeamInviteUrl(reg.pass_code);
+    const title = `Join my Technoriti '27 team (${reg.pass_code})`;
+    const eventName = reg.primary_competition?.title || reg.primary_arena_id || 'Technoriti';
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title,
+          text: `Join ${eventName} with code ${reg.pass_code}:`,
+          url: inviteUrl,
+        });
+        return;
+      } catch (err) {
+        if (err && err.name === 'AbortError') return;
+      }
+    }
+    await handleCopyText(inviteUrl, `link:${reg.pass_code}`);
+  };
+
+  const handleJoinByCode = async (e) => {
+    e.preventDefault();
+    const code = joinCodeInput.trim().toUpperCase();
+    if (!code) return;
+    setJoinError('');
+    setDashboardNotice('');
+    setJoiningTeam(true);
+    try {
+      const res = await callEdgeFunction('join-registration', {
+        method: 'POST',
+        body: { pass_code: code },
+      });
+      if (!mountedRef.current) return;
+      const membership = res?.membership;
+      setJoinCodeInput('');
+      setDashboardNotice(
+        membership?.already_joined
+          ? `You are already part of team ${membership.pass_code}.`
+          : `Joined team ${membership?.pass_code || code} successfully.`,
+      );
+      await loadDashboard();
+    } catch (err) {
+      if (mountedRef.current) {
+        setJoinError(err.message || 'Unable to join with that team code.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setJoiningTeam(false);
+      }
+    }
   };
 
   const editPrimaryComp = useMemo(
@@ -571,9 +676,42 @@ const Dashboard = () => {
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
+                {/* Join Team by Code / Invite Link */}
+                <div className="p-3 rounded-3 border border-secondary mb-4 dashboard-reg-card">
+                  <Form onSubmit={handleJoinByCode} className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <div className="d-flex align-items-center gap-2 small text-white-75">
+                      <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
+                      <span>Have a teammate&apos;s code?</span>
+                    </div>
+                    <div className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end" style={{ maxWidth: '400px' }}>
+                      <Form.Control
+                        size="sm"
+                        aria-label="Team invite code"
+                        placeholder="Enter team code (e.g. TR26-...)"
+                        className="dark-input"
+                        style={{ minHeight: '36px', padding: '6px 12px' }}
+                        value={joinCodeInput}
+                        onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                      />
+                      <Button
+                        type="submit"
+                        size="sm"
+                        variant="purple"
+                        className="rounded-pill px-3 flex-shrink-0"
+                        disabled={joiningTeam || !joinCodeInput.trim()}
+                      >
+                        {joiningTeam ? 'Joining...' : 'Join Team'}
+                      </Button>
+                    </div>
+                  </Form>
+                  {joinError && (
+                    <div role="alert" className="text-danger small mt-2">{joinError}</div>
+                  )}
+                </div>
+
                 {loadingData ? (
                   <p className="text-white-50 small">Loading your registrations...</p>
-                ) : registrations.length === 0 ? (
+                ) : registrations.length === 0 && joinedRegistrations.length === 0 ? (
                   <div className="text-center py-5 border border-secondary rounded-3">
                     <p className="text-white-50 mb-3">You have not registered for any arenas yet.</p>
                     <Link to="/register" className="btn btn-purple btn-sm px-4">
@@ -586,12 +724,14 @@ const Dashboard = () => {
                       const payments = sortPaymentsNewestFirst(reg.payments);
                       const latestPay = payments[0] || null;
                       const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
+                      const members = Array.isArray(reg.members) ? reg.members : [];
+                      const occupiedSlots = 1 + members.length;
 
                       return (
                         <div key={reg.id} className="p-3 rounded-3 border border-secondary dashboard-reg-card">
                           <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
-                            <div>
-                              <span className="badge bg-purple-glow me-2">{reg.pass_code}</span>
+                            <div className="d-flex align-items-center flex-wrap gap-2">
+                              <span className="badge bg-purple-glow">{reg.pass_code}</span>
                               <span className="text-white fw-bold">
                                 {reg.primary_competition?.title || reg.primary_arena_id}
                               </span>
@@ -605,10 +745,24 @@ const Dashboard = () => {
                           </div>
 
                           <div className="row g-2 small text-white-50 mb-2">
-                            <div className="col-sm-4">Team Size: <strong className="text-white">{reg.team_size}</strong></div>
+                            <div className="col-sm-4">
+                              Team Size: <strong className="text-white">{reg.team_size}</strong>
+                              {reg.team_size > 1 && (
+                                <span className="ms-1 text-white-50">({occupiedSlots}/{reg.team_size} joined)</span>
+                              )}
+                            </div>
                             <div className="col-sm-4">Stay: <strong className="text-white text-capitalize">{reg.accommodation_id}</strong></div>
                             <div className="col-sm-4">Total: <strong className="text-purple">₹{reg.computed_total_inr}</strong></div>
                           </div>
+
+                          {members.length > 0 && (
+                            <div className="small text-white-50 mb-2">
+                              Teammates:{' '}
+                              <span className="text-white">
+                                {members.map((m) => m.full_name || m.roll_number || 'Member').join(', ')}
+                              </span>
+                            </div>
+                          )}
 
                           {Array.isArray(reg.arenas) && reg.arenas.some((a) => !a.is_primary) && (
                             <div className="small text-white-50 mb-2">
@@ -642,8 +796,8 @@ const Dashboard = () => {
                             </div>
                           )}
 
-                          {canSubmitUtr && (
-                            <div className="mt-3 d-flex flex-wrap gap-2">
+                          <div className="mt-3 d-flex align-items-center flex-wrap gap-2">
+                            {canSubmitUtr && (
                               <Button
                                 size="sm"
                                 variant="purple"
@@ -656,6 +810,8 @@ const Dashboard = () => {
                               >
                                 {reg.status === 'REJECTED' ? 'Retry with New UTR' : 'Pay via UPI / Submit UTR'}
                               </Button>
+                            )}
+                            {canSubmitUtr && (
                               <Button
                                 size="sm"
                                 variant="outline-light"
@@ -665,8 +821,62 @@ const Dashboard = () => {
                                 <Pencil size={13} aria-hidden="true" />
                                 <span>Edit Registration</span>
                               </Button>
+                            )}
+                            <Button
+                              size="sm"
+                              variant="outline-light"
+                              className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                              onClick={() => handleCopyText(reg.pass_code, `code:${reg.pass_code}`)}
+                            >
+                              {copiedTarget === `code:${reg.pass_code}` ? (
+                                <Check size={13} aria-hidden="true" />
+                              ) : (
+                                <Copy size={13} aria-hidden="true" />
+                              )}
+                              <span>{copiedTarget === `code:${reg.pass_code}` ? 'Code Copied' : 'Copy Code'}</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline-light"
+                              className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                              onClick={() => handleShareInvite(reg)}
+                            >
+                              {copiedTarget === `link:${reg.pass_code}` ? (
+                                <Check size={13} aria-hidden="true" />
+                              ) : (
+                                <Share2 size={13} aria-hidden="true" />
+                              )}
+                              <span>{copiedTarget === `link:${reg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
+                            </Button>
+                          </div>
+                        </div>
+                      );
+                    })}
+
+                    {joinedRegistrations.map((reg) => {
+                      const members = Array.isArray(reg.members) ? reg.members : [];
+                      return (
+                        <div key={`joined-${reg.id}`} className="p-3 rounded-3 border border-secondary dashboard-reg-card">
+                          <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                            <div className="d-flex align-items-center flex-wrap gap-2">
+                              <span className="badge bg-purple-glow">{reg.pass_code}</span>
+                              <span className="text-white fw-bold">
+                                {reg.primary_competition?.title || reg.primary_arena_id}
+                              </span>
+                              <Badge bg="secondary">TEAM MEMBER</Badge>
                             </div>
-                          )}
+                            <Badge
+                              bg={STATUS_BADGE[reg.status] || 'secondary'}
+                              className={reg.status === 'PENDING_PAYMENT' || reg.status === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}
+                            >
+                              {(reg.status || 'UNKNOWN').replace(/_/g, ' ')}
+                            </Badge>
+                          </div>
+                          <div className="row g-2 small text-white-50">
+                            <div className="col-sm-4">Leader: <strong className="text-white">{reg.full_name}</strong></div>
+                            <div className="col-sm-4">Team Slots: <strong className="text-white">{1 + members.length}/{reg.team_size}</strong></div>
+                            <div className="col-sm-4">Stay: <strong className="text-white text-capitalize">{reg.accommodation_id}</strong></div>
+                          </div>
                         </div>
                       );
                     })}
@@ -744,6 +954,43 @@ const Dashboard = () => {
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-4 text-white">
+          {editingReg && (
+            <div className="order-summary-box p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+              <div className="small text-white-75">
+                Invite teammates with code <code className="text-purple fw-bold">{editingReg.pass_code}</code>
+              </div>
+              <div className="d-flex align-items-center gap-2 flex-wrap">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline-light"
+                  className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                  onClick={() => handleCopyText(editingReg.pass_code, `modal-code:${editingReg.pass_code}`)}
+                >
+                  {copiedTarget === `modal-code:${editingReg.pass_code}` ? (
+                    <Check size={13} aria-hidden="true" />
+                  ) : (
+                    <Copy size={13} aria-hidden="true" />
+                  )}
+                  <span>{copiedTarget === `modal-code:${editingReg.pass_code}` ? 'Copied' : 'Copy Code'}</span>
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline-light"
+                  className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                  onClick={() => handleShareInvite(editingReg)}
+                >
+                  {copiedTarget === `link:${editingReg.pass_code}` ? (
+                    <Check size={13} aria-hidden="true" />
+                  ) : (
+                    <Share2 size={13} aria-hidden="true" />
+                  )}
+                  <span>{copiedTarget === `link:${editingReg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
+                </Button>
+              </div>
+            </div>
+          )}
           {editError && <div role="alert" className="alert alert-danger small mb-3">{editError}</div>}
           <Form onSubmit={handleSaveEdit}>
             <Row className="gy-3">

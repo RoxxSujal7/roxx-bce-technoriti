@@ -9,6 +9,7 @@ export interface GetMyRegistrationsDeps {
   fetchUserDashboard(userId: string): Promise<{
     profile: Record<string, unknown> | null;
     registrations: Record<string, unknown>[];
+    joinedRegistrations?: Record<string, unknown>[];
     coordinatorAssignments: Record<string, unknown>[];
     error: string | null;
   }>;
@@ -42,6 +43,7 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
       {
         profile: result.profile,
         registrations: result.registrations,
+        joined_registrations: result.joinedRegistrations ?? [],
         coordinator_assignments: result.coordinatorAssignments,
         upi_config: {
           configured: Boolean(upiVpa),

@@ -371,22 +371,53 @@
   }
 
   .btn-purple {
-    background-color: var(--site-accent, #BE00D7);
-    color: #ffffff;
-    font-weight: 600;
-    border: none;
+    margin-top: 0 !important;
+    background-color: var(--site-accent, #BE00D7) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    border: none !important;
+    min-height: 42px;
+    padding: 0.5rem 1.25rem !important;
+    font-size: 0.92rem !important;
+    line-height: 1.25;
+    border-radius: 9999px !important;
+    box-shadow: 0 4px 14px rgba(190, 0, 215, 0.28);
     transition: all 0.2s ease;
 
+    &.btn-sm {
+      min-height: 36px;
+      padding: 0.4rem 1rem !important;
+      font-size: 0.84rem !important;
+    }
+
     &:hover:not(:disabled) {
-      background-color: var(--site-accent-deep, #9e00b2);
-      color: #ffffff;
+      background-color: var(--site-accent-deep, #9e00b2) !important;
+      color: #ffffff !important;
       transform: translateY(-1px);
+      box-shadow: 0 6px 18px rgba(190, 0, 215, 0.38);
     }
 
     &:disabled {
       opacity: 0.52;
       cursor: not-allowed;
       transform: none;
+    }
+  }
+
+  .btn-outline-light {
+    margin-top: 0 !important;
+    min-height: 42px;
+    padding: 0.5rem 1.25rem !important;
+    font-size: 0.92rem !important;
+    line-height: 1.25;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+
+    &.btn-sm {
+      min-height: 36px;
+      padding: 0.4rem 1rem !important;
+      font-size: 0.84rem !important;
     }
   }
 }
@@ -461,14 +492,26 @@ html.site-theme-light .register-page-wrapper {
   }
 
   .btn-purple {
+    margin-top: 0 !important;
     background-color: var(--site-accent, #BE00D7) !important;
     border: none !important;
     color: #ffffff !important;
     font-weight: 600 !important;
+    min-height: 40px;
+    padding: 0.48rem 1.2rem !important;
+    font-size: 0.9rem !important;
+    box-shadow: 0 4px 14px rgba(190, 0, 215, 0.26);
 
-    &:hover {
+    &:hover:not(:disabled) {
       background-color: var(--site-accent-deep, #9e00b2) !important;
     }
+  }
+
+  .btn-outline-light {
+    margin-top: 0 !important;
+    min-height: 40px;
+    padding: 0.48rem 1.2rem !important;
+    font-size: 0.9rem !important;
   }
 
   .success-icon {

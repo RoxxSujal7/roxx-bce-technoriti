@@ -504,7 +504,10 @@ const Register = () => {
                   Participant Registration
                 </h2>
                 <p className="register-form-subtitle text-white-50 mb-0">
-                  Enter your details and choose your events to generate your festival pass.
+                  Enter your details and choose your events to generate your festival pass.{' '}
+                  <Link to="/dashboard" className="text-purple text-decoration-none fw-semibold">
+                    Joining an existing team?
+                  </Link>
                 </p>
               </div>
 
