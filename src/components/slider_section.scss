@@ -23,31 +23,67 @@
     user-select: none;
 }
 
+@keyframes tickerScrollLeft {
+    0% {
+        transform: translate3d(0, 0, 0);
+    }
+    100% {
+        transform: translate3d(-50%, 0, 0);
+    }
+}
+
+@keyframes tickerScrollRight {
+    0% {
+        transform: translate3d(-50%, 0, 0);
+    }
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
 .scroll_content {
-    overflow-x: scroll;
-    overflow-y: hidden;
+    overflow: hidden;
     white-space: nowrap;
     scrollbar-width: none;
     -ms-overflow-style: none;
-    cursor: grab;
     user-select: none;
-    -webkit-overflow-scrolling: touch;
 
     &::-webkit-scrollbar {
         display: none;
         width: 0;
         height: 0;
     }
-
-    &:active {
-        cursor: grabbing;
-    }
 }
 
 .ticker_track {
     display: inline-flex;
+    width: max-content;
     white-space: nowrap;
-    will-change: scroll-position;
+    will-change: transform;
+    animation-timing-function: linear;
+    animation-iteration-count: infinite;
+    animation-play-state: paused;
+}
+
+.ticker_track_left {
+    animation-name: tickerScrollLeft;
+    animation-duration: 38s;
+}
+
+.ticker_track_right {
+    animation-name: tickerScrollRight;
+    animation-duration: 42s;
+}
+
+.scroll_content[data-running="true"] .ticker_track {
+    animation-play-state: running;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ticker_track {
+        animation: none !important;
+        transform: none !important;
+    }
 }
 
 .slider_section {

@@ -430,7 +430,7 @@ function WheelCard({
           alt={decorative ? "" : (item.alt ?? "")}
           draggable={false}
           decoding="async"
-          loading={decorative ? "lazy" : "eager"}
+          loading={!decorative && (index < 3 || index >= slots - 2) ? "eager" : "lazy"}
           onError={() => setImgFailed(true)}
           className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
         />

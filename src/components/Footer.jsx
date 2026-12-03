@@ -1,9 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { Container } from "react-bootstrap";
-import { AiFillInstagram, AiFillYoutube } from "react-icons/ai";
-import { BsLinkedin } from "react-icons/bs";
-import { FaTwitter } from "react-icons/fa";
+import { InstagramIcon, LinkedinIcon, TwitterIcon, YoutubeIcon } from "./ui/SocialIcons";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
 import { useTheme } from "../context/ThemeContext";
 import "./Footer.scss";
@@ -101,7 +99,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="LinkedIn"
               >
-                <BsLinkedin aria-hidden="true" />
+                <LinkedinIcon />
               </a>
               <a
                 href="https://instagram.com/bcebhagalpur_official"
@@ -110,7 +108,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="Instagram"
               >
-                <AiFillInstagram aria-hidden="true" />
+                <InstagramIcon />
               </a>
               <a
                 href="https://twitter.com/bce_bhagalpur"
@@ -119,7 +117,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="Twitter / X"
               >
-                <FaTwitter aria-hidden="true" />
+                <TwitterIcon />
               </a>
               <a
                 href="https://www.youtube.com/@bcebhagalpurofficial"
@@ -128,7 +126,7 @@ const Footer = () => {
                 className="social-btn"
                 aria-label="YouTube"
               >
-                <AiFillYoutube aria-hidden="true" />
+                <YoutubeIcon />
               </a>
             </div>
 

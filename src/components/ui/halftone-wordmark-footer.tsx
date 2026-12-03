@@ -264,7 +264,8 @@ export default function HalftoneWordmarkFooter({
       const rect = root.getBoundingClientRect()
       w = Math.max(1, Math.round(rect.width))
       h = Math.max(1, Math.round(rect.height))
-      dpr = Math.min(window.devicePixelRatio || 1, 1.75)
+      const isCompact = w < 768
+      dpr = Math.min(window.devicePixelRatio || 1, isCompact ? 1.25 : 1.75)
       canvas.width = Math.round(w * dpr)
       canvas.height = Math.round(h * dpr)
 
@@ -287,7 +288,7 @@ export default function HalftoneWordmarkFooter({
       m.fillText(word, (w - box.width) / 2, h + cap * c)
       const img = m.getImageData(0, 0, w, h).data
 
-      const gap = Math.max(3, o.dotGap)
+      const gap = Math.max(isCompact ? 9 : 3, o.dotGap)
       const cols = Math.ceil(w / gap)
       const rows = Math.ceil(h / gap)
       const tmp = []

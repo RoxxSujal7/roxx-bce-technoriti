@@ -1,11 +1,9 @@
 import "./Speakers.scss"
 import Card from './Card';
-import { BsArrowLeftCircle } from "react-icons/bs"
-import { BsArrowRightCircle } from "react-icons/bs"
+import { ArrowLeftCircle, ArrowRightCircle } from "lucide-react";
 import speakersLst from "../content/speakers";
-import { useEffect, useRef, useState } from "react";
-import { Button, Container } from "react-bootstrap";
-import {isDesktop} from "react-device-detect";
+import { useRef, useState } from "react";
+import { Container } from "react-bootstrap";
 const Speakers = (props) => {
     const elementRef = useRef(null);
     const [arrowDisable, setArrowDisable] = useState(true);
@@ -33,13 +31,13 @@ const Speakers = (props) => {
                         <h1 className="speakerHeading">{props.title}<span className="dot_color">.</span></h1>
                         <h2>{props.subtitle}</h2>
                     </div>
-                    {isDesktop && 
+                    {typeof window !== "undefined" && window.innerWidth >= 992 && 
                         <div className="icons">
-                            <BsArrowLeftCircle className="icon" onClick={() => {
+                            <ArrowLeftCircle className="icon" onClick={() => {
                                 handleHorizantalScroll(elementRef.current, 25, 100, -10);
                             }}
                                 disabled={arrowDisable} />
-                            <BsArrowRightCircle className="icon" onClick={() => {
+                            <ArrowRightCircle className="icon" onClick={() => {
                                 handleHorizantalScroll(elementRef.current, 25, 100, 10);
                             }} />
                         </div>

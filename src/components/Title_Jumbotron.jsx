@@ -1,19 +1,49 @@
 import { useEffect, useRef } from 'react';
 import './Title_Jumbotron.scss';
-import { BsArrowDownCircle } from 'react-icons/bs';
+import { ArrowDownCircle } from 'lucide-react';
 import { useMotion } from '../context/MotionContext';
 import { useTheme } from '../context/ThemeContext';
 
-const DARK_HERO_VIDEO = '/140733-775596128_medium.mp4';
-const LIGHT_HERO_VIDEO = '/236653.mp4';
+const DARK_MP4 = '/140733-775596128_medium.mp4';
+const DARK_WEBM = '/140733-775596128_medium.webm';
+const DARK_POSTER = '/hero-dark-poster.webp';
+const LIGHT_MP4 = '/236653.mp4';
+const LIGHT_POSTER = '/hero-light-poster.webp';
+
+const safePlay = (video) => {
+    if (!video || typeof video.play !== 'function') return;
+    try {
+        const res = video.play();
+        if (res && typeof res.catch === 'function') {
+            res.catch(() => {});
+        }
+    } catch {
+        // Ignore media playback errors in headless/test environments
+    }
+};
+
+const safePause = (video) => {
+    if (!video || typeof video.pause !== 'function') return;
+    try {
+        video.pause();
+    } catch {
+        // Ignore media pause errors in headless/test environments
+    }
+};
 
 const Title_Jumbotron = (props) => {
     const { introStage, isIntroDone } = useMotion();
     const { isLight } = useTheme();
+    const stackRef = useRef(null);
     const darkVideoRef = useRef(null);
     const lightVideoRef = useRef(null);
+    const hasMountedRef = useRef(false);
+    const saveData =
+        typeof navigator !== 'undefined' &&
+        Boolean(navigator.connection && navigator.connection.saveData);
 
     useEffect(() => {
+        const stack = stackRef.current;
         const darkVideo = darkVideoRef.current;
         const lightVideo = lightVideoRef.current;
         const activeVideo = isLight ? lightVideo : darkVideo;
@@ -24,27 +54,56 @@ const Title_Jumbotron = (props) => {
             window.matchMedia &&
             window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-        if (prefersReduced) {
-            if (darkVideo && typeof darkVideo.pause === 'function') darkVideo.pause();
-            if (lightVideo && typeof lightVideo.pause === 'function') lightVideo.pause();
+        if (prefersReduced || saveData) {
+            safePause(darkVideo);
+            safePause(lightVideo);
             return undefined;
         }
 
-        if (activeVideo && typeof activeVideo.play === 'function') {
-            const playPromise = activeVideo.play();
-            if (playPromise && typeof playPromise.catch === 'function') {
-                playPromise.catch(() => {});
+        let inView = true;
+        let pauseTimer = null;
+
+        const syncPlayback = (forcePlayActive = false) => {
+            if (inView && !document.hidden) {
+                if (forcePlayActive) {
+                    safePlay(activeVideo);
+                }
+            } else {
+                safePause(darkVideo);
+                safePause(lightVideo);
             }
+        };
+
+        if (hasMountedRef.current) {
+            syncPlayback(true);
+            pauseTimer = window.setTimeout(() => {
+                safePause(inactiveVideo);
+            }, 580);
+        } else {
+            hasMountedRef.current = true;
         }
 
-        const pauseTimer = window.setTimeout(() => {
-            if (inactiveVideo && typeof inactiveVideo.pause === 'function') {
-                inactiveVideo.pause();
-            }
-        }, 580);
+        let io;
+        if (stack && typeof IntersectionObserver !== 'undefined') {
+            io = new IntersectionObserver(
+                (entries) => {
+                    inView = entries[0] ? entries[0].isIntersecting : true;
+                    syncPlayback(inView);
+                },
+                { rootMargin: '80px 0px' }
+            );
+            io.observe(stack);
+        }
 
-        return () => window.clearTimeout(pauseTimer);
-    }, [isLight]);
+        const onVisibilityChange = () => syncPlayback(!document.hidden);
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            if (pauseTimer) window.clearTimeout(pauseTimer);
+            io?.disconnect();
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+    }, [isLight, saveData]);
+
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
@@ -59,31 +118,36 @@ const Title_Jumbotron = (props) => {
             : 'hero-stage-waiting';
 
     return <div className={`container-fluid title_background ${heroStageClass}`}>
-        <div className="hero-video-stack" aria-hidden="true">
+        <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
             <video
                 ref={darkVideoRef}
                 className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
-                src={DARK_HERO_VIDEO}
-                autoPlay={!isLight}
+                poster={DARK_POSTER}
+                autoPlay={!saveData && !isLight}
                 loop
                 muted
                 playsInline
-                preload={!isLight ? 'auto' : 'metadata'}
+                preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
                 aria-hidden="true"
                 disablePictureInPicture
-            />
+            >
+                <source src={DARK_WEBM} type="video/webm" />
+                <source src={DARK_MP4} type="video/mp4" />
+            </video>
             <video
                 ref={lightVideoRef}
                 className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
-                src={LIGHT_HERO_VIDEO}
-                autoPlay={isLight}
+                poster={LIGHT_POSTER}
+                autoPlay={!saveData && isLight}
                 loop
                 muted
                 playsInline
-                preload={isLight ? 'auto' : 'metadata'}
+                preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
                 aria-hidden="true"
                 disablePictureInPicture
-            />
+            >
+                <source src={LIGHT_MP4} type="video/mp4" />
+            </video>
         </div>
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
@@ -128,7 +192,7 @@ const Title_Jumbotron = (props) => {
                     onClick={slideDown}
                     aria-label="Scroll down to explore"
                 >
-                    <BsArrowDownCircle className='down_arrow_icon' aria-hidden="true" />
+                    <ArrowDownCircle className='down_arrow_icon' aria-hidden="true" />
                 </button>
             </div>
         </div>

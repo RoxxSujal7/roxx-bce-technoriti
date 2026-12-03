@@ -4,9 +4,7 @@ import Container from 'react-bootstrap/Container';
 import Nav from 'react-bootstrap/Nav';
 import Navbar from 'react-bootstrap/Navbar';
 import './Navbar.scss';
-import { BsInstagram, BsLinkedin } from "react-icons/bs";
-import { FaTwitter, FaYoutube } from "react-icons/fa";
-import { isMobile } from "react-device-detect";
+import { TwitterIcon, InstagramIcon, LinkedinIcon, YoutubeIcon } from "./ui/SocialIcons";
 import { Moon, Sun } from "lucide-react";
 
 import logo from "../assets/synergy-nav.svg";
@@ -30,16 +28,13 @@ const NavigationBar = () => {
 
     useEffect(() => {
         const changeNavbarColor = () => {
-            if (window.scrollY >= 80 || isMobile || window.innerWidth <= 767) {
-                setColorchange(true);
-            } else {
-                setColorchange(false);
-            }
+            const shouldBeSolid = window.scrollY >= 80 || window.innerWidth <= 767;
+            setColorchange((prev) => (prev === shouldBeSolid ? prev : shouldBeSolid));
         };
 
         changeNavbarColor();
-        window.addEventListener('scroll', changeNavbarColor);
-        window.addEventListener('resize', changeNavbarColor);
+        window.addEventListener('scroll', changeNavbarColor, { passive: true });
+        window.addEventListener('resize', changeNavbarColor, { passive: true });
 
         return () => {
             window.removeEventListener('scroll', changeNavbarColor);
@@ -103,22 +98,22 @@ const NavigationBar = () => {
                         <div className="d-flex align-items-center">
                             <span className="nav-icons">
                                 <a href="https://twitter.com/bce_bhagalpur" target="_blank" rel="noopener noreferrer" title="Twitter / X" aria-label="Twitter / X">
-                                    <FaTwitter style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <TwitterIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://instagram.com/bcebhagalpur_official" target="_blank" rel="noopener noreferrer" title="Instagram" aria-label="Instagram">
-                                    <BsInstagram style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <InstagramIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://linkedin.com/in/bhagalpur-college-of-engineering-897354228" target="_blank" rel="noopener noreferrer" title="LinkedIn" aria-label="LinkedIn">
-                                    <BsLinkedin style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <LinkedinIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                             <span className="nav-icons">
                                 <a href="https://www.youtube.com/@bcebhagalpurofficial" target="_blank" rel="noopener noreferrer" title="YouTube" aria-label="YouTube">
-                                    <FaYoutube style={{ fontSize: "1.3em" }} className='navbar-social-icons' aria-hidden="true" />
+                                    <YoutubeIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                 </a>
                             </span>
                         </div>

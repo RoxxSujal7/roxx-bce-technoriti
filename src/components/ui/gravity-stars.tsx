@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "../../lib/utils";
-import { useReducedMotion } from "motion/react";
+import { useReducedMotion } from "framer-motion";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export interface GravityStarsProps {
@@ -623,11 +623,19 @@ const createStarController = (
     canvas.addEventListener("webglcontextrestored", handleContextRestored);
   }
 
+  const isLowPowerDevice = () => {
+    if (typeof navigator === "undefined") return false;
+    const cores = navigator.hardwareConcurrency ?? 8;
+    const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8;
+    return cores <= 4 || mem <= 4;
+  };
+
   const effectiveCount = () => {
     const base = clamp(Math.round(settings.count), MIN_COUNT, MAX_COUNT);
-    return width < SMALL_VIEWPORT_WIDTH
-      ? Math.max(MIN_COUNT, Math.round(base * SMALL_VIEWPORT_RATIO))
-      : base;
+    if (width < SMALL_VIEWPORT_WIDTH) {
+      return Math.max(MIN_COUNT, Math.round(base * (isLowPowerDevice() ? 0.4 : 0.5)));
+    }
+    return isLowPowerDevice() ? Math.max(MIN_COUNT, Math.round(base * 0.65)) : base;
   };
 
   const seedPositions = (next: number) => {
@@ -643,7 +651,9 @@ const createStarController = (
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+    const maxAllowedDpr =
+      rect.width < SMALL_VIEWPORT_WIDTH || isLowPowerDevice() ? 1 : MAX_DPR;
+    const dpr = Math.min(window.devicePixelRatio || 1, maxAllowedDpr);
     currentDpr = dpr;
     const previousWidth = width;
     const previousHeight = height;
@@ -1036,11 +1046,17 @@ const createStarController = (
     if (destroyed || !running) {
       return;
     }
+    const minFrameMs = isLowPowerDevice() ? 32 : 0;
+    if (minFrameMs > 0 && now - lastFrameAt < minFrameMs) {
+      frame = requestAnimationFrame(tick);
+      return;
+    }
     const delta = clamp((now - lastFrameAt) / MS_PER_SECOND, 0, MAX_DELTA);
     lastFrameAt = now;
     step(delta);
     let segmentTotal = 0;
-    if (settings.connect) {
+    const shouldConnect = settings.connect && !(isLowPowerDevice() && width < SMALL_VIEWPORT_WIDTH);
+    if (shouldConnect) {
       const { cell, cols, rows } = gridGeometry();
       sortIntoGrid(cell, cols, rows);
       segmentTotal = buildSegments(cols, rows);

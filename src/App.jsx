@@ -10,7 +10,7 @@ import { HaloReel } from './components/HaloReel';
 import { getHaloReelItems } from './content/events';
 import ButtonWithIcon from './components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
-import bceLogo from './assets/bce-logo.png';
+import bceLogo from './assets/bce-logo.webp';
 
 function HaloFeaturedShowcase() {
   const haloItems = useMemo(() => getHaloReelItems(), []);
@@ -117,15 +117,13 @@ function App() {
           <div className="row approw">
           <TitleJumbotron bigHeader={"TECHNORITI"} bigHeaderCaps={"'27"} collegeLabel={"At Bhagalpur College Of Engineering"} subtitle={homepage_subtitle} />
           </div>
-          <ThemedGravityStars count={180}>
+          <ThemedGravityStars count={160} className="overflow-clip">
             <div className="row approw">
             <SliderSection />
             </div>
 
             <HaloFeaturedShowcase />
-          </ThemedGravityStars>
 
-          <ThemedGravityStars count={180} className="overflow-clip">
             <div className="row approw about_us_section">
             <BigSideHeading
               heading1="About"

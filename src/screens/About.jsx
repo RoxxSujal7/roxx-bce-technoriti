@@ -2,10 +2,10 @@ import React from 'react';
 import { Container, Row, Col, Card } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import TitleJumbotron from '../components/Title_Jumbotron';
-import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.jpg';
-import abhinavImg from '../assets/patrons/dr_abhinav_kumar.jpg';
-import shashankImg from '../assets/patrons/prof_shashank_shekhar.png';
-import pushpalataImg from '../assets/patrons/dr_pushpalata.png';
+import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.webp';
+import abhinavImg from '../assets/patrons/dr_abhinav_kumar.webp';
+import shashankImg from '../assets/patrons/prof_shashank_shekhar.webp';
+import pushpalataImg from '../assets/patrons/dr_pushpalata.webp';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './About.scss';
 
@@ -114,6 +114,8 @@ const About = () => {
                     src={bimleshImg}
                     alt="Dr. Bimlesh Kumar"
                     className="patron-avatar rounded-circle"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <div>
                     <span className="badge bg-purple-subtle text-purple mb-1">PATRON • HEAD OF INSTITUTION</span>
@@ -137,6 +139,8 @@ const About = () => {
                     src={abhinavImg}
                     alt="Dr. Abhinav Kumar"
                     className="patron-avatar rounded-circle"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <div>
                     <span className="badge bg-purple-subtle text-purple mb-1">CONVENOR • FESTIVAL STEERING LEAD</span>
@@ -160,6 +164,8 @@ const About = () => {
                     src={shashankImg}
                     alt="Prof. Shashank Shekhar"
                     className="patron-avatar-sm rounded-circle"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <div>
                     <span className="badge bg-purple-subtle text-purple mb-1">CO-PATRON</span>
@@ -181,6 +187,8 @@ const About = () => {
                     src={pushpalataImg}
                     alt="Dr. Pushpalata"
                     className="patron-avatar-sm rounded-circle"
+                    loading="lazy"
+                    decoding="async"
                   />
                   <div>
                     <span className="badge bg-purple-subtle text-purple mb-1">CO-PATRON</span>

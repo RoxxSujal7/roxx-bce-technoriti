@@ -11,7 +11,6 @@ import { ThemeProvider } from './context/ThemeContext';
 import { MotionProvider } from './context/MotionContext';
 
 import "bootstrap/dist/css/bootstrap.min.css";
-import "bootstrap/dist/js/bootstrap.bundle.min";
 import './tailwind.css';
 import './index.scss';
 
