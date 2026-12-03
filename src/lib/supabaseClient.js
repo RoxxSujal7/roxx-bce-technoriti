@@ -133,3 +133,58 @@ export function getWebsiteDocumentUrl(doc) {
   }
   return '';
 }
+
+const PUBLIC_DOCS_SELECT =
+  'id,title,description,category,storage_path,file_url,file_name,format_label,mime_type,size_bytes,is_pinned,uploader_name,created_at';
+
+/**
+ * Fetches published notices/files cleanly for both signed-in and logged-out visitors.
+ * If a visitor's stored user JWT is expired/invalid and causes PostgREST to reject the
+ * normal client query, falls back to an unauthenticated anon-key REST request.
+ */
+export async function fetchPublicOfficialDocuments() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: [], error: null };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('official_documents')
+      .select(PUBLIC_DOCS_SELECT)
+      .eq('is_active', true)
+      .order('is_pinned', { ascending: false })
+      .order('created_at', { ascending: false });
+
+    if (!error && Array.isArray(data)) {
+      return { data, error: null };
+    }
+  } catch {
+    // Fall through to anonymous REST fallback below
+  }
+
+  const restUrl =
+    `${supabaseUrl}/rest/v1/official_documents` +
+    `?select=${encodeURIComponent(PUBLIC_DOCS_SELECT)}` +
+    `&is_active=eq.true&order=is_pinned.desc,created_at.desc`;
+
+  const response = await fetch(restUrl, {
+    method: 'GET',
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`,
+    },
+  });
+
+  if (!response.ok) {
+    return {
+      data: [],
+      error: new Error(`Failed to fetch public documents (${response.status})`),
+    };
+  }
+
+  const rows = await response.json();
+  return {
+    data: Array.isArray(rows) ? rows : [],
+    error: null,
+  };
+}

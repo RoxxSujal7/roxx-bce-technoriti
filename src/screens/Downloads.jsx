@@ -4,7 +4,7 @@ import { Bell, Check, Download, ExternalLink, FileText, FolderOpen, Pin, Search 
 import TitleJumbotron from '../components/Title_Jumbotron';
 import ButtonWithIcon from '../components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
-import { getWebsiteDocumentUrl, isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { fetchPublicOfficialDocuments, getWebsiteDocumentUrl, isSupabaseConfigured } from '../lib/supabaseClient';
 import './Downloads.scss';
 
 // Static fallback downloads if needed; live notices & files come from Supabase official_documents.
@@ -30,20 +30,15 @@ const Downloads = () => {
   const [query, setQuery] = useState('');
   const [downloadedId, setDownloadedId] = useState(null);
   const [remoteDocs, setRemoteDocs] = useState([]);
-  const [loadingDocs, setLoadingDocs] = useState(Boolean(isSupabaseConfigured && supabase));
+  const [loadingDocs, setLoadingDocs] = useState(Boolean(isSupabaseConfigured));
 
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase) {
+    if (!isSupabaseConfigured) {
       setLoadingDocs(false);
       return;
     }
     let mounted = true;
-    supabase
-      .from('official_documents')
-      .select('id, title, description, category, storage_path, file_url, file_name, format_label, mime_type, size_bytes, is_pinned, uploader_name, created_at')
-      .eq('is_active', true)
-      .order('is_pinned', { ascending: false })
-      .order('created_at', { ascending: false })
+    fetchPublicOfficialDocuments()
       .then(({ data, error }) => {
         if (!mounted) return;
         if (!error && Array.isArray(data)) {
