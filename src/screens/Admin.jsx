@@ -5,10 +5,14 @@ import {
   AlertCircle,
   CheckCircle2,
   Download,
+  ExternalLink,
   KeyRound,
   Lock,
+  Pin,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
+  Upload,
 } from 'lucide-react';
 import App1 from '../components/ui/app-1';
 import { Badge } from '../components/ui/badge';
@@ -204,6 +208,19 @@ const Admin = () => {
   const [editingPricing, setEditingPricing] = useState(null);
   const [catalogSaveError, setCatalogSaveError] = useState('');
 
+  // Official Notices & Downloads Manager state
+  const [documents, setDocuments] = useState([]);
+  const [docForm, setDocForm] = useState({
+    title: '',
+    category: 'Notice',
+    description: '',
+    is_pinned: false,
+  });
+  const [docFile, setDocFile] = useState(null);
+  const [docFileKey, setDocFileKey] = useState(0);
+  const [docMsg, setDocMsg] = useState('');
+  const [docError, setDocError] = useState('');
+
   // MFA Enrollment & Challenge state
   const [selectedMfaFactorId, setSelectedMfaFactorId] = useState('');
   const [mfaGateCode, setMfaGateCode] = useState('');
@@ -380,6 +397,22 @@ const Admin = () => {
     }
   }, [configured, userId, isActiveStaff, needsMfaChallenge, role]);
 
+  const loadDocuments = useCallback(async () => {
+    if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
+      return;
+    }
+    setDocError('');
+    try {
+      const res = await callEdgeFunction('manage-documents', { method: 'GET' });
+      if (!mountedRef.current) return;
+      setDocuments(Array.isArray(res?.documents) ? res.documents : []);
+    } catch (err) {
+      if (mountedRef.current) {
+        setDocError(err.message || 'Unable to load official notices and documents.');
+      }
+    }
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role]);
+
   const currentAal = aal?.currentLevel || '';
 
   useEffect(() => {
@@ -395,11 +428,14 @@ const Admin = () => {
     if (!isActiveStaff || needsMfaChallenge) return;
     if (role === 'admin' || role === 'super_admin') {
       loadCatalog();
+      if (activeSection === 'documents') {
+        loadDocuments();
+      }
       if (role === 'super_admin') {
         loadStaff();
       }
     }
-  }, [isActiveStaff, needsMfaChallenge, currentAal, role, loadCatalog, loadStaff]);
+  }, [isActiveStaff, needsMfaChallenge, currentAal, role, activeSection, loadCatalog, loadDocuments, loadStaff]);
 
   const handleExportCsv = async () => {
     if (isBusy('export_csv')) return;
@@ -746,6 +782,134 @@ const Admin = () => {
       setEditingPricing(null);
     } catch (err) {
       if (mountedRef.current) setCatalogSaveError(err.message || 'Unable to update team pass pricing.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handlePublishDocument = async (e) => {
+    e.preventDefault();
+    if (isBusy('publish_doc')) return;
+    setDocError('');
+    setDocMsg('');
+
+    const cleanTitle = docForm.title.trim();
+    if (cleanTitle.length < 2) {
+      setDocError('Please enter a notice or document title (at least 2 characters).');
+      return;
+    }
+
+    if (docFile && docFile.size > 26_214_400) {
+      setDocError('Selected file exceeds the 25 MB upload limit.');
+      return;
+    }
+
+    startBusy('publish_doc');
+    try {
+      let storageMeta = {};
+      if (docFile) {
+        if (!supabase?.storage) {
+          throw new Error('Supabase Storage client is unavailable.');
+        }
+        const mime = docFile.type || 'application/pdf';
+        const prep = await callEdgeFunction('manage-documents', {
+          method: 'POST',
+          body: {
+            action: 'prepare_upload',
+            file_name: docFile.name,
+            mime_type: mime,
+            size_bytes: docFile.size,
+          },
+        });
+        if (!prep?.path || !prep?.token) {
+          throw new Error('Could not initialize storage upload URL.');
+        }
+
+        const { error: uploadErr } = await supabase.storage
+          .from('official-documents')
+          .uploadToSignedUrl(prep.path, prep.token, docFile, {
+            contentType: mime,
+            upsert: false,
+          });
+        if (uploadErr) {
+          throw new Error(uploadErr.message || 'Failed to upload file to Supabase Storage.');
+        }
+
+        storageMeta = {
+          storage_path: prep.path,
+          file_name: docFile.name,
+          mime_type: mime,
+          size_bytes: docFile.size,
+        };
+      }
+
+      await callEdgeFunction('manage-documents', {
+        method: 'POST',
+        body: {
+          action: 'create_document',
+          title: cleanTitle,
+          category: docForm.category,
+          description: docForm.description.trim(),
+          is_pinned: Boolean(docForm.is_pinned),
+          is_active: true,
+          ...storageMeta,
+        },
+      });
+
+      await loadDocuments();
+      if (!mountedRef.current) return;
+      setDocForm({ title: '', category: 'Notice', description: '', is_pinned: false });
+      setDocFile(null);
+      setDocFileKey((k) => k + 1);
+      setDocMsg(`Published "${cleanTitle}" cleanly to the Downloads & Notices Center.`);
+    } catch (err) {
+      if (mountedRef.current) setDocError(err.message || 'Failed to publish notice/document.');
+    } finally {
+      if (mountedRef.current) stopBusy('publish_doc');
+    }
+  };
+
+  const handleToggleDocumentField = async (doc, field) => {
+    const key = `doc_${field}_${doc.id}`;
+    if (isBusy(key)) return;
+    setDocError('');
+    setDocMsg('');
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-documents', {
+        method: 'PATCH',
+        body: { id: doc.id, [field]: !doc[field] },
+      });
+      await loadDocuments();
+      if (mountedRef.current) {
+        setDocMsg(
+          field === 'is_pinned'
+            ? `${!doc.is_pinned ? 'Pinned' : 'Unpinned'} "${doc.title}".`
+            : `${!doc.is_active ? 'Published' : 'Hidden'} "${doc.title}".`,
+        );
+      }
+    } catch (err) {
+      if (mountedRef.current) setDocError(err.message || 'Could not update document.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleDeleteDocument = async (doc) => {
+    const key = `doc_del_${doc.id}`;
+    if (isBusy(key)) return;
+    setDocError('');
+    setDocMsg('');
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-documents', {
+        method: 'POST',
+        body: { action: 'delete_document', id: doc.id },
+      });
+      await loadDocuments();
+      if (mountedRef.current) setDocMsg(`Deleted "${doc.title}" and cleaned up stored file.`);
+    } catch (err) {
+      if (mountedRef.current) setDocError(err.message || 'Could not delete document.');
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1713,6 +1877,208 @@ const Admin = () => {
                               ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
                             </td>
                           </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            )}
+
+            {activeSection === 'documents' && (
+              <div className="space-y-6">
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Publish Notice or Official File</CardTitle>
+                    <CardDescription>
+                      Upload brochures, competition rulebooks, circulars, or text notices directly to Supabase Storage so they appear live on the Downloads Center page. Both Admins and Super Admins can publish or manage notices.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {docError && <AdminNotice variant="error">{docError}</AdminNotice>}
+                    {docMsg && <AdminNotice variant="success">{docMsg}</AdminNotice>}
+
+                    <form onSubmit={handlePublishDocument} className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
+                      <div className="grid gap-4 md:grid-cols-12">
+                        <div className="space-y-1.5 md:col-span-7">
+                          <Label htmlFor="doc-title">Title / Headline *</Label>
+                          <Input
+                            id="doc-title"
+                            required
+                            minLength={2}
+                            maxLength={160}
+                            placeholder="e.g. Official Technoriti '27 Schedule Circular or RoboWar Rulebook"
+                            value={docForm.title}
+                            onChange={(e) => setDocForm((f) => ({ ...f, title: e.target.value }))}
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-5">
+                          <Label htmlFor="doc-category">Category</Label>
+                          <select
+                            id="doc-category"
+                            className="admin-select"
+                            value={docForm.category}
+                            onChange={(e) => setDocForm((f) => ({ ...f, category: e.target.value }))}
+                          >
+                            <option value="Notice">Notice</option>
+                            <option value="Circular">Circular</option>
+                            <option value="Brochure">Brochure</option>
+                            <option value="Rulebook">Rulebook</option>
+                            <option value="Schedule">Schedule</option>
+                            <option value="Result">Result</option>
+                            <option value="Other">Other</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label htmlFor="doc-description">Notice Details / Description</Label>
+                        <textarea
+                          id="doc-description"
+                          rows={3}
+                          maxLength={1200}
+                          placeholder="Add clear instructions, dates, venue updates, or summary details visible to participants..."
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          value={docForm.description}
+                          onChange={(e) => setDocForm((f) => ({ ...f, description: e.target.value }))}
+                        />
+                      </div>
+
+                      <div className="grid gap-4 md:grid-cols-12 items-end">
+                        <div className="space-y-1.5 md:col-span-8">
+                          <Label htmlFor="doc-file-input">Attachment File (Optional · PDF, Image, Word, Excel, PPT, CSV · max 25 MB)</Label>
+                          <Input
+                            key={docFileKey}
+                            id="doc-file-input"
+                            type="file"
+                            accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
+                            onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                          />
+                          {docFile && (
+                            <div className="text-xs text-muted-foreground">
+                              Selected: <strong className="text-foreground">{docFile.name}</strong> ({(docFile.size / 1024).toFixed(1)} KB)
+                            </div>
+                          )}
+                        </div>
+                        <div className="md:col-span-4 flex flex-wrap items-center justify-between gap-3">
+                          <label className="inline-flex items-center gap-2 text-sm font-medium text-foreground cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={docForm.is_pinned}
+                              onChange={(e) => setDocForm((f) => ({ ...f, is_pinned: e.target.checked }))}
+                            />
+                            <span>Pin to top</span>
+                          </label>
+                          <Button type="submit" disabled={isBusy('publish_doc')} className="gap-1.5">
+                            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>{isBusy('publish_doc') ? 'Publishing...' : 'Publish Notice / File'}</span>
+                          </Button>
+                        </div>
+                      </div>
+                    </form>
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Published Notices &amp; Files ({documents.length})</CardTitle>
+                    <CardDescription>
+                      Manage active visibility, pinned announcements, or delete outdated files from Supabase Storage.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent>
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Published notices and files">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Title &amp; Details</th>
+                            <th scope="col" className={TH_CLASS}>Category</th>
+                            <th scope="col" className={TH_CLASS}>Attachment</th>
+                            <th scope="col" className={TH_CLASS}>Status</th>
+                            <th scope="col" className={TH_CLASS}>Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          {documents.map((doc) => (
+                            <tr key={doc.id} className={ROW_HOVER_CLASS}>
+                              <td className={TD_CLASS}>
+                                <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                                  {doc.is_pinned && <Pin className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />}
+                                  <span>{doc.title}</span>
+                                </div>
+                                {doc.description && (
+                                  <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
+                                    {doc.description}
+                                  </div>
+                                )}
+                                <div className="text-xs text-muted-foreground mt-1">
+                                  By {doc.uploader_name || 'Admin Desk'} • {new Date(doc.created_at).toLocaleDateString('en-IN')}
+                                </div>
+                              </td>
+                              <td className={TD_CLASS}>
+                                <Badge variant="secondary">{doc.category}</Badge>
+                              </td>
+                              <td className={TD_CLASS}>
+                                {doc.file_url ? (
+                                  <a
+                                    href={doc.file_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                                  >
+                                    <span>{doc.format_label || 'FILE'}</span>
+                                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                  </a>
+                                ) : (
+                                  <span className="text-xs text-muted-foreground">Notice only</span>
+                                )}
+                              </td>
+                              <td className={TD_CLASS}>
+                                <Badge variant={doc.is_active ? 'success' : 'secondary'}>
+                                  {doc.is_active ? 'Live' : 'Hidden'}
+                                </Badge>
+                              </td>
+                              <td className={TD_CLASS}>
+                                <div className="flex flex-wrap gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isBusy(`doc_is_pinned_${doc.id}`)}
+                                    onClick={() => handleToggleDocumentField(doc, 'is_pinned')}
+                                  >
+                                    {doc.is_pinned ? 'Unpin' : 'Pin'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={isBusy(`doc_is_active_${doc.id}`)}
+                                    onClick={() => handleToggleDocumentField(doc, 'is_active')}
+                                  >
+                                    {doc.is_active ? 'Hide' : 'Publish'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="destructive"
+                                    aria-label={`Delete ${doc.title}`}
+                                    disabled={isBusy(`doc_del_${doc.id}`)}
+                                    onClick={() => handleDeleteDocument(doc)}
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </Button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                          {documents.length === 0 && (
+                            <tr>
+                              <td colSpan={5} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                No notices or files published yet. Use the form above to publish one.
+                              </td>
+                            </tr>
+                          )}
                         </tbody>
                       </table>
                     </div>

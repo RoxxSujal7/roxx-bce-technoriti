@@ -494,7 +494,7 @@ const Dashboard = () => {
     }
     total += (accomRates[editForm.accommodation_id] ?? 0) * members;
     return total;
-  }, [editForm, editPrimaryComp, editTeamRange, catalog, accomRates]);
+  }, [editingReg?.team_entry_fee_snapshot_inr, editForm, editPrimaryComp, editTeamRange, catalog, accomRates]);
 
   const openEditModal = (reg) => {
     const additionalIds = Array.isArray(reg.arenas)

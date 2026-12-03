@@ -151,25 +151,23 @@
     justify-content: center;
     gap: 0.5rem;
     padding: 0.65rem 1.1rem;
-    border-radius: 10px;
-    border: 1px solid var(--site-accent, #be00d7);
-    background: var(--site-accent, #be00d7);
+    border-radius: 9999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: linear-gradient(135deg, #ab3ec0 0%, #831f96 100%);
     color: #ffffff;
     font-family: 'Space Grotesk', 'Inter', sans-serif;
     font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
     transition:
-      background-color 200ms ease,
-      border-color 200ms ease,
+      filter 200ms ease,
       transform 180ms ease,
       box-shadow 200ms ease;
 
     &:hover {
-      background: var(--site-accent-deep, #9e00b2);
-      border-color: var(--site-accent-deep, #9e00b2);
+      filter: brightness(1.05);
       transform: translateY(-1px);
-      box-shadow: 0 6px 18px rgba(190, 0, 215, 0.32);
+      box-shadow: 0 6px 18px rgba(147, 38, 168, 0.28);
     }
 
     &.downloaded {
@@ -181,6 +179,30 @@
       outline: 2px solid var(--site-accent-bright, #e879f9);
       outline-offset: 2px;
     }
+  }
+
+  .downloads-secondary-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 9999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.16));
+    background: var(--site-surface-alt, rgba(255, 255, 255, 0.04));
+    color: var(--site-fg, #ffffff);
+    text-decoration: none;
+    transition: background-color 180ms ease, border-color 180ms ease;
+
+    &:hover {
+      background: var(--site-accent-soft, rgba(168, 56, 189, 0.16));
+      border-color: var(--site-accent, #be00d7);
+      color: var(--site-fg, #ffffff);
+    }
+  }
+
+  .downloads-notice-footer {
+    border-color: var(--site-border, rgba(255, 255, 255, 0.1)) !important;
   }
 }
 

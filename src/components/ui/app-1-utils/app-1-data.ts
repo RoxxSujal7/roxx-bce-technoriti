@@ -7,6 +7,7 @@ export type AdminSectionKey =
   | "registrations"
   | "pending-verification"
   | "competitions"
+  | "documents"
   | "staff"
   | "audit"
   | "security";
