@@ -15,9 +15,11 @@ export const leadershipSections = [
         tier: 'featured',
         members: [
             {
+                id: 'patron-bimlesh',
                 name: 'Dr. Bimlesh Kumar',
                 designation: 'Principal, Bhagalpur College of Engineering, Bhagalpur',
                 img: bimleshImg,
+                caption: 'Education prepares a person to meet new challenges, scale fresh heights and lead a successful life through inclusiveness, integrity, innovation and creativity.',
             },
         ],
     },
@@ -27,14 +29,18 @@ export const leadershipSections = [
         tier: 'prominent',
         members: [
             {
+                id: 'copatron-shashank',
                 name: 'Prof. Shashank Shekhar',
                 designation: 'HoD, Department of Applied Sciences and Humanities',
                 img: shashankImg,
+                caption: 'Nurturing fundamental scientific inquiry, ethical leadership, and academic rigor to empower future engineers at Technoriti \'27.',
             },
             {
+                id: 'copatron-pushpalata',
                 name: 'Dr. Pushpalata',
                 designation: 'HoD, Department of Electronics & Communication Engineering',
                 img: pushpalataImg,
+                caption: 'Driving technological breakthroughs, research endeavors, and student engineering innovations as Co-Patron of Technoriti \'27.',
             },
         ],
     },
@@ -44,9 +50,11 @@ export const leadershipSections = [
         tier: 'secondary',
         members: [
             {
+                id: 'convenor-abhinav',
                 name: 'Dr. Abhinav Kumar',
                 designation: 'Convenor, Assistant Professor, Electronics & Communication Engineering',
                 img: abhinavImg,
+                caption: 'Technoriti represents the relentless curiosity and technical prowess of young engineers — a national arena for builders, coders, and creators.',
             },
             {
                 name: 'Dr. Mintu Singh',
