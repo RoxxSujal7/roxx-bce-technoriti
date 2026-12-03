@@ -231,9 +231,9 @@ const Dashboard = () => {
   return (
     <div className="register-page-wrapper">
       <TitleJumbotron
-        bigHeader="DELEGATE"
-        bigHeaderCaps="DASHBOARD"
-        subtitle="OFFICIAL PASSES, PAYMENT RECONCILIATION & PROFILE • TECHNORITI '27"
+        bigHeader="Delegate"
+        bigHeaderCaps="Dashboard"
+        subtitle="Event passes, payment verification & profile"
       />
 
       <ThemedGravityStars count={180}>
@@ -321,7 +321,7 @@ const Dashboard = () => {
                         Open Staff / Admin Desk →
                       </Link>
                     )}
-                    <Button type="button" variant="outline-secondary" size="sm" onClick={handleSignOut}>
+                    <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
                       Sign Out
                     </Button>
                   </div>
@@ -334,9 +334,9 @@ const Dashboard = () => {
               <Card className="registration-card p-4 rounded-4">
                 <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                   <div>
-                    <h4 className="text-white fw-bold mb-1">My Registrations & Passes</h4>
+                    <h4 className="text-white fw-bold mb-1">My Registrations &amp; Passes</h4>
                     <p className="text-white-50 small mb-0">
-                      Authoritative status from institutional verification ledger
+                      Track your event passes and payment status
                     </p>
                   </div>
                   <Link to="/register" className="btn btn-purple btn-sm px-3">
