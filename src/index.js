@@ -51,6 +51,16 @@ function RouteFallback() {
 function AppLayout() {
   const location = useLocation();
   const { configured, loading, session, profile } = useAuth();
+
+  React.useLayoutEffect(() => {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+    } catch {
+      window.scrollTo(0, 0);
+    }
+    if (document.documentElement) document.documentElement.scrollTop = 0;
+    if (document.body) document.body.scrollTop = 0;
+  }, [location.pathname, location.search]);
   const isAuthPage =
     location.pathname === '/signin' ||
     location.pathname === '/signup' ||

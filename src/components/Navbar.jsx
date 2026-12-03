@@ -25,6 +25,12 @@ const NavigationBar = () => {
     };
 
     const closeMenu = () => setExpanded(false);
+    const handleNavClick = (target) => {
+        closeMenu();
+        if (pathname === target) {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+        }
+    };
 
     useEffect(() => {
         const changeNavbarColor = () => {
@@ -85,15 +91,15 @@ const NavigationBar = () => {
                             className="mx-lg-auto my-2 my-lg-0 nav-links-group"
                             navbarScroll
                         >
-                            <Nav.Link href="#/" onClick={closeMenu} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
-                            <Nav.Link href="#/events" onClick={closeMenu} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
-                            <Nav.Link href="#/accommodation" onClick={closeMenu} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
-                            <Nav.Link href="#/downloads" onClick={closeMenu} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
-                            <Nav.Link href="#/team" onClick={closeMenu} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
-                            <Nav.Link href={session ? "#/register" : "#/signup"} onClick={closeMenu} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
-                            {!session && <Nav.Link href="#/signin" onClick={closeMenu} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
-                            {session && <Nav.Link href="#/dashboard" onClick={closeMenu} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
-                            {isStaff && <Nav.Link href="#/admin" onClick={closeMenu} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
+                            <Nav.Link href="#/" onClick={() => handleNavClick("/")} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
+                            <Nav.Link href="#/events" onClick={() => handleNavClick("/events")} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
+                            <Nav.Link href="#/accommodation" onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
+                            <Nav.Link href="#/downloads" onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
+                            <Nav.Link href="#/team" onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
+                            <Nav.Link href={session ? "#/register" : "#/signup"} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>Register</Nav.Link>
+                            {!session && <Nav.Link href="#/signin" onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
+                            {session && <Nav.Link href="#/dashboard" onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
+                            {isStaff && <Nav.Link href="#/admin" onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
                         </Nav>
                         <div className="d-flex align-items-center">
                             <span className="nav-icons">

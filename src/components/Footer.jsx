@@ -1,5 +1,5 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { Container } from "react-bootstrap";
 import { InstagramIcon, LinkedinIcon, TwitterIcon, YoutubeIcon } from "./ui/SocialIcons";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
@@ -8,8 +8,14 @@ import "./Footer.scss";
 
 const Footer = () => {
   const { isLight } = useTheme();
+  const { pathname } = useLocation();
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const handleFooterNavClick = (targetPath) => {
+    if (pathname === targetPath) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
   };
 
   return (
@@ -65,12 +71,12 @@ const Footer = () => {
           <div className="footer-col footer-nav-col">
             <h4 className="footer-col-heading">Festival Portal</h4>
             <ul className="footer-links-list">
-              <li><Link to="/">Home</Link></li>
-              <li><Link to="/about">About Technoriti</Link></li>
-              <li><Link to="/events">29 Competition Arenas</Link></li>
-              <li><Link to="/accommodation">Campus Accommodation</Link></li>
-              <li><Link to="/sponsors">Sponsors & Partners</Link></li>
-              <li><Link to="/team">Steering Committee</Link></li>
+              <li><Link to="/" onClick={() => handleFooterNavClick("/")}>Home</Link></li>
+              <li><Link to="/about" onClick={() => handleFooterNavClick("/about")}>About Technoriti</Link></li>
+              <li><Link to="/events" onClick={() => handleFooterNavClick("/events")}>29 Competition Arenas</Link></li>
+              <li><Link to="/accommodation" onClick={() => handleFooterNavClick("/accommodation")}>Campus Accommodation</Link></li>
+              <li><Link to="/sponsors" onClick={() => handleFooterNavClick("/sponsors")}>Sponsors & Partners</Link></li>
+              <li><Link to="/team" onClick={() => handleFooterNavClick("/team")}>Steering Committee</Link></li>
             </ul>
           </div>
 
@@ -78,13 +84,13 @@ const Footer = () => {
           <div className="footer-col footer-nav-col">
             <h4 className="footer-col-heading">Participant Desk</h4>
             <ul className="footer-links-list">
-              <li><Link to="/register">Event Registration</Link></li>
-              <li><Link to="/dashboard">Delegate Dashboard</Link></li>
-              <li><Link to="/signin">Participant Sign In</Link></li>
-              <li><Link to="/signup">Create Account</Link></li>
-              <li><Link to="/admin-login">Admin Login</Link></li>
-              <li><Link to="/faq">Hospitality FAQs</Link></li>
-              <li><Link to="/contact">Helpline & Contacts</Link></li>
+              <li><Link to="/register" onClick={() => handleFooterNavClick("/register")}>Event Registration</Link></li>
+              <li><Link to="/dashboard" onClick={() => handleFooterNavClick("/dashboard")}>Delegate Dashboard</Link></li>
+              <li><Link to="/signin" onClick={() => handleFooterNavClick("/signin")}>Participant Sign In</Link></li>
+              <li><Link to="/signup" onClick={() => handleFooterNavClick("/signup")}>Create Account</Link></li>
+              <li><Link to="/admin-login" onClick={() => handleFooterNavClick("/admin-login")}>Admin Login</Link></li>
+              <li><Link to="/faq" onClick={() => handleFooterNavClick("/faq")}>Hospitality FAQs</Link></li>
+              <li><Link to="/contact" onClick={() => handleFooterNavClick("/contact")}>Helpline & Contacts</Link></li>
             </ul>
           </div>
 
@@ -147,7 +153,7 @@ const Footer = () => {
         <div className="footer-bottom-divider">
           <p className="footer-copyright-text">
             © 2026 TECHNORITI, BCE Bhagalpur. All Rights Reserved. • East India's Premier Technical Festival •{' '}
-            <Link to="/policies" className="footer-nav-link d-inline">Policies &amp; Privacy</Link>
+            <Link to="/policies" onClick={() => handleFooterNavClick("/policies")} className="footer-nav-link d-inline">Policies &amp; Privacy</Link>
           </p>
           <button type="button" className="footer-top-btn" onClick={scrollToTop}>
             Back to top ↑
