@@ -1302,6 +1302,12 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     }),
   );
   assertEquals(emptyRoleRes.status, 500);
+  assertEquals((await emptyRoleRes.json()).error.code, "UPDATE_FAILED");
+  const emptyActiveRes = await makeManageAdminsHandler(depsEmptyDb, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(emptyActiveRes.status, 500);
+  assertEquals((await emptyActiveRes.json()).error.code, "UPDATE_FAILED");
   const emptyAssignRes = await makeManageAdminsHandler(depsEmptyDb, ["http://localhost:3000"])(
     makeJsonReq("http://localhost/fn", "POST", "tok-super", {
       action: "assign_coordinator",
@@ -1310,6 +1316,7 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     }),
   );
   assertEquals(emptyAssignRes.status, 400);
+  assertEquals((await emptyAssignRes.json()).error.code, "ASSIGN_FAILED");
   const emptyRemoveRes = await makeManageAdminsHandler(depsEmptyDb, ["http://localhost:3000"])(
     makeJsonReq("http://localhost/fn", "POST", "tok-super", {
       action: "remove_coordinator",
@@ -1317,8 +1324,9 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     }),
   );
   assertEquals(emptyRemoveRes.status, 400);
+  assertEquals((await emptyRemoveRes.json()).error.code, "REMOVE_FAILED");
 
-  // 2a. GoTrue fails and DB revert returns { error } -> STATE_DIVERGED
+  // 2a. GoTrue fails (2nd GoTrue restore succeeds) and DB revert returns { error } -> STATE_DIVERGED
   const calls2a: string[] = [];
   const deps2a = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: true,
@@ -1329,7 +1337,10 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     },
     async banImpl(_id, { ban_duration }) {
       calls2a.push(`ban:${ban_duration}`);
-      return { error: { message: "gotrue unavailable" } };
+      if (calls2a.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "gotrue unavailable" } };
+      }
+      return { error: null };
     },
   }));
   const res2a = await makeManageAdminsHandler(deps2a, ["http://localhost:3000"])(
@@ -1342,7 +1353,7 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
   assertEquals(body2a.error.state_diverged, true);
   assertEquals(calls2a, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
 
-  // 2b. GoTrue throws and DB revert throws -> STATE_DIVERGED
+  // 2b. GoTrue throws (2nd GoTrue restore succeeds) and DB revert throws -> STATE_DIVERGED
   const calls2b: string[] = [];
   const deps2b = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: true,
@@ -1353,7 +1364,10 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     },
     async banImpl(_id, { ban_duration }) {
       calls2b.push(`ban:${ban_duration}`);
-      throw new Error("gotrue network drop");
+      if (calls2b.filter((c) => c.startsWith("ban:")).length === 1) {
+        throw new Error("gotrue network drop");
+      }
+      return { error: null };
     },
   }));
   const res2b = await makeManageAdminsHandler(deps2b, ["http://localhost:3000"])(
@@ -1365,7 +1379,7 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
   assertEquals(body2b.error.state_diverged, true);
   assertEquals(calls2b, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
 
-  // 2c. GoTrue fails and DB revert throws -> STATE_DIVERGED
+  // 2c. GoTrue fails (2nd GoTrue restore succeeds) and DB revert throws -> STATE_DIVERGED
   const calls2c: string[] = [];
   const deps2c = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: true,
@@ -1376,7 +1390,10 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     },
     async banImpl(_id, { ban_duration }) {
       calls2c.push(`ban:${ban_duration}`);
-      return { error: { message: "gotrue failed" } };
+      if (calls2c.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "gotrue failed" } };
+      }
+      return { error: null };
     },
   }));
   const res2c = await makeManageAdminsHandler(deps2c, ["http://localhost:3000"])(
@@ -1386,8 +1403,9 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
   const body2c = await res2c.json();
   assertEquals(body2c.error.code, "STATE_DIVERGED");
   assertEquals(body2c.error.state_diverged, true);
+  assertEquals(calls2c, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
 
-  // 2d. GoTrue fails, DB revert succeeds, GoTrue restore fails -> STATE_DIVERGED
+  // 2d. GoTrue fails, DB revert succeeds, GoTrue restore returns { error } -> STATE_DIVERGED
   const calls2d: string[] = [];
   const deps2d = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: true,
@@ -1397,6 +1415,9 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     },
     async banImpl(_id, { ban_duration }) {
       calls2d.push(`ban:${ban_duration}`);
+      if (calls2d.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "gotrue failed" } };
+      }
       return { error: { message: "gotrue restore also failed" } };
     },
   }));
@@ -1408,6 +1429,31 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
   assertEquals(body2d.error.code, "STATE_DIVERGED");
   assertEquals(body2d.error.state_diverged, true);
   assertEquals(calls2d, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
+
+  // 2e. GoTrue fails, DB revert succeeds, GoTrue restore throws -> STATE_DIVERGED
+  const calls2e: string[] = [];
+  const deps2e = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(_fnName, params) {
+      calls2e.push(`rpc:${String(params.p_is_active)}`);
+      return { data: { previous_is_active: true }, error: null };
+    },
+    async banImpl(_id, { ban_duration }) {
+      calls2e.push(`ban:${ban_duration}`);
+      if (calls2e.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "gotrue failed" } };
+      }
+      throw new Error("gotrue restore timed out");
+    },
+  }));
+  const res2e = await makeManageAdminsHandler(deps2e, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(res2e.status, 500);
+  const body2e = await res2e.json();
+  assertEquals(body2e.error.code, "STATE_DIVERGED");
+  assertEquals(body2e.error.state_diverged, true);
+  assertEquals(calls2e, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
 
   // 3. DB mutation fails first (both deactivation and reactivation) -> GoTrue never called -> UPDATE_FAILED
   for (const p of [deactivatePayload, reactivatePayload]) {
@@ -1489,7 +1535,10 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
     },
     async banImpl(_id, { ban_duration }) {
       calls4c.push(`ban:${ban_duration}`);
-      return { error: { message: "unban failed" } };
+      if (calls4c.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "unban failed" } };
+      }
+      return { error: null };
     },
   }));
   const res4c = await makeManageAdminsHandler(deps4c, ["http://localhost:3000"])(
