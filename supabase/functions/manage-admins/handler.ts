@@ -22,7 +22,7 @@ export interface ManageAdminsDeps {
     targetId: string,
     updates: { role?: UserRole; is_active?: boolean },
     actorId?: string,
-  ): Promise<string | { error: string | null; audited?: boolean } | null>;
+  ): Promise<string | { error: string | null; audited?: boolean; state_diverged?: boolean } | null>;
   assignCoordinator(
     coordinatorId: string,
     competitionId: string,
@@ -35,13 +35,20 @@ export interface ManageAdminsDeps {
   writeAuditLog(entry: { actor_id: string; actor_role: string; action: string; target_table: string; target_id: string; details: Record<string, unknown> }): Promise<void>;
 }
 
-function unwrapMutateResult(res: string | { error: string | null; audited?: boolean } | null): {
+function unwrapMutateResult(
+  res: string | { error: string | null; audited?: boolean; state_diverged?: boolean } | null,
+): {
   error: string | null;
   audited: boolean;
+  state_diverged: boolean;
 } {
-  if (res === null) return { error: null, audited: false };
-  if (typeof res === "string") return { error: res, audited: false };
-  return { error: res.error, audited: Boolean(res.audited) };
+  if (res === null) return { error: null, audited: false, state_diverged: false };
+  if (typeof res === "string") return { error: res, audited: false, state_diverged: false };
+  return {
+    error: res.error,
+    audited: Boolean(res.audited),
+    state_diverged: Boolean(res.state_diverged),
+  };
 }
 
 const ASSIGNABLE_ROLES = new Set<UserRole>(["admin", "coordinator", "participant"]);
@@ -125,10 +132,20 @@ export function makeManageAdminsHandler(deps: ManageAdminsDeps, allowedOrigins?:
         if (typeof body.is_active !== "boolean") {
           return errorResponse(400, "VALIDATION_ERROR", "is_active boolean is required.", corsHeaders);
         }
-        const { error: err, audited } = unwrapMutateResult(
+        const { error: err, audited, state_diverged } = unwrapMutateResult(
           await deps.updateProfileRoleStatus(target.id, { is_active: body.is_active }, actor.id),
         );
-        if (err) return errorResponse(500, "UPDATE_FAILED", "Failed to update account status.", corsHeaders);
+        if (err) {
+          return errorResponse(
+            500,
+            state_diverged ? "STATE_DIVERGED" : "UPDATE_FAILED",
+            state_diverged
+              ? "Account status update failed and auth ban rollback failed; manual reconciliation required."
+              : "Failed to update account status.",
+            corsHeaders,
+            state_diverged ? { state_diverged: true } : undefined,
+          );
+        }
 
         if (!audited) {
           await deps.writeAuditLog({

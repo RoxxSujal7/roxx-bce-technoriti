@@ -6,6 +6,7 @@ import { makeSubmitUtrHandler } from "../functions/submit-utr/handler.ts";
 import { makeVerifyPaymentHandler } from "../functions/verify-payment/handler.ts";
 import { makeGetAdminRegistrationsHandler, sanitizeAuditLogRow } from "../functions/get-admin-registrations/handler.ts";
 import { makeManageAdminsHandler } from "../functions/manage-admins/handler.ts";
+import { createManageAdminsDeps } from "../functions/manage-admins/deps.ts";
 import { makeManageCompetitionsHandler } from "../functions/manage-competitions/handler.ts";
 import { makeGetCoordinatorRegistrationsHandler } from "../functions/get-coordinator-registrations/handler.ts";
 import { makeGetMyRegistrationsHandler } from "../functions/get-my-registrations/handler.ts";
@@ -1015,4 +1016,139 @@ Deno.test("manage-competitions enforces super_admin on pricing_settings and get-
   assertEquals(myRes.status, 200);
   const myJson = await myRes.json();
   assertEquals(myJson.user_team_count, 2);
+});
+
+function makeFakeManageAdminsSupabase(opts: {
+  targetIsActive?: boolean;
+  rpcResult: (fnName: string, params: Record<string, unknown>) => Promise<{ data?: unknown; error: { message: string } | null }>;
+  banImpl: (id: string, attrs: { ban_duration: string }) => Promise<{ error: { message: string } | null }>;
+}) {
+  const target = {
+    id: ACTORS["tok-admin"].id,
+    email: ACTORS["tok-admin"].email,
+    role: "admin",
+    is_active: opts.targetIsActive ?? true,
+  };
+  return {
+    auth: {
+      async getUser(token: string) {
+        const actor = ACTORS[token];
+        if (!actor) return { data: { user: null }, error: null };
+        return { data: { user: { id: actor.id, email: actor.email, factors: [] } }, error: null };
+      },
+      admin: {
+        updateUserById: opts.banImpl,
+      },
+    },
+    from(table: string) {
+      if (table !== "profiles") {
+        return {
+          select() {
+            return this;
+          },
+          eq() {
+            return this;
+          },
+          async maybeSingle() {
+            return { data: null, error: null };
+          },
+        };
+      }
+      return {
+        select() {
+          return this;
+        },
+        eq(col: string, val: unknown) {
+          (this as { _filterCol?: string; _filterVal?: unknown })._filterCol = col;
+          (this as { _filterCol?: string; _filterVal?: unknown })._filterVal = val;
+          return this;
+        },
+        async maybeSingle() {
+          const self = this as { _filterCol?: string; _filterVal?: unknown };
+          if (self._filterCol === "id") {
+            const match = Object.values(ACTORS).find((a) => a.id === self._filterVal);
+            if (match && match.id === target.id) return { data: { ...target }, error: null };
+            return { data: match ? { ...match } : null, error: null };
+          }
+          if (self._filterCol === "email" && self._filterVal === target.email) {
+            return { data: { ...target }, error: null };
+          }
+          return { data: null, error: null };
+        },
+      };
+    },
+    async rpc(fnName: string, params: Record<string, unknown>) {
+      if (fnName === "get_privileged_mfa_policy") return { data: false, error: null };
+      if (fnName === "check_and_increment_rate_limit") {
+        return { data: [{ allowed: true, retry_after_seconds: 60 }], error: null };
+      }
+      return await opts.rpcResult(fnName, params);
+    },
+  };
+}
+
+Deno.test("manage-admins set_active rollback surfaces STATE_DIVERGED on error or throw and UPDATE_FAILED on clean rollback", async () => {
+  const payload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: false };
+
+  // (a) Rollback returns { error } -> STATE_DIVERGED
+  let banCallsA: string[] = [];
+  const depsA = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    async rpcResult() {
+      return { error: { message: "db failure" } };
+    },
+    async banImpl(_id, { ban_duration }) {
+      banCallsA.push(ban_duration);
+      if (banCallsA.length === 1) return { error: null };
+      return { error: { message: "gotrue revert error" } };
+    },
+  }));
+  const resA = await makeManageAdminsHandler(depsA, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", payload),
+  );
+  assertEquals(resA.status, 500);
+  const bodyA = await resA.json();
+  assertEquals(bodyA.error.code, "STATE_DIVERGED");
+  assertEquals(bodyA.error.state_diverged, true);
+  assertEquals(banCallsA, ["876000h", "none"]);
+
+  // (b) Rollback throws -> STATE_DIVERGED
+  let banCallsB: string[] = [];
+  const depsB = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    async rpcResult() {
+      return { error: { message: "db failure" } };
+    },
+    async banImpl(_id, { ban_duration }) {
+      banCallsB.push(ban_duration);
+      if (banCallsB.length === 1) return { error: null };
+      throw new Error("network timeout");
+    },
+  }));
+  const resB = await makeManageAdminsHandler(depsB, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", payload),
+  );
+  assertEquals(resB.status, 500);
+  const bodyB = await resB.json();
+  assertEquals(bodyB.error.code, "STATE_DIVERGED");
+  assertEquals(bodyB.error.state_diverged, true);
+  assertEquals(banCallsB, ["876000h", "none"]);
+
+  // (c) Normal DB failure with successful rollback -> UPDATE_FAILED without state_diverged
+  let banCallsC: string[] = [];
+  const depsC = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    async rpcResult() {
+      return { error: { message: "db failure" } };
+    },
+    async banImpl(_id, { ban_duration }) {
+      banCallsC.push(ban_duration);
+      return { error: null };
+    },
+  }));
+  const resC = await makeManageAdminsHandler(depsC, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", payload),
+  );
+  assertEquals(resC.status, 500);
+  const bodyC = await resC.json();
+  assertEquals(bodyC.error.code, "UPDATE_FAILED");
+  assertEquals(bodyC.error.state_diverged, undefined);
+  assertEquals(banCallsC, ["876000h", "none"]);
 });
