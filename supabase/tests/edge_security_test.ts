@@ -132,6 +132,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Phoenix",
       primary_arena_id: "robowar",
       team_size: 1,
       accommodation_id: "both",
@@ -148,6 +149,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Phoenix",
       primary_arena_id: "robowar",
       team_size: 1,
       accommodation_id: "both",
@@ -164,6 +166,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Nukkad",
       primary_arena_id: "nukkad",
       team_size: 1,
       accommodation_id: "none",
@@ -179,12 +182,29 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Coerce",
       primary_arena_id: "robowar",
       team_size: "",
       accommodation_id: "none",
     }),
   );
   assertEquals(coerceTeamRes.status, 400);
+
+  // Missing or single-char team_name rejected with 400
+  const missingTeamRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Sujal",
+      roll_number: "24103",
+      phone: "9876543210",
+      college: "BCE",
+      branch: "CSE",
+      team_name: "A",
+      primary_arena_id: "robowar",
+      team_size: 1,
+      accommodation_id: "none",
+    }),
+  );
+  assertEquals(missingTeamRes.status, 400);
 
   // Valid creation succeeds even if email fails
   const okRes = await handler(
@@ -194,6 +214,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Alpha",
       primary_arena_id: "robowar",
       team_size: 1,
       accommodation_id: "both",

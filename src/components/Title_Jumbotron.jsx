@@ -37,11 +37,11 @@ const Title_Jumbotron = (props) => {
     const stackRef = useRef(null);
     const darkVideoRef = useRef(null);
     const lightVideoRef = useRef(null);
-    const showcaseVideoRef = useRef(null);
+    const customVideoRef = useRef(null);
     const hasMountedRef = useRef(false);
-    const [showcaseMuted, setShowcaseMuted] = useState(true);
-    const showcaseVideo = props.showcaseVideo;
-    const hasShowcaseVideo = Boolean(showcaseVideo?.src);
+    const [customMuted, setCustomMuted] = useState(true);
+    const heroVideo = props.heroVideo;
+    const hasCustomVideo = Boolean(heroVideo?.mp4);
     const saveData =
         typeof navigator !== 'undefined' &&
         Boolean(navigator.connection && navigator.connection.saveData);
@@ -50,9 +50,9 @@ const Title_Jumbotron = (props) => {
         const stack = stackRef.current;
         const darkVideo = darkVideoRef.current;
         const lightVideo = lightVideoRef.current;
-        const showcaseEl = showcaseVideoRef.current;
-        const activeVideo = hasShowcaseVideo ? showcaseEl : (isLight ? lightVideo : darkVideo);
-        const inactiveVideo = hasShowcaseVideo ? null : (isLight ? darkVideo : lightVideo);
+        const customVideo = customVideoRef.current;
+        const activeVideo = hasCustomVideo ? customVideo : (isLight ? lightVideo : darkVideo);
+        const inactiveVideo = hasCustomVideo ? null : (isLight ? darkVideo : lightVideo);
 
         const prefersReduced =
             typeof window !== 'undefined' &&
@@ -62,7 +62,7 @@ const Title_Jumbotron = (props) => {
         if (prefersReduced || saveData) {
             safePause(darkVideo);
             safePause(lightVideo);
-            safePause(showcaseEl);
+            safePause(customVideo);
             return undefined;
         }
 
@@ -77,7 +77,7 @@ const Title_Jumbotron = (props) => {
             } else {
                 safePause(darkVideo);
                 safePause(lightVideo);
-                safePause(showcaseEl);
+                safePause(customVideo);
             }
         };
 
@@ -111,18 +111,18 @@ const Title_Jumbotron = (props) => {
             io?.disconnect();
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [isLight, saveData, hasShowcaseVideo]);
+    }, [isLight, saveData, hasCustomVideo]);
 
-    const toggleShowcaseAudio = () => {
-        const videoEl = showcaseVideoRef.current;
-        const nextMuted = !showcaseMuted;
+    const toggleCustomAudio = () => {
+        const videoEl = customVideoRef.current;
+        const nextMuted = !customMuted;
         if (videoEl) {
             videoEl.muted = nextMuted;
             if (!nextMuted) {
                 safePlay(videoEl);
             }
         }
-        setShowcaseMuted(nextMuted);
+        setCustomMuted(nextMuted);
     };
 
     const slideDown = () => {
@@ -138,44 +138,76 @@ const Title_Jumbotron = (props) => {
             ? 'hero-stage-entering'
             : 'hero-stage-waiting';
 
-    return <div className={`container-fluid title_background ${heroStageClass}${hasShowcaseVideo ? ' has-showcase-video' : ''}`}>
-        {!hasShowcaseVideo ? (
-            <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
-                <video
-                    ref={darkVideoRef}
-                    className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
-                    poster={DARK_POSTER}
-                    autoPlay={!saveData && !isLight}
-                    loop
-                    muted
-                    playsInline
-                    preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
-                    aria-hidden="true"
-                    disablePictureInPicture
-                >
-                    <source src={DARK_WEBM} type="video/webm" />
-                    <source src={DARK_MP4} type="video/mp4" />
-                </video>
-                <video
-                    ref={lightVideoRef}
-                    className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
-                    poster={LIGHT_POSTER}
-                    autoPlay={!saveData && isLight}
-                    loop
-                    muted
-                    playsInline
-                    preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
-                    aria-hidden="true"
-                    disablePictureInPicture
-                >
-                    <source src={LIGHT_MP4} type="video/mp4" />
-                </video>
-            </div>
-        ) : (
-            <div className="hero-showcase-ambient" aria-hidden="true" />
+    return <div className={`container-fluid title_background ${heroStageClass}${hasCustomVideo ? ' has-custom-hero-video' : ''}`}>
+        <div ref={stackRef} className="hero-video-stack" aria-hidden={!hasCustomVideo}>
+            {hasCustomVideo ? (
+                <div className="hero-bg-feather-box">
+                    <video
+                        ref={customVideoRef}
+                        className="hero-bg-video hero-bg-video--custom is-active"
+                        poster={heroVideo.poster}
+                        autoPlay={!saveData}
+                        loop
+                        muted={customMuted}
+                        playsInline
+                        preload={saveData ? 'none' : 'auto'}
+                        aria-label={heroVideo.label || 'Campus aerial video'}
+                        disablePictureInPicture
+                    >
+                        <source src={heroVideo.mp4} type="video/mp4" />
+                    </video>
+                </div>
+            ) : (
+                <>
+                    <video
+                        ref={darkVideoRef}
+                        className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
+                        poster={DARK_POSTER}
+                        autoPlay={!saveData && !isLight}
+                        loop
+                        muted
+                        playsInline
+                        preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
+                        aria-hidden="true"
+                        disablePictureInPicture
+                    >
+                        <source src={DARK_WEBM} type="video/webm" />
+                        <source src={DARK_MP4} type="video/mp4" />
+                    </video>
+                    <video
+                        ref={lightVideoRef}
+                        className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
+                        poster={LIGHT_POSTER}
+                        autoPlay={!saveData && isLight}
+                        loop
+                        muted
+                        playsInline
+                        preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
+                        aria-hidden="true"
+                        disablePictureInPicture
+                    >
+                        <source src={LIGHT_MP4} type="video/mp4" />
+                    </video>
+                </>
+            )}
+        </div>
+        {hasCustomVideo && (
+            <button
+                type="button"
+                className="hero-bg-audio-btn"
+                onClick={toggleCustomAudio}
+                aria-label={customMuted ? 'Unmute campus video' : 'Mute campus video'}
+                title={customMuted ? 'Unmute video' : 'Mute video'}
+            >
+                {customMuted ? (
+                    <VolumeX className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                    <Volume2 className="h-4 w-4" aria-hidden="true" />
+                )}
+            </button>
         )}
-        <div className={hasShowcaseVideo ? 'hero-showcase-layout' : 'row title_tex'}>
-            <div className={hasShowcaseVideo ? 'hero-showcase-copy' : 'col-12 col-md-10 col-lg-8'}>
+        <div className="row title_tex">
+            <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">
                 </div>
                 <div className="row synergy_is">
@@ -198,56 +230,16 @@ const Title_Jumbotron = (props) => {
                 </div>
 
                 <div className="row intro_text">
-                    <div className={hasShowcaseVideo ? 'col-12 p-0' : 'col d-block col-md-8'}>
+                    <div className="col d-block col-md-8">
                         <div className='introtextpara'>
                             {props.subtitle}
                         </div>
                     </div>
-                    {!hasShowcaseVideo && <div className="col-md-4 d-none d-md-block spacecol"></div>}
+                    <div className="col-md-4 d-none d-md-block spacecol"></div>
                 </div>
             </div>
-            {hasShowcaseVideo ? (
-                <div className="hero-showcase-col">
-                    <div ref={stackRef} className="hero-showcase-frame">
-                        <video
-                            ref={showcaseVideoRef}
-                            className="hero-showcase-video"
-                            poster={showcaseVideo.poster}
-                            autoPlay={!saveData}
-                            loop
-                            muted={showcaseMuted}
-                            playsInline
-                            preload={saveData ? 'none' : 'auto'}
-                            aria-label={showcaseVideo.label || 'Campus aerial video'}
-                            disablePictureInPicture
-                        >
-                            <source src={showcaseVideo.src} type="video/mp4" />
-                        </video>
-                        <div className="hero-showcase-overlay" aria-hidden="true" />
-                        <div className="hero-showcase-bar">
-                            {showcaseVideo.label && (
-                                <span className="hero-showcase-badge">{showcaseVideo.label}</span>
-                            )}
-                            <button
-                                type="button"
-                                className="hero-showcase-audio-btn"
-                                onClick={toggleShowcaseAudio}
-                                aria-label={showcaseMuted ? 'Unmute campus video' : 'Mute campus video'}
-                                title={showcaseMuted ? 'Unmute video' : 'Mute video'}
-                            >
-                                {showcaseMuted ? (
-                                    <VolumeX className="h-4 w-4" aria-hidden="true" />
-                                ) : (
-                                    <Volume2 className="h-4 w-4" aria-hidden="true" />
-                                )}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            ) : (
-                <div className="col d-none d-md-block">
-                </div>
-            )}
+            <div className="col d-none d-md-block">
+            </div>
         </div>
         <div className="row icon-bt-row">
             <div className="col icon_col">

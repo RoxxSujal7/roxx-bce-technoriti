@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import {
   callEdgeFunction,
+  checkTeamNameAvailability,
   fetchPublicCompetitionsCatalog,
   isSupabaseConfigured,
   supabase,
@@ -78,12 +79,17 @@ const Register = () => {
     phone: '',
     college: '',
     branch: '',
+    teamName: '',
     primaryArena: competitionsList.some((c) => c.id === requestedArena)
       ? requestedArena
       : (competitionsList[0]?.id || 'hackathon'),
     teamSize: '1',
     additionalArenas: [],
     accommodation: VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none',
+  });
+  const [teamNameCheck, setTeamNameCheck] = useState({
+    status: 'idle', // 'idle' | 'checking' | 'available' | 'taken' | 'error'
+    conflicts: [],
   });
 
   const [currentStep, setCurrentStep] = useState(0);
@@ -298,7 +304,13 @@ const Register = () => {
           formData.branch.trim().length >= 2
         );
       case 1:
-        return Boolean(formData.primaryArena) && parsedTeamSize >= teamRange.min;
+        return (
+          Boolean(formData.primaryArena) &&
+          parsedTeamSize >= teamRange.min &&
+          formData.teamName.trim().length >= 2 &&
+          teamNameCheck.status !== 'taken' &&
+          teamNameCheck.status !== 'checking'
+        );
       case 2:
         return VALID_ACCOM_PLANS.has(formData.accommodation);
       default:
@@ -339,6 +351,52 @@ const Register = () => {
     }));
   };
 
+  // Live team name uniqueness check across selected primary + additional events
+  const selectedCompetitionIdsKey = useMemo(
+    () => JSON.stringify([formData.primaryArena, ...(formData.additionalArenas || [])].filter(Boolean)),
+    [formData.primaryArena, formData.additionalArenas],
+  );
+
+  useEffect(() => {
+    const cleaned = formData.teamName.trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 2) {
+      setTeamNameCheck({ status: 'idle', conflicts: [] });
+      return;
+    }
+    if (!isSupabaseConfigured) {
+      setTeamNameCheck({ status: 'available', conflicts: [] });
+      return;
+    }
+
+    let cancelled = false;
+    setTeamNameCheck((prev) => ({ ...prev, status: 'checking' }));
+    const compIds = JSON.parse(selectedCompetitionIdsKey);
+    const timer = setTimeout(() => {
+      checkTeamNameAvailability(cleaned, compIds)
+        .then((res) => {
+          if (cancelled) return;
+          if (res?.available === false) {
+            setTeamNameCheck({
+              status: 'taken',
+              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [],
+            });
+          } else {
+            setTeamNameCheck({ status: 'available', conflicts: [] });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setTeamNameCheck({ status: 'error', conflicts: [] });
+          }
+        });
+    }, 260);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formData.teamName, selectedCompetitionIdsKey]);
+
   // Invalidate idempotency key whenever form registration details change
   const regPayloadKey = JSON.stringify([
     formData.fullName.trim(),
@@ -346,6 +404,7 @@ const Register = () => {
     formData.phone.replace(/\D/g, ''),
     formData.college.trim(),
     formData.branch.trim(),
+    formData.teamName.trim(),
     formData.primaryArena,
     parsedTeamSize,
     formData.additionalArenas,
@@ -367,6 +426,15 @@ const Register = () => {
     const cleanPhone = formData.phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
       setFormError('Please enter a valid 10-digit WhatsApp / contact phone number.');
+      return;
+    }
+
+    if (formData.teamName.trim().length < 2) {
+      setFormError('Please enter a Team Name (at least 2 characters).');
+      return;
+    }
+    if (teamNameCheck.status === 'taken') {
+      setFormError('This team name is not available for one or more selected competitions. Please choose another name.');
       return;
     }
 
@@ -393,6 +461,7 @@ const Register = () => {
         method: 'POST',
         body: {
           full_name: formData.fullName.trim(),
+          team_name: formData.teamName.trim(),
           roll_number: formData.rollNumber.trim(),
           phone: cleanPhone,
           college: formData.college.trim(),
@@ -714,6 +783,43 @@ const Register = () => {
                           <span className="visually-hidden"> 02 // Arena Selection</span>
                         </h5>
                         <Row className="gy-3 mb-4">
+                          <Col md={12}>
+                            <Form.Group controlId="reg-team-name">
+                              <Form.Label className="register-field-label text-white">Team Name *</Form.Label>
+                              <Form.Control
+                                type="text"
+                                name="teamName"
+                                required
+                                minLength={2}
+                                maxLength={80}
+                                placeholder="Enter a unique team name for your selected event(s)"
+                                value={formData.teamName}
+                                onChange={handleChange}
+                                className="dark-input"
+                              />
+                              <div className="mt-1 small" aria-live="polite">
+                                {teamNameCheck.status === 'checking' && (
+                                  <span className="text-white-50">Checking team name availability...</span>
+                                )}
+                                {teamNameCheck.status === 'available' && formData.teamName.trim().length >= 2 && (
+                                  <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
+                                )}
+                                {teamNameCheck.status === 'taken' && (
+                                  <span className="text-danger fw-semibold" role="alert">
+                                    ✕ Not Available — this team name is already registered in{' '}
+                                    {teamNameCheck.conflicts
+                                      .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                                      .join(', ') || 'your selected event'}.
+                                  </span>
+                                )}
+                                {teamNameCheck.status === 'idle' && (
+                                  <span className="text-white-50">
+                                    Each team name must be unique within every selected competition.
+                                  </span>
+                                )}
+                              </div>
+                            </Form.Group>
+                          </Col>
                           <Col md={8}>
                             <Form.Group controlId="reg-primary-arena">
                               <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
@@ -923,6 +1029,10 @@ const Register = () => {
                             <div className="col-12">
                               <span className="text-white-75">College:</span>{' '}
                               <span className="text-white fw-semibold">{formData.college}</span>
+                            </div>
+                            <div className="col-sm-6">
+                              <span className="text-white-75">Team Name:</span>{' '}
+                              <span className="text-white fw-semibold">{formData.teamName.trim()}</span>
                             </div>
                             <div className="col-sm-6">
                               <span className="text-white-75">Competition:</span>{' '}

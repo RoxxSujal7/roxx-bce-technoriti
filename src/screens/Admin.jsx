@@ -1605,7 +1605,7 @@ const Admin = () => {
                       <div className="md:col-span-4">
                         <Input
                           aria-label="Search registrations"
-                          placeholder="Search name, pass code, phone, college..."
+                          placeholder="Search name, team name, pass code, phone, college..."
                           value={searchInput}
                           onChange={(e) => setSearchInput(e.target.value)}
                         />
@@ -1649,6 +1649,9 @@ const Admin = () => {
                                   <td className={`${TD_CLASS} font-mono text-xs font-medium`}>{reg.pass_code}</td>
                                   <td className={TD_CLASS}>
                                     <div className="font-semibold text-foreground">{reg.full_name}</div>
+                                    {reg.team_name && (
+                                      <div className="text-xs font-medium text-primary">Team: {reg.team_name}</div>
+                                    )}
                                     <div className="text-xs text-muted-foreground">{reg.phone} • {reg.college}</div>
                                   </td>
                                   <td className={TD_CLASS}>{reg.primary_competition?.title || reg.primary_arena_id}</td>
@@ -2834,6 +2837,12 @@ const Admin = () => {
                     <span className="text-muted-foreground">Delegate:</span>{' '}
                     <strong className="text-foreground">{selectedReg.full_name}</strong> ({selectedReg.roll_number})
                   </div>
+                  {selectedReg.team_name && (
+                    <div>
+                      <span className="text-muted-foreground">Team Name:</span>{' '}
+                      <strong className="text-foreground">{selectedReg.team_name}</strong>
+                    </div>
+                  )}
                   <div>
                     <span className="text-muted-foreground">College:</span> {selectedReg.college} • {selectedReg.branch}
                   </div>

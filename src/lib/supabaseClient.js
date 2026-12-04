@@ -241,3 +241,55 @@ export async function fetchPublicCompetitionsCatalog() {
     error: null,
   };
 }
+
+/**
+ * Checks whether a team name is available across all given competition IDs.
+ * Returns { available: boolean, conflicting_competition_ids: string[] }.
+ */
+export async function checkTeamNameAvailability(
+  teamName,
+  competitionIds = [],
+  excludeRegistrationId = null,
+) {
+  const cleaned = String(teamName || '').trim().replace(/\s+/g, ' ');
+  if (cleaned.length < 2) {
+    return { available: false, reason: 'TOO_SHORT', conflicting_competition_ids: [] };
+  }
+  if (!isSupabaseConfigured || !supabase) {
+    return { available: true, offlineSkipped: true, conflicting_competition_ids: [] };
+  }
+
+  const payload = {
+    p_team_name: cleaned,
+    p_competition_ids: Array.isArray(competitionIds) ? competitionIds.filter(Boolean) : [],
+    p_exclude_registration_id: excludeRegistrationId || null,
+  };
+
+  try {
+    const { data, error } = await supabase.rpc('check_team_name_availability', payload);
+    if (!error && data && typeof data.available === 'boolean') {
+      return data;
+    }
+  } catch {
+    // Fall through to anonymous REST RPC fallback below
+  }
+
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/check_team_name_availability`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`,
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (!response.ok) {
+    throw new Error(`Could not verify team name availability (${response.status})`);
+  }
+
+  const data = await response.json();
+  return data && typeof data.available === 'boolean'
+    ? data
+    : { available: true, conflicting_competition_ids: [] };
+}

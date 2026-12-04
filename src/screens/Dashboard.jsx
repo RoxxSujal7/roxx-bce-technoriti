@@ -9,7 +9,14 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
 import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
-import { callEdgeFunction, fetchPublicCompetitionsCatalog, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
+import {
+  callEdgeFunction,
+  checkTeamNameAvailability,
+  fetchPublicCompetitionsCatalog,
+  isSupabaseConfigured,
+  supabase,
+  UPI_CONFIG,
+} from '../lib/supabaseClient';
 import './Register.scss';
 
 function parseTeamRange(comp) {
@@ -97,6 +104,7 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
+    team_name: '',
     primary_arena_id: competitionsList[0]?.id || 'hackathon',
     team_size: 1,
     additional_arena_ids: [],
@@ -106,6 +114,7 @@ const Dashboard = () => {
   const [editAdditionalSelection, setEditAdditionalSelection] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
+  const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
   const [joiningTeam, setJoiningTeam] = useState(false);
@@ -130,6 +139,48 @@ const Dashboard = () => {
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!editingReg?.id) {
+      setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+      return;
+    }
+    const cleaned = editForm.team_name.trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 2) {
+      setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+      return;
+    }
+
+    const compIds = Array.from(
+      new Set([editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean))
+    );
+    let cancelled = false;
+    setEditTeamNameCheck({ status: 'checking', conflicts: [] });
+    const timer = window.setTimeout(() => {
+      checkTeamNameAvailability(cleaned, compIds, editingReg.id)
+        .then((res) => {
+          if (cancelled) return;
+          if (res?.available === false) {
+            setEditTeamNameCheck({
+              status: 'taken',
+              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [],
+            });
+          } else {
+            setEditTeamNameCheck({ status: 'available', conflicts: [] });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+          }
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id, editForm.additional_arena_ids]);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
@@ -467,6 +518,7 @@ const Dashboard = () => {
       phone: reg.phone || profileForm.phone || '',
       college: collegeVal,
       branch: reg.branch || profileForm.branch || '',
+      team_name: reg.team_name || '',
       primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'hackathon',
       team_size: clampedTeam,
       additional_arena_ids: additionalIds.filter((id) => id !== reg.primary_arena_id),
@@ -475,6 +527,7 @@ const Dashboard = () => {
     setIsEditOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
     setEditAdditionalSelection('');
     setEditError('');
+    setEditTeamNameCheck({ status: 'idle', conflicts: [] });
     setDashboardNotice('');
     setEditingReg(reg);
   };
@@ -492,6 +545,14 @@ const Dashboard = () => {
       setEditError('Please complete all participant details.');
       return;
     }
+    if (editForm.team_name.trim().length < 2) {
+      setEditError('Please enter a Team Name (at least 2 characters).');
+      return;
+    }
+    if (editTeamNameCheck.status === 'taken') {
+      setEditError('This Team Name is Not Available for one or more of your selected competitions.');
+      return;
+    }
 
     setSavingEdit(true);
     try {
@@ -504,6 +565,7 @@ const Dashboard = () => {
           phone: cleanPhone,
           college: editForm.college.trim(),
           branch: editForm.branch.trim(),
+          team_name: editForm.team_name.trim(),
           primary_arena_id: editForm.primary_arena_id,
           team_size: Number(editForm.team_size),
           additional_arena_ids: editForm.additional_arena_ids,
@@ -735,6 +797,11 @@ const Dashboard = () => {
                               <span className="text-white fw-bold">
                                 {reg.primary_competition?.title || reg.primary_arena_id}
                               </span>
+                              {reg.team_name && (
+                                <Badge bg="dark" className="border border-secondary text-white-75">
+                                  Team: {reg.team_name}
+                                </Badge>
+                              )}
                             </div>
                             <Badge
                               bg={STATUS_BADGE[reg.status] || 'secondary'}
@@ -869,6 +936,11 @@ const Dashboard = () => {
                               <span className="text-white fw-bold">
                                 {reg.primary_competition?.title || reg.primary_arena_id}
                               </span>
+                              {reg.team_name && (
+                                <Badge bg="dark" className="border border-secondary text-white-75">
+                                  Team: {reg.team_name}
+                                </Badge>
+                              )}
                               <Badge bg="secondary">TEAM MEMBER</Badge>
                             </div>
                             <Badge
@@ -1119,6 +1191,36 @@ const Dashboard = () => {
                   )}
                 </Form.Group>
               </Col>
+              <Col md={12}>
+                <Form.Group controlId="edit-reg-team-name">
+                  <Form.Label className="small text-white-75">Team Name *</Form.Label>
+                  <Form.Control
+                    className="dark-input"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    placeholder="Enter a unique team name for your selected event(s)"
+                    value={editForm.team_name}
+                    onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
+                  />
+                  <div className="mt-1 small" aria-live="polite">
+                    {editTeamNameCheck.status === 'checking' && (
+                      <span className="text-white-50">Checking team name availability...</span>
+                    )}
+                    {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
+                      <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
+                    )}
+                    {editTeamNameCheck.status === 'taken' && (
+                      <span className="text-danger fw-semibold" role="alert">
+                        ✕ Not Available — already taken in{' '}
+                        {editTeamNameCheck.conflicts
+                          .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                          .join(', ') || 'your selected event'}.
+                      </span>
+                    )}
+                  </div>
+                </Form.Group>
+              </Col>
               <Col md={8}>
                 <Form.Group controlId="edit-reg-primary">
                   <Form.Label className="small text-white-75">Primary Competition *</Form.Label>
@@ -1271,7 +1373,7 @@ const Dashboard = () => {
                 type="submit"
                 variant="purple"
                 className="rounded-pill px-4"
-                disabled={savingEdit}
+                disabled={savingEdit || editTeamNameCheck.status === 'taken' || editTeamNameCheck.status === 'checking'}
               >
                 {savingEdit ? 'Saving...' : 'Save Changes'}
               </Button>

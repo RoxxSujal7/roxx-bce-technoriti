@@ -118,7 +118,11 @@ beforeAll(() => {
 });
 
 describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () => {
-  const fillDelegateStepAndAdvance = async ({ fullName = 'Test User', rollNumber = '24103123001' } = {}) => {
+  const fillDelegateStepAndAdvance = async ({
+    fullName = 'Test User',
+    rollNumber = '24103123001',
+    teamName = 'Team Phoenix',
+  } = {}) => {
     fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: fullName } });
     fireEvent.change(screen.getByPlaceholderText(/24103123001/i), { target: { value: rollNumber } });
     fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
@@ -126,6 +130,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/02 \/\/ Arena Selection/i);
+    if (teamName !== '') {
+      fireEvent.change(screen.getByLabelText(/Team Name \*/i), { target: { value: teamName } });
+    }
   };
 
   afterEach(() => {
@@ -241,6 +248,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     // Verify zero client price / role tampering fields sent in create-registration
     const regCall = callEdgeSpy.mock.calls.find(([name]) => name === 'create-registration');
     expect(regCall).toBeDefined();
+    expect(regCall[1].body.team_name).toBe('Team Phoenix');
     expect(regCall[1].body).not.toHaveProperty('totalPayable');
     expect(regCall[1].body).not.toHaveProperty('computed_total_inr');
     expect(regCall[1].body).not.toHaveProperty('role');
@@ -1687,5 +1695,84 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('heading', { name: /Design, Civil & Mechanical/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Cultural & Literary Arena/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Esports & Gaming/i })).toBeInTheDocument();
+  });
+
+  test('Dashboard Edit Registration checks unique team name per event and shows Not Available when already taken', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-team-1', email: 'leader@bce.ac.in' } },
+      user: { id: 'u-team-1', email: 'leader@bce.ac.in' },
+      profile: {
+        id: 'u-team-1',
+        role: 'participant',
+        email: 'leader@bce.ac.in',
+        full_name: 'Team Leader',
+        roll_number: '24103123010',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockImplementation(async (name) => {
+      if (String(name).toLowerCase() === 'existing squad') {
+        return { available: false, conflicting_competition_ids: ['hackathon'] };
+      }
+      return { available: true, conflicting_competition_ids: [] };
+    });
+
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [
+        {
+          id: 'reg-team-1',
+          pass_code: 'TR27-TEAM0001',
+          full_name: 'Team Leader',
+          roll_number: '24103123010',
+          phone: '9876543210',
+          college: 'Bhagalpur College of Engineering, Bhagalpur',
+          branch: 'CSE',
+          team_name: 'Alpha Squad',
+          primary_arena_id: 'hackathon',
+          primary_competition: { title: 'The Limited-AI Hackathon' },
+          team_size: 2,
+          accommodation_id: 'none',
+          computed_total_inr: 250,
+          status: 'PENDING_PAYMENT',
+          arenas: [{ competition_id: 'hackathon', is_primary: true }],
+          payments: [],
+        },
+      ],
+      upi_config: { vpa: 'bcebhagalpur@upi', payee_name: 'Technoriti 2027 BCE' },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Team: Alpha Squad/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Edit Registration/i }));
+
+    const teamInput = await screen.findByLabelText(/Team Name \*/i);
+    expect(teamInput).toHaveValue('Alpha Squad');
+
+    fireEvent.change(teamInput, { target: { value: 'Existing Squad' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Not Available — already taken in The Limited-AI Hackathon/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeDisabled();
+
+    fireEvent.change(teamInput, { target: { value: 'Fresh Phoenix' } });
+    await waitFor(() => {
+      expect(screen.getByText(/Team name available for selected event/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeEnabled();
   });
 });
