@@ -60,45 +60,47 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
           return { error: prevErr?.message ?? "Profile not found", audited: false };
         }
 
-        // Update GoTrue ban state first so failures never leave an inconsistent/audited DB mutation
-        if (typeof admin.auth?.admin?.updateUserById === "function") {
-          try {
-            const { error: banErr } = await admin.auth.admin.updateUserById(targetId, {
-              ban_duration: updates.is_active ? "none" : "876000h",
-            });
-            if (banErr) {
-              return { error: banErr.message || "Failed to update auth session ban state.", audited: false };
-            }
-          } catch (err) {
-            return {
-              error: err instanceof Error ? err.message : "Failed to update auth session ban state.",
-              audited: false,
-            };
-          }
-        }
-
+        // Update DB first so authorization/role guards run before mutating GoTrue auth state
         const { error: txErr } = await admin.rpc("manage_admins_set_active_tx", {
           p_actor_id: actorId,
           p_target_id: targetId,
           p_is_active: updates.is_active,
         });
         if (txErr) {
-          let stateDiverged = false;
-          if (typeof admin.auth?.admin?.updateUserById === "function") {
+          return { error: txErr.message, audited: false };
+        }
+
+        if (typeof admin.auth?.admin?.updateUserById === "function") {
+          let banFailureMsg: string | null = null;
+          try {
+            const { error: banErr } = await admin.auth.admin.updateUserById(targetId, {
+              ban_duration: updates.is_active ? "none" : "876000h",
+            });
+            if (banErr) {
+              banFailureMsg = banErr.message || "Failed to update auth session ban state.";
+            }
+          } catch (err) {
+            banFailureMsg = err instanceof Error ? err.message : "Failed to update auth session ban state.";
+          }
+
+          if (banFailureMsg) {
+            let stateDiverged = false;
             try {
-              const { error: revertErr } = await admin.auth.admin.updateUserById(targetId, {
-                ban_duration: prevRow.is_active ? "none" : "876000h",
+              const { error: revertErr } = await admin.rpc("manage_admins_set_active_tx", {
+                p_actor_id: actorId,
+                p_target_id: targetId,
+                p_is_active: Boolean(prevRow.is_active),
               });
               if (revertErr) {
                 stateDiverged = true;
-                console.error(JSON.stringify({ event: "auth_ban_rollback_failed", targetId }));
+                console.error(JSON.stringify({ event: "db_active_rollback_failed", targetId }));
               }
             } catch {
               stateDiverged = true;
-              console.error(JSON.stringify({ event: "auth_ban_rollback_threw", targetId }));
+              console.error(JSON.stringify({ event: "db_active_rollback_threw", targetId }));
             }
+            return { error: banFailureMsg, audited: false, state_diverged: stateDiverged };
           }
-          return { error: txErr.message, audited: false, state_diverged: stateDiverged };
         }
         return { error: null, audited: true };
       }

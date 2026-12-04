@@ -1087,68 +1087,144 @@ function makeFakeManageAdminsSupabase(opts: {
   };
 }
 
-Deno.test("manage-admins set_active rollback surfaces STATE_DIVERGED on error or throw and UPDATE_FAILED on clean rollback", async () => {
-  const payload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: false };
+Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTrue failure, surfaces STATE_DIVERGED, and handles reactivation", async () => {
+  const deactivatePayload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: false };
 
-  // (a) Rollback returns { error } -> STATE_DIVERGED
-  let banCallsA: string[] = [];
-  const depsA = createManageAdminsDeps(makeFakeManageAdminsSupabase({
-    async rpcResult() {
-      return { error: { message: "db failure" } };
+  // 1. GoTrue ban returns error -> DB revert calls manage_admins_set_active_tx with prevRow.is_active (true) -> UPDATE_FAILED
+  const calls1: string[] = [];
+  const deps1 = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(fnName, params) {
+      calls1.push(`rpc:${fnName}:${String(params.p_is_active)}`);
+      return { error: null };
     },
     async banImpl(_id, { ban_duration }) {
-      banCallsA.push(ban_duration);
-      if (banCallsA.length === 1) return { error: null };
-      return { error: { message: "gotrue revert error" } };
+      calls1.push(`ban:${ban_duration}`);
+      return { error: { message: "gotrue unavailable" } };
     },
   }));
-  const resA = await makeManageAdminsHandler(depsA, ["http://localhost:3000"])(
-    makeJsonReq("http://localhost/fn", "POST", "tok-super", payload),
+  const res1 = await makeManageAdminsHandler(deps1, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
   );
-  assertEquals(resA.status, 500);
-  const bodyA = await resA.json();
-  assertEquals(bodyA.error.code, "STATE_DIVERGED");
-  assertEquals(bodyA.error.state_diverged, true);
-  assertEquals(banCallsA, ["876000h", "none"]);
+  assertEquals(res1.status, 500);
+  const body1 = await res1.json();
+  assertEquals(body1.error.code, "UPDATE_FAILED");
+  assertEquals(body1.error.state_diverged, undefined);
+  assertEquals(calls1, [
+    "rpc:manage_admins_set_active_tx:false",
+    "ban:876000h",
+    "rpc:manage_admins_set_active_tx:true",
+  ]);
 
-  // (b) Rollback throws -> STATE_DIVERGED
-  let banCallsB: string[] = [];
-  const depsB = createManageAdminsDeps(makeFakeManageAdminsSupabase({
-    async rpcResult() {
-      return { error: { message: "db failure" } };
+  // 2a. GoTrue fails and DB revert returns { error } -> STATE_DIVERGED
+  const calls2a: string[] = [];
+  const deps2a = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(_fnName, params) {
+      calls2a.push(`rpc:${String(params.p_is_active)}`);
+      if (calls2a.length === 1) return { error: null };
+      return { error: { message: "revert error" } };
     },
     async banImpl(_id, { ban_duration }) {
-      banCallsB.push(ban_duration);
-      if (banCallsB.length === 1) return { error: null };
-      throw new Error("network timeout");
+      calls2a.push(`ban:${ban_duration}`);
+      return { error: { message: "gotrue unavailable" } };
     },
   }));
-  const resB = await makeManageAdminsHandler(depsB, ["http://localhost:3000"])(
-    makeJsonReq("http://localhost/fn", "POST", "tok-super", payload),
+  const res2a = await makeManageAdminsHandler(deps2a, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
   );
-  assertEquals(resB.status, 500);
-  const bodyB = await resB.json();
-  assertEquals(bodyB.error.code, "STATE_DIVERGED");
-  assertEquals(bodyB.error.state_diverged, true);
-  assertEquals(banCallsB, ["876000h", "none"]);
+  assertEquals(res2a.status, 500);
+  const body2a = await res2a.json();
+  assertEquals(body2a.error.code, "STATE_DIVERGED");
+  assertEquals(body2a.error.state_diverged, true);
+  assertEquals(calls2a, ["rpc:false", "ban:876000h", "rpc:true"]);
 
-  // (c) Normal DB failure with successful rollback -> UPDATE_FAILED without state_diverged
-  let banCallsC: string[] = [];
-  const depsC = createManageAdminsDeps(makeFakeManageAdminsSupabase({
-    async rpcResult() {
-      return { error: { message: "db failure" } };
+  // 2b. GoTrue throws and DB revert throws -> STATE_DIVERGED
+  const calls2b: string[] = [];
+  const deps2b = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(_fnName, params) {
+      calls2b.push(`rpc:${String(params.p_is_active)}`);
+      if (calls2b.length === 1) return { error: null };
+      throw new Error("db revert connection lost");
     },
     async banImpl(_id, { ban_duration }) {
-      banCallsC.push(ban_duration);
+      calls2b.push(`ban:${ban_duration}`);
+      throw new Error("gotrue network drop");
+    },
+  }));
+  const res2b = await makeManageAdminsHandler(deps2b, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(res2b.status, 500);
+  const body2b = await res2b.json();
+  assertEquals(body2b.error.code, "STATE_DIVERGED");
+  assertEquals(body2b.error.state_diverged, true);
+  assertEquals(calls2b, ["rpc:false", "ban:876000h", "rpc:true"]);
+
+  // 3. DB mutation fails first -> GoTrue is never called -> UPDATE_FAILED
+  const calls3: string[] = [];
+  const deps3 = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(_fnName, params) {
+      calls3.push(`rpc:${String(params.p_is_active)}`);
+      return { error: { message: "db lock error" } };
+    },
+    async banImpl(_id, { ban_duration }) {
+      calls3.push(`ban:${ban_duration}`);
       return { error: null };
     },
   }));
-  const resC = await makeManageAdminsHandler(depsC, ["http://localhost:3000"])(
-    makeJsonReq("http://localhost/fn", "POST", "tok-super", payload),
+  const res3 = await makeManageAdminsHandler(deps3, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
   );
-  assertEquals(resC.status, 500);
-  const bodyC = await resC.json();
-  assertEquals(bodyC.error.code, "UPDATE_FAILED");
-  assertEquals(bodyC.error.state_diverged, undefined);
-  assertEquals(banCallsC, ["876000h", "none"]);
+  assertEquals(res3.status, 500);
+  const body3 = await res3.json();
+  assertEquals(body3.error.code, "UPDATE_FAILED");
+  assertEquals(body3.error.state_diverged, undefined);
+  assertEquals(calls3, ["rpc:false"]);
+
+  // 4. Reactivation success + reactivation failure fallback (inactive -> active)
+  const reactivatePayload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: true };
+  const calls4a: string[] = [];
+  const deps4a = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: false,
+    async rpcResult(_fnName, params) {
+      calls4a.push(`rpc:${String(params.p_is_active)}`);
+      return { error: null };
+    },
+    async banImpl(_id, { ban_duration }) {
+      calls4a.push(`ban:${ban_duration}`);
+      return { error: null };
+    },
+  }));
+  const res4a = await makeManageAdminsHandler(deps4a, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", reactivatePayload),
+  );
+  assertEquals(res4a.status, 200);
+  const body4a = await res4a.json();
+  assertEquals(body4a.updated, true);
+  assertEquals(body4a.is_active, true);
+  assertEquals(calls4a, ["rpc:true", "ban:none"]);
+
+  const calls4b: string[] = [];
+  const deps4b = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: false,
+    async rpcResult(_fnName, params) {
+      calls4b.push(`rpc:${String(params.p_is_active)}`);
+      return { error: null };
+    },
+    async banImpl(_id, { ban_duration }) {
+      calls4b.push(`ban:${ban_duration}`);
+      return { error: { message: "unban failed" } };
+    },
+  }));
+  const res4b = await makeManageAdminsHandler(deps4b, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", reactivatePayload),
+  );
+  assertEquals(res4b.status, 500);
+  const body4b = await res4b.json();
+  assertEquals(body4b.error.code, "UPDATE_FAILED");
+  assertEquals(body4b.error.state_diverged, undefined);
+  assertEquals(calls4b, ["rpc:true", "ban:none", "rpc:false"]);
 });
