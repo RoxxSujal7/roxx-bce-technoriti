@@ -854,22 +854,95 @@ export const competitionImages = {
     chesscom: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=800&q=80"
 };
 
+const DEFAULT_COVER_IMG = "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
+
+export const formatTeamSizeLabel = (comp, fallback = "1–4 Members") => {
+    const min = Number(comp?.min_team_size);
+    const max = Number(comp?.max_team_size);
+    if (!Number.isFinite(min) || !Number.isFinite(max) || min < 1 || max < min) {
+        return fallback;
+    }
+    if (min === max) {
+        return min === 1 ? "1 Member" : `${min} Members`;
+    }
+    return `${min}–${max} Members`;
+};
+
+const staticCompetitionsById = new Map();
+
 // Build eventmap lookup table mapping both numeric IDs and slug keys
 const eventmap = {};
 
 competitionsList.forEach((c) => {
-    c.cover_img = competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
+    c.cover_img = competitionImages[c.id] || DEFAULT_COVER_IMG;
+    staticCompetitionsById.set(c.id, c);
     eventmap[c.numId] = c;
     eventmap[c.id] = c;
 });
 
+/** Merges authoritative Supabase competition rows with bundled fallbacks. */
+export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false } = {}) => {
+    if (!Array.isArray(dbRows) || dbRows.length === 0) {
+        return competitionsList;
+    }
+
+    return [...dbRows]
+        .filter((row) => row && row.id && (includeInactive || row.is_active !== false))
+        .sort((a, b) => Number(a.num_id ?? 9999) - Number(b.num_id ?? 9999))
+        .map((row) => {
+            const base = staticCompetitionsById.get(row.id) || {};
+            const minTeam = Number(row.min_team_size ?? base.min_team_size ?? 1);
+            const maxTeam = Number(row.max_team_size ?? base.max_team_size ?? Math.max(1, minTeam));
+            const desc = typeof row.description === "string" && row.description.trim()
+                ? row.description.trim()
+                : (base.desc || "");
+            const faqQuestions = Array.isArray(row.faq_questions) ? row.faq_questions : (base.faqques || []);
+            const faqAnswers = Array.isArray(row.faq_answers) ? row.faq_answers : (base.faqans || []);
+            const coverImg = (typeof row.cover_img === "string" && row.cover_img.trim())
+                || base.cover_img
+                || competitionImages[row.id]
+                || DEFAULT_COVER_IMG;
+
+            return {
+                ...base,
+                id: row.id,
+                numId: String(row.num_id ?? base.numId ?? ""),
+                num_id: Number(row.num_id ?? base.numId ?? 0),
+                title: row.title || base.title || row.id,
+                category: row.category || base.category || "Competition",
+                category_id: row.category_id || base.category_id || "coding",
+                desc,
+                description: desc,
+                prize_pool: row.prize_pool || base.prize_pool || "₹5,000",
+                first_prize: row.first_prize ?? base.first_prize ?? "",
+                second_prize: row.second_prize ?? base.second_prize ?? "",
+                third_prize: row.third_prize ?? base.third_prize ?? "",
+                min_team_size: minTeam,
+                max_team_size: maxTeam,
+                team_size: formatTeamSizeLabel({ min_team_size: minTeam, max_team_size: maxTeam }, base.team_size),
+                event_date: row.event_date || base.event_date || "January 2027",
+                event_time: row.event_time || base.event_time || "09:00 AM",
+                venue: row.venue || base.venue || "BCE Bhagalpur",
+                coordinator: row.coordinator ?? base.coordinator ?? "",
+                coordinator_phone: row.coordinator_phone ?? base.coordinator_phone ?? "",
+                cover_img: coverImg,
+                imgsrc: base.imgsrc || "/rect55.png",
+                faqques: faqQuestions,
+                faqans: faqAnswers,
+                fee_type: row.fee_type || base.fee_type || "per_member",
+                fee_inr: Number(row.fee_inr ?? base.fee_inr ?? 0),
+                is_active: row.is_active !== false,
+            };
+        });
+};
+
 /** Formats competition list for CurvedLensCarousel */
 export const getLensSlides = (list = competitionsList) => {
     return list.map((c) => {
-        const baseImg = c.cover_img || competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
+        const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
         return {
             title: c.title,
-            kicker: c.category.toUpperCase(),
+            kicker: (c.category || "COMPETITION").toUpperCase(),
             caption: `${c.prize_pool || "₹5,000"} Prize Pool • ${c.venue || "BCE Bhagalpur"}`,
             image: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
             alt: c.title,
@@ -881,7 +954,7 @@ export const getLensSlides = (list = competitionsList) => {
 /** Formats competition list for HaloReel */
 export const getHaloReelItems = (list = competitionsList) => {
     return list.map((c) => {
-        const baseImg = c.cover_img || competitionImages[c.id];
+        const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
         return {
             src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=400&fm=webp&q=75") : baseImg,
             title: c.title,
@@ -897,7 +970,7 @@ export const getHaloReelItems = (list = competitionsList) => {
 /** Formats competition list for CinematicList */
 export const getCinematicItems = (list = competitionsList) => {
     return list.map((c, idx) => {
-        const baseImg = c.cover_img || competitionImages[c.id] || "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
+        const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
         return {
             id: String(c.numId || idx + 1).padStart(2, "0"),
             title: c.title,

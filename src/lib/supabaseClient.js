@@ -188,3 +188,56 @@ export async function fetchPublicOfficialDocuments() {
     error: null,
   };
 }
+
+const PUBLIC_COMPETITIONS_SELECT =
+  'id,num_id,title,category,category_id,description,fee_type,fee_inr,min_team_size,max_team_size,prize_pool,first_prize,second_prize,third_prize,event_date,event_time,venue,coordinator,coordinator_phone,cover_img,faq_questions,faq_answers,is_active';
+
+/**
+ * Fetches active competitions cleanly for both signed-in and logged-out visitors,
+ * falling back to an anonymous REST query if a stale session JWT causes PostgREST rejection.
+ */
+export async function fetchPublicCompetitionsCatalog() {
+  if (!isSupabaseConfigured || !supabase) {
+    return { data: [], error: null };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('competitions')
+      .select(PUBLIC_COMPETITIONS_SELECT)
+      .eq('is_active', true)
+      .order('num_id', { ascending: true });
+
+    if (!error && Array.isArray(data)) {
+      return { data, error: null };
+    }
+  } catch {
+    // Fall through to anonymous REST fallback below
+  }
+
+  const restUrl =
+    `${supabaseUrl}/rest/v1/competitions` +
+    `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
+    `&is_active=eq.true&order=num_id.asc`;
+
+  const response = await fetch(restUrl, {
+    method: 'GET',
+    headers: {
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${supabaseAnonKey}`,
+    },
+  });
+
+  if (!response.ok) {
+    return {
+      data: [],
+      error: new Error(`Failed to fetch public competitions (${response.status})`),
+    };
+  }
+
+  const rows = await response.json();
+  return {
+    data: Array.isArray(rows) ? rows : [],
+    error: null,
+  };
+}

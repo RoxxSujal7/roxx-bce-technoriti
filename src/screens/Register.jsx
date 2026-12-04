@@ -6,7 +6,7 @@ import { ChevronLeft, ChevronRight, Check, Loader2, LogIn, Plus, X, Printer } fr
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
-import { competitionsList, groupCompetitionsByCategory } from '../content/events';
+import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
 import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
 import { cn } from '../lib/utils';
 import {
@@ -22,7 +22,13 @@ import {
 } from '../components/ui/questionnaire';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { callEdgeFunction, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
+import {
+  callEdgeFunction,
+  fetchPublicCompetitionsCatalog,
+  isSupabaseConfigured,
+  supabase,
+  UPI_CONFIG,
+} from '../lib/supabaseClient';
 import './Register.scss';
 
 function parseTeamRange(comp) {
@@ -32,15 +38,6 @@ function parseTeamRange(comp) {
   }
   const nums = String(comp.team_size || '1-4').match(/\d+/g)?.map(Number) || [1, 4];
   return { min: nums[0], max: nums.length > 1 ? nums[1] : nums[0] };
-}
-
-function formatTeamSizeLabel(comp, fallbackLabel) {
-  if (typeof comp?.min_team_size === 'number' && typeof comp?.max_team_size === 'number') {
-    if (comp.min_team_size === 1 && comp.max_team_size === 1) return 'Solo';
-    if (comp.min_team_size === comp.max_team_size) return `${comp.min_team_size} Members`;
-    return `${comp.min_team_size}-${comp.max_team_size} Members`;
-  }
-  return fallbackLabel || '';
 }
 
 const VALID_ACCOM_PLANS = new Set(['none', 'lodging', 'mess', 'both']);
@@ -136,7 +133,7 @@ const Register = () => {
     if (!isSupabaseConfigured || !supabase) return;
     let mounted = true;
     Promise.all([
-      supabase.from('competitions').select('id, title, fee_type, fee_inr, min_team_size, max_team_size, prize_pool, venue, is_active').eq('is_active', true).order('num_id', { ascending: true }),
+      fetchPublicCompetitionsCatalog(),
       supabase.from('accommodation_plans').select('id, price_per_person_inr, is_active').eq('is_active', true),
       supabase.from('pricing_settings').select('first_team_fee_inr, repeat_team_fee_inr').eq('id', 'default').maybeSingle(),
     ]).then(([cRes, aRes, pRes]) => {
@@ -151,21 +148,7 @@ const Register = () => {
         });
       }
       if (Array.isArray(cRes.data) && cRes.data.length > 0) {
-        const dbById = new Map(cRes.data.map((r) => [r.id, r]));
-        const nextCatalog = competitionsList
-          .filter((c) => dbById.has(c.id))
-          .map((c) => {
-            const db = dbById.get(c.id);
-            return {
-              ...c,
-              title: db.title || c.title,
-              team_size: formatTeamSizeLabel(db, c.team_size),
-              min_team_size: db.min_team_size,
-              max_team_size: db.max_team_size,
-              prize_pool: db.prize_pool || c.prize_pool,
-              venue: db.venue || c.venue,
-            };
-          });
+        const nextCatalog = mergeCompetitionsWithDb(cRes.data);
         setCatalog(nextCatalog);
         const activeIds = new Set(nextCatalog.map((c) => c.id));
         setFormData((prev) => {

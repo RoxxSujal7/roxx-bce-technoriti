@@ -9,12 +9,14 @@ import {
     getLensSlides,
     getCinematicItems,
     groupCompetitionsByCategory,
+    mergeCompetitionsWithDb,
 } from "../content/events";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
+import { fetchPublicCompetitionsCatalog } from "../lib/supabaseClient";
 import './Events.scss';
 
 const CurvedLensCarousel = lazy(() => import("../components/CurvedLensCarousel"));
@@ -26,6 +28,7 @@ const CATEGORIES = [
 
 function Events() {
     const { isLight } = useTheme();
+    const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
     const [selectedCategory, setSelectedCategory] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -34,23 +37,38 @@ function Events() {
     const [selectedCompId, setSelectedCompId] = useState(null);
 
     useEffect(() => {
+        let mounted = true;
+        fetchPublicCompetitionsCatalog()
+            .then(({ data }) => {
+                if (!mounted || !Array.isArray(data) || data.length === 0) return;
+                setLiveCompetitions(mergeCompetitionsWithDb(data));
+            })
+            .catch(() => {});
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
+    useEffect(() => {
         const timer = setTimeout(() => setDebouncedQuery(searchQuery), 160);
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
     const filteredCompetitions = useMemo(() => {
         const q = debouncedQuery.trim().toLowerCase();
-        return competitionsList.filter((comp) => {
+        return liveCompetitions.filter((comp) => {
             const matchesCategory =
                 selectedCategory === "all" || comp.category_id === selectedCategory;
             const matchesSearch =
                 q === "" ||
-                comp.title.toLowerCase().includes(q) ||
-                comp.desc.toLowerCase().includes(q) ||
-                comp.category.toLowerCase().includes(q);
+                (comp.title || "").toLowerCase().includes(q) ||
+                (comp.desc || "").toLowerCase().includes(q) ||
+                (comp.category || "").toLowerCase().includes(q) ||
+                (comp.venue || "").toLowerCase().includes(q) ||
+                (comp.coordinator || "").toLowerCase().includes(q);
             return matchesCategory && matchesSearch;
         });
-    }, [selectedCategory, debouncedQuery]);
+    }, [liveCompetitions, selectedCategory, debouncedQuery]);
 
     const groupedCompetitions = useMemo(() => {
         return groupCompetitionsByCategory(filteredCompetitions);
@@ -132,8 +150,8 @@ function Events() {
                     {CATEGORIES.map((cat) => {
                         const count =
                             cat.id === "all"
-                                ? competitionsList.length
-                                : competitionsList.filter((c) => c.category_id === cat.id).length;
+                                ? liveCompetitions.length
+                                : liveCompetitions.filter((c) => c.category_id === cat.id).length;
                         return (
                             <button
                                 key={cat.id}
@@ -149,7 +167,7 @@ function Events() {
                 </div>
 
                 <div className="events-count-badge" aria-live="polite">
-                    Showing {filteredCompetitions.length} of {competitionsList.length} Competitions
+                    Showing {filteredCompetitions.length} of {liveCompetitions.length} Competitions
                     {viewMode === "cinematic" && (
                         <span className="cinematic-view-hint" style={{ color: "var(--site-accent-bright, #e879f9)", fontWeight: 600 }}> • Expandable Rows • Hover / Tap to preview</span>
                     )}
@@ -232,7 +250,7 @@ function Events() {
                                             </button>
                                         </div>
                                         <div className="selected-event-card-wrap">
-                                            <EventCard eventid={groupSelectedComp.id} key={groupSelectedComp.id} />
+                                            <EventCard eventid={groupSelectedComp.id} competition={groupSelectedComp} key={groupSelectedComp.id} />
                                         </div>
                                     </div>
                                 )}
@@ -291,7 +309,7 @@ function Events() {
                                 </div>
                             </div>
                             <div className="carousel-active-card-wrap">
-                                <EventCard eventid={currentComp.id} key={currentComp.id} />
+                                <EventCard eventid={currentComp.id} competition={currentComp} key={currentComp.id} />
                             </div>
                         </Container>
                     )}

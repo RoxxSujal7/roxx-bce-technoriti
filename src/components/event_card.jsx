@@ -69,7 +69,7 @@ const getCategoryIconSvg = (categoryId) => {
 function EventCard(props) {
     const navigate = useNavigate();
     const [pricing, setPricing] = useState({ first: 250, repeat: 100 });
-    const mp = eventmap[props.eventid] || eventmap["1"];
+    const mp = props.competition || eventmap[props.eventid] || eventmap["1"];
 
     useEffect(() => {
         if (!isSupabaseConfigured || !supabase) return;
@@ -112,6 +112,16 @@ function EventCard(props) {
         navigate(`/register?arena=${encodeURIComponent(mp.id)}`);
     };
 
+    const prizeBreakdown = [
+        mp.first_prize ? `1st: ${mp.first_prize}` : null,
+        mp.second_prize ? `2nd: ${mp.second_prize}` : null,
+        mp.third_prize ? `3rd: ${mp.third_prize}` : null,
+    ].filter(Boolean).join(" | ");
+
+    const venueTiming = [mp.venue || "BCE Bhagalpur", mp.event_date, mp.event_time]
+        .filter(Boolean)
+        .join(" • ");
+
     return (
         <div className="EventCard container">
             <div className="row align-items-center">
@@ -142,7 +152,10 @@ function EventCard(props) {
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Prize Pool</div>
-                                    <div className="meta-val prize-highlight">{mp.prize_pool || "₹5,000"} <span className="meta-sub-note">(1st: {mp.first_prize} | 2nd: {mp.second_prize})</span></div>
+                                    <div className="meta-val prize-highlight">
+                                        {mp.prize_pool || "₹5,000"}{" "}
+                                        {prizeBreakdown ? <span className="meta-sub-note">({prizeBreakdown})</span> : null}
+                                    </div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
@@ -154,13 +167,16 @@ function EventCard(props) {
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Venue & Timing</div>
-                                    <div className="meta-val">{mp.venue || "BCE Bhagalpur"} • {mp.event_time}</div>
+                                    <div className="meta-val">{venueTiming}</div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Student Coordinators</div>
-                                    <div className="meta-val">{mp.coordinator} <span className="meta-sub-note">({mp.coordinator_phone})</span></div>
+                                    <div className="meta-val">
+                                        {mp.coordinator || "TBA"}{" "}
+                                        {mp.coordinator_phone ? <span className="meta-sub-note">({mp.coordinator_phone})</span> : null}
+                                    </div>
                                 </div>
                             </Col>
                         </Row>

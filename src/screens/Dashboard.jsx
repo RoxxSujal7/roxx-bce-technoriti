@@ -7,9 +7,9 @@ import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { competitionsList, groupCompetitionsByCategory } from '../content/events';
+import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
 import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
-import { callEdgeFunction, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
+import { callEdgeFunction, fetchPublicCompetitionsCatalog, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
 import './Register.scss';
 
 function parseTeamRange(comp) {
@@ -198,23 +198,12 @@ const Dashboard = () => {
     if (!isSupabaseConfigured || !supabase) return;
     let mounted = true;
     Promise.all([
-      supabase.from('competitions').select('id, title, fee_type, fee_inr, min_team_size, max_team_size, is_active').eq('is_active', true).order('num_id', { ascending: true }),
+      fetchPublicCompetitionsCatalog(),
       supabase.from('accommodation_plans').select('id, price_per_person_inr, is_active').eq('is_active', true),
     ]).then(([cRes, aRes]) => {
       if (!mounted) return;
       if (Array.isArray(cRes.data) && cRes.data.length > 0) {
-        const dbById = new Map(cRes.data.map((r) => [r.id, r]));
-        const nextCatalog = competitionsList
-          .filter((c) => dbById.has(c.id))
-          .map((c) => {
-            const db = dbById.get(c.id);
-            return {
-              ...c,
-              title: db.title || c.title,
-              min_team_size: db.min_team_size,
-              max_team_size: db.max_team_size,
-            };
-          });
+        const nextCatalog = mergeCompetitionsWithDb(cRes.data);
         if (nextCatalog.length > 0) {
           setCatalog(nextCatalog);
         }
