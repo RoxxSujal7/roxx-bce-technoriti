@@ -302,96 +302,49 @@ html.site-theme-light .title_background {
 }
 
 .title_background.has-custom-hero-video {
-    .hero-video-stack {
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        right: 0;
-        width: 64%;
-        display: flex;
-        justify-content: flex-end;
-        align-items: center;
-        -webkit-mask-image: none;
-        mask-image: none;
-
-        @media (max-width: 991px) {
-            width: 62%;
-        }
-
-        @media (max-width: 767px) {
-            position: relative;
-            inset: auto;
-            width: 100%;
-            height: auto;
-            aspect-ratio: 1080 / 1236;
-            max-height: 70svh;
-            display: block;
-            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 82%, transparent 100%);
-            mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 82%, transparent 100%);
-        }
+    &::before {
+        background-image:
+            linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0.85) 8%, rgba(0, 0, 0, 0.28) 22%, rgba(0, 0, 0, 0) 34%),
+            linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.22) 10%, rgba(0, 0, 0, 0) 22%);
     }
 
-    .hero-bg-feather-box {
-        position: relative;
-        height: 100%;
-        width: auto;
-        max-width: 100%;
-        aspect-ratio: 1080 / 1236;
-        overflow: hidden;
-        -webkit-mask-image:
-            linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.42) 14%, #000 34%, #000 93%, transparent 100%),
-            linear-gradient(to bottom, transparent 0%, #000 10%, #000 88%, transparent 100%);
-        -webkit-mask-composite: source-in;
-        mask-image:
-            linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.42) 14%, #000 34%, #000 93%, transparent 100%),
-            linear-gradient(to bottom, transparent 0%, #000 10%, #000 88%, transparent 100%);
-        mask-composite: intersect;
+    &::after {
+        background-image:
+            linear-gradient(to top, #faf8fc 0%, rgba(250, 248, 252, 0.94) 8%, rgba(250, 248, 252, 0.4) 22%, rgba(250, 248, 252, 0) 36%),
+            linear-gradient(to bottom, #faf8fc 0%, rgba(250, 248, 252, 0.9) 8%, rgba(250, 248, 252, 0.35) 18%, rgba(250, 248, 252, 0) 30%);
+    }
+
+    .hero-video-stack {
+        width: min(56%, 720px);
+        right: max(0px, calc(50% - 720px));
+        -webkit-mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.45) 16%, #000 34%, #000 94%, transparent 100%);
+        mask-image: linear-gradient(to right, transparent 0%, rgba(0, 0, 0, 0.45) 16%, #000 34%, #000 94%, transparent 100%);
+
+        @media (max-width: 991px) {
+            width: min(58%, 620px);
+            right: 0;
+        }
 
         @media (max-width: 767px) {
             width: 100%;
-            height: 100%;
-            aspect-ratio: auto;
-            -webkit-mask-image: none;
-            mask-image: none;
+            right: auto;
+            aspect-ratio: 720 / 824;
+            max-height: 62svh;
+            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 82%, transparent 100%);
+            mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 82%, transparent 100%);
         }
     }
 
     .hero-bg-video--custom {
         object-fit: cover;
-        object-position: center center;
+        object-position: 50% 30%;
         opacity: 1;
     }
 }
 
 html.site-theme-light .title_background.has-custom-hero-video .hero-bg-video--custom {
-    opacity: 0.9;
-    filter: brightness(1.04) contrast(0.98) saturate(1.04);
-}
-
-.hero-bg-audio-btn {
-    position: absolute;
-    right: clamp(16px, 3vw, 32px);
-    bottom: clamp(16px, 3vh, 28px);
-    z-index: 4;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 9999px;
-    background: rgba(12, 11, 16, 0.72);
-    backdrop-filter: blur(8px);
-    border: 1px solid rgba(255, 255, 255, 0.22);
-    color: #ffffff;
-    cursor: pointer;
-    transition: background-color 180ms ease, border-color 180ms ease;
-
-    &:hover,
-    &:focus-visible {
-        background: rgba(190, 0, 215, 0.8);
-        border-color: rgba(232, 121, 249, 0.85);
-        outline: none;
-    }
+    opacity: 0.94;
+    filter: brightness(1.03) contrast(0.99) saturate(1.03);
 }
 
 .title_background.hero-stage-waiting {

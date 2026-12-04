@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import './Title_Jumbotron.scss';
-import { ArrowDownCircle, Volume2, VolumeX } from 'lucide-react';
+import { ArrowDownCircle } from 'lucide-react';
 import { useMotion } from '../context/MotionContext';
 import { useTheme } from '../context/ThemeContext';
 
@@ -39,7 +39,6 @@ const Title_Jumbotron = (props) => {
     const lightVideoRef = useRef(null);
     const customVideoRef = useRef(null);
     const hasMountedRef = useRef(false);
-    const [customMuted, setCustomMuted] = useState(true);
     const heroVideo = props.heroVideo;
     const hasCustomVideo = Boolean(heroVideo?.mp4);
     const saveData =
@@ -113,18 +112,6 @@ const Title_Jumbotron = (props) => {
         };
     }, [isLight, saveData, hasCustomVideo]);
 
-    const toggleCustomAudio = () => {
-        const videoEl = customVideoRef.current;
-        const nextMuted = !customMuted;
-        if (videoEl) {
-            videoEl.muted = nextMuted;
-            if (!nextMuted) {
-                safePlay(videoEl);
-            }
-        }
-        setCustomMuted(nextMuted);
-    };
-
     const slideDown = () => {
         window.scrollTo({
             top: window.innerHeight / 2,
@@ -139,24 +126,22 @@ const Title_Jumbotron = (props) => {
             : 'hero-stage-waiting';
 
     return <div className={`container-fluid title_background ${heroStageClass}${hasCustomVideo ? ' has-custom-hero-video' : ''}`}>
-        <div ref={stackRef} className="hero-video-stack" aria-hidden={!hasCustomVideo}>
+        <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
             {hasCustomVideo ? (
-                <div className="hero-bg-feather-box">
-                    <video
-                        ref={customVideoRef}
-                        className="hero-bg-video hero-bg-video--custom is-active"
-                        poster={heroVideo.poster}
-                        autoPlay={!saveData}
-                        loop
-                        muted={customMuted}
-                        playsInline
-                        preload={saveData ? 'none' : 'auto'}
-                        aria-label={heroVideo.label || 'Campus aerial video'}
-                        disablePictureInPicture
-                    >
-                        <source src={heroVideo.mp4} type="video/mp4" />
-                    </video>
-                </div>
+                <video
+                    ref={customVideoRef}
+                    className="hero-bg-video hero-bg-video--custom is-active"
+                    poster={heroVideo.poster}
+                    autoPlay={!saveData}
+                    loop
+                    muted
+                    playsInline
+                    preload={saveData ? 'none' : 'auto'}
+                    aria-hidden="true"
+                    disablePictureInPicture
+                >
+                    <source src={heroVideo.mp4} type="video/mp4" />
+                </video>
             ) : (
                 <>
                     <video
@@ -191,21 +176,6 @@ const Title_Jumbotron = (props) => {
                 </>
             )}
         </div>
-        {hasCustomVideo && (
-            <button
-                type="button"
-                className="hero-bg-audio-btn"
-                onClick={toggleCustomAudio}
-                aria-label={customMuted ? 'Unmute campus video' : 'Mute campus video'}
-                title={customMuted ? 'Unmute video' : 'Mute video'}
-            >
-                {customMuted ? (
-                    <VolumeX className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                    <Volume2 className="h-4 w-4" aria-hidden="true" />
-                )}
-            </button>
-        )}
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">
                 <div className="empty_space_title">
