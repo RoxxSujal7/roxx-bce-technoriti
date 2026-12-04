@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import "./event_card.scss";
 import { useNavigate } from "react-router-dom";
 import OneFaqQuestion from "./One_faq_question";
 import eventmap from "../content/events";
 import { Row, Col } from "react-bootstrap";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
+import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 
 const getCategoryIconSvg = (categoryId) => {
     switch (categoryId) {
@@ -43,6 +45,15 @@ const getCategoryIconSvg = (categoryId) => {
                     <line x1="8" y1="16" x2="16" y2="16" />
                 </svg>
             );
+        case "cultural":
+            return (
+                <svg viewBox="0 0 24 24" fill="none" stroke="#fbbf24" strokeWidth="1.8" className="sideimg-icon">
+                    <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" strokeLinecap="round" />
+                    <line x1="12" y1="19" x2="12" y2="22" strokeLinecap="round" />
+                    <line x1="8" y1="22" x2="16" y2="22" strokeLinecap="round" />
+                </svg>
+            );
         case "quizzes":
         default:
             return (
@@ -57,7 +68,30 @@ const getCategoryIconSvg = (categoryId) => {
 
 function EventCard(props) {
     const navigate = useNavigate();
-    const mp = eventmap[props.eventid] || eventmap["1"];
+    const [pricing, setPricing] = useState({ first: 250, repeat: 100 });
+    const mp = props.competition || eventmap[props.eventid] || eventmap["1"];
+
+    useEffect(() => {
+        if (!isSupabaseConfigured || !supabase) return;
+        let mounted = true;
+        supabase
+            .from("pricing_settings")
+            .select("first_team_fee_inr, repeat_team_fee_inr")
+            .eq("id", "default")
+            .maybeSingle()
+            .then(({ data }) => {
+                if (!mounted || !data) return;
+                setPricing({
+                    first: Number(data.first_team_fee_inr ?? 250),
+                    repeat: Number(data.repeat_team_fee_inr ?? 100),
+                });
+            })
+            .catch(() => {});
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
     if (!mp) return null;
 
     const faqitems = [];
@@ -77,6 +111,16 @@ function EventCard(props) {
     const handleRegisterClick = () => {
         navigate(`/register?arena=${encodeURIComponent(mp.id)}`);
     };
+
+    const prizeBreakdown = [
+        mp.first_prize ? `1st: ${mp.first_prize}` : null,
+        mp.second_prize ? `2nd: ${mp.second_prize}` : null,
+        mp.third_prize ? `3rd: ${mp.third_prize}` : null,
+    ].filter(Boolean).join(" | ");
+
+    const venueTiming = [mp.venue || "BCE Bhagalpur", mp.event_date, mp.event_time]
+        .filter(Boolean)
+        .join(" • ");
 
     return (
         <div className="EventCard container">
@@ -108,25 +152,31 @@ function EventCard(props) {
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Prize Pool</div>
-                                    <div className="meta-val prize-highlight">{mp.prize_pool || "₹5,000"} <span className="meta-sub-note">(1st: {mp.first_prize} | 2nd: {mp.second_prize})</span></div>
+                                    <div className="meta-val prize-highlight">
+                                        {mp.prize_pool || "₹5,000"}{" "}
+                                        {prizeBreakdown ? <span className="meta-sub-note">({prizeBreakdown})</span> : null}
+                                    </div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
-                                    <div className="meta-label">Team & Registration Fee</div>
-                                    <div className="meta-val">{mp.team_size || "1–4 Members"} • <span className="meta-fee-highlight">{mp.fee || "₹50/member"}</span></div>
+                                    <div className="meta-label">Team &amp; Registration Pass</div>
+                                    <div className="meta-val">{mp.team_size || "1–4 Members"} • <span className="meta-fee-highlight">₹{pricing.first} (1st) · ₹{pricing.repeat} (repeat)</span></div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Venue & Timing</div>
-                                    <div className="meta-val">{mp.venue || "BCE Bhagalpur"} • {mp.event_time}</div>
+                                    <div className="meta-val">{venueTiming}</div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Student Coordinators</div>
-                                    <div className="meta-val">{mp.coordinator} <span className="meta-sub-note">({mp.coordinator_phone})</span></div>
+                                    <div className="meta-val">
+                                        {mp.coordinator || "TBA"}{" "}
+                                        {mp.coordinator_phone ? <span className="meta-sub-note">({mp.coordinator_phone})</span> : null}
+                                    </div>
                                 </div>
                             </Col>
                         </Row>

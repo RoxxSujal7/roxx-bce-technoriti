@@ -35,7 +35,7 @@ Deno.serve((req) => {
         }
         if (q.search) {
           query = query.or(
-            `full_name.ilike.%${q.search}%,pass_code.ilike.%${q.search}%,phone.ilike.%${q.search}%,college.ilike.%${q.search}%,roll_number.ilike.%${q.search}%`,
+            `full_name.ilike.%${q.search}%,pass_code.ilike.%${q.search}%,team_name.ilike.%${q.search}%,phone.ilike.%${q.search}%,college.ilike.%${q.search}%,roll_number.ilike.%${q.search}%`,
           );
         }
         return query;
@@ -91,7 +91,7 @@ Deno.serve((req) => {
           `
           id, registration_id, user_id, full_name, roll_number, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at,
           profile:profiles!registration_members_user_id_fkey(email, phone, college),
-          registration:registrations(id, pass_code, primary_arena_id, full_name)
+          registration:registrations(id, pass_code, team_name, primary_arena_id, full_name)
         `,
         )
         .order("submitted_at", { ascending: false, nullsFirst: false })

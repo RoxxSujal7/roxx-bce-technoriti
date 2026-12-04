@@ -40,6 +40,10 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
     const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
     const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti 2026 BCE").trim() || "Technoriti 2026 BCE";
     const joinedRegistrations = result.joinedRegistrations ?? [];
+    const paidStatuses = new Set(["PENDING_VERIFICATION", "VERIFIED"]);
+    const paidTeamCount =
+      result.registrations.filter((r) => paidStatuses.has(String(r.status ?? ""))).length +
+      joinedRegistrations.filter((r) => paidStatuses.has(String(r.member_payment_status ?? ""))).length;
 
     return jsonResponse(
       {
@@ -48,7 +52,7 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
         joined_registrations: joinedRegistrations,
         coordinator_assignments: result.coordinatorAssignments,
         pricing_settings: result.pricingSettings ?? null,
-        user_team_count: result.registrations.length + joinedRegistrations.length,
+        user_team_count: paidTeamCount,
         upi_config: {
           configured: Boolean(upiVpa),
           vpa: upiVpa || null,

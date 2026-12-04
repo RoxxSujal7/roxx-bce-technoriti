@@ -37,7 +37,10 @@ const Title_Jumbotron = (props) => {
     const stackRef = useRef(null);
     const darkVideoRef = useRef(null);
     const lightVideoRef = useRef(null);
+    const customVideoRef = useRef(null);
     const hasMountedRef = useRef(false);
+    const heroVideo = props.heroVideo;
+    const hasCustomVideo = Boolean(heroVideo?.mp4);
     const saveData =
         typeof navigator !== 'undefined' &&
         Boolean(navigator.connection && navigator.connection.saveData);
@@ -46,8 +49,9 @@ const Title_Jumbotron = (props) => {
         const stack = stackRef.current;
         const darkVideo = darkVideoRef.current;
         const lightVideo = lightVideoRef.current;
-        const activeVideo = isLight ? lightVideo : darkVideo;
-        const inactiveVideo = isLight ? darkVideo : lightVideo;
+        const customVideo = customVideoRef.current;
+        const activeVideo = hasCustomVideo ? customVideo : (isLight ? lightVideo : darkVideo);
+        const inactiveVideo = hasCustomVideo ? null : (isLight ? darkVideo : lightVideo);
 
         const prefersReduced =
             typeof window !== 'undefined' &&
@@ -57,6 +61,7 @@ const Title_Jumbotron = (props) => {
         if (prefersReduced || saveData) {
             safePause(darkVideo);
             safePause(lightVideo);
+            safePause(customVideo);
             return undefined;
         }
 
@@ -71,14 +76,17 @@ const Title_Jumbotron = (props) => {
             } else {
                 safePause(darkVideo);
                 safePause(lightVideo);
+                safePause(customVideo);
             }
         };
 
         if (hasMountedRef.current) {
             syncPlayback(true);
-            pauseTimer = window.setTimeout(() => {
-                safePause(inactiveVideo);
-            }, 580);
+            if (inactiveVideo) {
+                pauseTimer = window.setTimeout(() => {
+                    safePause(inactiveVideo);
+                }, 580);
+            }
         } else {
             hasMountedRef.current = true;
         }
@@ -102,7 +110,7 @@ const Title_Jumbotron = (props) => {
             io?.disconnect();
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [isLight, saveData]);
+    }, [isLight, saveData, hasCustomVideo]);
 
     const slideDown = () => {
         window.scrollTo({
@@ -117,37 +125,56 @@ const Title_Jumbotron = (props) => {
             ? 'hero-stage-entering'
             : 'hero-stage-waiting';
 
-    return <div className={`container-fluid title_background ${heroStageClass}`}>
+    return <div className={`container-fluid title_background ${heroStageClass}${hasCustomVideo ? ' has-custom-hero-video' : ''}`}>
         <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
-            <video
-                ref={darkVideoRef}
-                className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
-                poster={DARK_POSTER}
-                autoPlay={!saveData && !isLight}
-                loop
-                muted
-                playsInline
-                preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
-                aria-hidden="true"
-                disablePictureInPicture
-            >
-                <source src={DARK_WEBM} type="video/webm" />
-                <source src={DARK_MP4} type="video/mp4" />
-            </video>
-            <video
-                ref={lightVideoRef}
-                className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
-                poster={LIGHT_POSTER}
-                autoPlay={!saveData && isLight}
-                loop
-                muted
-                playsInline
-                preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
-                aria-hidden="true"
-                disablePictureInPicture
-            >
-                <source src={LIGHT_MP4} type="video/mp4" />
-            </video>
+            {hasCustomVideo ? (
+                <video
+                    ref={customVideoRef}
+                    className="hero-bg-video hero-bg-video--custom is-active"
+                    poster={heroVideo.poster}
+                    autoPlay={!saveData}
+                    loop
+                    muted
+                    playsInline
+                    preload={saveData ? 'none' : 'auto'}
+                    aria-hidden="true"
+                    disablePictureInPicture
+                >
+                    <source src={heroVideo.mp4} type="video/mp4" />
+                </video>
+            ) : (
+                <>
+                    <video
+                        ref={darkVideoRef}
+                        className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
+                        poster={DARK_POSTER}
+                        autoPlay={!saveData && !isLight}
+                        loop
+                        muted
+                        playsInline
+                        preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
+                        aria-hidden="true"
+                        disablePictureInPicture
+                    >
+                        <source src={DARK_WEBM} type="video/webm" />
+                        <source src={DARK_MP4} type="video/mp4" />
+                    </video>
+                    <video
+                        ref={lightVideoRef}
+                        className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
+                        poster={LIGHT_POSTER}
+                        autoPlay={!saveData && isLight}
+                        loop
+                        muted
+                        playsInline
+                        preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
+                        aria-hidden="true"
+                        disablePictureInPicture
+                    >
+                        <source src={LIGHT_MP4} type="video/mp4" />
+                    </video>
+                </>
+            )}
         </div>
         <div className="row title_tex">
             <div className="col-12 col-md-10 col-lg-8">

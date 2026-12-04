@@ -118,7 +118,11 @@ beforeAll(() => {
 });
 
 describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () => {
-  const fillDelegateStepAndAdvance = async ({ fullName = 'Test User', rollNumber = '24103123001' } = {}) => {
+  const fillDelegateStepAndAdvance = async ({
+    fullName = 'Test User',
+    rollNumber = '24103123001',
+    teamName = 'Team Phoenix',
+  } = {}) => {
     fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: fullName } });
     fireEvent.change(screen.getByPlaceholderText(/24103123001/i), { target: { value: rollNumber } });
     fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
@@ -126,6 +130,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/02 \/\/ Arena Selection/i);
+    if (teamName !== '') {
+      fireEvent.change(screen.getByLabelText(/Team Name \*/i), { target: { value: teamName } });
+    }
   };
 
   afterEach(() => {
@@ -220,13 +227,13 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     await fillDelegateStepAndAdvance();
 
-    // Dynamic team size range respects Nukkad (6-15) rules
-    fireEvent.change(screen.getByDisplayValue(/RoboWar/i), { target: { value: 'nukkad' } });
+    // Dynamic team size range respects Nukkad Natak (6-20) rules
+    fireEvent.change(screen.getByDisplayValue(/The Limited-AI Hackathon/i), { target: { value: 'nukkad' } });
     const teamSelect = screen.getByDisplayValue(/6 Members/i);
     expect(teamSelect).toBeInTheDocument();
 
-    // Switch back to RoboWar & advance to Step 3 -> Step 4
-    fireEvent.change(screen.getByDisplayValue(/Nukkad/i), { target: { value: 'robowar' } });
+    // Switch back to Hackathon & advance to Step 3 -> Step 4
+    fireEvent.change(screen.getByDisplayValue(/Nukkad Natak/i), { target: { value: 'hackathon' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
@@ -241,6 +248,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     // Verify zero client price / role tampering fields sent in create-registration
     const regCall = callEdgeSpy.mock.calls.find(([name]) => name === 'create-registration');
     expect(regCall).toBeDefined();
+    expect(regCall[1].body.team_name).toBe('Team Phoenix');
     expect(regCall[1].body).not.toHaveProperty('totalPayable');
     expect(regCall[1].body).not.toHaveProperty('computed_total_inr');
     expect(regCall[1].body).not.toHaveProperty('role');
@@ -1368,10 +1376,27 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
 
     fireEvent.click(await screen.findByRole('button', { name: /Competitions & Tariffs/i }));
+
+    // Global Registration & Team Pass Pricing editor (Super Admin)
+    fireEvent.change(await screen.findByLabelText(/First Pass Fee \(INR\)/i), { target: { value: '300' } });
+    fireEvent.change(screen.getByLabelText(/Repeat Pass Fee \(INR\)/i), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Pass Pricing/i }));
+
+    expect(await screen.findByText(/Updated global pass pricing \(1st Pass: ₹300, Repeat Pass: ₹120\)/i)).toBeInTheDocument();
+    expect(edgeSpy).toHaveBeenCalledWith('manage-competitions', {
+      method: 'PATCH',
+      body: {
+        target: 'pricing_settings',
+        first_team_fee_inr: 300,
+        repeat_team_fee_inr: 120,
+      },
+    });
+
+    // Competition editor sends only changed fields and omits per-competition fee inputs
     fireEvent.click(await screen.findByRole('button', { name: /Edit RoboWar/i }));
 
     fireEvent.change(await screen.findByLabelText(/^Venue$/i), { target: { value: 'Central Ground' } });
-    fireEvent.change(screen.getByLabelText(/Fee \(INR\)/i), { target: { value: '100' } });
+    expect(screen.queryByLabelText(/^Fee \(INR\)$/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Save Competition/i }));
 
     expect(await screen.findByText(/Saved details for RoboWar/i)).toBeInTheDocument();
@@ -1380,10 +1405,6 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       body: {
         id: 'robowar',
         venue: 'Central Ground',
-        event_date: 'December 2026',
-        event_time: '10:00 AM',
-        fee_inr: 100,
-        fee_type: 'per_member',
       },
     });
     expect(screen.queryByRole('button', { name: /Save Competition/i })).not.toBeInTheDocument();
@@ -1505,5 +1526,253 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(await screen.findByText('TR26-UNCONF01')).toBeInTheDocument();
     expect(screen.queryByAltText('UPI Payment QR Code')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /SUBMIT UTR FOR VERIFICATION/i })).toBeDisabled();
+  });
+
+  test('Admin (non-super_admin) can edit all event fields including prizes, team limits, coordinators, and FAQs', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'admin-jwt', user: { id: 'admin-1', email: 'admin@bce.ac.in' } },
+      user: { id: 'admin-1', email: 'admin@bce.ac.in' },
+      profile: { id: 'admin-1', role: 'admin', email: 'admin@bce.ac.in', full_name: 'Event Admin', is_active: true },
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: 'aal2', nextLevel: 'aal2' },
+      mfaFactors: [{ id: 'factor-1', friendly_name: 'Authenticator', factor_type: 'totp', status: 'verified' }],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName, opts) => {
+      if (fnName === 'get-admin-registrations') {
+        return {
+          registrations: [],
+          pagination: { page: 1, limit: 20, total: 0, total_pages: 1 },
+          summary: { total_registrations: 0 },
+          analytics: { timezone: 'Asia/Kolkata', kpis: {}, trends: [], competitions_overview: [] },
+          audit_logs: [],
+          audit_pagination: { page: 1, limit: 30, total: 0, total_pages: 1 },
+        };
+      }
+      if (fnName === 'manage-competitions') {
+        if (opts?.method === 'PATCH') return { ok: true };
+        return {
+          competitions: [
+            {
+              id: 'hurdlemania',
+              num_id: 7,
+              title: 'Hurdle-Mania',
+              category: 'Robotics & Hardware',
+              category_id: 'robotics',
+              description: 'Original rover obstacle description.',
+              min_team_size: 2,
+              max_team_size: 4,
+              prize_pool: '₹5,000',
+              first_prize: '₹3,000',
+              second_prize: '₹2,000',
+              third_prize: 'Certificate of Excellence',
+              venue: 'Central Courtyard Track, BCE Bhagalpur',
+              event_date: 'January 2027',
+              event_time: '12:00 PM',
+              coordinator: 'Ashish Kumar / Suraj Kumar',
+              coordinator_phone: '7903456789 / 9876543210',
+              cover_img: 'https://example.com/hurdle.jpg',
+              faq_questions: ['Old Question?'],
+              faq_answers: ['Old Answer.'],
+              is_active: true,
+            },
+          ],
+          accommodation_plans: [],
+          pricing_settings: { id: 'default', first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Admin />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Competitions & Tariffs/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Edit Hurdle-Mania/i }));
+
+    fireEvent.change(await screen.findByLabelText(/^Title$/i), { target: { value: 'Hurdle-Mania Pro' } });
+    fireEvent.change(screen.getByLabelText(/^Description$/i), { target: { value: 'Updated obstacle challenge rules and terrain specs.' } });
+    fireEvent.change(screen.getByLabelText(/^Total Prize Pool$/i), { target: { value: '₹10,000' } });
+    fireEvent.change(screen.getByLabelText(/^1st Prize$/i), { target: { value: '₹6,000' } });
+    fireEvent.change(screen.getByLabelText(/^2nd Prize$/i), { target: { value: '₹3,000' } });
+    fireEvent.change(screen.getByLabelText(/^3rd Prize \/ Recognition$/i), { target: { value: '₹1,000' } });
+    fireEvent.change(screen.getByLabelText(/^Min Team Size$/i), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/^Max Team Size$/i), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText(/^Coordinator Name\(s\)$/i), { target: { value: 'Ravi Kumar' } });
+    fireEvent.change(screen.getByLabelText(/^Coordinator Phone\(s\)$/i), { target: { value: '9876501234' } });
+    fireEvent.change(screen.getByLabelText(/^Question$/i), { target: { value: 'What is the weight cap?' } });
+    fireEvent.change(screen.getByLabelText(/^Answer \/ Rule Details$/i), { target: { value: 'Maximum 4 kg weight.' } });
+
+    expect(screen.queryByLabelText(/^Fee \(INR\)$/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save Competition/i }));
+
+    expect(await screen.findByText(/Saved details for Hurdle-Mania Pro/i)).toBeInTheDocument();
+    expect(edgeSpy).toHaveBeenCalledWith('manage-competitions', {
+      method: 'PATCH',
+      body: {
+        id: 'hurdlemania',
+        title: 'Hurdle-Mania Pro',
+        description: 'Updated obstacle challenge rules and terrain specs.',
+        min_team_size: 1,
+        max_team_size: 5,
+        prize_pool: '₹10,000',
+        first_prize: '₹6,000',
+        second_prize: '₹3,000',
+        third_prize: '₹1,000',
+        coordinator: 'Ravi Kumar',
+        coordinator_phone: '9876501234',
+        faq_questions: ['What is the weight cap?'],
+        faq_answers: ['Maximum 4 kg weight.'],
+      },
+    });
+  });
+
+  test('Events catalog exposes all 26 official Technoriti competitions across the 5 categories', () => {
+    const { competitionsList } = require('./content/events');
+    expect(competitionsList).toHaveLength(26);
+    const titles = new Set(competitionsList.map((c) => c.title));
+    [
+      'The Limited-AI Hackathon',
+      'Code Chaos',
+      'The Coding Quiz Challenge',
+      'Cybersecurity Capture The Flag (CTF)',
+      'The RC Plane Challenge',
+      'The MAZE SOLVER',
+      'Hurdle-Mania',
+      'Line Follower Robo-Race',
+      'Circuit Innovators Challenge',
+      'MATLAB Challenge',
+      'RoboSoccer — Robotics Football',
+      'Robo Sumo Tournament — Heavy Robotics / Combat',
+      'BRIDGE IT — Load Bearing Challenge',
+      'BUILD IT — Tower Challenge',
+      'SEISMIC SURVIVOR — Earthquake-Proof Building',
+      'GEO-STRUCT: Disaster & Plate Dynamics',
+      'RC Thrust Challenge — Aerospace / Propulsion',
+      'SolidWorks Design Challenge — CAD / Mechanical Design',
+      'Quiz Competition',
+      'Debate Competition',
+      'Nukkad Natak',
+      'Singing',
+      'Dancing',
+      'FreeFire E-Sports',
+      'BGMI E-Sports',
+      'Chess.com E-Sports',
+    ].forEach((expectedTitle) => {
+      expect(titles.has(expectedTitle)).toBe(true);
+    });
+  });
+
+  test('Events page visibly renders all 5 category pills and category section headers', () => {
+    const Events = require('./screens/Events').default;
+    render(
+      <MemoryRouter>
+        <Events />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('button', { name: /All Competitions \(26\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /01 · CODING & CYBERSECURITY \(4\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /02 · ROBOTICS & HARDWARE \(8\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /03 · DESIGN, CIVIL & MECHANICAL \(6\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /04 · CULTURAL & LITERARY ARENA \(5\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /05 · ESPORTS & GAMING \(3\)/i })).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { name: /Coding & Cybersecurity/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Robotics & Hardware/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Design, Civil & Mechanical/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Cultural & Literary Arena/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Esports & Gaming/i })).toBeInTheDocument();
+  });
+
+  test('Dashboard Edit Registration checks unique team name per event and shows Not Available when already taken', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-team-1', email: 'leader@bce.ac.in' } },
+      user: { id: 'u-team-1', email: 'leader@bce.ac.in' },
+      profile: {
+        id: 'u-team-1',
+        role: 'participant',
+        email: 'leader@bce.ac.in',
+        full_name: 'Team Leader',
+        roll_number: '24103123010',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockImplementation(async (name) => {
+      if (String(name).toLowerCase() === 'existing squad') {
+        return { available: false, conflicting_competition_ids: ['hackathon'] };
+      }
+      return { available: true, conflicting_competition_ids: [] };
+    });
+
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [
+        {
+          id: 'reg-team-1',
+          pass_code: 'TR27-TEAM0001',
+          full_name: 'Team Leader',
+          roll_number: '24103123010',
+          phone: '9876543210',
+          college: 'Bhagalpur College of Engineering, Bhagalpur',
+          branch: 'CSE',
+          team_name: 'Alpha Squad',
+          primary_arena_id: 'hackathon',
+          primary_competition: { title: 'The Limited-AI Hackathon' },
+          team_size: 2,
+          accommodation_id: 'none',
+          computed_total_inr: 250,
+          status: 'PENDING_PAYMENT',
+          arenas: [{ competition_id: 'hackathon', is_primary: true }],
+          payments: [],
+        },
+      ],
+      upi_config: { vpa: 'bcebhagalpur@upi', payee_name: 'Technoriti 2027 BCE' },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Team: Alpha Squad/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Edit Registration/i }));
+
+    const teamInput = await screen.findByLabelText(/Team Name \*/i);
+    expect(teamInput).toHaveValue('Alpha Squad');
+
+    fireEvent.change(teamInput, { target: { value: 'Existing Squad' } });
+
+    await waitFor(() => {
+      expect(screen.getByText(/Not Available — already taken in The Limited-AI Hackathon/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeDisabled();
+
+    fireEvent.change(teamInput, { target: { value: 'Fresh Phoenix' } });
+    await waitFor(() => {
+      expect(screen.getByText(/Team name available for selected event/i)).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /Save Changes/i })).toBeEnabled();
   });
 });

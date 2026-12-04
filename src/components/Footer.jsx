@@ -79,7 +79,7 @@ const Footer = () => {
             <ul className="footer-links-list">
               <li><Link to="/" onClick={() => handleFooterNavClick("/")}>Home</Link></li>
               <li><Link to="/about" {...prefetchProps("/about")} onClick={() => handleFooterNavClick("/about")}>About Technoriti</Link></li>
-              <li><Link to="/events" {...prefetchProps("/events")} onClick={() => handleFooterNavClick("/events")}>29 Competition Arenas</Link></li>
+              <li><Link to="/events" {...prefetchProps("/events")} onClick={() => handleFooterNavClick("/events")}>26 Competition Arenas</Link></li>
               <li><Link to="/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleFooterNavClick("/accommodation")}>Campus Accommodation</Link></li>
               <li><Link to="/sponsors" {...prefetchProps("/sponsors")} onClick={() => handleFooterNavClick("/sponsors")}>Sponsors & Partners</Link></li>
               <li><Link to="/team" {...prefetchProps("/team")} onClick={() => handleFooterNavClick("/team")}>Steering Committee</Link></li>

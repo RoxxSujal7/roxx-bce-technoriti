@@ -72,6 +72,11 @@ const Accommodation = () => {
         bigHeader="CAMPUS"
         bigHeaderCaps="STAY"
         subtitle="HOSTEL RESIDENCE & CAMPUS HOSPITALITY • BCE BHAGALPUR"
+        heroVideo={{
+          mp4: '/campus-stay-video.mp4',
+          poster: '/campus-stay-poster.webp',
+          label: 'BCE Bhagalpur Campus & Hostels',
+        }}
       />
 
       <ThemedGravityStars count={180}>

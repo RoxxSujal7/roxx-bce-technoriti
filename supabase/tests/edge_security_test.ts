@@ -132,6 +132,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Phoenix",
       primary_arena_id: "robowar",
       team_size: 1,
       accommodation_id: "both",
@@ -148,6 +149,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Phoenix",
       primary_arena_id: "robowar",
       team_size: 1,
       accommodation_id: "both",
@@ -164,6 +166,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Nukkad",
       primary_arena_id: "nukkad",
       team_size: 1,
       accommodation_id: "none",
@@ -179,12 +182,29 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Coerce",
       primary_arena_id: "robowar",
       team_size: "",
       accommodation_id: "none",
     }),
   );
   assertEquals(coerceTeamRes.status, 400);
+
+  // Missing or single-char team_name rejected with 400
+  const missingTeamRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Sujal",
+      roll_number: "24103",
+      phone: "9876543210",
+      college: "BCE",
+      branch: "CSE",
+      team_name: "A",
+      primary_arena_id: "robowar",
+      team_size: 1,
+      accommodation_id: "none",
+    }),
+  );
+  assertEquals(missingTeamRes.status, 400);
 
   // Valid creation succeeds even if email fails
   const okRes = await handler(
@@ -194,6 +214,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
       phone: "9876543210",
       college: "BCE",
       branch: "CSE",
+      team_name: "Team Alpha",
       primary_arena_id: "robowar",
       team_size: 1,
       accommodation_id: "both",
@@ -441,6 +462,31 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
   // Ordinary admin cannot alter fees or accommodation tariffs
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { id: "robowar", fee_inr: 1 }))).status, 403);
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "accommodation", id: "both", price_per_person_inr: 1 }))).status, 403);
+  // Ordinary admin CAN edit all non-fee event details (title, prizes, team size, coordinators, FAQs)
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+      id: "hurdlemania",
+      title: "Hurdle-Mania Pro",
+      category_id: "robotics",
+      category: "Robotics & Hardware",
+      description: "Updated rover challenge rules and arena specs.",
+      min_team_size: 1,
+      max_team_size: 5,
+      prize_pool: "₹10,000",
+      first_prize: "₹6,000",
+      second_prize: "₹3,000",
+      third_prize: "₹1,000",
+      coordinator: "Ravi Kumar",
+      coordinator_phone: "9876501234",
+      cover_img: "https://example.com/hurdle.jpg",
+      faq_questions: ["Weight limit?"],
+      faq_answers: ["Up to 4 kg."],
+    }))).status,
+    200,
+  );
+  // Reject invalid team bounds or mismatched FAQ lengths
+  assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { id: "hurdlemania", min_team_size: 5, max_team_size: 2 }))).status, 400);
+  assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { id: "hurdlemania", faq_questions: ["Q1"], faq_answers: [] }))).status, 400);
   // Strict int rejects empty string coercion to 0
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", { id: "robowar", fee_inr: "" }))).status, 400);
   // Super admin can update tariff
@@ -876,4 +922,97 @@ Deno.test("authenticateRequest returns 503 on auth backend failure and atomic ma
   );
   const coordErrRes = await failingCoordHandler(makeJsonReq("http://localhost/fn", "GET", "tok-coord"));
   assertEquals(coordErrRes.status, 500);
+});
+
+Deno.test("manage-competitions enforces super_admin on pricing_settings and get-my-registrations counts only paid/submitted passes", async () => {
+  const { makeGetMyRegistrationsHandler } = await import("../functions/get-my-registrations/handler.ts");
+
+  const compHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return {
+          competitions: [],
+          accommodationPlans: [],
+          pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          error: null,
+        };
+      },
+      async updateCompetition(id, updates) {
+        return { data: { id, ...updates }, error: null, audited: true };
+      },
+      async updateAccommodationPlan(id, updates) {
+        return { data: { id, ...updates }, error: null, audited: true };
+      },
+      async updatePricingSettings(firstTeamFeeInr, repeatTeamFeeInr) {
+        return {
+          data: { id: "default", first_team_fee_inr: firstTeamFeeInr, repeat_team_fee_inr: repeatTeamFeeInr },
+          error: null,
+          audited: true,
+        };
+      },
+      async writeAuditLog() {},
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Ordinary admin cannot alter global pass pricing
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+      target: "pricing_settings",
+      first_team_fee_inr: 250,
+      repeat_team_fee_inr: 100,
+    }))).status,
+    403,
+  );
+  // Strict int validation rejects non-integer fees
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", {
+      target: "pricing_settings",
+      first_team_fee_inr: "250",
+      repeat_team_fee_inr: 100,
+    }))).status,
+    400,
+  );
+  // Super admin can update global pass pricing
+  const okPricing = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", {
+    target: "pricing_settings",
+    first_team_fee_inr: 300,
+    repeat_team_fee_inr: 120,
+  }));
+  assertEquals(okPricing.status, 200);
+  const pricingBody = await okPricing.json();
+  assertEquals(pricingBody.pricing_settings.first_team_fee_inr, 300);
+  assertEquals(pricingBody.pricing_settings.repeat_team_fee_inr, 120);
+
+  // get-my-registrations only counts PENDING_VERIFICATION / VERIFIED toward user_team_count
+  const myHandler = makeGetMyRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async fetchUserDashboard() {
+        return {
+          profile: { id: ACTORS["tok-participant"].id, role: "participant" },
+          registrations: [
+            { id: "r1", status: "PENDING_PAYMENT" },
+            { id: "r2", status: "REJECTED" },
+            { id: "r3", status: "PENDING_VERIFICATION" },
+          ],
+          joinedRegistrations: [
+            { id: "r4", member_payment_status: "PENDING_PAYMENT" },
+            { id: "r5", member_payment_status: "VERIFIED" },
+          ],
+          coordinatorAssignments: [],
+          pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          error: null,
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  const myRes = await myHandler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"));
+  assertEquals(myRes.status, 200);
+  const myJson = await myRes.json();
+  assertEquals(myJson.user_team_count, 2);
 });

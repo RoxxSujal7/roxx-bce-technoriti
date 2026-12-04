@@ -3,27 +3,32 @@ import { Link } from "react-router-dom";
 import TitleJumbotron from "../components/Title_Jumbotron";
 import { events_page_subtitle } from '../content/subtitle_texts';
 import EventCard from "../components/event_card";
-import { competitionsList, getLensSlides, getCinematicItems } from "../content/events";
+import {
+    EVENT_CATEGORIES,
+    competitionsList,
+    getLensSlides,
+    getCinematicItems,
+    groupCompetitionsByCategory,
+    mergeCompetitionsWithDb,
+} from "../content/events";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
+import { fetchPublicCompetitionsCatalog } from "../lib/supabaseClient";
 import './Events.scss';
 
 const CurvedLensCarousel = lazy(() => import("../components/CurvedLensCarousel"));
 
 const CATEGORIES = [
-    { id: "all", label: "All Competitions" },
-    { id: "robotics", label: "Robotics & Hardware" },
-    { id: "coding", label: "Coding & Cyber" },
-    { id: "gaming", label: "Esports & Gaming" },
-    { id: "design", label: "Design & Civil" },
-    { id: "quizzes", label: "Quizzes & Literary" },
+    { id: "all", code: null, label: "All Competitions" },
+    ...EVENT_CATEGORIES,
 ];
 
 function Events() {
     const { isLight } = useTheme();
+    const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
     const [selectedCategory, setSelectedCategory] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -32,26 +37,41 @@ function Events() {
     const [selectedCompId, setSelectedCompId] = useState(null);
 
     useEffect(() => {
+        let mounted = true;
+        fetchPublicCompetitionsCatalog()
+            .then(({ data }) => {
+                if (!mounted || !Array.isArray(data) || data.length === 0) return;
+                setLiveCompetitions(mergeCompetitionsWithDb(data));
+            })
+            .catch(() => {});
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
+    useEffect(() => {
         const timer = setTimeout(() => setDebouncedQuery(searchQuery), 160);
         return () => clearTimeout(timer);
     }, [searchQuery]);
 
     const filteredCompetitions = useMemo(() => {
         const q = debouncedQuery.trim().toLowerCase();
-        return competitionsList.filter((comp) => {
+        return liveCompetitions.filter((comp) => {
             const matchesCategory =
                 selectedCategory === "all" || comp.category_id === selectedCategory;
             const matchesSearch =
                 q === "" ||
-                comp.title.toLowerCase().includes(q) ||
-                comp.desc.toLowerCase().includes(q) ||
-                comp.category.toLowerCase().includes(q);
+                (comp.title || "").toLowerCase().includes(q) ||
+                (comp.desc || "").toLowerCase().includes(q) ||
+                (comp.category || "").toLowerCase().includes(q) ||
+                (comp.venue || "").toLowerCase().includes(q) ||
+                (comp.coordinator || "").toLowerCase().includes(q);
             return matchesCategory && matchesSearch;
         });
-    }, [selectedCategory, debouncedQuery]);
+    }, [liveCompetitions, selectedCategory, debouncedQuery]);
 
-    const cinematicItems = useMemo(() => {
-        return getCinematicItems(filteredCompetitions);
+    const groupedCompetitions = useMemo(() => {
+        return groupCompetitionsByCategory(filteredCompetitions);
     }, [filteredCompetitions]);
 
     const lensSlides = useMemo(() => {
@@ -118,7 +138,7 @@ function Events() {
                 <div className="search-input-wrap mb-4">
                     <input
                         type="text"
-                        placeholder="Search 29 competitions (e.g. RoboWar, Hackathon, AutoCAD, Quiz)..."
+                        placeholder="Search 26 competitions (e.g. Hackathon, Robo Sumo, Bridge It, BGMI)..."
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         aria-label="Search competitions"
@@ -130,8 +150,8 @@ function Events() {
                     {CATEGORIES.map((cat) => {
                         const count =
                             cat.id === "all"
-                                ? competitionsList.length
-                                : competitionsList.filter((c) => c.category_id === cat.id).length;
+                                ? liveCompetitions.length
+                                : liveCompetitions.filter((c) => c.category_id === cat.id).length;
                         return (
                             <button
                                 key={cat.id}
@@ -140,14 +160,14 @@ function Events() {
                                 className={`filter-pill ${selectedCategory === cat.id ? "active" : ""}`}
                                 onClick={() => setSelectedCategory(cat.id)}
                             >
-                                {cat.label} ({count})
+                                {cat.code ? `${cat.code} · ${cat.label.toUpperCase()}` : cat.label} ({count})
                             </button>
                         );
                     })}
                 </div>
 
                 <div className="events-count-badge" aria-live="polite">
-                    Showing {filteredCompetitions.length} of {competitionsList.length} Technical Competitions
+                    Showing {filteredCompetitions.length} of {liveCompetitions.length} Competitions
                     {viewMode === "cinematic" && (
                         <span className="cinematic-view-hint" style={{ color: "var(--site-accent-bright, #e879f9)", fontWeight: 600 }}> • Expandable Rows • Hover / Tap to preview</span>
                     )}
@@ -172,50 +192,71 @@ function Events() {
                     </ButtonWithIcon>
                 </Container>
             ) : viewMode === "cinematic" ? (
-                /* CINEMATIC LIST VIEW (Authoritative Daiwiik Harihar component) */
+                /* CINEMATIC LIST VIEW GROUPED BY CATEGORY */
                 <Container className="cinematic-view-container pb-5">
-                    <CinematicList
-                        items={cinematicItems}
-                        selectedId={selectedCompId}
-                        onItemSelect={(item) =>
-                            setSelectedCompId((prev) => (prev === item.rawId ? null : item.rawId))
-                        }
-                    />
-
-                    {/* Selected Competition Detail Drawer / Card */}
-                    {selectedComp && (
-                        <div className="cinematic-selected-detail mt-5">
-                            <div
-                                className="d-flex justify-content-between align-items-center mb-4 flex-wrap"
-                                style={{
-                                    borderBottom: "1px solid var(--site-border, rgba(255,255,255,0.15))",
-                                    paddingBottom: "1rem"
-                                }}
+                    {groupedCompetitions.map((group) => {
+                        const groupItems = getCinematicItems(group.items);
+                        const groupSelectedComp = selectedComp && selectedComp.category_id === group.id
+                            ? selectedComp
+                            : null;
+                        return (
+                            <section
+                                key={group.id}
+                                className="events-category-section mb-5"
+                                aria-labelledby={`cat-heading-${group.id}`}
                             >
-                                <div>
-                                    <span style={{ color: "var(--site-cyan, #00ffff)", fontSize: "0.85rem", letterSpacing: "1.5px", textTransform: "uppercase", fontWeight: 700 }}>
-                                        Selected Competition • Full Rules & Registration
+                                <div className="events-category-header d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                                    <div className="d-flex align-items-center gap-3">
+                                        <span className="events-category-code">{group.code}</span>
+                                        <h2 id={`cat-heading-${group.id}`} className="events-category-title m-0">
+                                            {group.label}
+                                        </h2>
+                                    </div>
+                                    <span className="events-category-count">
+                                        {group.items.length} {group.items.length === 1 ? "Event" : "Events"}
                                     </span>
-                                    <h2 style={{ color: "var(--site-fg, #ffffff)", margin: "4px 0 0 0", fontWeight: 800, fontFamily: "'Poppins', sans-serif" }}>
-                                        {selectedComp.title}
-                                    </h2>
                                 </div>
-                                <button
-                                    className="btn btn-sm btn-outline-light mt-2 mt-md-0"
-                                    onClick={() => setSelectedCompId(null)}
-                                    style={{
-                                        borderRadius: "20px",
-                                        padding: "6px 18px",
-                                    }}
-                                >
-                                    ✕ Close Details
-                                </button>
-                            </div>
-                            <div className="selected-event-card-wrap">
-                                <EventCard eventid={selectedComp.id} key={selectedComp.id} />
-                            </div>
-                        </div>
-                    )}
+
+                                <CinematicList
+                                    items={groupItems}
+                                    selectedId={selectedCompId}
+                                    onItemSelect={(item) =>
+                                        setSelectedCompId((prev) => (prev === item.rawId ? null : item.rawId))
+                                    }
+                                />
+
+                                {/* Selected Competition Detail Drawer / Card */}
+                                {groupSelectedComp && (
+                                    <div className="cinematic-selected-detail mt-4">
+                                        <div className="cinematic-selected-header d-flex justify-content-between align-items-center mb-4 flex-wrap">
+                                            <div>
+                                                <span className="cinematic-selected-eyebrow">
+                                                    {group.code} — {group.label} • Full Rules &amp; Registration
+                                                </span>
+                                                <h3 className="cinematic-selected-title">
+                                                    {groupSelectedComp.title}
+                                                </h3>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                className="btn btn-sm btn-outline-light mt-2 mt-md-0"
+                                                onClick={() => setSelectedCompId(null)}
+                                                style={{
+                                                    borderRadius: "20px",
+                                                    padding: "6px 18px",
+                                                }}
+                                            >
+                                                ✕ Close Details
+                                            </button>
+                                        </div>
+                                        <div className="selected-event-card-wrap">
+                                            <EventCard eventid={groupSelectedComp.id} competition={groupSelectedComp} key={groupSelectedComp.id} />
+                                        </div>
+                                    </div>
+                                )}
+                            </section>
+                        );
+                    })}
                 </Container>
             ) : (
                 /* CurvedLensCarousel WebGL View */
@@ -268,7 +309,7 @@ function Events() {
                                 </div>
                             </div>
                             <div className="carousel-active-card-wrap">
-                                <EventCard eventid={currentComp.id} key={currentComp.id} />
+                                <EventCard eventid={currentComp.id} competition={currentComp} key={currentComp.id} />
                             </div>
                         </Container>
                     )}

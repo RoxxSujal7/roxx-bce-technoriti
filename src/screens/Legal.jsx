@@ -21,7 +21,7 @@ const Legal = () => {
             <h2 className="h5 text-purple fw-bold mb-3">01 // Participant Data &amp; Privacy Notice</h2>
             <p className="text-white-75 small mb-2">
               TECHNORITI &apos;27 (Bhagalpur College of Engineering, Sabour, Bhagalpur, Bihar 813210) collects delegate account
-              credentials, college/roll details, contact phone numbers, competition selections, and 12-digit UPI UTR references
+              credentials, college/registration number details, contact phone numbers, competition selections, and 12-digit UPI UTR references
               solely for event registration, pass issuance, on-campus verification, and competition coordination.
             </p>
             <p className="text-white-75 small mb-0">

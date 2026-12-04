@@ -44,6 +44,7 @@ const AUDIT_ACTION_REGEX = /^[A-Z0-9_]{2,40}$/;
 
 const AUDIT_SAFE_DETAIL_KEYS = [
   "pass_code",
+  "team_name",
   "primary_arena_id",
   "team_size",
   "accommodation_id",
@@ -61,7 +62,28 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "venue",
   "event_date",
   "event_time",
+  "title",
+  "category",
+  "category_id",
+  "min_team_size",
+  "max_team_size",
+  "prize_pool",
+  "first_prize",
+  "second_prize",
+  "third_prize",
+  "coordinator",
+  "coordinator_phone",
+  "description",
+  "cover_img",
+  "faq_questions",
+  "faq_answers",
   "price_per_person_inr",
+  "first_team_fee_inr",
+  "repeat_team_fee_inr",
+  "team_entry_fee_snapshot_inr",
+  "prior_paid_count",
+  "before",
+  "after",
 ] as const;
 
 // deno-lint-ignore no-explicit-any
@@ -158,8 +180,9 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
     if (exportCsv) {
       const headers = [
         "Pass Code",
+        "Team Name",
         "Participant Name",
-        "Roll Number",
+        "Registration Number",
         "Phone",
         "College",
         "Branch",
@@ -179,6 +202,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
           const latestPay = payments[0] ?? null;
           return [
             r.pass_code,
+            r.team_name ?? "",
             r.full_name,
             r.roll_number,
             r.phone,

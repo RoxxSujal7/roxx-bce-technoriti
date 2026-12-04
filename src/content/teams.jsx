@@ -148,6 +148,202 @@ export const leadershipSections = [
             },
         ],
     },
+    {
+        id: 'preparation-of-brochure',
+        title: 'Preparation of Brochure',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Mr. Pushpendra Dwivedi',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+            {
+                name: 'Mrs. Baibhav Bishal',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+            {
+                name: 'Mr. Rajkishor',
+                designation: 'Assistant Professor, Civil Engineering',
+            },
+            {
+                name: 'Dr. Poonam Kumari',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+            {
+                name: 'Dr. Aprajita',
+                designation: 'Assistant Professor, Basic Science',
+            },
+        ],
+    },
+    {
+        id: 'publicity-committee',
+        title: 'Publicity Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Prabhakar Kumar',
+                designation: 'Assistant Professor, Civil Engineering',
+            },
+            {
+                name: 'Mr. Raushan Kumar',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Mr. Manoj Kumar',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Mr. Kumar Gaurav',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+        ],
+    },
+    {
+        id: 'hospitality-committee',
+        title: 'Hospitality (Food, Snacks and Accommodation)',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Mr. C.P. Singh',
+                designation: 'Associate Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Mr. Kumar Jyotiraditya',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Ms. Anshulee Patel',
+                designation: 'Assistant Professor, Civil Engineering',
+            },
+            {
+                name: 'Mr. Shailesh Kumar',
+                designation: 'Assistant Professor, Computer Science & Engineering',
+            },
+            {
+                name: 'Mr. Ajnish Kumar Sharma',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+            {
+                name: 'Ms. Nimmi',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+            {
+                name: 'Mr. Sanjay Kumar',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+        ],
+    },
+    {
+        id: 'print-electronic-media-committee',
+        title: 'Print / Electronic Media Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Punam Prabha',
+                designation: 'Assistant Professor, Computer Science & Engineering',
+            },
+            {
+                name: 'Dr. Mukesh Kumar Paswan',
+                designation: 'Assistant Professor, Department of Applied Sciences and Humanities',
+            },
+        ],
+    },
+    {
+        id: 'certificates-awards-mementos-committee',
+        title: 'Certificates, Awards & Mementos Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Ritesh Kumar',
+                designation: 'Assistant Professor, Department of ME',
+            },
+            {
+                name: 'Dr. Subhajit Das',
+                designation: 'Assistant Professor, Basic Science',
+            },
+            {
+                name: 'Dr. Rajesh Kumar',
+                designation: 'Assistant Professor, Basic Science',
+            },
+            {
+                name: 'Md. Arman Ahmad',
+                designation: 'Assistant Professor, Basic Science',
+            },
+            {
+                name: 'Mr. Rohit Kumar',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+        ],
+    },
+    {
+        id: 'sponsorship-industry-collaboration-committee',
+        title: 'Sponsorship and Industry Collaboration Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Prashant Kumar',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+            {
+                name: 'Dr. Bablesh Jha',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+            {
+                name: 'Mr. Diwakar Verma',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+            {
+                name: 'Mr. Bikash Kumar Sah',
+                designation: 'Assistant Professor, Civil Engineering',
+            },
+            {
+                name: 'Dr. Biplab Goswami',
+                designation: 'Assistant Professor, Basic Science',
+            },
+        ],
+    },
+    {
+        id: 'it-av-technical-support-committee',
+        title: 'IT, AV & Technical Support Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Mr. Nikhil Kumar',
+                designation: 'Assistant Professor, Computer Science & Engineering',
+            },
+            {
+                name: 'Mr. Amit Kumar Singh',
+                designation: 'Assistant Professor, Electrical Engineering',
+            },
+        ],
+    },
+    {
+        id: 'registration-help-desk-committee',
+        title: 'Registration & Help Desk Committee',
+        tier: 'grid',
+        members: [
+            {
+                name: 'Dr. Punam Prabha',
+                designation: 'Assistant Professor, Computer Science & Engineering',
+            },
+            {
+                name: 'Dr. Poonam Kumari',
+                designation: 'Assistant Professor, Electronics & Communication Engineering',
+            },
+            {
+                name: 'Mr. Manoj Kumar',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+            {
+                name: 'Dr. Aprajita',
+                designation: 'Assistant Professor, Basic Science',
+            },
+            {
+                name: 'Mr. Raushan Kumar',
+                designation: 'Assistant Professor, Mechanical Engineering',
+            },
+        ],
+    },
 ];
 
 export const digitalVision = {

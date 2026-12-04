@@ -57,7 +57,7 @@ const About = () => {
               </p>
               <div className="d-flex gap-3 flex-wrap">
                 <Link to="/events" className="btn btn-purple px-4 py-2">
-                  Explore 29 Arenas ➔
+                  Explore 26 Arenas ➔
                 </Link>
                 <Link to="/register" className="btn btn-outline-light px-4 py-2">
                   Register for Festival
@@ -76,7 +76,7 @@ const About = () => {
                 </Col>
                 <Col xs={6}>
                   <div className="stat-card p-3 rounded-3">
-                    <h3 className="stat-number">29+</h3>
+                    <h3 className="stat-number">26</h3>
                     <p className="stat-label">Tech Competitions</p>
                   </div>
                 </Col>

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import './App.scss';
 import TitleJumbotron from './components/Title_Jumbotron';
 import SliderSection from './components/slider_section';
@@ -7,14 +7,35 @@ import about_us_text, { about_college_text } from './content/about_us';
 import Faq from './components/Faq';
 import { homepage_subtitle } from './content/subtitle_texts';
 import { HaloReel } from './components/HaloReel';
-import { getHaloReelItems } from './content/events';
+import { competitionsList, getHaloReelItems, mergeCompetitionsWithDb } from './content/events';
+import { fetchPublicCompetitionsCatalog } from './lib/supabaseClient';
 import ButtonWithIcon from './components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
 import bceLogo from './assets/bce-logo.webp';
 
 function HaloFeaturedShowcase() {
-  const haloItems = useMemo(() => getHaloReelItems(), []);
+  const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
+  const haloItems = useMemo(() => getHaloReelItems(liveCompetitions), [liveCompetitions]);
   const [activeArena, setActiveArena] = useState(haloItems[0] || null);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchPublicCompetitionsCatalog()
+      .then(({ data }) => {
+        if (!mounted || !Array.isArray(data) || data.length === 0) return;
+        const merged = mergeCompetitionsWithDb(data);
+        setLiveCompetitions(merged);
+        setActiveArena((prev) => {
+          const items = getHaloReelItems(merged);
+          return items.find((item) => item.id === prev?.id) || items[0] || null;
+        });
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
   const handleActiveArenaChange = useCallback((item) => {
     setActiveArena(item);
   }, []);
@@ -33,7 +54,7 @@ function HaloFeaturedShowcase() {
           </div>
           <div className="mt-3 mt-md-0">
             <ButtonWithIcon to="/events">
-              Explore All 29 Arenas
+              Explore All 26 Arenas
             </ButtonWithIcon>
           </div>
         </div>
@@ -84,7 +105,7 @@ function HaloFeaturedShowcase() {
                     marginTop: "10px",
                   }}
                 >
-                  29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+                  26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
                 </div>
               </div>
             }
@@ -102,7 +123,7 @@ function HaloFeaturedShowcase() {
             {activeArena?.title || "TECHNORITI '27"}
           </h3>
           <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
-            29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+            26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
           </div>
         </div>
       </div>

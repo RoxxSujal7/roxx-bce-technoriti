@@ -374,9 +374,10 @@ export const SidebarMenuButton = React.forwardRef<
       data-active={isActive}
       aria-current={isActive ? "page" : undefined}
       className={cn(
-        "flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm font-medium transition-colors border border-transparent bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
-        isActive &&
-          "bg-sidebar-accent text-sidebar-foreground border-sidebar-primary font-semibold",
+        "flex w-full items-center gap-2.5 overflow-hidden rounded-md px-2.5 py-2 text-left text-sm font-medium transition-colors border bg-transparent text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring",
+        isActive
+          ? "bg-sidebar-accent text-sidebar-accent-foreground border-sidebar-border font-semibold"
+          : "border-transparent",
         className,
       )}
       {...props}

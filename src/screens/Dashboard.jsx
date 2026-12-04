@@ -7,9 +7,16 @@ import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { competitionsList } from '../content/events';
+import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
 import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
-import { callEdgeFunction, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
+import {
+  callEdgeFunction,
+  checkTeamNameAvailability,
+  fetchPublicCompetitionsCatalog,
+  isSupabaseConfigured,
+  supabase,
+  UPI_CONFIG,
+} from '../lib/supabaseClient';
 import './Register.scss';
 
 function parseTeamRange(comp) {
@@ -19,30 +26,6 @@ function parseTeamRange(comp) {
   }
   const nums = String(comp.team_size || '1-4').match(/\d+/g)?.map(Number) || [1, 4];
   return { min: nums[0], max: nums.length > 1 ? nums[1] : nums[0] };
-}
-
-function getArenaCost(comp, teamMembersCount) {
-  if (!comp) return 0;
-  if (typeof comp.fee_inr === 'number') {
-    return comp.fee_type === 'per_team' ? comp.fee_inr : comp.fee_inr * teamMembersCount;
-  }
-  const feeStr = comp.fee || '';
-  if (feeStr.includes('per member') || feeStr.includes('/ member') || feeStr.includes('/ head') || feeStr.includes('/ person')) {
-    const match = feeStr.match(/₹?(\d+)/);
-    return (match ? parseInt(match[1], 10) : 50) * teamMembersCount;
-  }
-  if (feeStr.includes('per team') || feeStr.includes('/ team') || feeStr.includes('per squad') || feeStr.includes('/ squad')) {
-    const match = feeStr.match(/₹?(\d+)/);
-    return match ? parseInt(match[1], 10) : 200;
-  }
-  return 50;
-}
-
-function formatFeeLabel(comp, fallbackFee) {
-  if (typeof comp?.fee_inr === 'number' && comp?.fee_type) {
-    return `₹${comp.fee_inr} / ${comp.fee_type === 'per_team' ? 'team' : 'member'}`;
-  }
-  return fallbackFee || '';
 }
 
 const STATUS_BADGE = {
@@ -121,7 +104,8 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
-    primary_arena_id: competitionsList[0]?.id || 'robowar',
+    team_name: '',
+    primary_arena_id: competitionsList[0]?.id || 'hackathon',
     team_size: 1,
     additional_arena_ids: [],
     accommodation_id: 'none',
@@ -130,6 +114,7 @@ const Dashboard = () => {
   const [editAdditionalSelection, setEditAdditionalSelection] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
+  const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
   const [joiningTeam, setJoiningTeam] = useState(false);
@@ -154,6 +139,48 @@ const Dashboard = () => {
       if (copyTimerRef.current) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!editingReg?.id) {
+      setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+      return;
+    }
+    const cleaned = editForm.team_name.trim().replace(/\s+/g, ' ');
+    if (cleaned.length < 2) {
+      setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+      return;
+    }
+
+    const compIds = Array.from(
+      new Set([editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean))
+    );
+    let cancelled = false;
+    setEditTeamNameCheck({ status: 'checking', conflicts: [] });
+    const timer = window.setTimeout(() => {
+      checkTeamNameAvailability(cleaned, compIds, editingReg.id)
+        .then((res) => {
+          if (cancelled) return;
+          if (res?.available === false) {
+            setEditTeamNameCheck({
+              status: 'taken',
+              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [],
+            });
+          } else {
+            setEditTeamNameCheck({ status: 'available', conflicts: [] });
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+          }
+        });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id, editForm.additional_arena_ids]);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
@@ -222,26 +249,12 @@ const Dashboard = () => {
     if (!isSupabaseConfigured || !supabase) return;
     let mounted = true;
     Promise.all([
-      supabase.from('competitions').select('id, title, fee_type, fee_inr, min_team_size, max_team_size, is_active').eq('is_active', true).order('num_id', { ascending: true }),
+      fetchPublicCompetitionsCatalog(),
       supabase.from('accommodation_plans').select('id, price_per_person_inr, is_active').eq('is_active', true),
     ]).then(([cRes, aRes]) => {
       if (!mounted) return;
       if (Array.isArray(cRes.data) && cRes.data.length > 0) {
-        const dbById = new Map(cRes.data.map((r) => [r.id, r]));
-        const nextCatalog = competitionsList
-          .filter((c) => dbById.has(c.id))
-          .map((c) => {
-            const db = dbById.get(c.id);
-            return {
-              ...c,
-              title: db.title || c.title,
-              fee: formatFeeLabel(db, c.fee),
-              fee_type: db.fee_type,
-              fee_inr: db.fee_inr,
-              min_team_size: db.min_team_size,
-              max_team_size: db.max_team_size,
-            };
-          });
+        const nextCatalog = mergeCompetitionsWithDb(cRes.data);
         if (nextCatalog.length > 0) {
           setCatalog(nextCatalog);
         }
@@ -485,16 +498,11 @@ const Dashboard = () => {
 
   const editPreviewTotal = useMemo(() => {
     const members = Math.min(Math.max(Number(editForm.team_size) || 1, editTeamRange.min), editTeamRange.max);
-    let total = Number(editingReg?.team_entry_fee_snapshot_inr ?? 0) + getArenaCost(editPrimaryComp, members);
-    for (const aId of editForm.additional_arena_ids) {
-      const comp = catalog.find((c) => c.id === aId);
-      if (comp) {
-        total += typeof comp.fee_inr === 'number' ? comp.fee_inr : getArenaCost(comp, 1);
-      }
-    }
-    total += (accomRates[editForm.accommodation_id] ?? 0) * members;
-    return total;
-  }, [editingReg?.team_entry_fee_snapshot_inr, editForm, editPrimaryComp, editTeamRange, catalog, accomRates]);
+    const passFee = userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr;
+    const additionalCost = editForm.additional_arena_ids.length * pricingSettings.repeat_team_fee_inr;
+    const accomCost = (accomRates[editForm.accommodation_id] ?? 0) * members;
+    return passFee + additionalCost + accomCost;
+  }, [userTeamCount, pricingSettings, editForm, editTeamRange, accomRates]);
 
   const openEditModal = (reg) => {
     const additionalIds = Array.isArray(reg.arenas)
@@ -510,7 +518,8 @@ const Dashboard = () => {
       phone: reg.phone || profileForm.phone || '',
       college: collegeVal,
       branch: reg.branch || profileForm.branch || '',
-      primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'robowar',
+      team_name: reg.team_name || '',
+      primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'hackathon',
       team_size: clampedTeam,
       additional_arena_ids: additionalIds.filter((id) => id !== reg.primary_arena_id),
       accommodation_id: reg.accommodation_id || 'none',
@@ -518,6 +527,7 @@ const Dashboard = () => {
     setIsEditOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
     setEditAdditionalSelection('');
     setEditError('');
+    setEditTeamNameCheck({ status: 'idle', conflicts: [] });
     setDashboardNotice('');
     setEditingReg(reg);
   };
@@ -535,6 +545,14 @@ const Dashboard = () => {
       setEditError('Please complete all participant details.');
       return;
     }
+    if (editForm.team_name.trim().length < 2) {
+      setEditError('Please enter a Team Name (at least 2 characters).');
+      return;
+    }
+    if (editTeamNameCheck.status === 'taken') {
+      setEditError('This Team Name is Not Available for one or more of your selected competitions.');
+      return;
+    }
 
     setSavingEdit(true);
     try {
@@ -547,6 +565,7 @@ const Dashboard = () => {
           phone: cleanPhone,
           college: editForm.college.trim(),
           branch: editForm.branch.trim(),
+          team_name: editForm.team_name.trim(),
           primary_arena_id: editForm.primary_arena_id,
           team_size: Number(editForm.team_size),
           additional_arena_ids: editForm.additional_arena_ids,
@@ -624,7 +643,7 @@ const Dashboard = () => {
                     />
                   </Form.Group>
                   <Form.Group controlId="dash-roll-number" className="mb-2">
-                    <Form.Label className="text-white-50 small">Roll Number</Form.Label>
+                    <Form.Label className="text-white-50 small">Registration Number</Form.Label>
                     <Form.Control
                       className="dark-input"
                       value={profileForm.roll_number}
@@ -723,7 +742,7 @@ const Dashboard = () => {
                       </div>
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
                         Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
-                        {' '}(1st team ₹{pricingSettings.first_team_fee_inr} · next teams ₹{pricingSettings.repeat_team_fee_inr})
+                        {' '}(1st pass ₹{pricingSettings.first_team_fee_inr} · after paying ₹{pricingSettings.first_team_fee_inr}: ₹{pricingSettings.repeat_team_fee_inr})
                       </div>
                     </div>
                     <div className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end" style={{ maxWidth: '400px' }}>
@@ -778,6 +797,11 @@ const Dashboard = () => {
                               <span className="text-white fw-bold">
                                 {reg.primary_competition?.title || reg.primary_arena_id}
                               </span>
+                              {reg.team_name && (
+                                <Badge bg="dark" className="border border-secondary text-white-75">
+                                  Team: {reg.team_name}
+                                </Badge>
+                              )}
                             </div>
                             <Badge
                               bg={STATUS_BADGE[reg.status] || 'secondary'}
@@ -912,6 +936,11 @@ const Dashboard = () => {
                               <span className="text-white fw-bold">
                                 {reg.primary_competition?.title || reg.primary_arena_id}
                               </span>
+                              {reg.team_name && (
+                                <Badge bg="dark" className="border border-secondary text-white-75">
+                                  Team: {reg.team_name}
+                                </Badge>
+                              )}
                               <Badge bg="secondary">TEAM MEMBER</Badge>
                             </div>
                             <Badge
@@ -1090,7 +1119,7 @@ const Dashboard = () => {
               </Col>
               <Col md={6}>
                 <Form.Group controlId="edit-reg-roll">
-                  <Form.Label className="small text-white-75">Roll Number *</Form.Label>
+                  <Form.Label className="small text-white-75">Registration Number *</Form.Label>
                   <Form.Control
                     required
                     minLength={2}
@@ -1162,6 +1191,36 @@ const Dashboard = () => {
                   )}
                 </Form.Group>
               </Col>
+              <Col md={12}>
+                <Form.Group controlId="edit-reg-team-name">
+                  <Form.Label className="small text-white-75">Team Name *</Form.Label>
+                  <Form.Control
+                    className="dark-input"
+                    required
+                    minLength={2}
+                    maxLength={80}
+                    placeholder="Enter a unique team name for your selected event(s)"
+                    value={editForm.team_name}
+                    onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
+                  />
+                  <div className="mt-1 small" aria-live="polite">
+                    {editTeamNameCheck.status === 'checking' && (
+                      <span className="text-white-50">Checking team name availability...</span>
+                    )}
+                    {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
+                      <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
+                    )}
+                    {editTeamNameCheck.status === 'taken' && (
+                      <span className="text-danger fw-semibold" role="alert">
+                        ✕ Not Available — already taken in{' '}
+                        {editTeamNameCheck.conflicts
+                          .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                          .join(', ') || 'your selected event'}.
+                      </span>
+                    )}
+                  </div>
+                </Form.Group>
+              </Col>
               <Col md={8}>
                 <Form.Group controlId="edit-reg-primary">
                   <Form.Label className="small text-white-75">Primary Competition *</Form.Label>
@@ -1180,10 +1239,14 @@ const Dashboard = () => {
                       }));
                     }}
                   >
-                    {catalog.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title} ({c.fee} • {c.team_size})
-                      </option>
+                    {groupCompetitionsByCategory(catalog).map((group) => (
+                      <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
+                        {group.items.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} ({c.team_size})
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </Form.Select>
                 </Form.Group>
@@ -1216,13 +1279,17 @@ const Dashboard = () => {
                     onChange={(e) => setEditAdditionalSelection(e.target.value)}
                   >
                     <option value="">Add another competition...</option>
-                    {catalog
-                      .filter((c) => c.id !== editForm.primary_arena_id && !editForm.additional_arena_ids.includes(c.id))
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title} ({c.fee})
-                        </option>
-                      ))}
+                    {groupCompetitionsByCategory(
+                      catalog.filter((c) => c.id !== editForm.primary_arena_id && !editForm.additional_arena_ids.includes(c.id))
+                    ).map((group) => (
+                      <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
+                        {group.items.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} (+₹{pricingSettings.repeat_team_fee_inr})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </Form.Select>
                   <Button
                     type="button"
@@ -1248,7 +1315,7 @@ const Dashboard = () => {
                       const comp = catalog.find((c) => c.id === aId);
                       return (
                         <Badge key={aId} bg="secondary" className="px-3 py-2 d-inline-flex align-items-center gap-2 rounded-pill">
-                          <span>{comp?.title || aId} ({comp?.fee || ''})</span>
+                          <span>{comp?.title || aId} (+₹{pricingSettings.repeat_team_fee_inr})</span>
                           <button
                             type="button"
                             aria-label={`Remove ${comp?.title || aId}`}
@@ -1306,7 +1373,7 @@ const Dashboard = () => {
                 type="submit"
                 variant="purple"
                 className="rounded-pill px-4"
-                disabled={savingEdit}
+                disabled={savingEdit || editTeamNameCheck.status === 'taken' || editTeamNameCheck.status === 'checking'}
               >
                 {savingEdit ? 'Saving...' : 'Save Changes'}
               </Button>

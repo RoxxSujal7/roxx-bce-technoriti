@@ -142,7 +142,7 @@ const Downloads = () => {
                 will be published here shortly. Meanwhile, you can explore competition details on the Events page.
               </p>
               <div className="d-flex justify-content-center gap-3 flex-wrap">
-                <ButtonWithIcon to="/events">Explore 29 Arenas</ButtonWithIcon>
+                <ButtonWithIcon to="/events">Explore 26 Arenas</ButtonWithIcon>
                 <ButtonWithIcon to="/contact">Contact Official Desk</ButtonWithIcon>
               </div>
             </div>
