@@ -470,7 +470,10 @@ export function getRecentAdminActivity(params: {
         actionText = `updated competition "${log.target_id}"`;
         break;
       case "TARIFF_UPDATED":
-        actionText = `updated accommodation tariff "${log.target_id}"`;
+        actionText =
+          log.target_table === "pricing_settings"
+            ? "updated global pass pricing"
+            : `updated accommodation tariff "${log.target_id}"`;
         break;
       case "ROLE_UPDATED":
         actionText = `updated staff role to ${details.new_role || "staff"}`;

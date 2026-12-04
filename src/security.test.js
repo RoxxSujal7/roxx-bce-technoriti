@@ -220,13 +220,13 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     await fillDelegateStepAndAdvance();
 
-    // Dynamic team size range respects Nukkad (6-15) rules
-    fireEvent.change(screen.getByDisplayValue(/RoboWar/i), { target: { value: 'nukkad' } });
+    // Dynamic team size range respects Nukkad Natak (6-20) rules
+    fireEvent.change(screen.getByDisplayValue(/The Limited-AI Hackathon/i), { target: { value: 'nukkad' } });
     const teamSelect = screen.getByDisplayValue(/6 Members/i);
     expect(teamSelect).toBeInTheDocument();
 
-    // Switch back to RoboWar & advance to Step 3 -> Step 4
-    fireEvent.change(screen.getByDisplayValue(/Nukkad/i), { target: { value: 'robowar' } });
+    // Switch back to Hackathon & advance to Step 3 -> Step 4
+    fireEvent.change(screen.getByDisplayValue(/Nukkad Natak/i), { target: { value: 'hackathon' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
@@ -1368,10 +1368,27 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
 
     fireEvent.click(await screen.findByRole('button', { name: /Competitions & Tariffs/i }));
+
+    // Global Registration & Team Pass Pricing editor (Super Admin)
+    fireEvent.change(await screen.findByLabelText(/First Pass Fee \(INR\)/i), { target: { value: '300' } });
+    fireEvent.change(screen.getByLabelText(/Repeat Pass Fee \(INR\)/i), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Pass Pricing/i }));
+
+    expect(await screen.findByText(/Updated global pass pricing \(1st Pass: ₹300, Repeat Pass: ₹120\)/i)).toBeInTheDocument();
+    expect(edgeSpy).toHaveBeenCalledWith('manage-competitions', {
+      method: 'PATCH',
+      body: {
+        target: 'pricing_settings',
+        first_team_fee_inr: 300,
+        repeat_team_fee_inr: 120,
+      },
+    });
+
+    // Competition editor only updates venue & schedule (no individual per-competition fee inputs)
     fireEvent.click(await screen.findByRole('button', { name: /Edit RoboWar/i }));
 
     fireEvent.change(await screen.findByLabelText(/^Venue$/i), { target: { value: 'Central Ground' } });
-    fireEvent.change(screen.getByLabelText(/Fee \(INR\)/i), { target: { value: '100' } });
+    expect(screen.queryByLabelText(/^Fee \(INR\)$/i)).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Save Competition/i }));
 
     expect(await screen.findByText(/Saved details for RoboWar/i)).toBeInTheDocument();
@@ -1382,8 +1399,6 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         venue: 'Central Ground',
         event_date: 'December 2026',
         event_time: '10:00 AM',
-        fee_inr: 100,
-        fee_type: 'per_member',
       },
     });
     expect(screen.queryByRole('button', { name: /Save Competition/i })).not.toBeInTheDocument();
@@ -1505,5 +1520,63 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(await screen.findByText('TR26-UNCONF01')).toBeInTheDocument();
     expect(screen.queryByAltText('UPI Payment QR Code')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /SUBMIT UTR FOR VERIFICATION/i })).toBeDisabled();
+  });
+
+  test('Events catalog exposes all 26 official Technoriti competitions across the 5 categories', () => {
+    const { competitionsList } = require('./content/events');
+    expect(competitionsList).toHaveLength(26);
+    const titles = new Set(competitionsList.map((c) => c.title));
+    [
+      'The Limited-AI Hackathon',
+      'Code Chaos',
+      'The Coding Quiz Challenge',
+      'Cybersecurity Capture The Flag (CTF)',
+      'The RC Plane Challenge',
+      'The MAZE SOLVER',
+      'Hurdle-Mania',
+      'Line Follower Robo-Race',
+      'Circuit Innovators Challenge',
+      'MATLAB Challenge',
+      'RoboSoccer — Robotics Football',
+      'Robo Sumo Tournament — Heavy Robotics / Combat',
+      'BRIDGE IT — Load Bearing Challenge',
+      'BUILD IT — Tower Challenge',
+      'SEISMIC SURVIVOR — Earthquake-Proof Building',
+      'GEO-STRUCT: Disaster & Plate Dynamics',
+      'RC Thrust Challenge — Aerospace / Propulsion',
+      'SolidWorks Design Challenge — CAD / Mechanical Design',
+      'Quiz Competition',
+      'Debate Competition',
+      'Nukkad Natak',
+      'Singing',
+      'Dancing',
+      'FreeFire E-Sports',
+      'BGMI E-Sports',
+      'Chess.com E-Sports',
+    ].forEach((expectedTitle) => {
+      expect(titles.has(expectedTitle)).toBe(true);
+    });
+  });
+
+  test('Events page visibly renders all 5 category pills and category section headers', () => {
+    const Events = require('./screens/Events').default;
+    render(
+      <MemoryRouter>
+        <Events />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('button', { name: /All Competitions \(26\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /01 · CODING & CYBERSECURITY \(4\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /02 · ROBOTICS & HARDWARE \(8\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /03 · DESIGN, CIVIL & MECHANICAL \(6\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /04 · CULTURAL & LITERARY ARENA \(5\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /05 · ESPORTS & GAMING \(3\)/i })).toBeInTheDocument();
+
+    expect(screen.getByRole('heading', { name: /Coding & Cybersecurity/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Robotics & Hardware/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Design, Civil & Mechanical/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Cultural & Literary Arena/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Esports & Gaming/i })).toBeInTheDocument();
   });
 });

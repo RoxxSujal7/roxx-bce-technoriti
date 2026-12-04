@@ -15,7 +15,7 @@ const faqs = [
         id: "03",
         category: "COMPETITIONS",
         question: "What competitions are featured at TECHNORITI '27?",
-        answer: "There are 29 competitions across Robotics & Hardware (RoboWar, RoboSoccer, Dhanush LFR, AquaBot), Coding & Cyber (36-Hour Hackathon, CFET Forensic Hackathon, Competitive Programming), Esports & Gaming, Design & Civil, and Quizzes & Literary."
+        answer: "There are 26 competitions across Coding & Cybersecurity (The Limited-AI Hackathon, Code Chaos, Cybersecurity CTF), Robotics & Hardware (The RC Plane Challenge, The MAZE SOLVER, Line Follower Robo-Race, RoboSoccer, Robo Sumo Tournament), Design, Civil & Mechanical (BRIDGE IT, BUILD IT, SEISMIC SURVIVOR, GEO-STRUCT, SolidWorks), Cultural & Literary Arena (Quiz, Debate, Nukkad Natak, Singing, Dancing), and Esports & Gaming (FreeFire, BGMI, Chess.com)."
     },
     {
         id: "04",

@@ -32,6 +32,21 @@ export interface ManageCompetitionsDeps {
 }
 
 const VALID_ACCOM = new Set(["none", "lodging", "mess", "both"]);
+const VALID_CATEGORY_IDS = new Set(["coding", "robotics", "design", "cultural", "gaming"]);
+
+function cleanOptionalText(value: unknown, maxLen: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim().replace(/\s+/g, " ");
+  if (trimmed.length > maxLen) return null;
+  return trimmed;
+}
+
+function cleanMultilineText(value: unknown, minLen: number, maxLen: number): string | null {
+  if (typeof value !== "string") return null;
+  const normalized = value.replace(/\r\n/g, "\n").trim();
+  if (normalized.length < minLen || normalized.length > maxLen) return null;
+  return normalized;
+}
 
 export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allowedOrigins?: string[]) {
   return createEdgeHandler(["GET", "PATCH"], async (req, corsHeaders) => {
@@ -143,6 +158,69 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
 
     const updates: Record<string, unknown> = {};
     if (typeof body.is_active === "boolean") updates.is_active = body.is_active;
+    if (body.title !== undefined) {
+      const title = cleanText(body.title, 2, 160);
+      if (!title) return errorResponse(400, "VALIDATION_ERROR", "Invalid title (2..160 chars).", corsHeaders);
+      updates.title = title;
+    }
+    if (body.category !== undefined) {
+      const category = cleanText(body.category, 2, 80);
+      if (!category) return errorResponse(400, "VALIDATION_ERROR", "Invalid category (2..80 chars).", corsHeaders);
+      updates.category = category;
+    }
+    if (body.category_id !== undefined) {
+      const catId = typeof body.category_id === "string" ? body.category_id.trim() : "";
+      if (!VALID_CATEGORY_IDS.has(catId)) {
+        return errorResponse(400, "VALIDATION_ERROR", "Invalid category_id.", corsHeaders);
+      }
+      updates.category_id = catId;
+    }
+    if (body.description !== undefined) {
+      const desc = cleanMultilineText(body.description, 5, 3000);
+      if (!desc) return errorResponse(400, "VALIDATION_ERROR", "Invalid description (5..3000 chars).", corsHeaders);
+      updates.description = desc;
+    }
+    if (body.min_team_size !== undefined) {
+      const minSize = parseStrictInt(body.min_team_size, 1, 25);
+      if (minSize === null) {
+        return errorResponse(400, "VALIDATION_ERROR", "min_team_size must be an integer 1..25.", corsHeaders);
+      }
+      updates.min_team_size = minSize;
+    }
+    if (body.max_team_size !== undefined) {
+      const maxSize = parseStrictInt(body.max_team_size, 1, 25);
+      if (maxSize === null) {
+        return errorResponse(400, "VALIDATION_ERROR", "max_team_size must be an integer 1..25.", corsHeaders);
+      }
+      updates.max_team_size = maxSize;
+    }
+    if (
+      typeof updates.min_team_size === "number" &&
+      typeof updates.max_team_size === "number" &&
+      updates.max_team_size < updates.min_team_size
+    ) {
+      return errorResponse(400, "VALIDATION_ERROR", "max_team_size must be >= min_team_size.", corsHeaders);
+    }
+    if (body.prize_pool !== undefined) {
+      const prizePool = cleanText(body.prize_pool, 1, 120);
+      if (!prizePool) return errorResponse(400, "VALIDATION_ERROR", "Invalid prize_pool.", corsHeaders);
+      updates.prize_pool = prizePool;
+    }
+    if (body.first_prize !== undefined) {
+      const firstPrize = cleanOptionalText(body.first_prize, 160);
+      if (firstPrize === null) return errorResponse(400, "VALIDATION_ERROR", "Invalid first_prize.", corsHeaders);
+      updates.first_prize = firstPrize;
+    }
+    if (body.second_prize !== undefined) {
+      const secondPrize = cleanOptionalText(body.second_prize, 160);
+      if (secondPrize === null) return errorResponse(400, "VALIDATION_ERROR", "Invalid second_prize.", corsHeaders);
+      updates.second_prize = secondPrize;
+    }
+    if (body.third_prize !== undefined) {
+      const thirdPrize = cleanOptionalText(body.third_prize, 160);
+      if (thirdPrize === null) return errorResponse(400, "VALIDATION_ERROR", "Invalid third_prize.", corsHeaders);
+      updates.third_prize = thirdPrize;
+    }
     if (body.venue !== undefined) {
       const v = cleanText(body.venue, 2, 160);
       if (!v) return errorResponse(400, "VALIDATION_ERROR", "Invalid venue.", corsHeaders);
@@ -157,6 +235,61 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
       const t = cleanText(body.event_time, 2, 40);
       if (!t) return errorResponse(400, "VALIDATION_ERROR", "Invalid event_time.", corsHeaders);
       updates.event_time = t;
+    }
+    if (body.coordinator !== undefined) {
+      const coord = cleanOptionalText(body.coordinator, 160);
+      if (coord === null) return errorResponse(400, "VALIDATION_ERROR", "Invalid coordinator.", corsHeaders);
+      updates.coordinator = coord;
+    }
+    if (body.coordinator_phone !== undefined) {
+      const coordPhone = cleanOptionalText(body.coordinator_phone, 80);
+      if (coordPhone === null) {
+        return errorResponse(400, "VALIDATION_ERROR", "Invalid coordinator_phone.", corsHeaders);
+      }
+      updates.coordinator_phone = coordPhone;
+    }
+    if (body.cover_img !== undefined) {
+      const img = cleanOptionalText(body.cover_img, 500);
+      if (img === null || (img.length > 0 && !/^(https?:\/\/|\/)/.test(img))) {
+        return errorResponse(
+          400,
+          "VALIDATION_ERROR",
+          "cover_img must be empty or start with http://, https://, or /.",
+          corsHeaders,
+        );
+      }
+      updates.cover_img = img;
+    }
+    if (body.faq_questions !== undefined || body.faq_answers !== undefined) {
+      if (!Array.isArray(body.faq_questions) || !Array.isArray(body.faq_answers)) {
+        return errorResponse(400, "VALIDATION_ERROR", "faq_questions and faq_answers must both be arrays.", corsHeaders);
+      }
+      if (body.faq_questions.length !== body.faq_answers.length || body.faq_questions.length > 15) {
+        return errorResponse(
+          400,
+          "VALIDATION_ERROR",
+          "faq_questions and faq_answers must have equal length (max 15).",
+          corsHeaders,
+        );
+      }
+      const cleanQuestions: string[] = [];
+      const cleanAnswers: string[] = [];
+      for (let i = 0; i < body.faq_questions.length; i++) {
+        const q = cleanText(body.faq_questions[i], 2, 300);
+        const a = cleanMultilineText(body.faq_answers[i], 2, 1500);
+        if (!q || !a) {
+          return errorResponse(
+            400,
+            "VALIDATION_ERROR",
+            `FAQ item ${i + 1} must have non-empty question (2..300 chars) and answer (2..1500 chars).`,
+            corsHeaders,
+          );
+        }
+        cleanQuestions.push(q);
+        cleanAnswers.push(a);
+      }
+      updates.faq_questions = cleanQuestions;
+      updates.faq_answers = cleanAnswers;
     }
 
     // Fee modifications strictly restricted to super_admin

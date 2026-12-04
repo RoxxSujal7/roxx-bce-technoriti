@@ -54,13 +54,13 @@ const SheetContent = React.forwardRef<
     <SheetOverlay />
     <SheetPrimitive.Content
       ref={ref}
-      className={cn(sheetVariants({ side }), className)}
+      className={cn("technoriti-admin-sheet", sheetVariants({ side }), className)}
       {...props}
     >
       {children}
       <SheetPrimitive.Close
         aria-label="Close panel"
-        className="absolute right-4 top-4 rounded-sm opacity-70 ring-offset-background transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
+        className="absolute right-4 top-4 rounded-sm border-0 bg-transparent p-1 text-muted-foreground opacity-75 ring-offset-background transition-opacity hover:text-foreground hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:pointer-events-none"
       >
         <X className="h-4 w-4" aria-hidden="true" />
         <span className="sr-only">Close</span>

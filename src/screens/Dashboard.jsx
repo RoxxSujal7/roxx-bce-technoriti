@@ -7,7 +7,7 @@ import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
-import { competitionsList } from '../content/events';
+import { competitionsList, groupCompetitionsByCategory } from '../content/events';
 import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
 import { callEdgeFunction, isSupabaseConfigured, supabase, UPI_CONFIG } from '../lib/supabaseClient';
 import './Register.scss';
@@ -19,30 +19,6 @@ function parseTeamRange(comp) {
   }
   const nums = String(comp.team_size || '1-4').match(/\d+/g)?.map(Number) || [1, 4];
   return { min: nums[0], max: nums.length > 1 ? nums[1] : nums[0] };
-}
-
-function getArenaCost(comp, teamMembersCount) {
-  if (!comp) return 0;
-  if (typeof comp.fee_inr === 'number') {
-    return comp.fee_type === 'per_team' ? comp.fee_inr : comp.fee_inr * teamMembersCount;
-  }
-  const feeStr = comp.fee || '';
-  if (feeStr.includes('per member') || feeStr.includes('/ member') || feeStr.includes('/ head') || feeStr.includes('/ person')) {
-    const match = feeStr.match(/₹?(\d+)/);
-    return (match ? parseInt(match[1], 10) : 50) * teamMembersCount;
-  }
-  if (feeStr.includes('per team') || feeStr.includes('/ team') || feeStr.includes('per squad') || feeStr.includes('/ squad')) {
-    const match = feeStr.match(/₹?(\d+)/);
-    return match ? parseInt(match[1], 10) : 200;
-  }
-  return 50;
-}
-
-function formatFeeLabel(comp, fallbackFee) {
-  if (typeof comp?.fee_inr === 'number' && comp?.fee_type) {
-    return `₹${comp.fee_inr} / ${comp.fee_type === 'per_team' ? 'team' : 'member'}`;
-  }
-  return fallbackFee || '';
 }
 
 const STATUS_BADGE = {
@@ -121,7 +97,7 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
-    primary_arena_id: competitionsList[0]?.id || 'robowar',
+    primary_arena_id: competitionsList[0]?.id || 'hackathon',
     team_size: 1,
     additional_arena_ids: [],
     accommodation_id: 'none',
@@ -235,9 +211,6 @@ const Dashboard = () => {
             return {
               ...c,
               title: db.title || c.title,
-              fee: formatFeeLabel(db, c.fee),
-              fee_type: db.fee_type,
-              fee_inr: db.fee_inr,
               min_team_size: db.min_team_size,
               max_team_size: db.max_team_size,
             };
@@ -485,16 +458,11 @@ const Dashboard = () => {
 
   const editPreviewTotal = useMemo(() => {
     const members = Math.min(Math.max(Number(editForm.team_size) || 1, editTeamRange.min), editTeamRange.max);
-    let total = Number(editingReg?.team_entry_fee_snapshot_inr ?? 0) + getArenaCost(editPrimaryComp, members);
-    for (const aId of editForm.additional_arena_ids) {
-      const comp = catalog.find((c) => c.id === aId);
-      if (comp) {
-        total += typeof comp.fee_inr === 'number' ? comp.fee_inr : getArenaCost(comp, 1);
-      }
-    }
-    total += (accomRates[editForm.accommodation_id] ?? 0) * members;
-    return total;
-  }, [editingReg?.team_entry_fee_snapshot_inr, editForm, editPrimaryComp, editTeamRange, catalog, accomRates]);
+    const passFee = userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr;
+    const additionalCost = editForm.additional_arena_ids.length * pricingSettings.repeat_team_fee_inr;
+    const accomCost = (accomRates[editForm.accommodation_id] ?? 0) * members;
+    return passFee + additionalCost + accomCost;
+  }, [userTeamCount, pricingSettings, editForm, editTeamRange, accomRates]);
 
   const openEditModal = (reg) => {
     const additionalIds = Array.isArray(reg.arenas)
@@ -510,7 +478,7 @@ const Dashboard = () => {
       phone: reg.phone || profileForm.phone || '',
       college: collegeVal,
       branch: reg.branch || profileForm.branch || '',
-      primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'robowar',
+      primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'hackathon',
       team_size: clampedTeam,
       additional_arena_ids: additionalIds.filter((id) => id !== reg.primary_arena_id),
       accommodation_id: reg.accommodation_id || 'none',
@@ -723,7 +691,7 @@ const Dashboard = () => {
                       </div>
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
                         Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
-                        {' '}(1st team ₹{pricingSettings.first_team_fee_inr} · next teams ₹{pricingSettings.repeat_team_fee_inr})
+                        {' '}(1st pass ₹{pricingSettings.first_team_fee_inr} · after paying ₹{pricingSettings.first_team_fee_inr}: ₹{pricingSettings.repeat_team_fee_inr})
                       </div>
                     </div>
                     <div className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end" style={{ maxWidth: '400px' }}>
@@ -1180,10 +1148,14 @@ const Dashboard = () => {
                       }));
                     }}
                   >
-                    {catalog.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.title} ({c.fee} • {c.team_size})
-                      </option>
+                    {groupCompetitionsByCategory(catalog).map((group) => (
+                      <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
+                        {group.items.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} ({c.team_size})
+                          </option>
+                        ))}
+                      </optgroup>
                     ))}
                   </Form.Select>
                 </Form.Group>
@@ -1216,13 +1188,17 @@ const Dashboard = () => {
                     onChange={(e) => setEditAdditionalSelection(e.target.value)}
                   >
                     <option value="">Add another competition...</option>
-                    {catalog
-                      .filter((c) => c.id !== editForm.primary_arena_id && !editForm.additional_arena_ids.includes(c.id))
-                      .map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title} ({c.fee})
-                        </option>
-                      ))}
+                    {groupCompetitionsByCategory(
+                      catalog.filter((c) => c.id !== editForm.primary_arena_id && !editForm.additional_arena_ids.includes(c.id))
+                    ).map((group) => (
+                      <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
+                        {group.items.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.title} (+₹{pricingSettings.repeat_team_fee_inr})
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
                   </Form.Select>
                   <Button
                     type="button"
@@ -1248,7 +1224,7 @@ const Dashboard = () => {
                       const comp = catalog.find((c) => c.id === aId);
                       return (
                         <Badge key={aId} bg="secondary" className="px-3 py-2 d-inline-flex align-items-center gap-2 rounded-pill">
-                          <span>{comp?.title || aId} ({comp?.fee || ''})</span>
+                          <span>{comp?.title || aId} (+₹{pricingSettings.repeat_team_fee_inr})</span>
                           <button
                             type="button"
                             aria-label={`Remove ${comp?.title || aId}`}

@@ -33,7 +33,7 @@ function HaloFeaturedShowcase() {
           </div>
           <div className="mt-3 mt-md-0">
             <ButtonWithIcon to="/events">
-              Explore All 29 Arenas
+              Explore All 26 Arenas
             </ButtonWithIcon>
           </div>
         </div>
@@ -84,7 +84,7 @@ function HaloFeaturedShowcase() {
                     marginTop: "10px",
                   }}
                 >
-                  29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+                  26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
                 </div>
               </div>
             }
@@ -102,7 +102,7 @@ function HaloFeaturedShowcase() {
             {activeArena?.title || "TECHNORITI '27"}
           </h3>
           <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
-            29 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+            26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
           </div>
         </div>
       </div>

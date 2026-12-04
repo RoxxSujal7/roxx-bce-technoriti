@@ -189,7 +189,7 @@ export function App1Sidebar({
                   className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-sm font-medium text-sidebar-foreground no-underline transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
                 >
                   <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate flex-1">29 Competitions</span>
+                  <span className="truncate flex-1">26 Competitions</span>
                 </Link>
               </SidebarMenuItem>
               <SidebarMenuItem>
@@ -220,7 +220,7 @@ export function App1Sidebar({
         </div>
         <SidebarMenuButton
           onClick={onSignOut}
-          className="text-red-400 hover:bg-destructive hover:text-destructive-foreground"
+          className="text-[hsl(var(--status-danger-fg))] hover:bg-[hsl(var(--status-danger-bg))] hover:text-[hsl(var(--status-danger-fg))]"
         >
           <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span>Sign Out</span>

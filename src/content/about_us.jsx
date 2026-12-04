@@ -7,8 +7,8 @@ const about_us_text = (
     </p>
 
     <p>
-      The festival hosts <strong className="bs_text_highlight">29 competitions</strong> spanning Robotics, Coding &amp;
-      Cyber Forensics, Esports, Structural Design, and Science Quizzes, with a total prize pool exceeding{' '}
+      The festival hosts <strong className="bs_text_highlight">26 competitions</strong> spanning Coding &amp;
+      Cybersecurity, Robotics &amp; Hardware, Design, Civil &amp; Mechanical, Cultural &amp; Literary, and Esports, with a total prize pool exceeding{' '}
       <strong className="bs_text_highlight">₹1,00,000</strong>.
     </p>
 

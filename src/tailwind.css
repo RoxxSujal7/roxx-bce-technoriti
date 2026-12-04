@@ -73,48 +73,103 @@
   --status-danger-border: 0 60% 34%;
 }
 
-.admin-theme-light {
-  --background: 0 0% 98%;
-  --foreground: 240 10% 8%;
+html:not(.admin-theme-light) .technoriti-admin-shell,
+html:not(.admin-theme-light) .technoriti-admin-sheet {
+  --background: 240 10% 7%;
+  --foreground: 240 10% 90%;
+  --card: 240 9% 10%;
+  --card-foreground: 240 10% 90%;
+  --popover: 240 10% 9%;
+  --popover-foreground: 240 10% 90%;
+  --primary: 284 62% 58%;
+  --primary-foreground: 0 0% 98%;
+  --secondary: 240 7% 15%;
+  --secondary-foreground: 240 8% 88%;
+  --muted: 240 7% 13%;
+  --muted-foreground: 240 6% 62%;
+  --accent: 240 7% 16%;
+  --accent-foreground: 240 10% 92%;
+  --destructive: 0 54% 44%;
+  --destructive-foreground: 0 0% 98%;
+  --border: 240 7% 18%;
+  --input: 240 7% 21%;
+  --ring: 284 62% 58%;
+  --chart-1: 284 68% 62%;
+  --chart-2: 152 52% 48%;
+  --sidebar-background: 240 11% 5.5%;
+  --sidebar-foreground: 240 8% 82%;
+  --sidebar-primary: 284 62% 58%;
+  --sidebar-primary-foreground: 0 0% 98%;
+  --sidebar-accent: 240 8% 14%;
+  --sidebar-accent-foreground: 240 10% 94%;
+  --sidebar-border: 240 7% 16%;
+  --sidebar-ring: 284 62% 58%;
+  --status-success-bg: 148 38% 13%;
+  --status-success-fg: 148 56% 68%;
+  --status-success-border: 148 36% 24%;
+  --status-warning-bg: 38 45% 14%;
+  --status-warning-fg: 40 76% 70%;
+  --status-warning-border: 38 42% 26%;
+  --status-info-bg: 212 44% 15%;
+  --status-info-fg: 210 74% 74%;
+  --status-info-border: 212 40% 28%;
+  --status-danger-bg: 0 42% 15%;
+  --status-danger-fg: 0 70% 74%;
+  --status-danger-border: 0 38% 28%;
+  --bs-border-color: hsl(var(--border));
+}
+
+.admin-theme-light,
+html.admin-theme-light .technoriti-admin-shell,
+html.admin-theme-light .technoriti-admin-sheet {
+  --background: 240 14% 97%;
+  --foreground: 240 10% 15%;
   --card: 0 0% 100%;
-  --card-foreground: 240 10% 8%;
+  --card-foreground: 240 10% 15%;
   --popover: 0 0% 100%;
-  --popover-foreground: 240 10% 8%;
-  --primary: 293 100% 38%;
+  --popover-foreground: 240 10% 15%;
+  --primary: 284 62% 46%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 240 5% 94%;
-  --secondary-foreground: 240 10% 12%;
-  --muted: 240 5% 94%;
-  --muted-foreground: 240 4% 42%;
-  --accent: 240 5% 92%;
-  --accent-foreground: 240 10% 12%;
-  --destructive: 0 72% 45%;
+  --secondary: 240 8% 93%;
+  --secondary-foreground: 240 10% 18%;
+  --muted: 240 8% 94%;
+  --muted-foreground: 240 5% 44%;
+  --accent: 240 8% 91%;
+  --accent-foreground: 240 10% 16%;
+  --destructive: 0 64% 48%;
   --destructive-foreground: 0 0% 100%;
-  --border: 240 6% 86%;
-  --input: 240 6% 86%;
-  --ring: 293 100% 38%;
-  --chart-1: 293 85% 42%;
-  --chart-2: 142 72% 32%;
-  --sidebar-background: 240 6% 96%;
-  --sidebar-foreground: 240 10% 12%;
-  --sidebar-primary: 293 100% 38%;
+  --border: 240 8% 88%;
+  --input: 240 8% 86%;
+  --ring: 284 62% 46%;
+  --chart-1: 284 64% 48%;
+  --chart-2: 152 56% 36%;
+  --sidebar-background: 240 12% 95%;
+  --sidebar-foreground: 240 10% 20%;
+  --sidebar-primary: 284 62% 46%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 240 5% 90%;
-  --sidebar-accent-foreground: 240 10% 12%;
-  --sidebar-border: 240 6% 86%;
-  --sidebar-ring: 293 100% 38%;
-  --status-success-bg: 142 65% 92%;
-  --status-success-fg: 142 76% 24%;
-  --status-success-border: 142 50% 76%;
-  --status-warning-bg: 42 90% 91%;
-  --status-warning-fg: 32 82% 28%;
-  --status-warning-border: 38 70% 74%;
-  --status-info-bg: 210 85% 93%;
-  --status-info-fg: 214 78% 30%;
-  --status-info-border: 210 65% 78%;
-  --status-danger-bg: 0 85% 94%;
-  --status-danger-fg: 0 74% 34%;
-  --status-danger-border: 0 65% 80%;
+  --sidebar-accent: 240 8% 90%;
+  --sidebar-accent-foreground: 240 10% 14%;
+  --sidebar-border: 240 8% 88%;
+  --sidebar-ring: 284 62% 46%;
+  --status-success-bg: 148 52% 92%;
+  --status-success-fg: 148 64% 26%;
+  --status-success-border: 148 40% 78%;
+  --status-warning-bg: 42 78% 91%;
+  --status-warning-fg: 32 72% 30%;
+  --status-warning-border: 38 56% 76%;
+  --status-info-bg: 210 72% 93%;
+  --status-info-fg: 214 68% 32%;
+  --status-info-border: 210 52% 80%;
+  --status-danger-bg: 0 72% 94%;
+  --status-danger-fg: 0 64% 36%;
+  --status-danger-border: 0 52% 82%;
+  --bs-border-color: hsl(var(--border));
+}
+
+:where(.technoriti-admin-shell, .technoriti-admin-sheet) button {
+  background-color: transparent;
+  border-width: 0;
+  border-style: solid;
 }
 
 .admin-select {
@@ -141,33 +196,131 @@
 }
 
 /* Prevent Bootstrap 5 !important utility classes from overriding Admin design tokens */
+.technoriti-admin-shell,
+.technoriti-admin-sheet {
+  --bs-border-color: hsl(var(--border));
+}
+
 .technoriti-admin-shell .bg-primary,
+.technoriti-admin-sheet .bg-primary,
 [role="dialog"] .bg-primary {
   background-color: hsl(var(--primary)) !important;
   color: hsl(var(--primary-foreground)) !important;
 }
 
 .technoriti-admin-shell .bg-secondary,
+.technoriti-admin-sheet .bg-secondary,
 [role="dialog"] .bg-secondary {
   background-color: hsl(var(--secondary)) !important;
   color: hsl(var(--secondary-foreground)) !important;
 }
 
 .technoriti-admin-shell .bg-destructive,
+.technoriti-admin-sheet .bg-destructive,
 [role="dialog"] .bg-destructive {
   background-color: hsl(var(--destructive)) !important;
   color: hsl(var(--destructive-foreground)) !important;
 }
 
 .technoriti-admin-shell .text-primary,
+.technoriti-admin-sheet .text-primary,
 [role="dialog"] .text-primary {
   color: hsl(var(--primary)) !important;
 }
 
 .technoriti-admin-shell .bg-card,
+.technoriti-admin-sheet .bg-card,
 [role="dialog"] .bg-card {
   background-color: hsl(var(--card)) !important;
   color: hsl(var(--card-foreground)) !important;
+}
+
+.technoriti-admin-shell .bg-sidebar-accent,
+.technoriti-admin-sheet .bg-sidebar-accent,
+.technoriti-admin-shell .hover\:bg-sidebar-accent:hover,
+.technoriti-admin-sheet .hover\:bg-sidebar-accent:hover {
+  background-color: hsl(var(--sidebar-accent)) !important;
+}
+
+.technoriti-admin-shell .hover\:bg-accent:hover,
+.technoriti-admin-sheet .hover\:bg-accent:hover {
+  background-color: hsl(var(--accent)) !important;
+}
+
+.technoriti-admin-shell .hover\:bg-\[hsl\(var\(--status-danger-bg\)\)\]:hover {
+  background-color: hsl(var(--status-danger-bg)) !important;
+}
+
+.technoriti-admin-shell .border,
+.technoriti-admin-sheet .border,
+[role="dialog"] .border {
+  border-color: hsl(var(--border)) !important;
+}
+
+.technoriti-admin-shell .border-transparent,
+.technoriti-admin-sheet .border-transparent,
+[role="dialog"] .border-transparent {
+  border-color: transparent !important;
+}
+
+.technoriti-admin-shell .border-0,
+.technoriti-admin-sheet .border-0,
+[role="dialog"] .border-0 {
+  border-width: 0 !important;
+}
+
+.technoriti-admin-shell .border-border,
+.technoriti-admin-sheet .border-border,
+[role="dialog"] .border-border {
+  border-color: hsl(var(--border)) !important;
+}
+
+.technoriti-admin-shell .border-input,
+.technoriti-admin-sheet .border-input,
+[role="dialog"] .border-input {
+  border-color: hsl(var(--input)) !important;
+}
+
+.technoriti-admin-shell .border-primary,
+.technoriti-admin-sheet .border-primary,
+[role="dialog"] .border-primary {
+  border-color: hsl(var(--primary)) !important;
+}
+
+.technoriti-admin-shell .border-destructive,
+.technoriti-admin-sheet .border-destructive,
+[role="dialog"] .border-destructive {
+  border-color: hsl(var(--destructive)) !important;
+}
+
+.technoriti-admin-shell .border-sidebar-border,
+.technoriti-admin-sheet .border-sidebar-border {
+  border-color: hsl(var(--sidebar-border)) !important;
+}
+
+.technoriti-admin-shell .border-sidebar-primary,
+.technoriti-admin-sheet .border-sidebar-primary {
+  border-color: hsl(var(--sidebar-primary)) !important;
+}
+
+.technoriti-admin-shell .border-\[hsl\(var\(--status-success-border\)\)\],
+.technoriti-admin-sheet .border-\[hsl\(var\(--status-success-border\)\)\] {
+  border-color: hsl(var(--status-success-border)) !important;
+}
+
+.technoriti-admin-shell .border-\[hsl\(var\(--status-warning-border\)\)\],
+.technoriti-admin-sheet .border-\[hsl\(var\(--status-warning-border\)\)\] {
+  border-color: hsl(var(--status-warning-border)) !important;
+}
+
+.technoriti-admin-shell .border-\[hsl\(var\(--status-info-border\)\)\],
+.technoriti-admin-sheet .border-\[hsl\(var\(--status-info-border\)\)\] {
+  border-color: hsl(var(--status-info-border)) !important;
+}
+
+.technoriti-admin-shell .border-\[hsl\(var\(--status-danger-border\)\)\],
+.technoriti-admin-sheet .border-\[hsl\(var\(--status-danger-border\)\)\] {
+  border-color: hsl(var(--status-danger-border)) !important;
 }
 
 body {

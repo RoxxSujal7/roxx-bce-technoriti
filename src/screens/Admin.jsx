@@ -191,7 +191,7 @@ const Admin = () => {
   const [roleForm, setRoleForm] = useState({ email: '', role: 'admin' });
   const [assignForm, setAssignForm] = useState({
     coordinator_id: '',
-    competition_id: competitionsList[0]?.id || 'robowar',
+    competition_id: competitionsList[0]?.id || 'hackathon',
   });
   const [staffMsg, setStaffMsg] = useState('');
   const [staffError, setStaffError] = useState('');
@@ -202,11 +202,14 @@ const Admin = () => {
     accommodation_plans: [],
     pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
   });
+  const [pricingForm, setPricingForm] = useState({
+    first_team_fee_inr: '250',
+    repeat_team_fee_inr: '100',
+  });
   const [tariffMsg, setTariffMsg] = useState('');
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
   const [editingAccom, setEditingAccom] = useState(null);
-  const [editingPricing, setEditingPricing] = useState(null);
   const [catalogSaveError, setCatalogSaveError] = useState('');
 
   // Official Notices & Downloads Manager state
@@ -386,10 +389,15 @@ const Admin = () => {
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
       if (!mountedRef.current) return;
+      const nextPricing = res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 };
       setCatalog({
         competitions: res.competitions || [],
         accommodation_plans: res.accommodation_plans || [],
-        pricing_settings: res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        pricing_settings: nextPricing,
+      });
+      setPricingForm({
+        first_team_fee_inr: String(nextPricing.first_team_fee_inr ?? 250),
+        repeat_team_fee_inr: String(nextPricing.repeat_team_fee_inr ?? 100),
       });
     } catch (err) {
       if (mountedRef.current) {
@@ -677,21 +685,6 @@ const Admin = () => {
       event_time: eventTime,
     };
 
-    if (role === 'super_admin') {
-      const rawFee = String(editingComp.fee_inr ?? '').trim();
-      const feeInr = /^\d+$/.test(rawFee) ? Number(rawFee) : NaN;
-      if (!Number.isInteger(feeInr) || feeInr < 0 || feeInr > 25000) {
-        setCatalogSaveError('Competition fee must be a whole integer between 0 and 25000 INR.');
-        return;
-      }
-      if (editingComp.fee_type !== 'per_member' && editingComp.fee_type !== 'per_team') {
-        setCatalogSaveError('Fee type must be per_member or per_team.');
-        return;
-      }
-      body.fee_inr = feeInr;
-      body.fee_type = editingComp.fee_type;
-    }
-
     const targetId = editingComp.id;
     const targetTitle = editingComp.title;
     const key = `save_comp_${targetId}`;
@@ -748,21 +741,20 @@ const Admin = () => {
 
   const handleSavePricingSettings = async (e) => {
     e.preventDefault();
-    if (!editingPricing) return;
-    setCatalogSaveError('');
+    setTariffError('');
     setTariffMsg('');
 
-    const rawFirst = String(editingPricing.first_team_fee_inr ?? '').trim();
-    const rawRepeat = String(editingPricing.repeat_team_fee_inr ?? '').trim();
+    const rawFirst = String(pricingForm.first_team_fee_inr ?? '').trim();
+    const rawRepeat = String(pricingForm.repeat_team_fee_inr ?? '').trim();
     const firstFee = /^\d+$/.test(rawFirst) ? Number(rawFirst) : NaN;
     const repeatFee = /^\d+$/.test(rawRepeat) ? Number(rawRepeat) : NaN;
 
     if (!Number.isInteger(firstFee) || firstFee < 0 || firstFee > 50000) {
-      setCatalogSaveError('First team fee must be a whole integer between 0 and 50000 INR.');
+      setTariffError('First registration / join fee must be a whole integer between 0 and 50000 INR.');
       return;
     }
     if (!Number.isInteger(repeatFee) || repeatFee < 0 || repeatFee > 50000) {
-      setCatalogSaveError('Repeat team fee must be a whole integer between 0 and 50000 INR.');
+      setTariffError('Repeat registration / join fee must be a whole integer between 0 and 50000 INR.');
       return;
     }
 
@@ -779,10 +771,9 @@ const Admin = () => {
       });
       await loadCatalog();
       if (!mountedRef.current) return;
-      setTariffMsg(`Updated team pass pricing (1st Team: ₹${firstFee}, Repeat Team: ₹${repeatFee}).`);
-      setEditingPricing(null);
+      setTariffMsg(`Updated global pass pricing (1st Pass: ₹${firstFee}, Repeat Pass: ₹${repeatFee}).`);
     } catch (err) {
-      if (mountedRef.current) setCatalogSaveError(err.message || 'Unable to update team pass pricing.');
+      if (mountedRef.current) setTariffError(err.message || 'Unable to update global pass pricing.');
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1658,23 +1649,104 @@ const Admin = () => {
               <div className="space-y-6">
                 <Card className="min-w-0">
                   <CardHeader>
-                    <CardTitle className="text-lg">Competitions &amp; Tariffs</CardTitle>
+                    <CardTitle className="text-lg">Global Registration &amp; Team Pass Pricing</CardTitle>
                     <CardDescription>
-                      Control live registration availability for TECHNORITI &apos;26 arenas and inspect institutional accommodation plans.
+                      Unified entry pricing across all competitions (no individual competition fees). Any new registration or team join charges the First Pass fee until the user has paid it once, then the Repeat Pass fee applies.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
                     {tariffError && <AdminNotice variant="error">{tariffError}</AdminNotice>}
                     {tariffMsg && <AdminNotice variant="success">{tariffMsg}</AdminNotice>}
 
+                    {role === 'super_admin' ? (
+                      <form onSubmit={handleSavePricingSettings} className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 md:grid-cols-12 items-end">
+                        <div className="space-y-1.5 md:col-span-4">
+                          <Label htmlFor="admin-first-team-fee">First Pass Fee (INR) — New Reg / Team Join</Label>
+                          <Input
+                            id="admin-first-team-fee"
+                            type="number"
+                            min={0}
+                            max={50000}
+                            step={1}
+                            required
+                            value={pricingForm.first_team_fee_inr}
+                            onChange={(e) =>
+                              setPricingForm((p) => ({ ...p, first_team_fee_inr: e.target.value }))
+                            }
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-4">
+                          <Label htmlFor="admin-repeat-team-fee">Repeat Pass Fee (INR) — After 1st Payment</Label>
+                          <Input
+                            id="admin-repeat-team-fee"
+                            type="number"
+                            min={0}
+                            max={50000}
+                            step={1}
+                            required
+                            value={pricingForm.repeat_team_fee_inr}
+                            onChange={(e) =>
+                              setPricingForm((p) => ({ ...p, repeat_team_fee_inr: e.target.value }))
+                            }
+                          />
+                        </div>
+                        <div className="md:col-span-4 flex flex-wrap gap-2">
+                          <Button type="submit" disabled={isBusy('save_team_pricing')} className="flex-1">
+                            {isBusy('save_team_pricing') ? 'Saving...' : 'Save Pass Pricing'}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <AdminNotice variant="info">
+                        Current Pass Rates: First Pass ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250} · Repeat Pass ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}. Only Super Admin can modify pricing.
+                      </AdminNotice>
+                    )}
+
                     <div className={TABLE_WRAPPER_CLASS}>
-                      <table className={TABLE_CLASS} aria-label="Competitions and registration tariffs">
+                      <table className={TABLE_CLASS} aria-label="Team pass pricing tiers">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Tier</th>
+                            <th scope="col" className={TH_CLASS}>Applies To</th>
+                            <th scope="col" className={TH_CLASS}>Pass Fee (INR)</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          <tr className={ROW_HOVER_CLASS}>
+                            <td className={`${TD_CLASS} font-medium`}>First Pass (Default ₹250)</td>
+                            <td className={TD_CLASS}>User&apos;s first registration or team join before any pass is paid</td>
+                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                              ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250}
+                            </td>
+                          </tr>
+                          <tr className={ROW_HOVER_CLASS}>
+                            <td className={`${TD_CLASS} font-medium`}>Repeat Pass (Default ₹100)</td>
+                            <td className={TD_CLASS}>Every subsequent registration or team join once the user has paid the first pass</td>
+                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                              ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </CardContent>
+                </Card>
+
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Competitions &amp; Arenas</CardTitle>
+                    <CardDescription>
+                      Control live registration availability, venue, and schedule for TECHNORITI &apos;27 arenas. All competitions follow the global pass pricing above.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Competitions catalog and schedule">
                         <thead className={THEAD_CLASS}>
                           <tr>
                             <th scope="col" className={TH_CLASS}>#</th>
                             <th scope="col" className={TH_CLASS}>Title</th>
-                            <th scope="col" className={TH_CLASS}>Fee Type</th>
-                            <th scope="col" className={TH_CLASS}>Fee</th>
+                            <th scope="col" className={TH_CLASS}>Venue &amp; Timing</th>
                             <th scope="col" className={TH_CLASS}>Team Limits</th>
                             <th scope="col" className={TH_CLASS}>Status</th>
                             <th scope="col" className={TH_CLASS}>Action</th>
@@ -1685,8 +1757,10 @@ const Admin = () => {
                             <tr key={c.id} className={ROW_HOVER_CLASS}>
                               <td className={`${TD_CLASS} tabular-nums text-muted-foreground`}>{c.num_id}</td>
                               <td className={`${TD_CLASS} font-medium`}>{c.title}</td>
-                              <td className={`${TD_CLASS} text-muted-foreground`}>{c.fee_type}</td>
-                              <td className={`${TD_CLASS} font-medium tabular-nums`}>₹{c.fee_inr}</td>
+                              <td className={`${TD_CLASS} text-muted-foreground`}>
+                                <div>{c.venue || '—'}</div>
+                                <div className="text-xs">{[c.event_date, c.event_time].filter(Boolean).join(' • ') || 'TBA'}</div>
+                              </td>
                               <td className={`${TD_CLASS} tabular-nums`}>{c.min_team_size}–{c.max_team_size}</td>
                               <td className={TD_CLASS}>
                                 <Badge variant={c.is_active ? 'success' : 'secondary'}>
@@ -1709,8 +1783,6 @@ const Admin = () => {
                                         venue: c.venue || '',
                                         event_date: c.event_date || '',
                                         event_time: c.event_time || '',
-                                        fee_inr: c.fee_inr ?? 0,
-                                        fee_type: c.fee_type || 'per_member',
                                       });
                                     }}
                                   >
@@ -1732,8 +1804,8 @@ const Admin = () => {
                           ))}
                           {catalog.competitions.length === 0 && (
                             <tr>
-                              <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">
-                                No competition tariff records loaded yet.
+                              <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                No competition records loaded yet.
                               </td>
                             </tr>
                           )}
@@ -1749,7 +1821,7 @@ const Admin = () => {
                       <CardTitle className="text-lg">Accommodation Plans</CardTitle>
                       <CardDescription>
                         Server-enforced institutional lodging and mess pricing plans.
-                        {role === 'super_admin' ? ' Super Admin may enable or pause plan availability.' : ''}
+                        {role === 'super_admin' ? ' Super Admin may edit tariffs or enable/pause plan availability.' : ''}
                       </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -1788,7 +1860,6 @@ const Admin = () => {
                                         onClick={() => {
                                           setCatalogSaveError('');
                                           setEditingComp(null);
-                                          setEditingPricing(null);
                                           setEditingAccom({
                                             id: plan.id,
                                             name: plan.name,
@@ -1823,66 +1894,6 @@ const Admin = () => {
                     </CardContent>
                   </Card>
                 )}
-
-                <Card className="min-w-0">
-                  <CardHeader>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <CardTitle className="text-lg">Team Pass Pricing (First vs Repeat Team)</CardTitle>
-                        <CardDescription>
-                          Database-enforced per-user pass fee applied when registering or joining a team.
-                        </CardDescription>
-                      </div>
-                      {role === 'super_admin' && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setCatalogSaveError('');
-                            setEditingComp(null);
-                            setEditingAccom(null);
-                            setEditingPricing({
-                              first_team_fee_inr: catalog.pricing_settings?.first_team_fee_inr ?? 250,
-                              repeat_team_fee_inr: catalog.pricing_settings?.repeat_team_fee_inr ?? 100,
-                            });
-                          }}
-                        >
-                          Edit Team Pricing
-                        </Button>
-                      )}
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className={TABLE_WRAPPER_CLASS}>
-                      <table className={TABLE_CLASS} aria-label="Team pass pricing tiers">
-                        <thead className={THEAD_CLASS}>
-                          <tr>
-                            <th scope="col" className={TH_CLASS}>Tier</th>
-                            <th scope="col" className={TH_CLASS}>Applies To</th>
-                            <th scope="col" className={TH_CLASS}>Pass Fee (INR)</th>
-                          </tr>
-                        </thead>
-                        <tbody className={TBODY_CLASS}>
-                          <tr className={ROW_HOVER_CLASS}>
-                            <td className={`${TD_CLASS} font-medium`}>First Team Action</td>
-                            <td className={TD_CLASS}>User&apos;s 1st team creation or team join</td>
-                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
-                              ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250}
-                            </td>
-                          </tr>
-                          <tr className={ROW_HOVER_CLASS}>
-                            <td className={`${TD_CLASS} font-medium`}>Next / Repeat Team Action</td>
-                            <td className={TD_CLASS}>Every subsequent team creation or join by the same user</td>
-                            <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
-                              ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
-                            </td>
-                          </tr>
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
               </div>
             )}
 
@@ -2741,18 +2752,16 @@ const Admin = () => {
         </SheetContent>
       </Sheet>
 
-      {/* Competition, Accommodation & Team Pricing Tariff Editor Drawer */}
+      {/* Competition & Accommodation Tariff Editor Drawer */}
       <Sheet
-        open={Boolean(editingComp || editingAccom || editingPricing)}
+        open={Boolean(editingComp || editingAccom)}
         onOpenChange={(open) => {
           const savingCatalog =
             (editingComp && isBusy(`save_comp_${editingComp.id}`)) ||
-            (editingAccom && isBusy(`save_accom_${editingAccom.id}`)) ||
-            (editingPricing && isBusy('save_team_pricing'));
+            (editingAccom && isBusy(`save_accom_${editingAccom.id}`));
           if (!open && !savingCatalog) {
             setEditingComp(null);
             setEditingAccom(null);
-            setEditingPricing(null);
             setCatalogSaveError('');
           }
         }}
@@ -2762,16 +2771,12 @@ const Admin = () => {
             <SheetTitle>
               {editingComp
                 ? `Edit Competition • ${editingComp.title}`
-                : editingAccom
-                  ? `Edit Plan • ${editingAccom?.name || ''}`
-                  : 'Edit Team Pass Pricing'}
+                : `Edit Plan • ${editingAccom?.name || ''}`}
             </SheetTitle>
             <SheetDescription>
               {editingComp
-                ? 'Update venue and event schedule. Fee changes require Super Admin privileges.'
-                : editingAccom
-                  ? 'Update server-enforced institutional accommodation tariff (Super Admin only).'
-                  : 'Update database-enforced first-team and repeat-team pass fees (Super Admin only).'}
+                ? 'Update competition venue and schedule. Entry pricing is governed globally.'
+                : 'Update server-enforced institutional accommodation tariff (Super Admin only).'}
             </SheetDescription>
           </SheetHeader>
 
@@ -2814,39 +2819,9 @@ const Admin = () => {
                   />
                 </div>
 
-                {role === 'super_admin' ? (
-                  <>
-                    <div className="space-y-2">
-                      <Label htmlFor="edit-comp-fee">Fee (INR)</Label>
-                      <Input
-                        id="edit-comp-fee"
-                        type="number"
-                        min={0}
-                        max={25000}
-                        step={1}
-                        required
-                        value={editingComp.fee_inr}
-                        onChange={(e) => setEditingComp((c) => ({ ...c, fee_inr: e.target.value }))}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="edit-comp-fee-type">Fee Type</Label>
-                      <select
-                        id="edit-comp-fee-type"
-                        className="admin-select"
-                        value={editingComp.fee_type}
-                        onChange={(e) => setEditingComp((c) => ({ ...c, fee_type: e.target.value }))}
-                      >
-                        <option value="per_member">per_member</option>
-                        <option value="per_team">per_team</option>
-                      </select>
-                    </div>
-                  </>
-                ) : (
-                  <AdminNotice variant="info">
-                    Fee: ₹{editingComp.fee_inr} ({editingComp.fee_type}). Only Super Admin can modify pricing.
-                  </AdminNotice>
-                )}
+                <AdminNotice variant="info">
+                  No individual competition pricing. Global pass rates (₹{catalog.pricing_settings?.first_team_fee_inr ?? 250} first / ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100} repeat) apply automatically.
+                </AdminNotice>
 
                 <div className="flex gap-2 pt-2">
                   <Button type="submit" className="flex-1" disabled={isBusy(`save_comp_${editingComp.id}`)}>
@@ -2890,54 +2865,6 @@ const Admin = () => {
                     variant="outline"
                     disabled={isBusy(`save_accom_${editingAccom.id}`)}
                     onClick={() => setEditingAccom(null)}
-                  >
-                    Cancel
-                  </Button>
-                </div>
-              </form>
-            )}
-
-            {editingPricing && (
-              <form onSubmit={handleSavePricingSettings} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit-first-team-fee">First Team Action Fee (INR)</Label>
-                  <Input
-                    id="edit-first-team-fee"
-                    type="number"
-                    min={0}
-                    max={50000}
-                    step={1}
-                    required
-                    value={editingPricing.first_team_fee_inr}
-                    onChange={(e) =>
-                      setEditingPricing((p) => ({ ...p, first_team_fee_inr: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-repeat-team-fee">Next / Repeat Team Action Fee (INR)</Label>
-                  <Input
-                    id="edit-repeat-team-fee"
-                    type="number"
-                    min={0}
-                    max={50000}
-                    step={1}
-                    required
-                    value={editingPricing.repeat_team_fee_inr}
-                    onChange={(e) =>
-                      setEditingPricing((p) => ({ ...p, repeat_team_fee_inr: e.target.value }))
-                    }
-                  />
-                </div>
-                <div className="flex gap-2 pt-2">
-                  <Button type="submit" className="flex-1" disabled={isBusy('save_team_pricing')}>
-                    {isBusy('save_team_pricing') ? 'Saving...' : 'Save Team Pricing'}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={isBusy('save_team_pricing')}
-                    onClick={() => setEditingPricing(null)}
                   >
                     Cancel
                   </Button>

@@ -877,3 +877,96 @@ Deno.test("authenticateRequest returns 503 on auth backend failure and atomic ma
   const coordErrRes = await failingCoordHandler(makeJsonReq("http://localhost/fn", "GET", "tok-coord"));
   assertEquals(coordErrRes.status, 500);
 });
+
+Deno.test("manage-competitions enforces super_admin on pricing_settings and get-my-registrations counts only paid/submitted passes", async () => {
+  const { makeGetMyRegistrationsHandler } = await import("../functions/get-my-registrations/handler.ts");
+
+  const compHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return {
+          competitions: [],
+          accommodationPlans: [],
+          pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          error: null,
+        };
+      },
+      async updateCompetition(id, updates) {
+        return { data: { id, ...updates }, error: null, audited: true };
+      },
+      async updateAccommodationPlan(id, updates) {
+        return { data: { id, ...updates }, error: null, audited: true };
+      },
+      async updatePricingSettings(firstTeamFeeInr, repeatTeamFeeInr) {
+        return {
+          data: { id: "default", first_team_fee_inr: firstTeamFeeInr, repeat_team_fee_inr: repeatTeamFeeInr },
+          error: null,
+          audited: true,
+        };
+      },
+      async writeAuditLog() {},
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Ordinary admin cannot alter global pass pricing
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+      target: "pricing_settings",
+      first_team_fee_inr: 250,
+      repeat_team_fee_inr: 100,
+    }))).status,
+    403,
+  );
+  // Strict int validation rejects non-integer fees
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", {
+      target: "pricing_settings",
+      first_team_fee_inr: "250",
+      repeat_team_fee_inr: 100,
+    }))).status,
+    400,
+  );
+  // Super admin can update global pass pricing
+  const okPricing = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", {
+    target: "pricing_settings",
+    first_team_fee_inr: 300,
+    repeat_team_fee_inr: 120,
+  }));
+  assertEquals(okPricing.status, 200);
+  const pricingBody = await okPricing.json();
+  assertEquals(pricingBody.pricing_settings.first_team_fee_inr, 300);
+  assertEquals(pricingBody.pricing_settings.repeat_team_fee_inr, 120);
+
+  // get-my-registrations only counts PENDING_VERIFICATION / VERIFIED toward user_team_count
+  const myHandler = makeGetMyRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async fetchUserDashboard() {
+        return {
+          profile: { id: ACTORS["tok-participant"].id, role: "participant" },
+          registrations: [
+            { id: "r1", status: "PENDING_PAYMENT" },
+            { id: "r2", status: "REJECTED" },
+            { id: "r3", status: "PENDING_VERIFICATION" },
+          ],
+          joinedRegistrations: [
+            { id: "r4", member_payment_status: "PENDING_PAYMENT" },
+            { id: "r5", member_payment_status: "VERIFIED" },
+          ],
+          coordinatorAssignments: [],
+          pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          error: null,
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  const myRes = await myHandler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"));
+  assertEquals(myRes.status, 200);
+  const myJson = await myRes.json();
+  assertEquals(myJson.user_team_count, 2);
+});
