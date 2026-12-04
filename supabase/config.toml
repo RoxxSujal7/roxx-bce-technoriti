@@ -67,3 +67,12 @@ verify_jwt = false
 
 [functions.get-coordinator-registrations]
 verify_jwt = false
+
+[functions.join-registration]
+verify_jwt = false
+
+[functions.update-registration]
+verify_jwt = false
+
+[functions.manage-documents]
+verify_jwt = false
