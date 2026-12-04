@@ -1384,7 +1384,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       },
     });
 
-    // Competition editor only updates venue & schedule (no individual per-competition fee inputs)
+    // Competition editor sends only changed fields and omits per-competition fee inputs
     fireEvent.click(await screen.findByRole('button', { name: /Edit RoboWar/i }));
 
     fireEvent.change(await screen.findByLabelText(/^Venue$/i), { target: { value: 'Central Ground' } });
@@ -1397,8 +1397,6 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       body: {
         id: 'robowar',
         venue: 'Central Ground',
-        event_date: 'December 2026',
-        event_time: '10:00 AM',
       },
     });
     expect(screen.queryByRole('button', { name: /Save Competition/i })).not.toBeInTheDocument();
@@ -1520,6 +1518,117 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(await screen.findByText('TR26-UNCONF01')).toBeInTheDocument();
     expect(screen.queryByAltText('UPI Payment QR Code')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /SUBMIT UTR FOR VERIFICATION/i })).toBeDisabled();
+  });
+
+  test('Admin (non-super_admin) can edit all event fields including prizes, team limits, coordinators, and FAQs', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'admin-jwt', user: { id: 'admin-1', email: 'admin@bce.ac.in' } },
+      user: { id: 'admin-1', email: 'admin@bce.ac.in' },
+      profile: { id: 'admin-1', role: 'admin', email: 'admin@bce.ac.in', full_name: 'Event Admin', is_active: true },
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: 'aal2', nextLevel: 'aal2' },
+      mfaFactors: [{ id: 'factor-1', friendly_name: 'Authenticator', factor_type: 'totp', status: 'verified' }],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName, opts) => {
+      if (fnName === 'get-admin-registrations') {
+        return {
+          registrations: [],
+          pagination: { page: 1, limit: 20, total: 0, total_pages: 1 },
+          summary: { total_registrations: 0 },
+          analytics: { timezone: 'Asia/Kolkata', kpis: {}, trends: [], competitions_overview: [] },
+          audit_logs: [],
+          audit_pagination: { page: 1, limit: 30, total: 0, total_pages: 1 },
+        };
+      }
+      if (fnName === 'manage-competitions') {
+        if (opts?.method === 'PATCH') return { ok: true };
+        return {
+          competitions: [
+            {
+              id: 'hurdlemania',
+              num_id: 7,
+              title: 'Hurdle-Mania',
+              category: 'Robotics & Hardware',
+              category_id: 'robotics',
+              description: 'Original rover obstacle description.',
+              min_team_size: 2,
+              max_team_size: 4,
+              prize_pool: '₹5,000',
+              first_prize: '₹3,000',
+              second_prize: '₹2,000',
+              third_prize: 'Certificate of Excellence',
+              venue: 'Central Courtyard Track, BCE Bhagalpur',
+              event_date: 'January 2027',
+              event_time: '12:00 PM',
+              coordinator: 'Ashish Kumar / Suraj Kumar',
+              coordinator_phone: '7903456789 / 9876543210',
+              cover_img: 'https://example.com/hurdle.jpg',
+              faq_questions: ['Old Question?'],
+              faq_answers: ['Old Answer.'],
+              is_active: true,
+            },
+          ],
+          accommodation_plans: [],
+          pricing_settings: { id: 'default', first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Admin />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: /Competitions & Tariffs/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Edit Hurdle-Mania/i }));
+
+    fireEvent.change(await screen.findByLabelText(/^Title$/i), { target: { value: 'Hurdle-Mania Pro' } });
+    fireEvent.change(screen.getByLabelText(/^Description$/i), { target: { value: 'Updated obstacle challenge rules and terrain specs.' } });
+    fireEvent.change(screen.getByLabelText(/^Total Prize Pool$/i), { target: { value: '₹10,000' } });
+    fireEvent.change(screen.getByLabelText(/^1st Prize$/i), { target: { value: '₹6,000' } });
+    fireEvent.change(screen.getByLabelText(/^2nd Prize$/i), { target: { value: '₹3,000' } });
+    fireEvent.change(screen.getByLabelText(/^3rd Prize \/ Recognition$/i), { target: { value: '₹1,000' } });
+    fireEvent.change(screen.getByLabelText(/^Min Team Size$/i), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText(/^Max Team Size$/i), { target: { value: '5' } });
+    fireEvent.change(screen.getByLabelText(/^Coordinator Name\(s\)$/i), { target: { value: 'Ravi Kumar' } });
+    fireEvent.change(screen.getByLabelText(/^Coordinator Phone\(s\)$/i), { target: { value: '9876501234' } });
+    fireEvent.change(screen.getByLabelText(/^Question$/i), { target: { value: 'What is the weight cap?' } });
+    fireEvent.change(screen.getByLabelText(/^Answer \/ Rule Details$/i), { target: { value: 'Maximum 4 kg weight.' } });
+
+    expect(screen.queryByLabelText(/^Fee \(INR\)$/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Save Competition/i }));
+
+    expect(await screen.findByText(/Saved details for Hurdle-Mania Pro/i)).toBeInTheDocument();
+    expect(edgeSpy).toHaveBeenCalledWith('manage-competitions', {
+      method: 'PATCH',
+      body: {
+        id: 'hurdlemania',
+        title: 'Hurdle-Mania Pro',
+        description: 'Updated obstacle challenge rules and terrain specs.',
+        min_team_size: 1,
+        max_team_size: 5,
+        prize_pool: '₹10,000',
+        first_prize: '₹6,000',
+        second_prize: '₹3,000',
+        third_prize: '₹1,000',
+        coordinator: 'Ravi Kumar',
+        coordinator_phone: '9876501234',
+        faq_questions: ['What is the weight cap?'],
+        faq_answers: ['Maximum 4 kg weight.'],
+      },
+    });
   });
 
   test('Events catalog exposes all 26 official Technoriti competitions across the 5 categories', () => {

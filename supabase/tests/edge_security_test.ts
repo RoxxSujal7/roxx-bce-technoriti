@@ -441,6 +441,31 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
   // Ordinary admin cannot alter fees or accommodation tariffs
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { id: "robowar", fee_inr: 1 }))).status, 403);
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "accommodation", id: "both", price_per_person_inr: 1 }))).status, 403);
+  // Ordinary admin CAN edit all non-fee event details (title, prizes, team size, coordinators, FAQs)
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+      id: "hurdlemania",
+      title: "Hurdle-Mania Pro",
+      category_id: "robotics",
+      category: "Robotics & Hardware",
+      description: "Updated rover challenge rules and arena specs.",
+      min_team_size: 1,
+      max_team_size: 5,
+      prize_pool: "₹10,000",
+      first_prize: "₹6,000",
+      second_prize: "₹3,000",
+      third_prize: "₹1,000",
+      coordinator: "Ravi Kumar",
+      coordinator_phone: "9876501234",
+      cover_img: "https://example.com/hurdle.jpg",
+      faq_questions: ["Weight limit?"],
+      faq_answers: ["Up to 4 kg."],
+    }))).status,
+    200,
+  );
+  // Reject invalid team bounds or mismatched FAQ lengths
+  assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { id: "hurdlemania", min_team_size: 5, max_team_size: 2 }))).status, 400);
+  assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { id: "hurdlemania", faq_questions: ["Q1"], faq_answers: [] }))).status, 400);
   // Strict int rejects empty string coercion to 0
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", { id: "robowar", fee_inr: "" }))).status, 400);
   // Super admin can update tariff

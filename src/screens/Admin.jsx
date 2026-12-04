@@ -10,6 +10,7 @@ import {
   KeyRound,
   Lock,
   Pin,
+  Plus,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -45,7 +46,7 @@ import {
 } from '../components/ui/app-1-utils/app-1-data';
 import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction, getWebsiteDocumentUrl, supabase } from '../lib/supabaseClient';
-import { competitionsList } from '../content/events';
+import { competitionsList, EVENT_CATEGORIES } from '../content/events';
 
 const ALLOWED_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 const TABLE_WRAPPER_CLASS = 'overflow-x-auto rounded-lg border border-border bg-card';
@@ -209,6 +210,7 @@ const Admin = () => {
   const [tariffMsg, setTariffMsg] = useState('');
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
+  const [compSearch, setCompSearch] = useState('');
   const [editingAccom, setEditingAccom] = useState(null);
   const [catalogSaveError, setCatalogSaveError] = useState('');
 
@@ -664,29 +666,177 @@ const Admin = () => {
     }
   };
 
+  const openCompetitionEditor = (c) => {
+    const base = competitionsList.find((item) => item.id === c.id) || {};
+    const resolvedCategoryId = String(c.category_id ?? base.category_id ?? 'coding').trim();
+    const matchedCategoryLabel = EVENT_CATEGORIES.find((cat) => cat.id === resolvedCategoryId)?.label || '';
+    const questions = Array.isArray(c.faq_questions)
+      ? c.faq_questions
+      : Array.isArray(base.faqques)
+      ? base.faqques
+      : [];
+    const answers = Array.isArray(c.faq_answers)
+      ? c.faq_answers
+      : Array.isArray(base.faqans)
+      ? base.faqans
+      : [];
+    const faqPairs = questions.map((q, idx) => ({
+      q: String(q || ''),
+      a: String(answers[idx] || ''),
+    }));
+
+    const initial = {
+      id: c.id,
+      title: String(c.title ?? base.title ?? '').trim(),
+      category_id: resolvedCategoryId,
+      category: String(c.category ?? base.category ?? matchedCategoryLabel).trim(),
+      description: String(c.description ?? base.desc ?? '').trim(),
+      min_team_size: Number(c.min_team_size ?? base.min_team_size ?? 1),
+      max_team_size: Number(c.max_team_size ?? base.max_team_size ?? 4),
+      prize_pool: String(c.prize_pool ?? base.prize_pool ?? '').trim(),
+      first_prize: String(c.first_prize ?? base.first_prize ?? '').trim(),
+      second_prize: String(c.second_prize ?? base.second_prize ?? '').trim(),
+      third_prize: String(c.third_prize ?? base.third_prize ?? '').trim(),
+      venue: String(c.venue ?? base.venue ?? '').trim(),
+      event_date: String(c.event_date ?? base.event_date ?? '').trim(),
+      event_time: String(c.event_time ?? base.event_time ?? '').trim(),
+      coordinator: String(c.coordinator ?? base.coordinator ?? '').trim(),
+      coordinator_phone: String(c.coordinator_phone ?? base.coordinator_phone ?? '').trim(),
+      cover_img: String(c.cover_img ?? base.cover_img ?? '').trim(),
+      is_active: c.is_active !== false,
+      faqPairs,
+    };
+
+    setCatalogSaveError('');
+    setEditingAccom(null);
+    setEditingComp({
+      ...initial,
+      min_team_size: String(initial.min_team_size),
+      max_team_size: String(initial.max_team_size),
+      _initial: initial,
+    });
+  };
+
   const handleSaveCompetition = async (e) => {
     e.preventDefault();
     if (!editingComp) return;
     setCatalogSaveError('');
     setTariffMsg('');
 
+    const init = editingComp._initial || {};
+    const title = String(editingComp.title || '').trim();
+    const categoryId = String(editingComp.category_id || '').trim();
+    const category = String(editingComp.category || '').trim();
+    const description = String(editingComp.description || '').replace(/\r\n/g, '\n').trim();
+    const minTeamSize = /^\d+$/.test(String(editingComp.min_team_size ?? '').trim())
+      ? Number(String(editingComp.min_team_size).trim())
+      : NaN;
+    const maxTeamSize = /^\d+$/.test(String(editingComp.max_team_size ?? '').trim())
+      ? Number(String(editingComp.max_team_size).trim())
+      : NaN;
+    const prizePool = String(editingComp.prize_pool || '').trim();
+    const firstPrize = String(editingComp.first_prize || '').trim();
+    const secondPrize = String(editingComp.second_prize || '').trim();
+    const thirdPrize = String(editingComp.third_prize || '').trim();
     const venue = String(editingComp.venue || '').trim();
     const eventDate = String(editingComp.event_date || '').trim();
     const eventTime = String(editingComp.event_time || '').trim();
+    const coordinator = String(editingComp.coordinator || '').trim();
+    const coordinatorPhone = String(editingComp.coordinator_phone || '').trim();
+    const coverImg = String(editingComp.cover_img || '').trim();
+    const isActive = Boolean(editingComp.is_active);
+    const faqPairs = Array.isArray(editingComp.faqPairs) ? editingComp.faqPairs : [];
+
+    if (title.length < 2 || title.length > 160) {
+      setCatalogSaveError('Title must be between 2 and 160 characters.');
+      return;
+    }
+    if (!EVENT_CATEGORIES.some((cat) => cat.id === categoryId) || category.length < 2 || category.length > 80) {
+      setCatalogSaveError('Please select a valid category and label (2–80 characters).');
+      return;
+    }
+    if ((description !== init.description || init.description) && (description.length < 5 || description.length > 3000)) {
+      setCatalogSaveError('Description must be between 5 and 3000 characters.');
+      return;
+    }
+    if (
+      !Number.isInteger(minTeamSize) ||
+      !Number.isInteger(maxTeamSize) ||
+      minTeamSize < 1 ||
+      maxTeamSize > 25 ||
+      maxTeamSize < minTeamSize
+    ) {
+      setCatalogSaveError('Team limits must satisfy 1 <= Min Team Size <= Max Team Size <= 25.');
+      return;
+    }
+    if ((prizePool !== init.prize_pool || init.prize_pool) && (prizePool.length < 1 || prizePool.length > 120)) {
+      setCatalogSaveError('Total prize pool is required (1–120 characters).');
+      return;
+    }
     if (venue.length < 2 || eventDate.length < 2 || eventTime.length < 2) {
       setCatalogSaveError('Venue, date, and time must each be at least 2 characters.');
       return;
     }
+    if (coverImg.length > 0 && !/^(https?:\/\/|\/)/.test(coverImg)) {
+      setCatalogSaveError('Cover image URL must start with https://, http://, or /.');
+      return;
+    }
+    if (faqPairs.length > 15) {
+      setCatalogSaveError('At most 15 FAQ / rule entries are allowed.');
+      return;
+    }
 
-    const body = {
-      id: editingComp.id,
-      venue,
-      event_date: eventDate,
-      event_time: eventTime,
-    };
+    const faqQuestions = [];
+    const faqAnswers = [];
+    for (let i = 0; i < faqPairs.length; i += 1) {
+      const q = String(faqPairs[i]?.q || '').trim();
+      const a = String(faqPairs[i]?.a || '').replace(/\r\n/g, '\n').trim();
+      if (q.length < 2 || q.length > 300 || a.length < 2 || a.length > 1500) {
+        setCatalogSaveError(`Rule / FAQ #${i + 1} needs both a question (2–300 chars) and answer (2–1500 chars).`);
+        return;
+      }
+      faqQuestions.push(q);
+      faqAnswers.push(a);
+    }
+
+    const body = { id: editingComp.id };
+    if (title !== init.title) body.title = title;
+    if (categoryId !== init.category_id) body.category_id = categoryId;
+    if (category !== init.category) body.category = category;
+    if (description !== init.description) body.description = description;
+    if (minTeamSize !== init.min_team_size) body.min_team_size = minTeamSize;
+    if (maxTeamSize !== init.max_team_size) body.max_team_size = maxTeamSize;
+    if (prizePool !== init.prize_pool) body.prize_pool = prizePool;
+    if (firstPrize !== init.first_prize) body.first_prize = firstPrize;
+    if (secondPrize !== init.second_prize) body.second_prize = secondPrize;
+    if (thirdPrize !== init.third_prize) body.third_prize = thirdPrize;
+    if (venue !== init.venue) body.venue = venue;
+    if (eventDate !== init.event_date) body.event_date = eventDate;
+    if (eventTime !== init.event_time) body.event_time = eventTime;
+    if (coordinator !== init.coordinator) body.coordinator = coordinator;
+    if (coordinatorPhone !== init.coordinator_phone) body.coordinator_phone = coordinatorPhone;
+    if (coverImg !== init.cover_img) body.cover_img = coverImg;
+    if (isActive !== init.is_active) body.is_active = isActive;
+
+    const initQuestions = (init.faqPairs || []).map((p) => String(p?.q || '').trim());
+    const initAnswers = (init.faqPairs || []).map((p) => String(p?.a || '').replace(/\r\n/g, '\n').trim());
+    if (
+      JSON.stringify(faqQuestions) !== JSON.stringify(initQuestions) ||
+      JSON.stringify(faqAnswers) !== JSON.stringify(initAnswers)
+    ) {
+      body.faq_questions = faqQuestions;
+      body.faq_answers = faqAnswers;
+    }
 
     const targetId = editingComp.id;
-    const targetTitle = editingComp.title;
+    const targetTitle = title;
+
+    if (Object.keys(body).length === 1) {
+      setEditingComp(null);
+      setTariffMsg(`No changes made to ${targetTitle}.`);
+      return;
+    }
+
     const key = `save_comp_${targetId}`;
     startBusy(key);
     try {
@@ -1736,16 +1886,27 @@ const Admin = () => {
                   <CardHeader>
                     <CardTitle className="text-lg">Competitions &amp; Arenas</CardTitle>
                     <CardDescription>
-                      Control live registration availability, venue, and schedule for TECHNORITI &apos;27 arenas. All competitions follow the global pass pricing above.
+                      Edit title, category, description, prizes, team size limits, venue, schedule, coordinators, FAQs, and availability for every TECHNORITI &apos;27 arena.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <Input
+                        type="search"
+                        aria-label="Filter competitions"
+                        placeholder="Search events by title, category, or venue..."
+                        className="max-w-sm"
+                        value={compSearch}
+                        onChange={(e) => setCompSearch(e.target.value)}
+                      />
+                    </div>
                     <div className={TABLE_WRAPPER_CLASS}>
                       <table className={TABLE_CLASS} aria-label="Competitions catalog and schedule">
                         <thead className={THEAD_CLASS}>
                           <tr>
                             <th scope="col" className={TH_CLASS}>#</th>
-                            <th scope="col" className={TH_CLASS}>Title</th>
+                            <th scope="col" className={TH_CLASS}>Title &amp; Category</th>
+                            <th scope="col" className={TH_CLASS}>Prize Pool</th>
                             <th scope="col" className={TH_CLASS}>Venue &amp; Timing</th>
                             <th scope="col" className={TH_CLASS}>Team Limits</th>
                             <th scope="col" className={TH_CLASS}>Status</th>
@@ -1753,10 +1914,26 @@ const Admin = () => {
                           </tr>
                         </thead>
                         <tbody className={TBODY_CLASS}>
-                          {catalog.competitions.map((c) => (
+                          {catalog.competitions
+                            .filter((c) => {
+                              const q = compSearch.trim().toLowerCase();
+                              if (!q) return true;
+                              return (
+                                String(c.title || '').toLowerCase().includes(q) ||
+                                String(c.category || '').toLowerCase().includes(q) ||
+                                String(c.venue || '').toLowerCase().includes(q)
+                              );
+                            })
+                            .map((c) => (
                             <tr key={c.id} className={ROW_HOVER_CLASS}>
                               <td className={`${TD_CLASS} tabular-nums text-muted-foreground`}>{c.num_id}</td>
-                              <td className={`${TD_CLASS} font-medium`}>{c.title}</td>
+                              <td className={TD_CLASS}>
+                                <div className="font-medium">{c.title}</div>
+                                <div className="text-xs text-muted-foreground">{c.category || c.category_id || '—'}</div>
+                              </td>
+                              <td className={`${TD_CLASS} whitespace-nowrap font-medium`}>
+                                {c.prize_pool || 'TBA'}
+                              </td>
                               <td className={`${TD_CLASS} text-muted-foreground`}>
                                 <div>{c.venue || '—'}</div>
                                 <div className="text-xs">{[c.event_date, c.event_time].filter(Boolean).join(' • ') || 'TBA'}</div>
@@ -1774,17 +1951,7 @@ const Admin = () => {
                                     size="sm"
                                     variant="outline"
                                     aria-label={`Edit ${c.title}`}
-                                    onClick={() => {
-                                      setCatalogSaveError('');
-                                      setEditingAccom(null);
-                                      setEditingComp({
-                                        id: c.id,
-                                        title: c.title,
-                                        venue: c.venue || '',
-                                        event_date: c.event_date || '',
-                                        event_time: c.event_time || '',
-                                      });
-                                    }}
+                                    onClick={() => openCompetitionEditor(c)}
                                   >
                                     Edit
                                   </Button>
@@ -1804,7 +1971,7 @@ const Admin = () => {
                           ))}
                           {catalog.competitions.length === 0 && (
                             <tr>
-                              <td colSpan={6} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                              <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">
                                 No competition records loaded yet.
                               </td>
                             </tr>
@@ -2766,7 +2933,10 @@ const Admin = () => {
           }
         }}
       >
-        <SheetContent side="right" className="w-full sm:max-w-md overflow-y-auto">
+        <SheetContent
+          side="right"
+          className={editingComp ? 'w-full sm:max-w-xl overflow-y-auto' : 'w-full sm:max-w-md overflow-y-auto'}
+        >
           <SheetHeader>
             <SheetTitle>
               {editingComp
@@ -2775,7 +2945,7 @@ const Admin = () => {
             </SheetTitle>
             <SheetDescription>
               {editingComp
-                ? 'Update competition venue and schedule. Entry pricing is governed globally.'
+                ? 'Edit all competition details saved directly to the database (changes sync live across Events, Home & Register). Entry pricing is governed globally.'
                 : 'Update server-enforced institutional accommodation tariff (Super Admin only).'}
             </SheetDescription>
           </SheetHeader>
@@ -2784,39 +2954,322 @@ const Admin = () => {
             {catalogSaveError && <AdminNotice variant="error">{catalogSaveError}</AdminNotice>}
 
             {editingComp && (
-              <form onSubmit={handleSaveCompetition} className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="edit-comp-venue">Venue</Label>
-                  <Input
-                    id="edit-comp-venue"
-                    required
-                    minLength={2}
-                    maxLength={160}
-                    value={editingComp.venue}
-                    onChange={(e) => setEditingComp((c) => ({ ...c, venue: e.target.value }))}
-                  />
+              <form onSubmit={handleSaveCompetition} className="space-y-5 pb-4">
+                <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Basic Details &amp; Category
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-comp-title">Title</Label>
+                    <Input
+                      id="edit-comp-title"
+                      required
+                      minLength={2}
+                      maxLength={160}
+                      value={editingComp.title}
+                      onChange={(e) => setEditingComp((c) => ({ ...c, title: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-category-id">Category Group</Label>
+                      <select
+                        id="edit-comp-category-id"
+                        className="admin-select w-full"
+                        value={editingComp.category_id}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          const matched = EVENT_CATEGORIES.find((cat) => cat.id === nextId);
+                          setEditingComp((c) => ({
+                            ...c,
+                            category_id: nextId,
+                            category: matched ? matched.label : c.category,
+                          }));
+                        }}
+                      >
+                        {EVENT_CATEGORIES.map((cat) => (
+                          <option key={cat.id} value={cat.id}>
+                            {cat.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-category">Category Display Label</Label>
+                      <Input
+                        id="edit-comp-category"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        value={editingComp.category}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, category: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-comp-desc">Description</Label>
+                    <textarea
+                      id="edit-comp-desc"
+                      rows={4}
+                      required={Boolean(editingComp._initial?.description)}
+                      minLength={5}
+                      maxLength={3000}
+                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      value={editingComp.description}
+                      onChange={(e) => setEditingComp((c) => ({ ...c, description: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-comp-cover-img">Cover Image URL</Label>
+                    <Input
+                      id="edit-comp-cover-img"
+                      maxLength={500}
+                      placeholder="https://... or /rect55.png"
+                      value={editingComp.cover_img}
+                      onChange={(e) => setEditingComp((c) => ({ ...c, cover_img: e.target.value }))}
+                    />
+                  </div>
+                  <label className="flex items-center gap-2 pt-1 text-sm font-medium cursor-pointer select-none">
+                    <input
+                      id="edit-comp-active"
+                      type="checkbox"
+                      className="h-4 w-4 rounded border-input accent-primary"
+                      checked={Boolean(editingComp.is_active)}
+                      onChange={(e) => setEditingComp((c) => ({ ...c, is_active: e.target.checked }))}
+                    />
+                    <span>Active (visible &amp; open for registration)</span>
+                  </label>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-comp-date">Event Date</Label>
-                  <Input
-                    id="edit-comp-date"
-                    required
-                    minLength={2}
-                    maxLength={80}
-                    value={editingComp.event_date}
-                    onChange={(e) => setEditingComp((c) => ({ ...c, event_date: e.target.value }))}
-                  />
+
+                <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Prizes &amp; Rewards
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-prize-pool">Total Prize Pool</Label>
+                      <Input
+                        id="edit-comp-prize-pool"
+                        required={Boolean(editingComp._initial?.prize_pool)}
+                        minLength={1}
+                        maxLength={120}
+                        placeholder="e.g. ₹5,000 or TBA"
+                        value={editingComp.prize_pool}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, prize_pool: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-first-prize">1st Prize</Label>
+                      <Input
+                        id="edit-comp-first-prize"
+                        maxLength={160}
+                        placeholder="e.g. ₹3,000"
+                        value={editingComp.first_prize}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, first_prize: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-second-prize">2nd Prize</Label>
+                      <Input
+                        id="edit-comp-second-prize"
+                        maxLength={160}
+                        placeholder="e.g. ₹2,000"
+                        value={editingComp.second_prize}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, second_prize: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-third-prize">3rd Prize / Recognition</Label>
+                      <Input
+                        id="edit-comp-third-prize"
+                        maxLength={160}
+                        placeholder="e.g. Certificate of Excellence"
+                        value={editingComp.third_prize}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, third_prize: e.target.value }))}
+                      />
+                    </div>
+                  </div>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="edit-comp-time">Event Time</Label>
-                  <Input
-                    id="edit-comp-time"
-                    required
-                    minLength={2}
-                    maxLength={40}
-                    value={editingComp.event_time}
-                    onChange={(e) => setEditingComp((c) => ({ ...c, event_time: e.target.value }))}
-                  />
+
+                <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Venue, Schedule &amp; Team Size
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-comp-venue">Venue</Label>
+                    <Input
+                      id="edit-comp-venue"
+                      required
+                      minLength={2}
+                      maxLength={160}
+                      value={editingComp.venue}
+                      onChange={(e) => setEditingComp((c) => ({ ...c, venue: e.target.value }))}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-date">Event Date</Label>
+                      <Input
+                        id="edit-comp-date"
+                        required
+                        minLength={2}
+                        maxLength={80}
+                        value={editingComp.event_date}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, event_date: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-time">Event Time</Label>
+                      <Input
+                        id="edit-comp-time"
+                        required
+                        minLength={2}
+                        maxLength={40}
+                        value={editingComp.event_time}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, event_time: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-min-team">Min Team Size</Label>
+                      <Input
+                        id="edit-comp-min-team"
+                        type="number"
+                        min={1}
+                        max={25}
+                        step={1}
+                        required
+                        value={editingComp.min_team_size}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, min_team_size: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-max-team">Max Team Size</Label>
+                      <Input
+                        id="edit-comp-max-team"
+                        type="number"
+                        min={1}
+                        max={25}
+                        step={1}
+                        required
+                        value={editingComp.max_team_size}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, max_team_size: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Student Coordinators
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-coordinator">Coordinator Name(s)</Label>
+                      <Input
+                        id="edit-comp-coordinator"
+                        maxLength={160}
+                        placeholder="e.g. Ashish Kumar / Suraj Kumar"
+                        value={editingComp.coordinator}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, coordinator: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="edit-comp-coordinator-phone">Coordinator Phone(s)</Label>
+                      <Input
+                        id="edit-comp-coordinator-phone"
+                        maxLength={80}
+                        placeholder="e.g. 7903456789 / 9876543210"
+                        value={editingComp.coordinator_phone}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, coordinator_phone: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Rules &amp; FAQs ({editingComp.faqPairs?.length || 0}/15)
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={(editingComp.faqPairs?.length || 0) >= 15}
+                      onClick={() =>
+                        setEditingComp((c) => ({
+                          ...c,
+                          faqPairs: [...(c.faqPairs || []), { q: '', a: '' }],
+                        }))
+                      }
+                    >
+                      <Plus className="mr-1 h-3.5 w-3.5" aria-hidden="true" />
+                      Add Rule / FAQ
+                    </Button>
+                  </div>
+                  {(editingComp.faqPairs || []).map((pair, idx) => (
+                    <div key={idx} className="space-y-2 rounded-md border border-border bg-background/60 p-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-muted-foreground">Item #{idx + 1}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 px-2 text-destructive hover:text-destructive"
+                          aria-label={`Remove FAQ ${idx + 1}`}
+                          onClick={() =>
+                            setEditingComp((c) => ({
+                              ...c,
+                              faqPairs: (c.faqPairs || []).filter((_, i) => i !== idx),
+                            }))
+                          }
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        </Button>
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`edit-comp-faq-q-${idx}`}>Question</Label>
+                        <Input
+                          id={`edit-comp-faq-q-${idx}`}
+                          required
+                          minLength={2}
+                          maxLength={300}
+                          value={pair.q}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditingComp((c) => ({
+                              ...c,
+                              faqPairs: (c.faqPairs || []).map((item, i) => (i === idx ? { ...item, q: val } : item)),
+                            }));
+                          }}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label htmlFor={`edit-comp-faq-a-${idx}`}>Answer / Rule Details</Label>
+                        <textarea
+                          id={`edit-comp-faq-a-${idx}`}
+                          rows={2}
+                          required
+                          minLength={2}
+                          maxLength={1500}
+                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                          value={pair.a}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setEditingComp((c) => ({
+                              ...c,
+                              faqPairs: (c.faqPairs || []).map((item, i) => (i === idx ? { ...item, a: val } : item)),
+                            }));
+                          }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  {(!editingComp.faqPairs || editingComp.faqPairs.length === 0) && (
+                    <p className="text-xs text-muted-foreground mb-0">
+                      No FAQ or rule entries configured for this event yet.
+                    </p>
+                  )}
                 </div>
 
                 <AdminNotice variant="info">
