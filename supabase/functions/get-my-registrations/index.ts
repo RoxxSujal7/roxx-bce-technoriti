@@ -33,7 +33,7 @@ Deno.serve((req) => {
           .select(`
             id, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at,
             registration:registrations(
-              id, pass_code, full_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
+              id, pass_code, team_name, full_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
               primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category, venue, event_date, event_time, fee_type, fee_inr),
               arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, competition:competitions(id, title, fee_type, fee_inr)),
               members:registration_members(id, user_id, full_name, roll_number, fee_inr, payment_status, joined_at)

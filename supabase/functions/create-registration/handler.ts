@@ -66,6 +66,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     }
 
     const fullName = cleanText(body.full_name, 2, 120);
+    const teamName = cleanText(body.team_name, 2, 80);
     const rollNumber = cleanText(body.roll_number, 2, 40);
     const phone = cleanPhone10(body.phone);
     const college = cleanText(body.college, 2, 160);
@@ -76,8 +77,8 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       : null;
 
     const teamSize = parseStrictInt(body.team_size, 1, 20);
-    if (!fullName || !rollNumber || !phone || !college || !branch || !primaryArenaId || !accommodationId) {
-      return errorResponse(400, "VALIDATION_ERROR", "All delegate, arena, phone (10 digits), and accommodation fields are required.", corsHeaders);
+    if (!fullName || !teamName || !rollNumber || !phone || !college || !branch || !primaryArenaId || !accommodationId) {
+      return errorResponse(400, "VALIDATION_ERROR", "All delegate, team name (2..80 chars), arena, phone (10 digits), and accommodation fields are required.", corsHeaders);
     }
 
     if (teamSize === null) {
@@ -115,6 +116,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       p_additional_arena_ids: additionalArenaIds,
       p_accommodation_id: accommodationId,
       p_idempotency_key: idempotencyKey,
+      p_team_name: teamName,
     });
 
     if (error || !data) {

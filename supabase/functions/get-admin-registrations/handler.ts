@@ -44,6 +44,7 @@ const AUDIT_ACTION_REGEX = /^[A-Z0-9_]{2,40}$/;
 
 const AUDIT_SAFE_DETAIL_KEYS = [
   "pass_code",
+  "team_name",
   "primary_arena_id",
   "team_size",
   "accommodation_id",
@@ -179,6 +180,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
     if (exportCsv) {
       const headers = [
         "Pass Code",
+        "Team Name",
         "Participant Name",
         "Registration Number",
         "Phone",
@@ -200,6 +202,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
           const latestPay = payments[0] ?? null;
           return [
             r.pass_code,
+            r.team_name ?? "",
             r.full_name,
             r.roll_number,
             r.phone,
