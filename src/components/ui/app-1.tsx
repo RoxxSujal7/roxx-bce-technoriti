@@ -653,7 +653,7 @@ export function App1({
           <SheetHeader>
             <SheetTitle>Search Registrations &amp; Passes</SheetTitle>
             <SheetDescription>
-              Filter delegates by full name, pass code, roll number, college, or 10-digit phone.
+              Filter delegates by full name, pass code, registration number, college, or 10-digit phone.
             </SheetDescription>
           </SheetHeader>
           <form onSubmit={handleHeaderSearch} className="mt-4 flex flex-col gap-3 sm:flex-row">

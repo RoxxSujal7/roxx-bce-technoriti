@@ -581,7 +581,7 @@ const Dashboard = () => {
                     />
                   </Form.Group>
                   <Form.Group controlId="dash-roll-number" className="mb-2">
-                    <Form.Label className="text-white-50 small">Roll Number</Form.Label>
+                    <Form.Label className="text-white-50 small">Registration Number</Form.Label>
                     <Form.Control
                       className="dark-input"
                       value={profileForm.roll_number}
@@ -1047,7 +1047,7 @@ const Dashboard = () => {
               </Col>
               <Col md={6}>
                 <Form.Group controlId="edit-reg-roll">
-                  <Form.Label className="small text-white-75">Roll Number *</Form.Label>
+                  <Form.Label className="small text-white-75">Registration Number *</Form.Label>
                   <Form.Control
                     required
                     minLength={2}

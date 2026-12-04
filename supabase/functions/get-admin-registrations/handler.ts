@@ -180,7 +180,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
       const headers = [
         "Pass Code",
         "Participant Name",
-        "Roll Number",
+        "Registration Number",
         "Phone",
         "College",
         "Branch",
