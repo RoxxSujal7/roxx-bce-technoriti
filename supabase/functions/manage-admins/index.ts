@@ -37,7 +37,7 @@ Deno.serve((req) => {
     },
     async updateProfileRoleStatus(targetId, updates, actorId) {
       if (updates.role) {
-        const { error } = await admin.rpc("admin_set_profile_role_tx", {
+        const { error } = await admin.rpc("manage_admins_set_role_tx", {
           p_actor_id: actorId,
           p_target_id: targetId,
           p_next_role: updates.role,
@@ -69,7 +69,7 @@ Deno.serve((req) => {
           }
         }
 
-        const { error: txErr } = await admin.rpc("admin_set_profile_active_tx", {
+        const { error: txErr } = await admin.rpc("manage_admins_set_active_tx", {
           p_actor_id: actorId,
           p_target_id: targetId,
           p_is_active: updates.is_active,
@@ -91,7 +91,7 @@ Deno.serve((req) => {
       return { error: "No supported profile fields specified", audited: false };
     },
     async assignCoordinator(coordinatorId, competitionId, actorId) {
-      const { data, error } = await admin.rpc("admin_assign_coordinator_tx", {
+      const { data, error } = await admin.rpc("manage_admins_assign_coordinator_tx", {
         p_actor_id: actorId,
         p_coordinator_id: coordinatorId,
         p_competition_id: competitionId,
@@ -100,7 +100,7 @@ Deno.serve((req) => {
       return { data, error: null, audited: true };
     },
     async removeCoordinatorAssignment(assignmentId, actorId) {
-      const { error } = await admin.rpc("admin_remove_coordinator_tx", {
+      const { error } = await admin.rpc("manage_admins_remove_coordinator_tx", {
         p_actor_id: actorId,
         p_assignment_id: assignmentId,
       });

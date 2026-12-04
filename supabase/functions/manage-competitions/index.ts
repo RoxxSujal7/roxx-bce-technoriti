@@ -38,7 +38,7 @@ Deno.serve((req) => {
       return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },
     async updateCompetition(id, updates, actorId) {
-      const { data, error } = await admin.rpc("admin_update_competition_tx", {
+      const { data, error } = await admin.rpc("manage_competition_update_tx", {
         p_actor_id: actorId,
         p_competition_id: id,
         p_updates: updates,
@@ -46,7 +46,7 @@ Deno.serve((req) => {
       return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },
     async updateAccommodationPlan(id, updates, actorId) {
-      const { data, error } = await admin.rpc("admin_update_accommodation_tx", {
+      const { data, error } = await admin.rpc("manage_accommodation_update_tx", {
         p_actor_id: actorId,
         p_plan_id: id,
         p_updates: updates,

@@ -23,7 +23,7 @@ Deno.serve((req) => {
         ? admin.rpc("get_coordinator_dashboard_analytics", { p_competition_ids: assignedCompetitionIds })
         : Promise.resolve({ data: null, error: null });
 
-      const pagePromise = admin.rpc("get_coordinator_registrations_page", {
+      const pagePromise = admin.rpc("get_coordinator_roster_page", {
         p_competition_ids: competitionIds.length > 0 ? competitionIds : null,
         p_limit: limit,
         p_offset: offset,
