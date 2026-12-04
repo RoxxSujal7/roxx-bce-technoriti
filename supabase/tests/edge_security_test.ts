@@ -1,4 +1,5 @@
 import { assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { errorResponse } from "../functions/_shared/http.ts";
 import { createSupabaseAuthLookup, type AuthenticatedActor, type AuthLookup } from "../functions/_shared/auth.ts";
 import type { RateLimiter } from "../functions/_shared/rateLimit.ts";
 import { makeCreateRegistrationHandler } from "../functions/create-registration/handler.ts";
@@ -1020,6 +1021,7 @@ Deno.test("manage-competitions enforces super_admin on pricing_settings and get-
 
 function makeFakeManageAdminsSupabase(opts: {
   targetIsActive?: boolean;
+  prevRowOverride?: { data: Record<string, unknown> | null; error: { message: string } | null };
   rpcResult: (fnName: string, params: Record<string, unknown>) => Promise<{ data?: unknown; error: { message: string } | null }>;
   banImpl: (id: string, attrs: { ban_duration: string }) => Promise<{ error: { message: string } | null }>;
 }) {
@@ -1054,23 +1056,29 @@ function makeFakeManageAdminsSupabase(opts: {
           },
         };
       }
+      let selectCols = "";
+      let filterCol = "";
+      let filterVal: unknown;
       return {
-        select() {
+        select(cols?: string) {
+          selectCols = String(cols ?? "");
           return this;
         },
         eq(col: string, val: unknown) {
-          (this as { _filterCol?: string; _filterVal?: unknown })._filterCol = col;
-          (this as { _filterCol?: string; _filterVal?: unknown })._filterVal = val;
+          filterCol = col;
+          filterVal = val;
           return this;
         },
         async maybeSingle() {
-          const self = this as { _filterCol?: string; _filterVal?: unknown };
-          if (self._filterCol === "id") {
-            const match = Object.values(ACTORS).find((a) => a.id === self._filterVal);
+          if (selectCols.trim() === "is_active" && opts.prevRowOverride) {
+            return opts.prevRowOverride;
+          }
+          if (filterCol === "id") {
+            const match = Object.values(ACTORS).find((a) => a.id === filterVal);
             if (match && match.id === target.id) return { data: { ...target }, error: null };
             return { data: match ? { ...match } : null, error: null };
           }
-          if (self._filterCol === "email" && self._filterVal === target.email) {
+          if (filterCol === "email" && filterVal === target.email) {
             return { data: { ...target }, error: null };
           }
           return { data: null, error: null };
@@ -1087,20 +1095,128 @@ function makeFakeManageAdminsSupabase(opts: {
   };
 }
 
-Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTrue failure, surfaces STATE_DIVERGED, and handles reactivation", async () => {
+Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_DIVERGED, empty errors, and handler.ts contracts", async () => {
+  const EXPECTED_DIVERGED_MSG =
+    "Account status update failed and could not be fully rolled back; manual reconciliation required.";
   const deactivatePayload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: false };
+  const reactivatePayload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: true };
 
-  // 1. GoTrue ban returns error -> DB revert calls manage_admins_set_active_tx with prevRow.is_active (true) -> UPDATE_FAILED
+  // 0. errorResponse extras cannot overwrite code/message
+  const guardedRes = errorResponse(
+    500,
+    "ORIG_CODE",
+    "Orig msg",
+    {},
+    { code: "HIJACK", message: "FAKE", state_diverged: true },
+  );
+  const guardedBody = await guardedRes.json();
+  assertEquals(guardedBody.error.code, "ORIG_CODE");
+  assertEquals(guardedBody.error.message, "Orig msg");
+  assertEquals(guardedBody.error.state_diverged, true);
+
+  // Direct handler.ts test for state_diverged=true and state_diverged=false
+  const makeDirectHandler = (resVal: { error: string | null; audited?: boolean; state_diverged?: boolean }) =>
+    makeManageAdminsHandler(
+      {
+        authLookup,
+        rateLimiter: allowLimiter,
+        async listStaffAndAssignments() {
+          return { staff: [], assignments: [], error: null };
+        },
+        async findProfileByEmailOrId() {
+          return { id: ACTORS["tok-admin"].id, email: ACTORS["tok-admin"].email, role: "admin", is_active: true };
+        },
+        async updateProfileRoleStatus() {
+          return resVal;
+        },
+        async assignCoordinator() {
+          return { data: null, error: null };
+        },
+        async removeCoordinatorAssignment() {
+          return null;
+        },
+        async writeAuditLog() {},
+      },
+      ["http://localhost:3000"],
+    );
+  const directDiverged = await makeDirectHandler({ error: "boom", audited: false, state_diverged: true })(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(directDiverged.status, 500);
+  const directDivBody = await directDiverged.json();
+  assertEquals(directDivBody.error.code, "STATE_DIVERGED");
+  assertEquals(directDivBody.error.message, EXPECTED_DIVERGED_MSG);
+  assertEquals(directDivBody.error.state_diverged, true);
+
+  const directClean = await makeDirectHandler({ error: "boom", audited: false, state_diverged: false })(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(directClean.status, 500);
+  const directCleanBody = await directClean.json();
+  assertEquals(directCleanBody.error.code, "UPDATE_FAILED");
+  assertEquals(directCleanBody.error.state_diverged, undefined);
+
+  // Happy-path deactivation -> 200 OK
+  const callsHappyDeact: string[] = [];
+  const depsHappyDeact = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(fnName, params) {
+      callsHappyDeact.push(`rpc:${fnName}:${String(params.p_is_active)}`);
+      return { data: { previous_is_active: true }, error: null };
+    },
+    async banImpl(_id, { ban_duration }) {
+      callsHappyDeact.push(`ban:${ban_duration}`);
+      return { error: null };
+    },
+  }));
+  const resHappyDeact = await makeManageAdminsHandler(depsHappyDeact, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(resHappyDeact.status, 200);
+  const bodyHappyDeact = await resHappyDeact.json();
+  assertEquals(bodyHappyDeact.updated, true);
+  assertEquals(bodyHappyDeact.is_active, false);
+  assertEquals(callsHappyDeact, ["rpc:manage_admins_set_active_tx:false", "ban:876000h"]);
+
+  // prevRow lookup error & missing row -> 500 UPDATE_FAILED, RPC & GoTrue never called
+  for (const prevRowOverride of [
+    { data: null, error: { message: "prev lookup failed" } },
+    { data: null, error: null },
+  ]) {
+    const callsPrev: string[] = [];
+    const depsPrev = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+      prevRowOverride,
+      async rpcResult(fnName) {
+        callsPrev.push(`rpc:${fnName}`);
+        return { error: null };
+      },
+      async banImpl(_id, { ban_duration }) {
+        callsPrev.push(`ban:${ban_duration}`);
+        return { error: null };
+      },
+    }));
+    const resPrev = await makeManageAdminsHandler(depsPrev, ["http://localhost:3000"])(
+      makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+    );
+    assertEquals(resPrev.status, 500);
+    assertEquals((await resPrev.json()).error.code, "UPDATE_FAILED");
+    assertEquals(callsPrev, []);
+  }
+
+  // 1. GoTrue ban returns error -> DB revert AND GoTrue restore both succeed -> UPDATE_FAILED
   const calls1: string[] = [];
   const deps1 = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: true,
     async rpcResult(fnName, params) {
       calls1.push(`rpc:${fnName}:${String(params.p_is_active)}`);
-      return { error: null };
+      return { data: { previous_is_active: true }, error: null };
     },
     async banImpl(_id, { ban_duration }) {
       calls1.push(`ban:${ban_duration}`);
-      return { error: { message: "gotrue unavailable" } };
+      if (calls1.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "gotrue unavailable" } };
+      }
+      return { error: null };
     },
   }));
   const res1 = await makeManageAdminsHandler(deps1, ["http://localhost:3000"])(
@@ -1114,7 +1230,93 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
     "rpc:manage_admins_set_active_tx:false",
     "ban:876000h",
     "rpc:manage_admins_set_active_tx:true",
+    "ban:none",
   ]);
+
+  // GoTrue throws (e.g. timeout) and both restores succeed, honoring RPC previous_is_active (false overrides stale prevRow true)
+  const callsTimeoutRestore: string[] = [];
+  const depsTimeoutRestore = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(_fnName, params) {
+      callsTimeoutRestore.push(`rpc:${String(params.p_is_active)}`);
+      return { data: { previous_is_active: false }, error: null };
+    },
+    async banImpl(_id, { ban_duration }) {
+      callsTimeoutRestore.push(`ban:${ban_duration}`);
+      if (callsTimeoutRestore.filter((c) => c.startsWith("ban:")).length === 1) {
+        throw new Error("timeout after persist");
+      }
+      return { error: null };
+    },
+  }));
+  const resTimeoutRestore = await makeManageAdminsHandler(depsTimeoutRestore, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(resTimeoutRestore.status, 500);
+  const bodyTimeoutRestore = await resTimeoutRestore.json();
+  assertEquals(bodyTimeoutRestore.error.code, "UPDATE_FAILED");
+  assertEquals(bodyTimeoutRestore.error.state_diverged, undefined);
+  assertEquals(callsTimeoutRestore, ["rpc:false", "ban:876000h", "rpc:false", "ban:876000h"]);
+
+  // Empty-message failures from GoTrue ("" error and throw new Error("")) trigger rollback and fail (never 200 OK)
+  for (const mode of ["emptyError", "emptyThrow"] as const) {
+    const callsEmptyBan: string[] = [];
+    const depsEmptyBan = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+      targetIsActive: true,
+      async rpcResult(_fnName, params) {
+        callsEmptyBan.push(`rpc:${String(params.p_is_active)}`);
+        return { data: { previous_is_active: true }, error: null };
+      },
+      async banImpl(_id, { ban_duration }) {
+        callsEmptyBan.push(`ban:${ban_duration}`);
+        if (callsEmptyBan.filter((c) => c.startsWith("ban:")).length === 1) {
+          if (mode === "emptyThrow") throw new Error("");
+          return { error: { message: "" } };
+        }
+        return { error: null };
+      },
+    }));
+    const resEmptyBan = await makeManageAdminsHandler(depsEmptyBan, ["http://localhost:3000"])(
+      makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+    );
+    assertEquals(resEmptyBan.status, 500);
+    assertEquals((await resEmptyBan.json()).error.code, "UPDATE_FAILED");
+    assertEquals(callsEmptyBan, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
+  }
+
+  // Empty-message DB errors on set_role, set_active, assign_coordinator, remove_coordinator all fail cleanly
+  const depsEmptyDb = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult() {
+      return { error: { message: "" } };
+    },
+    async banImpl() {
+      return { error: null };
+    },
+  }));
+  const emptyRoleRes = await makeManageAdminsHandler(depsEmptyDb, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", {
+      action: "set_role",
+      target_user_id: ACTORS["tok-admin"].id,
+      role: "coordinator",
+    }),
+  );
+  assertEquals(emptyRoleRes.status, 500);
+  const emptyAssignRes = await makeManageAdminsHandler(depsEmptyDb, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", {
+      action: "assign_coordinator",
+      coordinator_id: ACTORS["tok-coord"].id,
+      competition_id: "hackathon",
+    }),
+  );
+  assertEquals(emptyAssignRes.status, 400);
+  const emptyRemoveRes = await makeManageAdminsHandler(depsEmptyDb, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", {
+      action: "remove_coordinator",
+      assignment_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+    }),
+  );
+  assertEquals(emptyRemoveRes.status, 400);
 
   // 2a. GoTrue fails and DB revert returns { error } -> STATE_DIVERGED
   const calls2a: string[] = [];
@@ -1122,7 +1324,7 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
     targetIsActive: true,
     async rpcResult(_fnName, params) {
       calls2a.push(`rpc:${String(params.p_is_active)}`);
-      if (calls2a.length === 1) return { error: null };
+      if (calls2a.length === 1) return { data: { previous_is_active: true }, error: null };
       return { error: { message: "revert error" } };
     },
     async banImpl(_id, { ban_duration }) {
@@ -1136,8 +1338,9 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
   assertEquals(res2a.status, 500);
   const body2a = await res2a.json();
   assertEquals(body2a.error.code, "STATE_DIVERGED");
+  assertEquals(body2a.error.message, EXPECTED_DIVERGED_MSG);
   assertEquals(body2a.error.state_diverged, true);
-  assertEquals(calls2a, ["rpc:false", "ban:876000h", "rpc:true"]);
+  assertEquals(calls2a, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
 
   // 2b. GoTrue throws and DB revert throws -> STATE_DIVERGED
   const calls2b: string[] = [];
@@ -1145,7 +1348,7 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
     targetIsActive: true,
     async rpcResult(_fnName, params) {
       calls2b.push(`rpc:${String(params.p_is_active)}`);
-      if (calls2b.length === 1) return { error: null };
+      if (calls2b.length === 1) return { data: { previous_is_active: true }, error: null };
       throw new Error("db revert connection lost");
     },
     async banImpl(_id, { ban_duration }) {
@@ -1160,38 +1363,83 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
   const body2b = await res2b.json();
   assertEquals(body2b.error.code, "STATE_DIVERGED");
   assertEquals(body2b.error.state_diverged, true);
-  assertEquals(calls2b, ["rpc:false", "ban:876000h", "rpc:true"]);
+  assertEquals(calls2b, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
 
-  // 3. DB mutation fails first -> GoTrue is never called -> UPDATE_FAILED
-  const calls3: string[] = [];
-  const deps3 = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+  // 2c. GoTrue fails and DB revert throws -> STATE_DIVERGED
+  const calls2c: string[] = [];
+  const deps2c = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: true,
     async rpcResult(_fnName, params) {
-      calls3.push(`rpc:${String(params.p_is_active)}`);
-      return { error: { message: "db lock error" } };
+      calls2c.push(`rpc:${String(params.p_is_active)}`);
+      if (calls2c.length === 1) return { data: { previous_is_active: true }, error: null };
+      throw new Error("revert threw");
     },
     async banImpl(_id, { ban_duration }) {
-      calls3.push(`ban:${ban_duration}`);
-      return { error: null };
+      calls2c.push(`ban:${ban_duration}`);
+      return { error: { message: "gotrue failed" } };
     },
   }));
-  const res3 = await makeManageAdminsHandler(deps3, ["http://localhost:3000"])(
+  const res2c = await makeManageAdminsHandler(deps2c, ["http://localhost:3000"])(
     makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
   );
-  assertEquals(res3.status, 500);
-  const body3 = await res3.json();
-  assertEquals(body3.error.code, "UPDATE_FAILED");
-  assertEquals(body3.error.state_diverged, undefined);
-  assertEquals(calls3, ["rpc:false"]);
+  assertEquals(res2c.status, 500);
+  const body2c = await res2c.json();
+  assertEquals(body2c.error.code, "STATE_DIVERGED");
+  assertEquals(body2c.error.state_diverged, true);
 
-  // 4. Reactivation success + reactivation failure fallback (inactive -> active)
-  const reactivatePayload = { action: "set_active", target_user_id: ACTORS["tok-admin"].id, is_active: true };
+  // 2d. GoTrue fails, DB revert succeeds, GoTrue restore fails -> STATE_DIVERGED
+  const calls2d: string[] = [];
+  const deps2d = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: true,
+    async rpcResult(_fnName, params) {
+      calls2d.push(`rpc:${String(params.p_is_active)}`);
+      return { data: { previous_is_active: true }, error: null };
+    },
+    async banImpl(_id, { ban_duration }) {
+      calls2d.push(`ban:${ban_duration}`);
+      return { error: { message: "gotrue restore also failed" } };
+    },
+  }));
+  const res2d = await makeManageAdminsHandler(deps2d, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", deactivatePayload),
+  );
+  assertEquals(res2d.status, 500);
+  const body2d = await res2d.json();
+  assertEquals(body2d.error.code, "STATE_DIVERGED");
+  assertEquals(body2d.error.state_diverged, true);
+  assertEquals(calls2d, ["rpc:false", "ban:876000h", "rpc:true", "ban:none"]);
+
+  // 3. DB mutation fails first (both deactivation and reactivation) -> GoTrue never called -> UPDATE_FAILED
+  for (const p of [deactivatePayload, reactivatePayload]) {
+    const calls3: string[] = [];
+    const deps3 = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+      targetIsActive: !p.is_active,
+      async rpcResult(_fnName, params) {
+        calls3.push(`rpc:${String(params.p_is_active)}`);
+        return { error: { message: "db lock error" } };
+      },
+      async banImpl(_id, { ban_duration }) {
+        calls3.push(`ban:${ban_duration}`);
+        return { error: null };
+      },
+    }));
+    const res3 = await makeManageAdminsHandler(deps3, ["http://localhost:3000"])(
+      makeJsonReq("http://localhost/fn", "POST", "tok-super", p),
+    );
+    assertEquals(res3.status, 500);
+    const body3 = await res3.json();
+    assertEquals(body3.error.code, "UPDATE_FAILED");
+    assertEquals(body3.error.state_diverged, undefined);
+    assertEquals(calls3, [`rpc:${String(p.is_active)}`]);
+  }
+
+  // 4. Reactivation: success, clean GoTrue rollback, and reactivation STATE_DIVERGED
   const calls4a: string[] = [];
   const deps4a = createManageAdminsDeps(makeFakeManageAdminsSupabase({
     targetIsActive: false,
     async rpcResult(_fnName, params) {
       calls4a.push(`rpc:${String(params.p_is_active)}`);
-      return { error: null };
+      return { data: { previous_is_active: false }, error: null };
     },
     async banImpl(_id, { ban_duration }) {
       calls4a.push(`ban:${ban_duration}`);
@@ -1212,11 +1460,14 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
     targetIsActive: false,
     async rpcResult(_fnName, params) {
       calls4b.push(`rpc:${String(params.p_is_active)}`);
-      return { error: null };
+      return { data: { previous_is_active: false }, error: null };
     },
     async banImpl(_id, { ban_duration }) {
       calls4b.push(`ban:${ban_duration}`);
-      return { error: { message: "unban failed" } };
+      if (calls4b.filter((c) => c.startsWith("ban:")).length === 1) {
+        return { error: { message: "unban failed" } };
+      }
+      return { error: null };
     },
   }));
   const res4b = await makeManageAdminsHandler(deps4b, ["http://localhost:3000"])(
@@ -1226,5 +1477,27 @@ Deno.test("manage-admins set_active updates DB before GoTrue, reverts DB on GoTr
   const body4b = await res4b.json();
   assertEquals(body4b.error.code, "UPDATE_FAILED");
   assertEquals(body4b.error.state_diverged, undefined);
-  assertEquals(calls4b, ["rpc:true", "ban:none", "rpc:false"]);
+  assertEquals(calls4b, ["rpc:true", "ban:none", "rpc:false", "ban:876000h"]);
+
+  const calls4c: string[] = [];
+  const deps4c = createManageAdminsDeps(makeFakeManageAdminsSupabase({
+    targetIsActive: false,
+    async rpcResult(_fnName, params) {
+      calls4c.push(`rpc:${String(params.p_is_active)}`);
+      if (calls4c.length === 1) return { data: { previous_is_active: false }, error: null };
+      return { error: { message: "revert failed" } };
+    },
+    async banImpl(_id, { ban_duration }) {
+      calls4c.push(`ban:${ban_duration}`);
+      return { error: { message: "unban failed" } };
+    },
+  }));
+  const res4c = await makeManageAdminsHandler(deps4c, ["http://localhost:3000"])(
+    makeJsonReq("http://localhost/fn", "POST", "tok-super", reactivatePayload),
+  );
+  assertEquals(res4c.status, 500);
+  const body4c = await res4c.json();
+  assertEquals(body4c.error.code, "STATE_DIVERGED");
+  assertEquals(body4c.error.state_diverged, true);
+  assertEquals(calls4c, ["rpc:true", "ban:none", "rpc:false", "ban:876000h"]);
 });

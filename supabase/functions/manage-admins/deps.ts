@@ -25,7 +25,7 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
         return {
           staff: [],
           assignments: [],
-          error: staffRes.error?.message ?? assignRes.error?.message ?? "Failed",
+          error: staffRes.error?.message || assignRes.error?.message || "Failed",
         };
       }
       return { staff: staffRes.data ?? [], assignments: assignRes.data ?? [], error: null };
@@ -47,7 +47,9 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
           p_target_id: targetId,
           p_next_role: updates.role,
         });
-        return error ? { error: error.message, audited: false } : { error: null, audited: true };
+        return error
+          ? { error: error.message || "Failed to update role.", audited: false }
+          : { error: null, audited: true };
       }
 
       if (typeof updates.is_active === "boolean") {
@@ -57,20 +59,24 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
           .eq("id", targetId)
           .maybeSingle();
         if (prevErr || !prevRow) {
-          return { error: prevErr?.message ?? "Profile not found", audited: false };
+          return { error: prevErr?.message || "Profile not found", audited: false };
         }
 
         // Update DB first so authorization/role guards run before mutating GoTrue auth state
-        const { error: txErr } = await admin.rpc("manage_admins_set_active_tx", {
+        const { data: txData, error: txErr } = await admin.rpc("manage_admins_set_active_tx", {
           p_actor_id: actorId,
           p_target_id: targetId,
           p_is_active: updates.is_active,
         });
         if (txErr) {
-          return { error: txErr.message, audited: false };
+          return { error: txErr.message || "Failed to update account status.", audited: false };
         }
 
         if (typeof admin.auth?.admin?.updateUserById === "function") {
+          const rollbackIsActive =
+            typeof txData?.previous_is_active === "boolean"
+              ? txData.previous_is_active
+              : Boolean(prevRow.is_active);
           let banFailureMsg: string | null = null;
           try {
             const { error: banErr } = await admin.auth.admin.updateUserById(targetId, {
@@ -80,7 +86,8 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
               banFailureMsg = banErr.message || "Failed to update auth session ban state.";
             }
           } catch (err) {
-            banFailureMsg = err instanceof Error ? err.message : "Failed to update auth session ban state.";
+            banFailureMsg =
+              (err instanceof Error && err.message) || "Failed to update auth session ban state.";
           }
 
           if (banFailureMsg) {
@@ -89,7 +96,7 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
               const { error: revertErr } = await admin.rpc("manage_admins_set_active_tx", {
                 p_actor_id: actorId,
                 p_target_id: targetId,
-                p_is_active: Boolean(prevRow.is_active),
+                p_is_active: rollbackIsActive,
               });
               if (revertErr) {
                 stateDiverged = true;
@@ -98,6 +105,18 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
             } catch {
               stateDiverged = true;
               console.error(JSON.stringify({ event: "db_active_rollback_threw", targetId }));
+            }
+            try {
+              const { error: authRevertErr } = await admin.auth.admin.updateUserById(targetId, {
+                ban_duration: rollbackIsActive ? "none" : "876000h",
+              });
+              if (authRevertErr) {
+                stateDiverged = true;
+                console.error(JSON.stringify({ event: "auth_ban_rollback_failed", targetId }));
+              }
+            } catch {
+              stateDiverged = true;
+              console.error(JSON.stringify({ event: "auth_ban_rollback_threw", targetId }));
             }
             return { error: banFailureMsg, audited: false, state_diverged: stateDiverged };
           }
@@ -113,7 +132,9 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
         p_coordinator_id: coordinatorId,
         p_competition_id: competitionId,
       });
-      if (error) return { data: null, error: error.message, audited: false };
+      if (error) {
+        return { data: null, error: error.message || "Failed to assign coordinator.", audited: false };
+      }
       return { data, error: null, audited: true };
     },
     async removeCoordinatorAssignment(assignmentId, actorId) {
@@ -121,7 +142,9 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
         p_actor_id: actorId,
         p_assignment_id: assignmentId,
       });
-      return error ? { error: error.message, audited: false } : { error: null, audited: true };
+      return error
+        ? { error: error.message || "Failed to remove coordinator assignment.", audited: false }
+        : { error: null, audited: true };
     },
     async writeAuditLog(entry) {
       const { error } = await admin.from("audit_logs").insert(entry);

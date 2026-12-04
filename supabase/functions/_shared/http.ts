@@ -21,7 +21,7 @@ export function errorResponse(
   corsHeaders: Record<string, string> = {},
   extras?: Record<string, unknown>,
 ): Response {
-  return jsonResponse({ error: { code, message, ...extras } }, status, corsHeaders);
+  return jsonResponse({ error: { ...extras, code, message } }, status, corsHeaders);
 }
 
 export async function parseJsonBody<T = Record<string, unknown>>(

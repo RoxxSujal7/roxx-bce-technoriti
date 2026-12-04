@@ -43,9 +43,11 @@ function unwrapMutateResult(
   state_diverged: boolean;
 } {
   if (res === null) return { error: null, audited: false, state_diverged: false };
-  if (typeof res === "string") return { error: res, audited: false, state_diverged: false };
+  if (typeof res === "string") {
+    return { error: res || "Operation failed.", audited: false, state_diverged: false };
+  }
   return {
-    error: res.error,
+    error: res.error === null ? null : res.error || "Operation failed.",
     audited: Boolean(res.audited),
     state_diverged: Boolean(res.state_diverged),
   };
@@ -140,7 +142,7 @@ export function makeManageAdminsHandler(deps: ManageAdminsDeps, allowedOrigins?:
             500,
             state_diverged ? "STATE_DIVERGED" : "UPDATE_FAILED",
             state_diverged
-              ? "Account status update failed and auth ban rollback failed; manual reconciliation required."
+              ? "Account status update failed and could not be fully rolled back; manual reconciliation required."
               : "Failed to update account status.",
             corsHeaders,
             state_diverged ? { state_diverged: true } : undefined,
