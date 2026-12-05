@@ -69,7 +69,11 @@ export function HeroCarousel({
     const update = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
-        setBox({ w: rect.width, h: rect.height });
+        setBox((prev) =>
+          prev.w === rect.width && prev.h === rect.height
+            ? prev
+            : { w: rect.width, h: rect.height },
+        );
       }
     };
     update();
@@ -100,12 +104,12 @@ export function HeroCarousel({
   );
 
   useEffect(() => {
-    if (!autoplay || count <= 1) return;
+    if (!autoplay || prefersReduced || count <= 1) return;
     const id = window.setInterval(() => {
       setIndex((prev) => (prev + 1) % count);
     }, autoplayInterval);
     return () => window.clearInterval(id);
-  }, [autoplay, autoplayInterval, count]);
+  }, [autoplay, prefersReduced, autoplayInterval, count]);
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowRight") {
@@ -114,6 +118,12 @@ export function HeroCarousel({
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
       goTo(index - 1);
+    } else if (e.key === "Home") {
+      e.preventDefault();
+      goTo(0);
+    } else if (e.key === "End") {
+      e.preventDefault();
+      goTo(count - 1);
     }
   };
 
@@ -182,12 +192,22 @@ export function HeroCarousel({
       tabIndex={0}
       onKeyDown={handleKeyDown}
       onWheel={handleWheel}
-      style={{ height: "80svh", minHeight: "24rem", touchAction: "pan-y" }}
+      style={{
+        height: "80svh",
+        minHeight: "24rem",
+        touchAction: "pan-y",
+        backgroundColor: "#000000",
+        color: "#ffffff",
+      }}
       className={cn(
-        "relative w-full overflow-hidden select-none bg-black text-white rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80",
+        "relative w-full overflow-hidden select-none rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
         className,
       )}
     >
+      <span className="sr-only" aria-live="polite">
+        Slide {index + 1} of {count}: {active.title.replace(/\n/g, " ")}
+      </span>
+
       {/* Graded backdrop */}
       <AnimatePresence mode="sync" initial={false}>
         <motion.div
@@ -201,7 +221,9 @@ export function HeroCarousel({
         >
           <img
             src={active.image}
-            alt={active.alt || active.title.replace(/\n/g, " ")}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
             className="w-full h-full object-cover object-center opacity-75"
             draggable={false}
           />
@@ -209,7 +231,7 @@ export function HeroCarousel({
             className="absolute inset-0"
             style={{
               background:
-                "linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.22) 45%, rgba(0,0,0,0.78) 100%)",
+                "linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.45) 45%, rgba(0,0,0,0.84) 100%)",
             }}
           />
         </motion.div>
@@ -251,7 +273,7 @@ export function HeroCarousel({
           {active.href && (
             <a
               href={active.href}
-              className="pointer-events-auto inline-flex items-center justify-center mt-4 px-4 rounded-full bg-white text-black font-semibold no-underline"
+              className="pointer-events-auto inline-flex items-center justify-center mt-4 px-4 rounded-full bg-white text-black font-semibold no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               style={{ minHeight: "44px", minWidth: "44px", fontSize: `${Math.max(12, labelSize)}px` }}
             >
               View Arena
@@ -300,15 +322,17 @@ export function HeroCarousel({
                     flexShrink: 0,
                   }}
                   className={cn(
-                    "relative overflow-hidden rounded-xl border p-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white",
+                    "relative overflow-hidden rounded-xl border p-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                     isActive
-                      ? "border-white/90 shadow-lg"
-                      : "border-white/30",
+                      ? "border-white/95 shadow-lg"
+                      : "border-white/50",
                   )}
                 >
                   <img
                     src={item.image}
                     alt={item.alt || cleanTitle}
+                    loading={Math.abs(i - index) <= 3 ? "eager" : "lazy"}
+                    decoding="async"
                     className="w-full h-full object-cover pointer-events-none"
                     draggable={false}
                   />
@@ -316,7 +340,7 @@ export function HeroCarousel({
                     className="absolute inset-x-0 bottom-0 p-1.5"
                     style={{
                       background:
-                        "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.82) 100%)",
+                        "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.92) 100%)",
                     }}
                   >
                     <span
