@@ -46,7 +46,7 @@
     cursor: pointer;
 
     &:focus-visible {
-      outline: 2px solid #e879f9;
+      outline: 2px solid var(--site-accent-bright, #e879f9);
       outline-offset: -3px;
     }
   }
@@ -334,7 +334,7 @@
 
         .cinematic-mobile-location {
           display: block;
-          font-size: 0.72rem;
+          font-size: 0.75rem;
           font-weight: 700;
           text-transform: uppercase;
           letter-spacing: 0.15em;
@@ -538,6 +538,7 @@
   @media (prefers-reduced-motion: reduce) {
     transition: none;
 
+    &.variant-faq,
     .cinematic-bg-layer,
     .cinematic-bg-img,
     .cinematic-item-num,
@@ -545,7 +546,8 @@
     .cinematic-desktop-location,
     .cinematic-arrow-btn,
     .cinematic-arrow-icon,
-    .cinematic-expanded-footer {
+    .cinematic-expanded-footer,
+    .cinematic-faq-answer-wrapper {
       transition: none !important;
     }
   }

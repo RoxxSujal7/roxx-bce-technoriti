@@ -42,10 +42,13 @@ export function CinematicListItem({
   const hasInlineDetail = !isFaq && expandedDetail != null && expandedDetail !== false;
   const panelId = useId();
   const itemRef = useRef(null);
+  const triggerRef = useRef(null);
   const wasExpandedRef = useRef(isExpanded);
 
   useEffect(() => {
-    const justExpanded = isExpanded && !wasExpandedRef.current;
+    const wasExpanded = wasExpandedRef.current;
+    const justExpanded = isExpanded && !wasExpanded;
+    const justCollapsed = !isExpanded && wasExpanded;
     wasExpandedRef.current = isExpanded;
     if (justExpanded && hasInlineDetail && itemRef.current?.scrollIntoView) {
       const prefersReduced =
@@ -56,8 +59,15 @@ export function CinematicListItem({
         behavior: prefersReduced ? "auto" : "smooth",
         block: "start",
       });
+    } else if (
+      justCollapsed &&
+      !isFaq &&
+      typeof document !== "undefined" &&
+      document.activeElement === document.body
+    ) {
+      triggerRef.current?.focus?.();
     }
-  }, [isExpanded, hasInlineDetail]);
+  }, [isExpanded, hasInlineDetail, isFaq]);
 
   return (
     <div
@@ -84,6 +94,7 @@ export function CinematicListItem({
 
       {/* Semantic Interactive Row Trigger */}
       <button
+        ref={triggerRef}
         type="button"
         onClick={onClick}
         aria-expanded={isExpanded}

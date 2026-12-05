@@ -116,10 +116,16 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
 
-    // Close Details button collapses the row
-    fireEvent.click(screen.getByRole('button', { name: /Close Details/i }));
+    // Close Details button collapses the row and restores focus to trigger
+    const closeBtn = screen.getByRole('button', { name: /Close Details/i });
+    const controlsId = secondTrigger.getAttribute('aria-controls');
+    expect(controlsId).toBeTruthy();
+
+    closeBtn.focus();
+    fireEvent.click(closeBtn);
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
+    expect(secondTrigger).toHaveFocus();
 
     unmount();
     expect(mql.removeEventListener).toHaveBeenCalled();

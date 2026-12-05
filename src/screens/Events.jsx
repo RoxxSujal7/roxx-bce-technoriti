@@ -230,7 +230,7 @@ function Events() {
             )}
             {filteredCompetitions.length === 0 ? (
                 <Container className="text-center py-5">
-                    <h4 style={{ color: "var(--site-fg-subtle, #aaaaaa)" }}>No competitions found matching "{searchQuery}".</h4>
+                    <h2 className="h4" style={{ color: "var(--site-fg-subtle, #aaaaaa)" }}>No competitions found matching "{searchQuery}".</h2>
                     <ButtonWithIcon
                         className="mt-3"
                         onClick={() => {
