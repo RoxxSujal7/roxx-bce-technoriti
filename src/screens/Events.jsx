@@ -249,6 +249,35 @@ function Events() {
                         const groupSelectedComp = selectedComp && selectedComp.category_id === group.id
                             ? selectedComp
                             : null;
+                        const renderSelectedDetail = (comp, inline = false) => (
+                            <div className={inline ? "cinematic-selected-detail" : "cinematic-selected-detail mt-4"}>
+                                <div className={inline ? "cinematic-selected-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2" : "cinematic-selected-header d-flex justify-content-between align-items-center mb-4 flex-wrap"}>
+                                    <div>
+                                        <span className="cinematic-selected-eyebrow">
+                                            {group.code} — {group.label} • Full Rules &amp; Registration
+                                        </span>
+                                        <h3 className="cinematic-selected-title">
+                                            {comp.title}
+                                        </h3>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        className={inline ? "btn btn-sm btn-outline-light" : "btn btn-sm btn-outline-light mt-2 mt-md-0"}
+                                        onClick={() => setSelectedCompId(null)}
+                                        style={{
+                                            borderRadius: "20px",
+                                            padding: inline ? "8px 18px" : "6px 18px",
+                                            minHeight: inline ? "44px" : undefined,
+                                        }}
+                                    >
+                                        ✕ Close Details
+                                    </button>
+                                </div>
+                                <div className="selected-event-card-wrap">
+                                    <EventCard eventid={comp.id} competition={comp} key={comp.id} />
+                                </div>
+                            </div>
+                        );
                         return (
                             <section
                                 key={group.id}
@@ -274,36 +303,7 @@ function Events() {
                                         isPhone
                                             ? (item) => {
                                                 const comp = group.items.find((c) => c.id === item.rawId);
-                                                if (!comp) return null;
-                                                return (
-                                                    <div className="cinematic-selected-detail">
-                                                        <div className="cinematic-selected-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
-                                                            <div>
-                                                                <span className="cinematic-selected-eyebrow">
-                                                                    {group.code} — {group.label} • Full Rules &amp; Registration
-                                                                </span>
-                                                                <h3 className="cinematic-selected-title">
-                                                                    {comp.title}
-                                                                </h3>
-                                                            </div>
-                                                            <button
-                                                                type="button"
-                                                                className="btn btn-sm btn-outline-light"
-                                                                onClick={() => setSelectedCompId(null)}
-                                                                style={{
-                                                                    borderRadius: "20px",
-                                                                    padding: "8px 18px",
-                                                                    minHeight: "44px",
-                                                                }}
-                                                            >
-                                                                ✕ Close Details
-                                                            </button>
-                                                        </div>
-                                                        <div className="selected-event-card-wrap">
-                                                            <EventCard eventid={comp.id} competition={comp} key={comp.id} />
-                                                        </div>
-                                                    </div>
-                                                );
+                                                return comp ? renderSelectedDetail(comp, true) : null;
                                             }
                                             : undefined
                                     }
@@ -313,34 +313,7 @@ function Events() {
                                 />
 
                                 {/* Selected Competition Detail Drawer / Card (768px+ desktop/tablet) */}
-                                {!isPhone && groupSelectedComp && (
-                                    <div className="cinematic-selected-detail mt-4">
-                                        <div className="cinematic-selected-header d-flex justify-content-between align-items-center mb-4 flex-wrap">
-                                            <div>
-                                                <span className="cinematic-selected-eyebrow">
-                                                    {group.code} — {group.label} • Full Rules &amp; Registration
-                                                </span>
-                                                <h3 className="cinematic-selected-title">
-                                                    {groupSelectedComp.title}
-                                                </h3>
-                                            </div>
-                                            <button
-                                                type="button"
-                                                className="btn btn-sm btn-outline-light mt-2 mt-md-0"
-                                                onClick={() => setSelectedCompId(null)}
-                                                style={{
-                                                    borderRadius: "20px",
-                                                    padding: "6px 18px",
-                                                }}
-                                            >
-                                                ✕ Close Details
-                                            </button>
-                                        </div>
-                                        <div className="selected-event-card-wrap">
-                                            <EventCard eventid={groupSelectedComp.id} competition={groupSelectedComp} key={groupSelectedComp.id} />
-                                        </div>
-                                    </div>
-                                )}
+                                {!isPhone && groupSelectedComp && renderSelectedDetail(groupSelectedComp, false)}
                             </section>
                         );
                     })}

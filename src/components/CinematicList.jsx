@@ -39,10 +39,10 @@ export function CinematicListItem({
   onClick,
 }) {
   const isFaq = variant === "faq" || Boolean(answer);
-  const hasInlineDetail = !isFaq && expandedDetail !== undefined;
+  const hasInlineDetail = !isFaq && expandedDetail != null && expandedDetail !== false;
   const panelId = useId();
   const itemRef = useRef(null);
-  const wasExpandedRef = useRef(false);
+  const wasExpandedRef = useRef(isExpanded);
 
   useEffect(() => {
     const justExpanded = isExpanded && !wasExpandedRef.current;
@@ -54,7 +54,7 @@ export function CinematicListItem({
         Boolean(window.matchMedia("(prefers-reduced-motion: reduce)")?.matches);
       itemRef.current.scrollIntoView({
         behavior: prefersReduced ? "auto" : "smooth",
-        block: "nearest",
+        block: "start",
       });
     }
   }, [isExpanded, hasInlineDetail]);
@@ -138,7 +138,7 @@ export function CinematicListItem({
       )}
 
       {/* Inline Expanded Detail Drawer (Phone Event Mode) */}
-      {!isFaq && isExpanded && expandedDetail && (
+      {hasInlineDetail && isExpanded && (
         <div id={panelId} className="cinematic-inline-detail">
           {expandedDetail}
         </div>
@@ -182,7 +182,9 @@ export function CinematicList({
   const [expandedId, setExpandedId] = useState(null);
 
   const handleRowClick = (item) => {
-    setExpandedId((prev) => (prev === item.id ? null : item.id));
+    if (selectedId === undefined) {
+      setExpandedId((prev) => (prev === item.id ? null : item.id));
+    }
     onItemSelect?.(item);
   };
 

@@ -7,7 +7,7 @@ import path from 'path';
 import Events from '../screens/Events';
 import { CinematicList } from './CinematicList';
 
-function mockPhoneMatchMedia(matchesPhone: boolean) {
+function mockPhoneMatchMedia(matchesPhone: boolean, reducedMotion = false) {
   const listeners = new Set<(e: MediaQueryListEvent) => void>();
   let current = matchesPhone;
   const mql = {
@@ -30,7 +30,7 @@ function mockPhoneMatchMedia(matchesPhone: boolean) {
       if (query === '(max-width: 767px)') return mql;
       return {
         media: query,
-        matches: false,
+        matches: query === '(prefers-reduced-motion: reduce)' ? reducedMotion : false,
         onchange: null,
         addEventListener: jest.fn(),
         removeEventListener: jest.fn(),
@@ -40,6 +40,8 @@ function mockPhoneMatchMedia(matchesPhone: boolean) {
       };
     }),
   });
+
+  return mql;
 }
 
 describe('Mobile Events CinematicList optimisation (<=767px)', () => {
@@ -89,26 +91,38 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(scss).toContain('scroll-margin-top:');
   });
 
-  test('On phones (<=767px), Events renders full details inline inside the tapped row and closes on second tap', () => {
-    mockPhoneMatchMedia(true);
+  test('On phones (<=767px), Events renders full details inline inside the tapped row, switches rows, respects reduced motion, and cleans up matchMedia', () => {
+    const mql = mockPhoneMatchMedia(true, true);
+    const scrollIntoViewMock = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
 
-    render(
+    const { unmount } = render(
       <MemoryRouter>
         <Events />
       </MemoryRouter>,
     );
 
     const firstTrigger = screen.getByRole('button', { name: /The Limited-AI Hackathon/i });
+    const secondTrigger = screen.getByRole('button', { name: /Code Chaos/i });
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
 
     fireEvent.click(firstTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
     expect(screen.getByRole('button', { name: /Close Details/i })).toBeInTheDocument();
 
-    // Second tap closes inline details
-    fireEvent.click(firstTrigger);
+    // Switching to second row closes first row (only one open at a time)
+    fireEvent.click(secondTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
+
+    // Close Details button collapses the row
+    fireEvent.click(screen.getByRole('button', { name: /Close Details/i }));
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
+
+    unmount();
+    expect(mql.removeEventListener).toHaveBeenCalled();
   });
 
   test('On 768px+ viewports, Events keeps the desktop drawer behavior and hint text unchanged', () => {

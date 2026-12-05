@@ -94,45 +94,47 @@
       }
     }
 
-    &.is-expanded {
-      height: 380px;
-      padding: 0;
+    @media (min-width: 768px) {
+      &.is-expanded {
+        height: 380px;
+        padding: 0;
 
-      .cinematic-bg-layer {
-        opacity: 1;
+        .cinematic-bg-layer {
+          opacity: 1;
 
-        .cinematic-bg-img {
-          transform: scale(1);
+          .cinematic-bg-img {
+            transform: scale(1);
+          }
         }
-      }
 
-      .cinematic-item-num {
-        color: rgba(255, 255, 255, 0.9);
-      }
+        .cinematic-item-num {
+          color: rgba(255, 255, 255, 0.9);
+        }
 
-      .cinematic-item-title {
-        transform: translateY(-8px);
-        color: #ffffff;
-      }
+        .cinematic-item-title {
+          transform: translateY(-8px);
+          color: #ffffff;
+        }
 
-      .cinematic-desktop-location {
-        transform: translateY(0);
-        opacity: 1;
-        color: #00ffff;
-      }
+        .cinematic-desktop-location {
+          transform: translateY(0);
+          opacity: 1;
+          color: #00ffff;
+        }
 
-      .cinematic-mobile-location {
-        color: #00ffff;
-      }
+        .cinematic-mobile-location {
+          color: #00ffff;
+        }
 
-      .cinematic-arrow-btn {
-        border-color: #ffffff;
-        background-color: #ffffff;
-        color: #000000;
-        transform: scale(1.1);
+        .cinematic-arrow-btn {
+          border-color: #ffffff;
+          background-color: #ffffff;
+          color: #000000;
+          transform: scale(1.1);
 
-        .cinematic-arrow-icon {
-          transform: rotate(-45deg);
+          .cinematic-arrow-icon {
+            transform: rotate(-45deg);
+          }
         }
       }
     }
