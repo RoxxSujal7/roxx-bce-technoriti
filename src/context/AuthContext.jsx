@@ -343,29 +343,38 @@ export function AuthProvider({ children }) {
       }
     });
 
+    const handleFailedPkceOrSessionError = (isPkceFailure) => {
+      if (isPkceFailure && !urlError && !urlCallbackRef.current?.urlErrorNavigated) {
+        urlCallbackRef.current.urlErrorNavigated = true;
+        let failedOrigin = null;
+        try {
+          failedOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
+          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+        } catch (_) {}
+        setAuthError('Authentication could not be completed. Please try signing in again.');
+        const target = failedOrigin === '/admin-login'
+          ? '/admin-login'
+          : failedOrigin === '/signup'
+            ? '/signup'
+            : '/signin';
+        navigateRef.current(target, { replace: true });
+        return;
+      }
+      if (!urlError) {
+        setAuthError('Unable to restore your session. Please sign in again.');
+      }
+    };
+
     // Fallback initialization if listener doesn't fire synchronously; never overrides an active listener event
     supabase.auth
       .getSession()
       .then(async ({ data, error }) => {
         if (!active || !mountedRef.current) return;
         const activeSession = data?.session ?? null;
-        if (error && !urlError && !activeSession) {
-          setAuthError('Unable to restore your session. Please sign in again.');
-        } else if (hadOAuthCode && !urlError && !activeSession && !urlCallbackRef.current?.urlErrorNavigated) {
-          urlCallbackRef.current.urlErrorNavigated = true;
-          let failedOrigin = null;
-          try {
-            failedOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
-            sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-            sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
-          } catch (_) {}
-          setAuthError('Authentication could not be completed. Please try signing in again.');
-          const target = failedOrigin === '/admin-login'
-            ? '/admin-login'
-            : failedOrigin === '/signup'
-              ? '/signup'
-              : '/signin';
-          navigateRef.current(target, { replace: true });
+        const pendingPkce = Boolean(urlCallbackRef.current?.hadOAuthCode);
+        if (!activeSession && (pendingPkce || error)) {
+          handleFailedPkceOrSessionError(pendingPkce);
         }
         if (listenerStarted || initialResolved) return;
         if (activeSession?.user?.id) {
@@ -396,10 +405,9 @@ export function AuthProvider({ children }) {
         }
       })
       .catch(() => {
-        if (active && mountedRef.current && !initialResolved) {
-          if (!urlError) {
-            setAuthError('Unable to restore your session. Please sign in again.');
-          }
+        if (!active || !mountedRef.current) return;
+        handleFailedPkceOrSessionError(Boolean(urlCallbackRef.current?.hadOAuthCode));
+        if (!initialResolved) {
           initialResolved = true;
           setLoading(false);
         }

@@ -3018,6 +3018,62 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       );
       await screen.findByText('recovery-off');
       expect(screen.getAllByRole('alert').some((el) => /Sign-in was cancelled/i.test(el.textContent || ''))).toBe(true);
+
+      // 8. getSession error after INITIAL_SESSION (null) still surfaces error, and signOut falls back to scope: local
+      let initCb = null;
+      const signOutSpy = jest.fn()
+        .mockResolvedValueOnce({ error: { message: 'offline' } })
+        .mockResolvedValueOnce({ error: null });
+      window.history.replaceState({}, '', '/');
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          onAuthStateChange: jest.fn((cb) => {
+            initCb = cb;
+            return { data: { subscription: { unsubscribe: jest.fn() } } };
+          }),
+          getSession: jest.fn().mockImplementation(async () => {
+            initCb?.('INITIAL_SESSION', null);
+            return { data: { session: null }, error: { message: 'session read error' } };
+          }),
+          signOut: signOutSpy,
+        },
+      });
+      const { unmount: u8 } = render(
+        <MemoryRouter>
+          <AuthContext.AuthProvider>
+            <ManualSignOutProbe />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await screen.findByText('ready');
+      await waitFor(() => expect(screen.getAllByRole('alert').some((el) => /Unable to restore your session/i.test(el.textContent || ''))).toBe(true));
+      fireEvent.click(screen.getByRole('button', { name: /Manual Sign Out/i }));
+      await waitFor(() => expect(signOutSpy).toHaveBeenCalledWith({ scope: 'local' }));
+      u8();
+
+      // 9. Failed ?code= PKCE callback clears POST_AUTH_* keys and redirects to /signin
+      sessionStorage.setItem(origSignIn, '/signin');
+      sessionStorage.setItem(origRedir, '/dashboard');
+      window.history.replaceState({}, '', '/?code=bad_pkce_code');
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: { message: 'pkce fail' } }),
+        },
+      });
+      render(
+        <MemoryRouter initialEntries={['/']}>
+          <AuthContext.AuthProvider>
+            <Routes>
+              <Route path="/signin" element={<SignupErrorProbe />} />
+              <Route path="/" element={<div>Root</div>} />
+            </Routes>
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(sessionStorage.getItem(origSignIn)).toBeNull());
+      expect(sessionStorage.getItem(origRedir)).toBeNull();
+      expect(screen.getAllByRole('alert').some((el) => /Authentication could not be completed/i.test(el.textContent || ''))).toBe(true);
     } finally {
       window.history.replaceState({}, '', origUrl || '/');
     }
