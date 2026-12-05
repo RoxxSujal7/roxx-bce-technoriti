@@ -1959,4 +1959,52 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     expect(await screen.findByText(/Live competition catalog could not be refreshed/i)).toBeInTheDocument();
   });
+
+  test('Stale UPI defaults, 2026/old-event copy, and dummy coordinator phone numbers are removed', () => {
+    expect(supabaseClientModule.UPI_CONFIG.vpa).toBe('');
+    expect(supabaseClientModule.UPI_CONFIG.payeeName).not.toContain('2026');
+
+    const sponsorsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Sponsors.jsx'), 'utf8');
+    expect(sponsorsSrc).not.toContain('Forensic Hackathon');
+    expect(sponsorsSrc).not.toContain('RoboWar');
+
+    const footerSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'Footer.jsx'), 'utf8');
+    expect(footerSrc).not.toContain('© 2026');
+
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Admin.jsx'), 'utf8');
+    expect(adminSrc).not.toContain("TECHNORITI '26");
+    expect(adminSrc).not.toContain('RoboWar');
+    expect(adminSrc).not.toContain('technoriti26-');
+
+    const { competitionsList } = require('./content/events');
+    const dummyNums = [
+      '9876543210',
+      '7890123456',
+      '8901234567',
+      '9123456789',
+      '8765432109',
+      '9334567812',
+      '8210987654',
+      '9876123450',
+      '7890564321',
+      '7654321098',
+      '8901234578',
+      '8210987644',
+      '9431234590',
+      '9123456711',
+      '8210987611',
+      '9431234568',
+      '8765432101',
+      '9876543212',
+      '8901234599',
+      '7856341290',
+      '9431876523',
+      '7903456789',
+    ];
+    for (const comp of competitionsList) {
+      for (const bad of dummyNums) {
+        expect(comp.coordinator_phone || '').not.toContain(bad);
+      }
+    }
+  });
 });

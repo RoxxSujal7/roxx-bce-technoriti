@@ -159,7 +159,7 @@ const Footer = () => {
         {/* Bottom Horizontal Bar: Separator & Legal Notice */}
         <div className="footer-bottom-divider">
           <p className="footer-copyright-text">
-            © 2026 TECHNORITI, BCE Bhagalpur. All Rights Reserved. • East India's Premier Technical Festival •{' '}
+            © 2027 TECHNORITI, BCE Bhagalpur. All Rights Reserved. • East India's Premier Technical Festival •{' '}
             <Link to="/policies" {...prefetchProps("/policies")} onClick={() => handleFooterNavClick("/policies")} className="footer-nav-link d-inline">Policies &amp; Privacy</Link>
           </p>
           <button type="button" className="footer-top-btn" onClick={scrollToTop}>

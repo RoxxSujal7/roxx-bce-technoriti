@@ -53,7 +53,7 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
   }
 
   const resendKey = Deno.env.get("RESEND_API_KEY");
-  const fromAddress = Deno.env.get("EMAIL_FROM") ?? "TECHNORITI '26 <onboarding@resend.dev>";
+  const fromAddress = Deno.env.get("EMAIL_FROM") ?? "TECHNORITI '27 <onboarding@resend.dev>";
 
   if (!resendKey) {
     await recordEmailLedger(

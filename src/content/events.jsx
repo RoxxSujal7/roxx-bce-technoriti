@@ -228,7 +228,7 @@ export const competitionsList = [
         event_time: "12:00 PM",
         venue: "Central Courtyard Track, BCE Bhagalpur",
         coordinator: "Ashish Kumar / Suraj Kumar",
-        coordinator_phone: "7903456789 / 9876543210",
+        coordinator_phone: "",
         faqques: [
             "What are the rover size, weight, and voltage limits?",
             "What obstacles are on the hurdle track?",
@@ -318,7 +318,7 @@ export const competitionsList = [
         event_time: "01:30 PM",
         venue: "Simulation Center, BCE Bhagalpur",
         coordinator: "Priyanshu / Rohit Kumar",
-        coordinator_phone: "7890123456 / 8901234567",
+        coordinator_phone: "",
         faqques: [
             "Who can participate in the MATLAB Challenge?",
             "What are the four timed elimination stages?",
@@ -412,7 +412,7 @@ export const competitionsList = [
         event_time: "10:00 AM",
         venue: "Civil Structural Lab, BCE Bhagalpur",
         coordinator: "Aman Kumar / Vivek Sharma",
-        coordinator_phone: "9334567812 / 8210987654",
+        coordinator_phone: "",
         faqques: [
             "What clear span and build time are allotted?",
             "Are construction materials provided on-site?",
@@ -442,7 +442,7 @@ export const competitionsList = [
         event_time: "01:00 PM",
         venue: "Civil Engineering Block, BCE Bhagalpur",
         coordinator: "Md. Danish / Saurabh Kumar",
-        coordinator_phone: "8765432109 / 9876123450",
+        coordinator_phone: "",
         faqques: [
             "What are the height requirements and time limit?",
             "What stability tests must the tower pass?",
@@ -472,7 +472,7 @@ export const competitionsList = [
         event_time: "03:00 PM",
         venue: "Geotechnical & Structural Lab, BCE Bhagalpur",
         coordinator: "Aman Kumar / Md. Danish",
-        coordinator_phone: "9334567812 / 8765432109",
+        coordinator_phone: "",
         faqques: [
             "How is the seismic test conducted?",
             "What roof load must the model carry?",
@@ -502,7 +502,7 @@ export const competitionsList = [
         event_time: "11:30 AM",
         venue: "Civil Seminar & Geo Lab, BCE Bhagalpur",
         coordinator: "Vivek Sharma / Saurabh Kumar",
-        coordinator_phone: "8210987654 / 9876123450",
+        coordinator_phone: "",
         faqques: [
             "What topics does GEO-STRUCT cover?",
             "What is the format of the competition?",
@@ -532,7 +532,7 @@ export const competitionsList = [
         event_time: "02:00 PM",
         venue: "Mechanical Propulsion Bay, BCE Bhagalpur",
         coordinator: "Nitish Kumar / Deepak Verma",
-        coordinator_phone: "9123456789 / 7890564321",
+        coordinator_phone: "",
         faqques: [
             "What battery and motor limits apply?",
             "How is thrust measured?",
@@ -562,7 +562,7 @@ export const competitionsList = [
         event_time: "10:30 AM",
         venue: "Mechanical CAD/CAM Center, BCE Bhagalpur",
         coordinator: "Vikash Singh / Ravi Ranjan",
-        coordinator_phone: "7654321098 / 8901234578",
+        coordinator_phone: "",
         faqques: [
             "Can participants bring their own laptops or pre-made templates?",
             "What do the 3 CAD rounds test?",
@@ -596,7 +596,7 @@ export const competitionsList = [
         event_time: "11:00 AM",
         venue: "Main Auditorium, BCE Bhagalpur",
         coordinator: "Adarsh Raj / Swati Priya",
-        coordinator_phone: "8210987644 / 9431234590",
+        coordinator_phone: "",
         faqques: [
             "How do teams qualify for the stage rounds?",
             "What topics are covered in the quiz?",
@@ -626,7 +626,7 @@ export const competitionsList = [
         event_time: "01:30 PM",
         venue: "Humanities Seminar Hall, BCE Bhagalpur",
         coordinator: "Ananya Kumari / Aditya Prakash",
-        coordinator_phone: "9123456711 / 8210987611",
+        coordinator_phone: "",
         faqques: [
             "What is the debate motion and structure?",
             "How are winners selected?",
@@ -656,7 +656,7 @@ export const competitionsList = [
         event_time: "04:00 PM",
         venue: "Administrative Block Lawn, BCE Bhagalpur",
         coordinator: "Prashant Kumar / Shreya Raj",
-        coordinator_phone: "9431234568 / 8765432101",
+        coordinator_phone: "",
         faqques: [
             "What are the dress code and amplification rules?",
             "What is the time limit and team size?",
@@ -686,7 +686,7 @@ export const competitionsList = [
         event_time: "05:30 PM",
         venue: "Main Auditorium Stage, BCE Bhagalpur",
         coordinator: "Ritik Raj / Shreya Raj",
-        coordinator_phone: "9876543212 / 8765432101",
+        coordinator_phone: "",
         faqques: [
             "Can I perform with a karaoke track or live instrument?",
             "What is the maximum performance time?",
@@ -716,7 +716,7 @@ export const competitionsList = [
         event_time: "06:00 PM",
         venue: "Main Auditorium Stage, BCE Bhagalpur",
         coordinator: "Tanya Singh / Prashant Kumar",
-        coordinator_phone: "8901234599 / 9431234568",
+        coordinator_phone: "",
         faqques: [
             "What dance styles are allowed?",
             "How should audio tracks be submitted?",
@@ -780,7 +780,7 @@ export const competitionsList = [
         event_time: "06:30 PM",
         venue: "Esports Arena (Online / LAN Stage)",
         coordinator: "Ratan Kumar / Nitish Kumar",
-        coordinator_phone: "9142750917 / 9123456789",
+        coordinator_phone: "9142750917",
         faqques: [
             "How do squads qualify for the BGMI finals?",
             "What device and anti-cheat rules apply?",
@@ -810,7 +810,7 @@ export const competitionsList = [
         event_time: "10:00 AM",
         venue: "Library Reading Hall / Chess.com Arena",
         coordinator: "Sumit Kumar / Rahul Anand",
-        coordinator_phone: "7856341290 / 9431876523",
+        coordinator_phone: "",
         faqques: [
             "What time control and format are used?",
             "What account is required?",

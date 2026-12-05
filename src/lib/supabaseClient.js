@@ -21,8 +21,8 @@ export const supabase = isSupabaseConfigured
   : null;
 
 export const UPI_CONFIG = {
-  vpa: (process.env.REACT_APP_UPI_VPA || 'bcebhagalpur@upi').trim(),
-  payeeName: (process.env.REACT_APP_UPI_PAYEE_NAME || 'Technoriti 2026 BCE').trim(),
+  vpa: (process.env.REACT_APP_UPI_VPA || '').trim(),
+  payeeName: (process.env.REACT_APP_UPI_PAYEE_NAME || "Technoriti '27, BCE Bhagalpur").trim(),
 };
 
 export async function callEdgeFunction(

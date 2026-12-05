@@ -107,7 +107,7 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
             registrationId: memberCtx.registration_id,
             eventType: "PAYMENT_VERIFIED",
             recipientEmail: memberCtx.email,
-            subject: `TECHNORITI '26 Team Join Pass Confirmed (${memberCtx.pass_code})`,
+            subject: `TECHNORITI '27 Team Join Pass Confirmed (${memberCtx.pass_code})`,
             html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong> has been verified for team <strong>${escapeHtml(memberCtx.pass_code)}</strong>.</p>`,
             idempotencyKey: `member_pay_verified:${String(data.id)}:${String(data.verified_at ?? "")}`,
           });
@@ -116,7 +116,7 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
             registrationId: memberCtx.registration_id,
             eventType: "PAYMENT_REJECTED",
             recipientEmail: memberCtx.email,
-            subject: `TECHNORITI '26 Team Join Payment Action Required (${memberCtx.pass_code})`,
+            subject: `TECHNORITI '27 Team Join Payment Action Required (${memberCtx.pass_code})`,
             html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your submitted UTR for team <strong>${escapeHtml(memberCtx.pass_code)}</strong> could not be verified. Reason: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>Please sign in to submit a valid UTR retry from your dashboard.</p>`,
             idempotencyKey: `member_pay_rejected:${String(data.id)}:${String(data.verified_at ?? "")}`,
           });
@@ -164,7 +164,7 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
           paymentId: String(data.id),
           eventType: "PAYMENT_VERIFIED",
           recipientEmail: regCtx.email,
-          subject: `TECHNORITI '26 Pass Confirmed (${regCtx.pass_code})`,
+          subject: `TECHNORITI '27 Pass Confirmed (${regCtx.pass_code})`,
           html: `<p>Hello ${escapeHtml(regCtx.full_name)},</p><p>Your payment of <strong>Rs. ${Number(data.amount_inr ?? 0)}</strong> has been verified by the BCE Bhagalpur Accounts Desk.</p><p>Official Pass Code: <strong>${escapeHtml(regCtx.pass_code)}</strong>.</p>`,
           idempotencyKey: `pay_verified:${String(data.id)}`,
         });
@@ -174,7 +174,7 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
           paymentId: String(data.id),
           eventType: "PAYMENT_REJECTED",
           recipientEmail: regCtx.email,
-          subject: `TECHNORITI '26 Payment Action Required (${regCtx.pass_code})`,
+          subject: `TECHNORITI '27 Payment Action Required (${regCtx.pass_code})`,
           html: `<p>Hello ${escapeHtml(regCtx.full_name)},</p><p>Your submitted UTR could not be verified. Reason: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>Please sign in to submit a valid UTR retry from your dashboard.</p>`,
           idempotencyKey: `pay_rejected:${String(data.id)}`,
         });

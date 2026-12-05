@@ -93,7 +93,7 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
         registrationId: String(data.registration_id),
         eventType: "UTR_SUBMITTED",
         recipientEmail: actor.email,
-        subject: `TECHNORITI '26 Team Join UTR Received — Pending Verification`,
+        subject: `TECHNORITI '27 Team Join UTR Received — Pending Verification`,
         html: `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>We received UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> for your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong>.</p><p>Current Status: <strong>PENDING VERIFICATION</strong>. Accounts desk reconciliation will confirm your pass once matched with institutional bank records.</p>`,
         idempotencyKey: `member_utr_submitted:${String(data.id)}:${utrNumber}`,
       });
@@ -144,7 +144,7 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
       paymentId: String(data.id),
       eventType: "UTR_SUBMITTED",
       recipientEmail: actor.email,
-      subject: `TECHNORITI '26 UTR Received — Pending Verification`,
+      subject: `TECHNORITI '27 UTR Received — Pending Verification`,
       html: `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>We received UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> for Rs. ${Number(data.amount_inr ?? 0)}.</p><p>Current Status: <strong>PENDING VERIFICATION</strong>. Accounts desk reconciliation will confirm your pass once matched with institutional bank records.</p>`,
       idempotencyKey: `utr_submitted:${String(data.id)}`,
     });

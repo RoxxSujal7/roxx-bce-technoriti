@@ -62,8 +62,8 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
 
     const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
     const upiPayeeName =
-      (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti 2026 BCE").trim() ||
-      "Technoriti 2026 BCE";
+      (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti '27, BCE Bhagalpur").trim() ||
+      "Technoriti '27, BCE Bhagalpur";
     const feeInr = Number(data.fee_inr ?? 0);
     const passCode = String(data.pass_code ?? normalizedCode);
 
