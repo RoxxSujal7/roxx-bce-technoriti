@@ -363,6 +363,12 @@ html.site-theme-light {
   color-scheme: light;
 }
 
+html.site-theme-light .auth-closed-notice {
+  background-color: rgba(254, 243, 199, 0.92);
+  border-color: rgba(180, 83, 9, 0.35);
+  color: #78350f;
+}
+
 html.site-theme-light .site-public-shell {
   --background: 270 33% 98%;
   --foreground: 260 22% 9%;

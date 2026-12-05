@@ -4,9 +4,9 @@ import { useTheme } from '../context/ThemeContext';
 import { useMotion } from '../context/MotionContext';
 import './IntroOverlay.scss';
 
-const INTRO_DURATION_MS = 1400;
-const HANDOFF_DURATION_MS = 500;
-const FADE_OUT_MS = 400;
+const INTRO_DURATION_MS = 3950;
+const HANDOFF_DURATION_MS = 860;
+const FADE_OUT_MS = 620;
 const HERO_HANDOFF_CLASS = 'intro-handoff-hide';
 
 const WAVE_ORIGINS = [

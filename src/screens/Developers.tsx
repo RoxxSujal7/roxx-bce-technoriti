@@ -165,7 +165,7 @@ const Developers = () => {
         projects={DEVELOPER_PROJECTS}
         links={DEVELOPER_LINKS}
         cta={{ label: "Contact", href: "#/contact" }}
-        count="( 6 projects )"
+        count={`( ${DEVELOPER_PROJECTS.length} projects )`}
         bio={DEVELOPER_BIO}
         background="var(--site-bg, #000000)"
         foreground="var(--site-fg, #ffffff)"
