@@ -6,8 +6,10 @@ import React, {
   useState,
 } from "react";
 import {
+  animate,
   AnimatePresence,
   motion,
+  useMotionValue,
   useReducedMotion,
   type PanInfo,
 } from "motion/react";
@@ -74,8 +76,9 @@ export function HeroCarousel({
   const wheelLockRef = useRef<number>(0);
   const didDragRef = useRef(false);
   const dragTimerRef = useRef<number | null>(null);
-  const stageSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const stageSwipeRef = useRef<{ x: number; y: number; t: number; pointerId?: number } | null>(null);
   const onActiveChangeRef = useRef(onActiveChange);
+  const railX = useMotionValue(0);
 
   const safeIndex = clampIndex(index, count);
   const active = safeList[safeIndex];
@@ -191,17 +194,21 @@ export function HeroCarousel({
   };
 
   const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    stageSwipeRef.current = null;
     if (count <= 1 || railRef.current?.contains(e.target as Node)) return;
-    stageSwipeRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    if ((e.target as Element | null)?.closest("a, button")) return;
+    stageSwipeRef.current = { x: e.clientX, y: e.clientY, t: Date.now(), pointerId: e.pointerId };
   };
 
   const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     const start = stageSwipeRef.current;
-    stageSwipeRef.current = null;
     if (!start) return;
+    if (start.pointerId !== undefined && e.pointerId !== start.pointerId) return;
+    stageSwipeRef.current = null;
     const dx = e.clientX - start.x;
     const dy = e.clientY - start.y;
-    if (Math.abs(dx) <= Math.abs(dy)) return;
+    if (Math.abs(dx) < 16 || Math.abs(dx) <= Math.abs(dy)) return;
     const dt = Math.max(1, Date.now() - start.t);
     const vx = (dx / dt) * 1000;
     const threshold = Math.max(32, box.w * 0.08);
@@ -231,10 +238,22 @@ export function HeroCarousel({
   ) => {
     setDragging(false);
     const threshold = Math.max(32, box.w * 0.08);
+    let nextIndex = safeIndex;
     if (info.offset.x < -threshold || info.velocity.x < -300) {
-      goTo(safeIndex + 1);
+      nextIndex = clampIndex(safeIndex + 1, count);
     } else if (info.offset.x > threshold || info.velocity.x > 300) {
-      goTo(safeIndex - 1);
+      nextIndex = clampIndex(safeIndex - 1, count);
+    }
+    if (nextIndex !== safeIndex) {
+      goTo(nextIndex);
+    } else {
+      animate(
+        railX,
+        trackX,
+        prefersReduced
+          ? { duration: 0 }
+          : { type: "spring", stiffness: 280, damping: 32, mass: 0.9 },
+      );
     }
     if (dragTimerRef.current !== null) {
       window.clearTimeout(dragTimerRef.current);
@@ -245,9 +264,6 @@ export function HeroCarousel({
     }, 100);
   };
 
-  if (!active) return null;
-
-  const safeHref = getSafeHref(active.href);
   const gapPx = Math.max(8, Math.round(box.w * GAP));
   const cardW = Math.max(60, Math.round(Math.min(box.w * 0.28, 128)));
   const fullH = Math.max(96, Math.round(box.h * FULL_RATIO));
@@ -255,6 +271,21 @@ export function HeroCarousel({
   const step = cardW + gapPx;
   const trackX = box.w / 2 - cardW / 2 - safeIndex * step;
 
+  useEffect(() => {
+    if (!hasActive || dragging) return;
+    const controls = animate(
+      railX,
+      trackX,
+      prefersReduced
+        ? { duration: 0 }
+        : { type: "spring", stiffness: 280, damping: 32, mass: 0.9 },
+    );
+    return () => controls.stop();
+  }, [hasActive, dragging, railX, trackX, prefersReduced]);
+
+  if (!active) return null;
+
+  const safeHref = getSafeHref(active.href);
   const titleSize = Math.max(24, Math.min(48, Math.round(box.h * TITLE_SIZE)));
   const labelSize = Math.max(11, Math.round(box.h * LABEL_SIZE));
   const titleLines = active.title.split("\n");
@@ -378,8 +409,9 @@ export function HeroCarousel({
         >
           <motion.div
             className="flex items-end"
-            style={{ gap: `${gapPx}px`, touchAction: "pan-y" }}
+            style={{ x: railX, gap: `${gapPx}px`, touchAction: "pan-y" }}
             drag={count > 1 ? "x" : false}
+            dragMomentum={false}
             dragConstraints={{
               left: safeIndex === count - 1 ? trackX : trackX - step,
               right: safeIndex === 0 ? trackX : trackX + step,
@@ -387,8 +419,6 @@ export function HeroCarousel({
             dragElastic={0.25}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
-            animate={{ x: trackX }}
-            transition={dragging || prefersReduced ? { duration: 0 } : cardTransition}
           >
             {safeList.map((item, i) => {
               const isActive = i === safeIndex;

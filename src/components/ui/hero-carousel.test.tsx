@@ -217,6 +217,13 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
     });
     expect(screen.getByText('02 / 04')).toBeInTheDocument();
 
+    // Fast tap jitter (< 16px) on image area -> does NOT change slide
+    act(() => {
+      heading.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, clientY: 200, bubbles: true }));
+      region.dispatchEvent(new MouseEvent('pointerup', { clientX: 194, clientY: 200, bubbles: true }));
+    });
+    expect(screen.getByText('02 / 04')).toBeInTheDocument();
+
     // Pointer swipe starting on thumbnail button -> ignored by stage swipe handler (no double count)
     const thumbBtn = screen.getByRole('button', { name: `Select ${items[1].title}` });
     act(() => {
