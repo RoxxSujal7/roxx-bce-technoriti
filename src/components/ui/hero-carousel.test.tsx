@@ -189,6 +189,43 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
     expect(screen.getByText('02 / 04')).toBeInTheDocument();
   });
 
+  test('HeroCarousel supports horizontal pointer swipe on image area without double-counting rail swipes, and vertical swipe does not change slide', () => {
+    const items = getHaloReelItems(competitionsList).slice(0, 4).map((item) => ({
+      id: item.id,
+      title: item.title,
+      image: item.src,
+      accent: item.bgColor,
+    }));
+
+    render(<HeroCarousel items={items} />);
+    const region = screen.getByRole('region', { name: 'Featured competition arenas' });
+    const heading = screen.getByRole('heading', { level: 3 });
+
+    expect(screen.getByText('01 / 04')).toBeInTheDocument();
+
+    // Horizontal swipe left on large image/title area -> advances 1 slide
+    act(() => {
+      heading.dispatchEvent(new MouseEvent('pointerdown', { clientX: 250, clientY: 200, bubbles: true }));
+      region.dispatchEvent(new MouseEvent('pointerup', { clientX: 130, clientY: 205, bubbles: true }));
+    });
+    expect(screen.getByText('02 / 04')).toBeInTheDocument();
+
+    // Vertical swipe on large image/title area -> does NOT change slide
+    act(() => {
+      heading.dispatchEvent(new MouseEvent('pointerdown', { clientX: 200, clientY: 300, bubbles: true }));
+      region.dispatchEvent(new MouseEvent('pointerup', { clientX: 205, clientY: 160, bubbles: true }));
+    });
+    expect(screen.getByText('02 / 04')).toBeInTheDocument();
+
+    // Pointer swipe starting on thumbnail button -> ignored by stage swipe handler (no double count)
+    const thumbBtn = screen.getByRole('button', { name: `Select ${items[1].title}` });
+    act(() => {
+      thumbBtn.dispatchEvent(new MouseEvent('pointerdown', { clientX: 250, clientY: 600, bubbles: true }));
+      region.dispatchEvent(new MouseEvent('pointerup', { clientX: 120, clientY: 600, bubbles: true }));
+    });
+    expect(screen.getByText('02 / 04')).toBeInTheDocument();
+  });
+
   test('HeroCarousel returns null on empty items and supports autoplay={true}', () => {
     jest.useFakeTimers();
     render(<HeroCarousel items={[]} />);

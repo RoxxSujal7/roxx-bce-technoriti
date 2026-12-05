@@ -70,9 +70,11 @@ export function HeroCarousel({
   const [dragging, setDragging] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const railRef = useRef<HTMLDivElement | null>(null);
   const wheelLockRef = useRef<number>(0);
   const didDragRef = useRef(false);
   const dragTimerRef = useRef<number | null>(null);
+  const stageSwipeRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const onActiveChangeRef = useRef(onActiveChange);
 
   const safeIndex = clampIndex(index, count);
@@ -188,6 +190,32 @@ export function HeroCarousel({
     }
   };
 
+  const handleStagePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (count <= 1 || railRef.current?.contains(e.target as Node)) return;
+    stageSwipeRef.current = { x: e.clientX, y: e.clientY, t: Date.now() };
+  };
+
+  const handleStagePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const start = stageSwipeRef.current;
+    stageSwipeRef.current = null;
+    if (!start) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dx) <= Math.abs(dy)) return;
+    const dt = Math.max(1, Date.now() - start.t);
+    const vx = (dx / dt) * 1000;
+    const threshold = Math.max(32, box.w * 0.08);
+    if (dx < -threshold || vx < -300) {
+      goTo(safeIndex + 1);
+    } else if (dx > threshold || vx > 300) {
+      goTo(safeIndex - 1);
+    }
+  };
+
+  const handleStagePointerCancel = () => {
+    stageSwipeRef.current = null;
+  };
+
   const handleDragStart = () => {
     if (dragTimerRef.current !== null) {
       window.clearTimeout(dragTimerRef.current);
@@ -245,6 +273,9 @@ export function HeroCarousel({
       aria-label="Featured competition arenas"
       tabIndex={0}
       onKeyDown={handleKeyDown}
+      onPointerDown={handleStagePointerDown}
+      onPointerUp={handleStagePointerUp}
+      onPointerCancel={handleStagePointerCancel}
       style={{
         height: "80svh",
         minHeight: "24rem",
@@ -341,6 +372,7 @@ export function HeroCarousel({
 
         {/* Interactive bottom thumbnail rail */}
         <div
+          ref={railRef}
           className="relative w-full pointer-events-auto"
           style={{ height: `${fullH}px`, touchAction: "pan-y" }}
         >
@@ -348,8 +380,11 @@ export function HeroCarousel({
             className="flex items-end"
             style={{ gap: `${gapPx}px`, touchAction: "pan-y" }}
             drag={count > 1 ? "x" : false}
-            dragConstraints={{ left: trackX, right: trackX }}
-            dragElastic={0.18}
+            dragConstraints={{
+              left: safeIndex === count - 1 ? trackX : trackX - step,
+              right: safeIndex === 0 ? trackX : trackX + step,
+            }}
+            dragElastic={0.25}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
             animate={{ x: trackX }}
