@@ -126,6 +126,10 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
       return jsonResponse({ member_payment: data, notification: emailOutcome }, 200, corsHeaders);
     }
 
+    if (!isValidUuid(paymentId)) {
+      return errorResponse(400, "VALIDATION_ERROR", "Valid payment_id UUID is required.", corsHeaders);
+    }
+
     const { data, error } = await deps.verifyPaymentRpc({
       p_admin_id: actor.id,
       p_payment_id: paymentId.trim(),
