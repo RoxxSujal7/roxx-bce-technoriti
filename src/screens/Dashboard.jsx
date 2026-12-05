@@ -205,7 +205,7 @@ const Dashboard = () => {
   }, [profile]);
 
   const loadDashboard = useCallback(async () => {
-    if (!configured || !userId) return;
+    if (!configured || !userId || authLoading || !profile || profile.is_active === false) return;
     const seq = ++loadSeqRef.current;
     setLoadingData(true);
     setDataError('');
@@ -239,7 +239,7 @@ const Dashboard = () => {
         setLoadingData(false);
       }
     }
-  }, [configured, userId]);
+  }, [configured, userId, authLoading, profile]);
 
   useEffect(() => {
     loadDashboard();
@@ -320,11 +320,15 @@ const Dashboard = () => {
         .select('id')
         .maybeSingle();
       if (error) {
-        setProfileError(error.message || 'Unable to save profile.');
+        if (mountedRef.current) {
+          setProfileError(error.message || 'Unable to save profile.');
+        }
         return;
       }
       if (!updatedRow) {
-        setProfileError('Unable to save profile. Your account may be inactive or missing.');
+        if (mountedRef.current) {
+          setProfileError('Unable to save profile. Your account may be inactive or missing.');
+        }
         return;
       }
       const updated = await refreshProfile();
@@ -550,6 +554,10 @@ const Dashboard = () => {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingReg?.id) return;
+    if (!isRegistrationOpen()) {
+      setEditError('Registrations open soon.');
+      return;
+    }
     setEditError('');
     const cleanPhone = editForm.phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
@@ -604,6 +612,7 @@ const Dashboard = () => {
   };
 
   const isAccountDisabled = Boolean(profile && profile.is_active === false);
+  const isProfileLocked = Boolean(isAccountDisabled || profileLoadError || (session && !authLoading && !profile));
   const isStaff = Boolean(
     profile?.is_active === true &&
     profile?.role &&
@@ -659,7 +668,7 @@ const Dashboard = () => {
                 {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
                 {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
 
-                {isAccountDisabled ? (
+                {isProfileLocked ? (
                   <div className="d-grid gap-2 mt-3">
                     <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
                       Sign Out
@@ -758,17 +767,19 @@ const Dashboard = () => {
                       Track your event passes and payment status
                     </p>
                   </div>
-                  {!isAccountDisabled && registrationOpen && (
+                  {!isProfileLocked && registrationOpen && (
                     <Link to="/register" className="btn btn-purple btn-sm px-3">
                       ＋ New Registration
                     </Link>
                   )}
                 </div>
 
-                {isAccountDisabled ? (
+                {isProfileLocked ? (
                   <div className="text-center py-5 dashboard-reg-card">
                     <p className="text-white-50 mb-0">
-                      Account access is disabled. Registration and team actions are unavailable.
+                      {isAccountDisabled
+                        ? 'Account access is disabled. Registration and team actions are unavailable.'
+                        : 'Profile verification is required before accessing registrations.'}
                     </p>
                   </div>
                 ) : (
@@ -939,6 +950,7 @@ const Dashboard = () => {
                                 size="sm"
                                 variant="outline-light"
                                 className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                                disabled={!registrationOpen}
                                 onClick={() => openEditModal(reg)}
                               >
                                 <Pencil size={13} aria-hidden="true" />

@@ -45,7 +45,7 @@ export async function callEdgeFunction(
   const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
   if (sessionErr || !sessionData?.session?.access_token) {
     markSessionExpiredNotice();
-    await supabase.auth.signOut().catch(() => {});
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
     const authErr = new Error('Your session has expired. Please sign in again.');
     authErr.code = 'UNAUTHORIZED';
     authErr.status = 401;
@@ -93,7 +93,7 @@ export async function callEdgeFunction(
   if (response.status === 401) {
     // Clear stale client session cleanly on expired/revoked token
     markSessionExpiredNotice();
-    await supabase.auth.signOut().catch(() => {});
+    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
   }
 
   if (isCsv && response.ok) {

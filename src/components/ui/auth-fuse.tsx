@@ -1007,8 +1007,13 @@ function AuthFormContainer({
   onAuthSuccess?: () => void;
   onVisualSwitch?: (direction: 1 | -1) => void;
 }) {
-  const { configured, isPasswordRecovery, needsMfaChallenge } = useAuth();
+  const { configured, isPasswordRecovery, needsMfaChallenge, clearAuthError } = useAuth();
   const prefersReducedMotion = useReducedMotion();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const [authStep, setAuthStep] = useState<"email" | "details">("email");
   const [committedEmail, setCommittedEmail] = useState("");
   const [showRecovery, setShowRecovery] = useState(false);
@@ -1024,6 +1029,7 @@ function AuthFormContainer({
 
   const handleGoogleSignIn = async () => {
     setOauthError(null);
+    clearAuthError?.();
     if (!configured || !supabase) {
       setOauthError("Authentication service is currently unavailable. Please try again later.");
       return;
@@ -1037,19 +1043,21 @@ function AuthFormContainer({
           redirectTo: getRedirectUrl(),
         },
       });
+      if (!mountedRef.current) return;
       if (error) {
         try {
           sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
           sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-        } catch (_) {}
+        } catch (_) { }
         setOauthError(getSafeAuthErrorMessage(error, "Google sign-in unavailable."));
         setOauthLoading(false);
       }
     } catch {
+      if (!mountedRef.current) return;
       try {
         sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
         sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-      } catch (_) {}
+      } catch (_) { }
       setOauthError("Unable to start Google OAuth flow.");
       setOauthLoading(false);
     }

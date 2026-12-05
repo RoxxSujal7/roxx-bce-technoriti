@@ -180,15 +180,26 @@ export function AuthProvider({ children }) {
       const hashParams = /^\/?(?:error|error_code|error_description)=/i.test(rawHash)
         ? new URLSearchParams(rawHash.replace(/^\//, ''))
         : new URLSearchParams();
+      const parsedError = urlSearch.get('error_description') || urlSearch.get('error') || hashParams.get('error_description') || hashParams.get('error');
+      let errOrigin = null;
+      if (parsedError) {
+        try {
+          errOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
+          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+        } catch (_) {}
+      }
       urlCallbackRef.current = {
         hadOAuthCode: urlSearch.has('code'),
-        urlError: urlSearch.get('error_description') || urlSearch.get('error') || hashParams.get('error_description') || hashParams.get('error'),
+        urlError: parsedError,
         urlErrorCode: urlSearch.get('error_code') || urlSearch.get('error') || hashParams.get('error_code') || hashParams.get('error'),
+        errOrigin,
+        urlErrorNavigated: false,
         isRecoveryLink: urlSearch.get('type') === 'recovery' || window.location.hash.includes('type=recovery'),
       };
     }
 
-    const { hadOAuthCode, urlError, urlErrorCode, isRecoveryLink } = urlCallbackRef.current;
+    const { hadOAuthCode, urlError, urlErrorCode, errOrigin, isRecoveryLink } = urlCallbackRef.current;
 
     if (urlError) {
       const errText = `${urlErrorCode || ''} ${urlError}`.toLowerCase();
@@ -196,18 +207,15 @@ export function AuthProvider({ children }) {
         ? 'Sign-in was cancelled. Please try again.'
         : 'Authentication could not be completed. Please try signing in again.';
       setAuthError(friendlyErr);
-      try {
-        const errOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
-        sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-        sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
-        if (errOrigin === '/admin-login') {
-          navigateRef.current('/admin-login', { replace: true });
-        } else if (errOrigin === '/signup') {
-          navigateRef.current('/signup', { replace: true });
-        } else {
-          navigateRef.current('/signin', { replace: true });
-        }
-      } catch (_) {}
+      if (!urlCallbackRef.current.urlErrorNavigated) {
+        urlCallbackRef.current.urlErrorNavigated = true;
+        const target = errOrigin === '/admin-login'
+          ? '/admin-login'
+          : errOrigin === '/signup'
+            ? '/signup'
+            : '/signin';
+        navigateRef.current(target, { replace: true });
+      }
     }
     if (isRecoveryLink) {
       setIsPasswordRecovery(true);
@@ -266,6 +274,7 @@ export function AuthProvider({ children }) {
           }
           mfaState = resolvedMfa;
           hadActiveSessionRef.current = true;
+          explicitSignOutRef.current = false;
           setSession(nextSession);
           setProfile(profRes.profile);
           setProfileLoadError(profRes.profileLoadError);
@@ -340,7 +349,7 @@ export function AuthProvider({ children }) {
       .then(async ({ data, error }) => {
         if (!active || !mountedRef.current || listenerStarted || initialResolved) return;
         if (error && !urlError) {
-          setAuthError(error.message);
+          setAuthError('Unable to restore your session. Please sign in again.');
         }
         const activeSession = data?.session ?? null;
         if (activeSession?.user?.id) {
@@ -354,6 +363,7 @@ export function AuthProvider({ children }) {
             return;
           }
           hadActiveSessionRef.current = true;
+          explicitSignOutRef.current = false;
           setSession(activeSession);
           setProfile(profRes.profile);
           setProfileLoadError(profRes.profileLoadError);
