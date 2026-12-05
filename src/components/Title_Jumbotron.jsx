@@ -142,38 +142,37 @@ const Title_Jumbotron = (props) => {
                 >
                     <source src={heroVideo.mp4} type="video/mp4" />
                 </video>
+            ) : !isLight ? (
+                <video
+                    ref={darkVideoRef}
+                    className="hero-bg-video hero-bg-video--dark is-active"
+                    poster={DARK_POSTER}
+                    autoPlay={!saveData}
+                    loop
+                    muted
+                    playsInline
+                    preload={saveData ? 'none' : 'auto'}
+                    aria-hidden="true"
+                    disablePictureInPicture
+                >
+                    <source src={DARK_WEBM} type="video/webm" />
+                    <source src={DARK_MP4} type="video/mp4" />
+                </video>
             ) : (
-                <>
-                    <video
-                        ref={darkVideoRef}
-                        className={`hero-bg-video hero-bg-video--dark${!isLight ? ' is-active' : ''}`}
-                        poster={DARK_POSTER}
-                        autoPlay={!saveData && !isLight}
-                        loop
-                        muted
-                        playsInline
-                        preload={saveData ? 'none' : !isLight ? 'auto' : 'metadata'}
-                        aria-hidden="true"
-                        disablePictureInPicture
-                    >
-                        <source src={DARK_WEBM} type="video/webm" />
-                        <source src={DARK_MP4} type="video/mp4" />
-                    </video>
-                    <video
-                        ref={lightVideoRef}
-                        className={`hero-bg-video hero-bg-video--light${isLight ? ' is-active' : ''}`}
-                        poster={LIGHT_POSTER}
-                        autoPlay={!saveData && isLight}
-                        loop
-                        muted
-                        playsInline
-                        preload={saveData ? 'none' : isLight ? 'auto' : 'metadata'}
-                        aria-hidden="true"
-                        disablePictureInPicture
-                    >
-                        <source src={LIGHT_MP4} type="video/mp4" />
-                    </video>
-                </>
+                <video
+                    ref={lightVideoRef}
+                    className="hero-bg-video hero-bg-video--light is-active"
+                    poster={LIGHT_POSTER}
+                    autoPlay={!saveData}
+                    loop
+                    muted
+                    playsInline
+                    preload={saveData ? 'none' : 'auto'}
+                    aria-hidden="true"
+                    disablePictureInPicture
+                >
+                    <source src={LIGHT_MP4} type="video/mp4" />
+                </video>
             )}
         </div>
         <div className="row title_tex">

@@ -11,6 +11,7 @@ import Admin from './screens/Admin';
 import AdminLogin from './screens/AdminLogin';
 import Footer from './components/Footer';
 import NavigationBar from './components/Navbar';
+import TitleJumbotron from './components/Title_Jumbotron';
 import OneFaqQuestionHome from './components/One_faq_question_home';
 import OneFaqQuestion from './components/One_faq_question';
 import Downloads from './screens/Downloads';
@@ -2006,5 +2007,22 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         expect(comp.coordinator_phone || '').not.toContain(bad);
       }
     }
+  });
+
+  test('Hero renders only active theme video, videos are compressed, and IntroOverlay duration is shortened', () => {
+    const { container } = render(
+      <TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />,
+    );
+    expect(container.querySelectorAll('video').length).toBe(1);
+
+    const campusStayBytes = fs.statSync(path.join(process.cwd(), 'public', 'campus-stay-video.mp4')).size;
+    const lightHeroBytes = fs.statSync(path.join(process.cwd(), 'public', '236653.mp4')).size;
+    expect(campusStayBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
+    expect(lightHeroBytes).toBeLessThanOrEqual(2.5 * 1024 * 1024);
+
+    const introSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'IntroOverlay.jsx'), 'utf8');
+    const match = introSrc.match(/const INTRO_DURATION_MS\s*=\s*(\d+)/);
+    expect(match).not.toBeNull();
+    expect(Number(match[1])).toBeLessThanOrEqual(1800);
   });
 });
