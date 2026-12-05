@@ -370,6 +370,15 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(vercelCfg).toContain('Strict-Transport-Security');
     expect(vercelCfg).toContain('Content-Security-Policy');
 
+    const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
+    expect(htaccess).toContain('RewriteEngine On');
+    expect(htaccess).toContain('HTTPS');
+    expect(htaccess).toContain('X-Frame-Options');
+    expect(htaccess).toContain('Strict-Transport-Security');
+    expect(htaccess).toContain('Content-Security-Policy');
+    expect(htaccess).toContain('Cache-Control');
+    expect(htaccess).toContain('official-documents');
+
     const supabaseClientSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'lib', 'supabaseClient.js'), 'utf8');
     expect(supabaseClientSrc).not.toContain('SERVICE_ROLE');
   });
