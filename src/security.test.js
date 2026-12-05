@@ -135,7 +135,18 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   };
 
+  const prevRegOpen = process.env.REACT_APP_REGISTRATION_OPEN;
+
+  beforeEach(() => {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+  });
+
   afterEach(() => {
+    if (prevRegOpen === undefined) {
+      delete process.env.REACT_APP_REGISTRATION_OPEN;
+    } else {
+      process.env.REACT_APP_REGISTRATION_OPEN = prevRegOpen;
+    }
     supabaseClientModule.__resetMockSupabase?.();
     sessionStorage.clear();
     jest.restoreAllMocks();
@@ -1783,5 +1794,83 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(screen.getByText(/Team name available for selected event/i)).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Save Changes/i })).toBeEnabled();
+  });
+
+  test('REACT_APP_REGISTRATION_OPEN defaults to false, shows "Registrations open soon", and blocks sign-up, register, join, and payment', async () => {
+    delete process.env.REACT_APP_REGISTRATION_OPEN;
+    expect(supabaseClientModule.isRegistrationOpen()).toBe(false);
+
+    // 1. AuthUI Sign Up blocked, Sign In still allowed
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      mfaFactors: [],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+    const { unmount: unmountAuth } = render(<AuthUI initialIsSignIn={false} />);
+    expect(screen.getByText(/Registrations open soon/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Continue$/i })).toBeDisabled();
+    unmountAuth();
+
+    // 2. Register page shows "Registrations open soon" and blocks registration
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [
+        {
+          id: 'reg-closed-1',
+          pass_code: 'TR27-CLOSED01',
+          full_name: 'Closed Tester',
+          primary_arena_id: 'hackathon',
+          primary_competition: { title: 'The Limited-AI Hackathon' },
+          team_size: 1,
+          computed_total_inr: 250,
+          status: 'PENDING_PAYMENT',
+          arenas: [{ competition_id: 'hackathon', is_primary: true }],
+          payments: [],
+        },
+      ],
+      upi_config: { configured: true, vpa: 'bcebhagalpur@upi', payee_name: 'Technoriti 2027 BCE' },
+    });
+    AuthContext.useAuth.mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'tok-user', user: { id: 'u-closed', email: 'u@bce.edu' } },
+      user: { id: 'u-closed', email: 'u@bce.edu' },
+      profile: { id: 'u-closed', role: 'participant', email: 'u@bce.edu', full_name: 'Closed Tester', is_active: true },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+    const { unmount: unmountReg } = render(
+      <MemoryRouter>
+        <Register />
+      </MemoryRouter>,
+    );
+    expect(screen.getAllByText(/Registrations open soon/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Next/i })).toBeDisabled();
+    unmountReg();
+
+    // 3. Dashboard blocks Join Team and Payment when registration is closed
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/TR27-CLOSED01/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/Registrations open soon/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Join Team/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Pay .*Submit/i })).toBeDisabled();
+    expect(callEdgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
+    expect(callEdgeSpy).not.toHaveBeenCalledWith('submit-utr', expect.anything());
   });
 });

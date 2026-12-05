@@ -5,6 +5,10 @@ const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
+export function isRegistrationOpen() {
+  return String(process.env.REACT_APP_REGISTRATION_OPEN || '').trim().toLowerCase() === 'true';
+}
+
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
