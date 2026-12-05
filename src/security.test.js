@@ -2578,7 +2578,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     await waitFor(() => expect(authCb).toBeTruthy());
     sessionStorage.setItem(supabaseClientModule.SESSION_EXPIRED_NOTICE_KEY, '1');
-    authCb('SIGNED_OUT', null);
+    await act(async () => {
+      authCb('SIGNED_OUT', null);
+    });
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/Your session has expired\. Please sign in again\./i);
@@ -2752,6 +2754,34 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.queryByRole('link', { name: /New Registration/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
     expect(callSpy).not.toHaveBeenCalled();
+
+    // 4. authLoading: true renders loading card without flashing profile form
+    useAuthSpy.mockReturnValue({
+      configured: true,
+      loading: true,
+      session: null,
+      user: null,
+      profile: null,
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      aal: { currentLevel: null, nextLevel: null },
+      mfaFactors: [],
+      needsMfaChallenge: false,
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Loading your delegate dashboard\.\.\./i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
   });
 
   test('Manual sign-out shows no expiry notice; URL hash OAuth errors are shown and cleaned; /signup error return; signInWithOAuth failure cleanup; getSession error', async () => {
@@ -2898,7 +2928,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
         },
       });
-      jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      const authSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
         configured: true,
         loading: false,
         session: null,
@@ -2917,7 +2947,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         refreshMfaStatus: jest.fn(),
         signOut: jest.fn(),
       });
-      render(
+      const { unmount: u5 } = render(
         <MemoryRouter initialEntries={['/signin']}>
           <Routes>
             <Route path="/signin" element={<Auth />} />
@@ -2932,6 +2962,62 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(sessionStorage.getItem(origRedir)).toBeNull();
       expect(await screen.findByRole('alert')).toBeInTheDocument();
       expect(googleBtn).not.toBeDisabled();
+      u5();
+
+      // 6. Unmounting while signInWithOAuth rejects still cleans up OAuth sessionStorage keys
+      let rejectOAuth;
+      const pendingRejectOAuth = jest.fn(() => new Promise((_res, rej) => { rejectOAuth = rej; }));
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          signInWithOAuth: pendingRejectOAuth,
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        },
+      });
+      const { unmount: u6 } = render(
+        <MemoryRouter initialEntries={['/signin']}>
+          <Routes>
+            <Route path="/signin" element={<Auth />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+      await waitFor(() => expect(pendingRejectOAuth).toHaveBeenCalled());
+      expect(sessionStorage.getItem(origSignIn)).toBe('/signin');
+      expect(sessionStorage.getItem(origRedir)).toBe('/dashboard');
+      u6();
+      await act(async () => {
+        rejectOAuth(new Error('network fail'));
+      });
+      expect(sessionStorage.getItem(origSignIn)).toBeNull();
+      expect(sessionStorage.getItem(origRedir)).toBeNull();
+      authSpy.mockRestore();
+
+      // 7. Recovery link combined with urlError does NOT enter recovery mode
+      function RecoveryConflictProbe() {
+        const { authError, isPasswordRecovery } = AuthContext.useAuth();
+        return (
+          <div>
+            <span>{isPasswordRecovery ? 'recovery-on' : 'recovery-off'}</span>
+            {authError && <div role="alert">{authError}</div>}
+          </div>
+        );
+      }
+      window.history.replaceState({}, '', '/?type=recovery&error=access_denied');
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        },
+      });
+      render(
+        <MemoryRouter>
+          <AuthContext.AuthProvider>
+            <RecoveryConflictProbe />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(screen.getByText('recovery-off')).toBeInTheDocument());
+      expect(screen.getAllByRole('alert').some((el) => /Sign-in was cancelled/i.test(el.textContent || ''))).toBe(true);
     } finally {
       window.history.replaceState({}, '', origUrl || '/');
     }
