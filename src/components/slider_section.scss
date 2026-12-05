@@ -67,12 +67,12 @@
 
 .ticker_track_left {
     animation-name: tickerScrollLeft;
-    animation-duration: 38s;
+    animation-duration: 10s;
 }
 
 .ticker_track_right {
     animation-name: tickerScrollRight;
-    animation-duration: 42s;
+    animation-duration: 11s;
 }
 
 .scroll_content[data-running="true"] .ticker_track {
