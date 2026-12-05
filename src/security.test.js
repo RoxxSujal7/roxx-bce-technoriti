@@ -1827,6 +1827,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('button', { name: /^Continue$/i })).toBeDisabled();
     unmountAuth();
 
+    const { unmount: unmountSignIn } = render(<AuthUI initialIsSignIn={true} />);
+    expect(screen.getByText(/Registrations open soon/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Continue$/i })).toBeEnabled();
+    unmountSignIn();
+
     // 2. Register page shows "Registrations open soon" and blocks registration
     const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
       registrations: [
@@ -1948,17 +1953,52 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       global.fetch = origFetch;
     }
 
-    // 4. Events warns visibly when live catalog fetch fails
+    // 4. Events warns visibly when live catalog fetch fails (when configured)
     jest.spyOn(supabaseClientModule, 'fetchPublicCompetitionsCatalog').mockResolvedValueOnce({
       data: [],
       error: new Error('catalog offline'),
     });
-    render(
+    const { unmount: unmountEvErr } = render(
       <MemoryRouter>
         <Events />
       </MemoryRouter>,
     );
     expect(await screen.findByText(/Live competition catalog could not be refreshed/i)).toBeInTheDocument();
+    unmountEvErr();
+
+    // 5. Info-only mode (no Supabase configured): Downloads & Events show calm coming-soon / schedule-may-change copy, not errors
+    supabaseClientModule.__setMockSupabase(null);
+    const { unmount: unmountDlInfo } = render(
+      <MemoryRouter>
+        <Downloads />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Downloads Coming Soon/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Unable to Load Official Documents/i)).not.toBeInTheDocument();
+    unmountDlInfo();
+
+    render(
+      <MemoryRouter>
+        <Events />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Schedule and fees may change/i)).toBeInTheDocument();
+  });
+
+  test('Accommodation discounts, developer placeholder image, and .htaccess local-file guard', () => {
+    const pricingSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'ui', 'pricing-02.tsx'), 'utf8');
+    expect(pricingSrc).not.toContain('₹150 off');
+    expect(pricingSrc).not.toContain('₹250 off');
+
+    const faqSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'content', 'faq.jsx'), 'utf8');
+    expect(faqSrc).not.toContain('group discounts');
+
+    const devSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Developers.tsx'), 'utf8');
+    expect(devSrc).not.toContain('work-5.webp');
+
+    const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
+    expect(htaccess).toContain('RewriteCond %{REQUEST_FILENAME} !-f');
+    expect(htaccess).toContain('RewriteCond %{REQUEST_FILENAME} !-d');
   });
 
   test('Stale UPI defaults, 2026/old-event copy, and dummy coordinator phone numbers are removed', () => {

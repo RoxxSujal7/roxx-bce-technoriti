@@ -8,7 +8,9 @@ Options -Indexes
   RewriteCond %{HTTP:X-Forwarded-Proto} !https [NC]
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  # Rewrite /files/* to Supabase public official-documents storage bucket
+  # Rewrite /files/* to Supabase public official-documents storage bucket (unless a local file exists)
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^files/(.*)$ https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/$1 [L,R=302]
 </IfModule>
 

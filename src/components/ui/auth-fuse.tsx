@@ -456,6 +456,11 @@ export function SignInForm({
           </p>
         </div>
       )}
+      {!hideHeader && !isRegistrationOpen() && (
+        <div role="status" className="rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+          Registrations open soon. Existing staff and registered accounts can still sign in below.
+        </div>
+      )}
       {displayError && (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
           {displayError}

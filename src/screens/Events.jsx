@@ -16,7 +16,7 @@ import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
-import { fetchPublicCompetitionsCatalog } from "../lib/supabaseClient";
+import { fetchPublicCompetitionsCatalog, isSupabaseConfigured } from "../lib/supabaseClient";
 import './Events.scss';
 
 const CurvedLensCarousel = lazy(() => import("../components/CurvedLensCarousel"));
@@ -38,6 +38,10 @@ function Events() {
     const [selectedCompId, setSelectedCompId] = useState(null);
 
     useEffect(() => {
+        if (!isSupabaseConfigured) {
+            setCatalogNotice("Schedule and fees may change. Official updates will be published soon.");
+            return undefined;
+        }
         let mounted = true;
         fetchPublicCompetitionsCatalog()
             .then(({ data, error }) => {

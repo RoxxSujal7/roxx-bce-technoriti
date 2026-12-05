@@ -36,7 +36,7 @@ const Downloads = () => {
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
-      setDocsError('Unable to load official documents because backend configuration is missing.');
+      setDocsError('');
       setLoadingDocs(false);
       return;
     }
