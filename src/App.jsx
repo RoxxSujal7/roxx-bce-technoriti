@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import './App.scss';
 import TitleJumbotron from './components/Title_Jumbotron';
 import SliderSection from './components/slider_section';
@@ -13,10 +13,48 @@ import ButtonWithIcon from './components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
 import bceLogo from './assets/bce-logo.webp';
 
+const HeroCarousel = lazy(() => import('./components/ui/hero-carousel'));
+const PHONE_MEDIA_QUERY = '(max-width: 767px)';
+
+function getIsPhoneViewport() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia(PHONE_MEDIA_QUERY).matches;
+}
+
 function HaloFeaturedShowcase() {
   const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
   const haloItems = useMemo(() => getHaloReelItems(liveCompetitions), [liveCompetitions]);
+  const heroCarouselItems = useMemo(
+    () =>
+      haloItems.map((item) => ({
+        id: item.id,
+        title: item.title,
+        image: item.src,
+        subtitle: item.subtitle,
+        alt: item.alt,
+        accent: item.bgColor,
+      })),
+    [haloItems],
+  );
   const [activeArena, setActiveArena] = useState(haloItems[0] || null);
+  const [isPhone, setIsPhone] = useState(getIsPhoneViewport);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mql = window.matchMedia(PHONE_MEDIA_QUERY);
+    const update = (e) => setIsPhone(e.matches);
+    setIsPhone(mql.matches);
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    mql.addListener(update);
+    return () => mql.removeListener(update);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -58,74 +96,90 @@ function HaloFeaturedShowcase() {
             </ButtonWithIcon>
           </div>
         </div>
-        <div className="halo-stage-wrapper">
-          <HaloReel
-            items={haloItems}
-            cardWidth={200}
-            cardHeight={280}
-            radiusXRatio={0.46}
-            radiusYRatio={0.35}
-            centerXRatio={0.04}
-            spread={1.2}
-            minScale={0.44}
-            onActiveItemChange={handleActiveArenaChange}
-            centerLabel={
-              <div style={{ textAlign: "center", pointerEvents: "none", maxWidth: "460px" }}>
-                {activeArena?.subtitle && (
-                  <div
-                    className="halo-center-subtitle"
-                    style={{
-                      fontSize: "0.85rem",
-                      letterSpacing: "3px",
-                      marginBottom: "8px",
-                    }}
-                  >
-                    {activeArena.subtitle}
-                  </div>
-                )}
-                <div
-                  className="halo-center-title"
-                  style={{
-                    fontSize: "clamp(1.4rem, 3.2vw, 2.4rem)",
-                    letterSpacing: "1.5px",
-                    lineHeight: "1.2",
-                    minHeight: "2.4em",
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "center",
-                  }}
-                >
-                  {activeArena?.title || "TECHNORITI '27"}
-                </div>
-                <div
-                  className="halo-center-hint"
-                  style={{
-                    fontSize: "0.85rem",
-                    letterSpacing: "2px",
-                    marginTop: "10px",
-                  }}
-                >
-                  26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
-                </div>
-              </div>
+        {isPhone ? (
+          <Suspense
+            fallback={
+              <div
+                className="w-full rounded-2xl bg-black/80"
+                style={{ height: '80svh', minHeight: '24rem' }}
+                aria-hidden="true"
+              />
             }
-          />
-        </div>
-
-        {/* Mobile Dynamic Arena Title (visible only on viewports < 640px) */}
-        <div className="d-block d-sm-none text-center mt-2 mb-3 px-2">
-          {activeArena?.subtitle && (
-            <div className="halo-center-subtitle" style={{ fontSize: "0.72rem", letterSpacing: "2px" }}>
-              {activeArena.subtitle}
+          >
+            <HeroCarousel items={heroCarouselItems} autoplay={false} />
+          </Suspense>
+        ) : (
+          <>
+            <div className="halo-stage-wrapper">
+              <HaloReel
+                items={haloItems}
+                cardWidth={200}
+                cardHeight={280}
+                radiusXRatio={0.46}
+                radiusYRatio={0.35}
+                centerXRatio={0.04}
+                spread={1.2}
+                minScale={0.44}
+                onActiveItemChange={handleActiveArenaChange}
+                centerLabel={
+                  <div style={{ textAlign: "center", pointerEvents: "none", maxWidth: "460px" }}>
+                    {activeArena?.subtitle && (
+                      <div
+                        className="halo-center-subtitle"
+                        style={{
+                          fontSize: "0.85rem",
+                          letterSpacing: "3px",
+                          marginBottom: "8px",
+                        }}
+                      >
+                        {activeArena.subtitle}
+                      </div>
+                    )}
+                    <div
+                      className="halo-center-title"
+                      style={{
+                        fontSize: "clamp(1.4rem, 3.2vw, 2.4rem)",
+                        letterSpacing: "1.5px",
+                        lineHeight: "1.2",
+                        minHeight: "2.4em",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                      }}
+                    >
+                      {activeArena?.title || "TECHNORITI '27"}
+                    </div>
+                    <div
+                      className="halo-center-hint"
+                      style={{
+                        fontSize: "0.85rem",
+                        letterSpacing: "2px",
+                        marginTop: "10px",
+                      }}
+                    >
+                      26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+                    </div>
+                  </div>
+                }
+              />
             </div>
-          )}
-          <h3 className="halo-center-title" style={{ margin: "4px 0" }}>
-            {activeArena?.title || "TECHNORITI '27"}
-          </h3>
-          <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
-            26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
-          </div>
-        </div>
+
+            {/* Mobile Dynamic Arena Title (visible only on viewports < 640px) */}
+            <div className="d-block d-sm-none text-center mt-2 mb-3 px-2">
+              {activeArena?.subtitle && (
+                <div className="halo-center-subtitle" style={{ fontSize: "0.72rem", letterSpacing: "2px" }}>
+                  {activeArena.subtitle}
+                </div>
+              )}
+              <h3 className="halo-center-title" style={{ margin: "4px 0" }}>
+                {activeArena?.title || "TECHNORITI '27"}
+              </h3>
+              <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
+                26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

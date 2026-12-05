@@ -1,0 +1,339 @@
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import {
+  AnimatePresence,
+  motion,
+  useReducedMotion,
+  type PanInfo,
+} from "motion/react";
+import { cn } from "../../lib/utils";
+
+export interface HeroCarouselItem {
+  id: string;
+  title: string;
+  image: string;
+  subtitle?: string;
+  alt?: string;
+  accent?: string;
+  href?: string;
+}
+
+export interface HeroCarouselProps {
+  items: HeroCarouselItem[];
+  initialIndex?: number;
+  autoplay?: boolean;
+  autoplayInterval?: number;
+  className?: string;
+  onActiveChange?: (item: HeroCarouselItem, index: number) => void;
+}
+
+const GAP = 0.015;
+const FULL_RATIO = 0.24;
+const HALF_RATIO = 0.56;
+const TITLE_SIZE = 0.088;
+const LABEL_SIZE = 0.022;
+const WHEEL_LOCK_MS = 260;
+
+export function HeroCarousel({
+  items,
+  initialIndex = 0,
+  autoplay = false,
+  autoplayInterval = 5200,
+  className,
+  onActiveChange,
+}: HeroCarouselProps) {
+  const prefersReduced = useReducedMotion();
+  const safeInitial =
+    items.length > 0
+      ? Math.max(0, Math.min(initialIndex, items.length - 1))
+      : 0;
+  const [index, setIndex] = useState(safeInitial);
+  const [box, setBox] = useState({ w: 390, h: 640 });
+  const [dragging, setDragging] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const wheelLockRef = useRef<number>(0);
+  const didDragRef = useRef(false);
+
+  const count = items.length;
+  const active = items[index] ?? items[0];
+
+  useLayoutEffect(() => {
+    const el = stageRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        setBox({ w: rect.width, h: rect.height });
+      }
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (index >= count && count > 0) {
+      setIndex(0);
+    }
+  }, [count, index]);
+
+  useEffect(() => {
+    if (active && onActiveChange) {
+      onActiveChange(active, index);
+    }
+  }, [active, index, onActiveChange]);
+
+  const goTo = useCallback(
+    (next: number) => {
+      if (count === 0) return;
+      const clamped = Math.max(0, Math.min(next, count - 1));
+      setIndex(clamped);
+    },
+    [count],
+  );
+
+  useEffect(() => {
+    if (!autoplay || count <= 1) return;
+    const id = window.setInterval(() => {
+      setIndex((prev) => (prev + 1) % count);
+    }, autoplayInterval);
+    return () => window.clearInterval(id);
+  }, [autoplay, autoplayInterval, count]);
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      goTo(index + 1);
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      goTo(index - 1);
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    // Allow vertical scrolling to pass through untouched.
+    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
+    if (Math.abs(e.deltaX) < 8) return;
+
+    const atStart = e.deltaX < 0 && index === 0;
+    const atEnd = e.deltaX > 0 && index === count - 1;
+    if (atStart || atEnd) return;
+
+    e.preventDefault();
+    const now = Date.now();
+    if (now - wheelLockRef.current < WHEEL_LOCK_MS) return;
+    wheelLockRef.current = now;
+    goTo(e.deltaX > 0 ? index + 1 : index - 1);
+  };
+
+  const handleDragStart = () => {
+    setDragging(true);
+    didDragRef.current = true;
+  };
+
+  const handleDragEnd = (
+    _event: MouseEvent | TouchEvent | PointerEvent,
+    info: PanInfo,
+  ) => {
+    setDragging(false);
+    const threshold = Math.max(32, box.w * 0.08);
+    if (info.offset.x < -threshold || info.velocity.x < -300) {
+      goTo(index + 1);
+    } else if (info.offset.x > threshold || info.velocity.x > 300) {
+      goTo(index - 1);
+    }
+    window.setTimeout(() => {
+      didDragRef.current = false;
+    }, 0);
+  };
+
+  if (!active) return null;
+
+  const gapPx = Math.max(8, Math.round(box.w * GAP));
+  const cardW = Math.max(60, Math.round(Math.min(box.w * 0.28, 128)));
+  const fullH = Math.max(96, Math.round(box.h * FULL_RATIO));
+  const halfH = Math.max(48, Math.round(fullH * HALF_RATIO));
+  const step = cardW + gapPx;
+  const trackX = box.w / 2 - cardW / 2 - index * step;
+
+  const titleSize = Math.max(24, Math.min(48, Math.round(box.h * TITLE_SIZE)));
+  const labelSize = Math.max(11, Math.round(box.h * LABEL_SIZE));
+  const titleLines = active.title.split("\n");
+
+  const cardTransition = prefersReduced
+    ? { duration: 0 }
+    : { type: "spring" as const, stiffness: 280, damping: 32, mass: 0.9 };
+
+  const fadeTransition = prefersReduced ? { duration: 0 } : { duration: 0.45 };
+
+  return (
+    <div
+      ref={stageRef}
+      role="region"
+      aria-roledescription="carousel"
+      aria-label="Featured competition arenas"
+      tabIndex={0}
+      onKeyDown={handleKeyDown}
+      onWheel={handleWheel}
+      style={{ height: "80svh", minHeight: "24rem", touchAction: "pan-y" }}
+      className={cn(
+        "relative w-full overflow-hidden select-none bg-black text-white rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-white/80",
+        className,
+      )}
+    >
+      {/* Graded backdrop */}
+      <AnimatePresence mode="sync" initial={false}>
+        <motion.div
+          key={active.id}
+          initial={{ opacity: prefersReduced ? 1 : 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: prefersReduced ? 1 : 0 }}
+          transition={fadeTransition}
+          className="absolute inset-0 pointer-events-none"
+          style={{ backgroundColor: active.accent || "#170f22" }}
+        >
+          <img
+            src={active.image}
+            alt={active.alt || active.title.replace(/\n/g, " ")}
+            className="w-full h-full object-cover object-center opacity-75"
+            draggable={false}
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.22) 45%, rgba(0,0,0,0.78) 100%)",
+            }}
+          />
+        </motion.div>
+      </AnimatePresence>
+
+      {/* Active title & counter */}
+      <div className="relative z-10 flex flex-col justify-between h-full px-5 pt-6 pb-5 pointer-events-none">
+        <div className="flex items-center justify-between gap-3">
+          {active.subtitle ? (
+            <span
+              className="uppercase tracking-[0.18em] font-semibold"
+              style={{ fontSize: `${labelSize}px`, lineHeight: 1.3, color: "rgba(255,255,255,0.88)" }}
+            >
+              {active.subtitle}
+            </span>
+          ) : (
+            <span />
+          )}
+          <span
+            className="tabular-nums font-medium"
+            style={{ fontSize: `${labelSize}px`, lineHeight: 1.3, color: "rgba(255,255,255,0.85)" }}
+          >
+            {String(index + 1).padStart(2, "0")} /{" "}
+            {String(count).padStart(2, "0")}
+          </span>
+        </div>
+
+        <div className="my-auto py-4">
+          <h3
+            className="font-bold tracking-tight drop-shadow-sm"
+            style={{ fontSize: `${titleSize}px`, lineHeight: 1.08, color: "#ffffff" }}
+          >
+            {titleLines.map((line, i) => (
+              <span key={i} className="block">
+                {line}
+              </span>
+            ))}
+          </h3>
+          {active.href && (
+            <a
+              href={active.href}
+              className="pointer-events-auto inline-flex items-center justify-center mt-4 px-4 rounded-full bg-white text-black font-semibold no-underline"
+              style={{ minHeight: "44px", minWidth: "44px", fontSize: `${Math.max(12, labelSize)}px` }}
+            >
+              View Arena
+            </a>
+          )}
+        </div>
+
+        {/* Interactive bottom thumbnail rail */}
+        <div
+          className="relative w-full pointer-events-auto"
+          style={{ height: `${fullH}px`, touchAction: "pan-y" }}
+        >
+          <motion.div
+            className="flex items-end"
+            style={{ gap: `${gapPx}px`, touchAction: "pan-y" }}
+            drag={count > 1 ? "x" : false}
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.18}
+            onDragStart={handleDragStart}
+            onDragEnd={handleDragEnd}
+            animate={{ x: trackX }}
+            transition={dragging || prefersReduced ? { duration: 0 } : cardTransition}
+          >
+            {items.map((item, i) => {
+              const isActive = i === index;
+              const cleanTitle = item.title.replace(/\n/g, " ");
+              return (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  aria-label={`Select ${cleanTitle}`}
+                  aria-current={isActive ? "true" : undefined}
+                  onClick={() => {
+                    if (didDragRef.current) return;
+                    goTo(i);
+                  }}
+                  animate={{
+                    height: isActive ? fullH : halfH,
+                    opacity: isActive ? 1 : 0.72,
+                  }}
+                  transition={cardTransition}
+                  style={{
+                    width: `${cardW}px`,
+                    minWidth: "44px",
+                    minHeight: "44px",
+                    flexShrink: 0,
+                  }}
+                  className={cn(
+                    "relative overflow-hidden rounded-xl border p-0 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white",
+                    isActive
+                      ? "border-white/90 shadow-lg"
+                      : "border-white/30",
+                  )}
+                >
+                  <img
+                    src={item.image}
+                    alt={item.alt || cleanTitle}
+                    className="w-full h-full object-cover pointer-events-none"
+                    draggable={false}
+                  />
+                  <div
+                    className="absolute inset-x-0 bottom-0 p-1.5"
+                    style={{
+                      background:
+                        "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.82) 100%)",
+                    }}
+                  >
+                    <span
+                      className="block truncate font-medium"
+                      style={{ fontSize: `${labelSize}px`, lineHeight: 1.25, color: "#ffffff" }}
+                    >
+                      {cleanTitle}
+                    </span>
+                  </div>
+                </motion.button>
+              );
+            })}
+          </motion.div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default HeroCarousel;
