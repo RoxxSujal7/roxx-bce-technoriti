@@ -29,6 +29,7 @@ const CATEGORIES = [
 function Events() {
     const { isLight } = useTheme();
     const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
+    const [catalogNotice, setCatalogNotice] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("all");
     const [searchQuery, setSearchQuery] = useState("");
     const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -39,11 +40,21 @@ function Events() {
     useEffect(() => {
         let mounted = true;
         fetchPublicCompetitionsCatalog()
-            .then(({ data }) => {
-                if (!mounted || !Array.isArray(data) || data.length === 0) return;
+            .then(({ data, error }) => {
+                if (!mounted) return;
+                if (error) {
+                    setCatalogNotice("Live competition catalog could not be refreshed; showing archived schedule & fees.");
+                    return;
+                }
+                if (!Array.isArray(data) || data.length === 0) return;
+                setCatalogNotice("");
                 setLiveCompetitions(mergeCompetitionsWithDb(data));
             })
-            .catch(() => {});
+            .catch(() => {
+                if (mounted) {
+                    setCatalogNotice("Live competition catalog could not be refreshed; showing archived schedule & fees.");
+                }
+            });
         return () => {
             mounted = false;
         };
@@ -194,6 +205,11 @@ function Events() {
             ) : viewMode === "cinematic" ? (
                 /* CINEMATIC LIST VIEW GROUPED BY CATEGORY */
                 <Container className="cinematic-view-container pb-5">
+                    {catalogNotice && (
+                        <div role="status" className="alert alert-warning mb-4 small">
+                            {catalogNotice}
+                        </div>
+                    )}
                     {groupedCompetitions.map((group) => {
                         const groupItems = getCinematicItems(group.items);
                         const groupSelectedComp = selectedComp && selectedComp.category_id === group.id

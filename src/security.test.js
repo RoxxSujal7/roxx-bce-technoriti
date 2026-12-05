@@ -11,6 +11,10 @@ import Admin from './screens/Admin';
 import AdminLogin from './screens/AdminLogin';
 import Footer from './components/Footer';
 import NavigationBar from './components/Navbar';
+import OneFaqQuestionHome from './components/One_faq_question_home';
+import OneFaqQuestion from './components/One_faq_question';
+import Downloads from './screens/Downloads';
+import Events from './screens/Events';
 import { AuthUI } from './components/ui/auth-fuse';
 import { HaloReel } from './components/HaloReel';
 import * as AuthContext from './context/AuthContext';
@@ -1872,5 +1876,87 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('button', { name: /Pay .*Submit/i })).toBeDisabled();
     expect(callEdgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
     expect(callEdgeSpy).not.toHaveBeenCalledWith('submit-utr', expect.anything());
+  });
+
+  test('FAQ accordions toggle state, ButtonWithIcon wraps on mobile, Downloads reports real errors, and Events warns on fallback', async () => {
+    // 1. FAQ accordions toggle via React state (no Bootstrap JS required)
+    const { container: faqHomeContainer } = render(
+      <OneFaqQuestionHome id="test-home" heading="Home FAQ?" body="Home Answer" />,
+    );
+    const homeBtn = screen.getByRole('button', { name: /Home FAQ\?/i });
+    expect(homeBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(homeBtn);
+    expect(homeBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(faqHomeContainer.querySelector('.accordion-collapse.show')).toBeInTheDocument();
+
+    const { container: faqEventContainer } = render(
+      <OneFaqQuestion id="test-ev" heading="Event FAQ?" body="Event Answer" />,
+    );
+    const evBtn = screen.getByRole('button', { name: /Event FAQ\?/i });
+    expect(evBtn).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(evBtn);
+    expect(evBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(faqEventContainer.querySelector('.accordion-collapse.show')).toBeInTheDocument();
+
+    // 2. ButtonWithIcon allows wrapping on narrow mobile cards
+    const btnScss = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'ui', 'ButtonWithIcon.scss'), 'utf8');
+    expect(btnScss).not.toContain('white-space: nowrap');
+    expect(btnScss).toContain('max-width: 100%');
+
+    // 3. Downloads: shows error instead of "Downloads Coming Soon" when fetch fails, and never fakes "Downloaded"
+    supabaseClientModule.__setMockSupabase({ auth: {} });
+    jest.spyOn(supabaseClientModule, 'fetchPublicOfficialDocuments').mockResolvedValueOnce({
+      data: [],
+      error: new Error('network down'),
+    });
+    const { unmount: unmountDl1 } = render(
+      <MemoryRouter>
+        <Downloads />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Unable to load official documents/i);
+    expect(screen.queryByText(/Downloads Coming Soon/i)).not.toBeInTheDocument();
+    unmountDl1();
+
+    jest.spyOn(supabaseClientModule, 'fetchPublicOfficialDocuments').mockResolvedValueOnce({
+      data: [
+        {
+          id: 'doc-1',
+          title: 'Official Rulebook',
+          category: 'Rulebook',
+          storage_path: 'rulebook.pdf',
+          file_name: 'rulebook.pdf',
+          format_label: 'PDF',
+        },
+      ],
+      error: null,
+    });
+    const origFetch = global.fetch;
+    global.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 404, headers: { get: () => 'text/html' } });
+    try {
+      render(
+        <MemoryRouter>
+          <Downloads />
+        </MemoryRouter>,
+      );
+      const dlBtn = await screen.findByRole('button', { name: /Download PDF/i });
+      fireEvent.click(dlBtn);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Could not download/i);
+      expect(screen.queryByText(/^Downloaded$/i)).not.toBeInTheDocument();
+    } finally {
+      global.fetch = origFetch;
+    }
+
+    // 4. Events warns visibly when live catalog fetch fails
+    jest.spyOn(supabaseClientModule, 'fetchPublicCompetitionsCatalog').mockResolvedValueOnce({
+      data: [],
+      error: new Error('catalog offline'),
+    });
+    render(
+      <MemoryRouter>
+        <Events />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText(/Live competition catalog could not be refreshed/i)).toBeInTheDocument();
   });
 });

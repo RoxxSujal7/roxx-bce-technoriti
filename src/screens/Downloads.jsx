@@ -31,9 +31,12 @@ const Downloads = () => {
   const [downloadedId, setDownloadedId] = useState(null);
   const [remoteDocs, setRemoteDocs] = useState([]);
   const [loadingDocs, setLoadingDocs] = useState(Boolean(isSupabaseConfigured));
+  const [docsError, setDocsError] = useState('');
+  const [downloadError, setDownloadError] = useState('');
 
   useEffect(() => {
     if (!isSupabaseConfigured) {
+      setDocsError('Unable to load official documents because backend configuration is missing.');
       setLoadingDocs(false);
       return;
     }
@@ -41,7 +44,12 @@ const Downloads = () => {
     fetchPublicOfficialDocuments()
       .then(({ data, error }) => {
         if (!mounted) return;
-        if (!error && Array.isArray(data)) {
+        if (error) {
+          setDocsError('Unable to load official documents right now. Please try again shortly.');
+          return;
+        }
+        if (Array.isArray(data)) {
+          setDocsError('');
           setRemoteDocs(
             data.map((doc) => ({
               id: doc.id,
@@ -59,7 +67,11 @@ const Downloads = () => {
           );
         }
       })
-      .catch(() => {})
+      .catch(() => {
+        if (mounted) {
+          setDocsError('Unable to load official documents right now. Please try again shortly.');
+        }
+      })
       .finally(() => {
         if (mounted) setLoadingDocs(false);
       });
@@ -91,29 +103,30 @@ const Downloads = () => {
 
   const handleDownload = async (item) => {
     if (!item.href) return;
+    setDownloadError('');
     try {
       const response = await fetch(item.href);
-      if (response.ok) {
-        const blob = await response.blob();
-        const objectUrl = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = objectUrl;
-        link.download = item.filename || 'document';
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
-      } else {
-        window.open(item.href, '_blank', 'noopener,noreferrer');
+      const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
+      const isHtmlFallback = contentType.includes('text/html') && !String(item.filename || '').toLowerCase().endsWith('.html');
+      if (!response.ok || isHtmlFallback) {
+        throw new Error(`HTTP ${response.status || 'ERROR'}`);
       }
+      const blob = await response.blob();
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = item.filename || 'document';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      setDownloadedId(item.id);
+      window.setTimeout(() => {
+        setDownloadedId((current) => (current === item.id ? null : current));
+      }, 2200);
     } catch {
-      window.open(item.href, '_blank', 'noopener,noreferrer');
+      setDownloadError(`Could not download "${item.title || 'document'}". Please try again or open it directly.`);
     }
-
-    setDownloadedId(item.id);
-    window.setTimeout(() => {
-      setDownloadedId((current) => (current === item.id ? null : current));
-    }, 2200);
   };
 
   return (
@@ -129,6 +142,16 @@ const Downloads = () => {
           {loadingDocs && allItems.length === 0 ? (
             <div className="downloads-empty-card text-center p-4 p-md-5 rounded-4 mx-auto" style={{ maxWidth: '720px' }}>
               <p className="text-white-50 mb-0">Loading official notices and downloadable documents...</p>
+            </div>
+          ) : docsError && allItems.length === 0 ? (
+            <div role="alert" className="downloads-empty-card text-center p-4 p-md-5 rounded-4 mx-auto" style={{ maxWidth: '720px' }}>
+              <h2 className="h4 fw-bold text-white mb-2">Unable to Load Official Documents</h2>
+              <p className="text-white-50 mb-4 mx-auto" style={{ maxWidth: '540px' }}>
+                {docsError}
+              </p>
+              <div className="d-flex justify-content-center gap-3 flex-wrap">
+                <ButtonWithIcon to="/contact">Contact Official Desk</ButtonWithIcon>
+              </div>
             </div>
           ) : allItems.length === 0 ? (
             <div className="downloads-empty-card text-center p-4 p-md-5 rounded-4 mx-auto" style={{ maxWidth: '720px' }}>
@@ -148,6 +171,11 @@ const Downloads = () => {
             </div>
           ) : (
             <>
+              {downloadError && (
+                <div role="alert" className="alert alert-danger mb-4 small">
+                  {downloadError}
+                </div>
+              )}
               <div className="downloads-toolbar-card p-4 rounded-4 mb-5">
                 <Row className="gy-3 align-items-center">
                   <Col lg={7}>
