@@ -20,6 +20,14 @@ import { fetchPublicCompetitionsCatalog, isSupabaseConfigured } from "../lib/sup
 import './Events.scss';
 
 const CurvedLensCarousel = lazy(() => import("../components/CurvedLensCarousel"));
+const PHONE_MEDIA_QUERY = "(max-width: 767px)";
+
+function getIsPhoneViewport() {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+        return false;
+    }
+    return Boolean(window.matchMedia(PHONE_MEDIA_QUERY)?.matches);
+}
 
 const CATEGORIES = [
     { id: "all", code: null, label: "All Competitions" },
@@ -36,6 +44,26 @@ function Events() {
     const [viewMode, setViewMode] = useState("cinematic"); // 'cinematic' | 'carousel'
     const [currentIndex, setCurrentIndex] = useState(0);
     const [selectedCompId, setSelectedCompId] = useState(null);
+    const [isPhone, setIsPhone] = useState(getIsPhoneViewport);
+
+    useEffect(() => {
+        if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+            return undefined;
+        }
+        const mql = window.matchMedia(PHONE_MEDIA_QUERY);
+        if (!mql) return undefined;
+        const update = (e) => setIsPhone(Boolean(e?.matches));
+        setIsPhone(Boolean(mql.matches));
+        if (typeof mql.addEventListener === "function") {
+            mql.addEventListener("change", update);
+            return () => mql.removeEventListener?.("change", update);
+        }
+        if (typeof mql.addListener === "function") {
+            mql.addListener(update);
+            return () => mql.removeListener?.(update);
+        }
+        return undefined;
+    }, []);
 
     useEffect(() => {
         if (!isSupabaseConfigured) {
@@ -242,13 +270,50 @@ function Events() {
                                 <CinematicList
                                     items={groupItems}
                                     selectedId={selectedCompId}
+                                    renderExpandedDetail={
+                                        isPhone
+                                            ? (item) => {
+                                                const comp = group.items.find((c) => c.id === item.rawId);
+                                                if (!comp) return null;
+                                                return (
+                                                    <div className="cinematic-selected-detail">
+                                                        <div className="cinematic-selected-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                                                            <div>
+                                                                <span className="cinematic-selected-eyebrow">
+                                                                    {group.code} — {group.label} • Full Rules &amp; Registration
+                                                                </span>
+                                                                <h3 className="cinematic-selected-title">
+                                                                    {comp.title}
+                                                                </h3>
+                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                className="btn btn-sm btn-outline-light"
+                                                                onClick={() => setSelectedCompId(null)}
+                                                                style={{
+                                                                    borderRadius: "20px",
+                                                                    padding: "8px 18px",
+                                                                    minHeight: "44px",
+                                                                }}
+                                                            >
+                                                                ✕ Close Details
+                                                            </button>
+                                                        </div>
+                                                        <div className="selected-event-card-wrap">
+                                                            <EventCard eventid={comp.id} competition={comp} key={comp.id} />
+                                                        </div>
+                                                    </div>
+                                                );
+                                            }
+                                            : undefined
+                                    }
                                     onItemSelect={(item) =>
                                         setSelectedCompId((prev) => (prev === item.rawId ? null : item.rawId))
                                     }
                                 />
 
-                                {/* Selected Competition Detail Drawer / Card */}
-                                {groupSelectedComp && (
+                                {/* Selected Competition Detail Drawer / Card (768px+ desktop/tablet) */}
+                                {!isPhone && groupSelectedComp && (
                                     <div className="cinematic-selected-detail mt-4">
                                         <div className="cinematic-selected-header d-flex justify-content-between align-items-center mb-4 flex-wrap">
                                             <div>
