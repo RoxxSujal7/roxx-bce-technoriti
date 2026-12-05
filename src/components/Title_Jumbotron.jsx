@@ -51,7 +51,6 @@ const Title_Jumbotron = (props) => {
         const lightVideo = lightVideoRef.current;
         const customVideo = customVideoRef.current;
         const activeVideo = hasCustomVideo ? customVideo : (isLight ? lightVideo : darkVideo);
-        const inactiveVideo = hasCustomVideo ? null : (isLight ? darkVideo : lightVideo);
 
         const prefersReduced =
             typeof window !== 'undefined' &&
@@ -66,7 +65,6 @@ const Title_Jumbotron = (props) => {
         }
 
         let inView = true;
-        let pauseTimer = null;
 
         const syncPlayback = (forcePlayActive = false) => {
             if (inView && !document.hidden) {
@@ -82,11 +80,6 @@ const Title_Jumbotron = (props) => {
 
         if (hasMountedRef.current) {
             syncPlayback(true);
-            if (inactiveVideo) {
-                pauseTimer = window.setTimeout(() => {
-                    safePause(inactiveVideo);
-                }, 580);
-            }
         } else {
             hasMountedRef.current = true;
         }
@@ -106,7 +99,6 @@ const Title_Jumbotron = (props) => {
         const onVisibilityChange = () => syncPlayback(!document.hidden);
         document.addEventListener('visibilitychange', onVisibilityChange);
         return () => {
-            if (pauseTimer) window.clearTimeout(pauseTimer);
             io?.disconnect();
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
@@ -129,6 +121,7 @@ const Title_Jumbotron = (props) => {
         <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
             {hasCustomVideo ? (
                 <video
+                    key="custom"
                     ref={customVideoRef}
                     className="hero-bg-video hero-bg-video--custom is-active"
                     poster={heroVideo.poster}
@@ -144,6 +137,7 @@ const Title_Jumbotron = (props) => {
                 </video>
             ) : !isLight ? (
                 <video
+                    key="dark"
                     ref={darkVideoRef}
                     className="hero-bg-video hero-bg-video--dark is-active"
                     poster={DARK_POSTER}
@@ -160,6 +154,7 @@ const Title_Jumbotron = (props) => {
                 </video>
             ) : (
                 <video
+                    key="light"
                     ref={lightVideoRef}
                     className="hero-bg-video hero-bg-video--light is-active"
                     poster={LIGHT_POSTER}

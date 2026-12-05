@@ -457,7 +457,7 @@ export function SignInForm({
         </div>
       )}
       {!hideHeader && !isRegistrationOpen() && (
-        <div role="status" className="rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+        <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Registrations open soon. Existing staff and registered accounts can still sign in below.
         </div>
       )}
@@ -626,7 +626,7 @@ function SignUpForm({
         </p>
       </div>
       {!registrationOpen && (
-        <div role="status" className="rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+        <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Registrations open soon. Account sign-up will unlock when registration opens.
         </div>
       )}
