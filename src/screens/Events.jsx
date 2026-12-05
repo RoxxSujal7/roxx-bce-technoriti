@@ -193,6 +193,13 @@ function Events() {
             </Container>
 
             {/* Competitions View */}
+            {catalogNotice && (
+                <Container className="mb-4">
+                    <div role="status" className="alert alert-warning mb-0 small">
+                        {catalogNotice}
+                    </div>
+                </Container>
+            )}
             {filteredCompetitions.length === 0 ? (
                 <Container className="text-center py-5">
                     <h4 style={{ color: "var(--site-fg-subtle, #aaaaaa)" }}>No competitions found matching "{searchQuery}".</h4>
@@ -209,11 +216,6 @@ function Events() {
             ) : viewMode === "cinematic" ? (
                 /* CINEMATIC LIST VIEW GROUPED BY CATEGORY */
                 <Container className="cinematic-view-container pb-5">
-                    {catalogNotice && (
-                        <div role="status" className="alert alert-warning mb-4 small">
-                            {catalogNotice}
-                        </div>
-                    )}
                     {groupedCompetitions.map((group) => {
                         const groupItems = getCinematicItems(group.items);
                         const groupSelectedComp = selectedComp && selectedComp.category_id === group.id

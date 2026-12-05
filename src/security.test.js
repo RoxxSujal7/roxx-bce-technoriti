@@ -2049,7 +2049,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   });
 
-  test('Hero renders only active theme video, videos are compressed, and IntroOverlay duration is shortened', () => {
+  test('Hero renders only active theme video, campus-stay-video stays compressed, 236653.mp4 & IntroOverlay restored to 8ece105', () => {
     const { container } = render(
       <TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />,
     );
@@ -2058,11 +2058,110 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const campusStayBytes = fs.statSync(path.join(process.cwd(), 'public', 'campus-stay-video.mp4')).size;
     const lightHeroBytes = fs.statSync(path.join(process.cwd(), 'public', '236653.mp4')).size;
     expect(campusStayBytes).toBeLessThanOrEqual(4 * 1024 * 1024);
-    expect(lightHeroBytes).toBeLessThanOrEqual(2.5 * 1024 * 1024);
+    expect(lightHeroBytes).toBe(4847845);
 
     const introSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'IntroOverlay.jsx'), 'utf8');
     const match = introSrc.match(/const INTRO_DURATION_MS\s*=\s*(\d+)/);
     expect(match).not.toBeNull();
-    expect(Number(match[1])).toBeLessThanOrEqual(1800);
+    expect(Number(match[1])).toBeGreaterThanOrEqual(3950);
+  });
+
+  test('TitleJumbotron switches active video node and plays on repeated theme toggles while respecting reduced-motion & save-data', () => {
+    const ThemeContext = require('./context/ThemeContext');
+    const useThemeSpy = jest.spyOn(ThemeContext, 'useTheme');
+    const playSpy = jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    const pauseSpy = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+    try {
+      useThemeSpy.mockReturnValue({ theme: 'dark', isLight: false, setTheme: jest.fn(), toggleTheme: jest.fn() });
+      const { container, rerender } = render(
+        <TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />,
+      );
+      const darkVideo1 = container.querySelector('video');
+      expect(container.querySelectorAll('video').length).toBe(1);
+      expect(darkVideo1.querySelector('source').getAttribute('src')).toContain('140733-775596128_medium');
+
+      // Toggle dark -> light
+      useThemeSpy.mockReturnValue({ theme: 'light', isLight: true, setTheme: jest.fn(), toggleTheme: jest.fn() });
+      rerender(<TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />);
+      const lightVideo1 = container.querySelector('video');
+      expect(container.querySelectorAll('video').length).toBe(1);
+      expect(lightVideo1).not.toBe(darkVideo1);
+      expect(lightVideo1.querySelector('source').getAttribute('src')).toContain('236653.mp4');
+      expect(playSpy).toHaveBeenCalled();
+
+      // Toggle light -> dark
+      playSpy.mockClear();
+      useThemeSpy.mockReturnValue({ theme: 'dark', isLight: false, setTheme: jest.fn(), toggleTheme: jest.fn() });
+      rerender(<TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />);
+      const darkVideo2 = container.querySelector('video');
+      expect(darkVideo2).not.toBe(lightVideo1);
+      expect(darkVideo2.querySelector('source').getAttribute('src')).toContain('140733-775596128_medium');
+      expect(playSpy).toHaveBeenCalled();
+
+      // Toggle dark -> light again
+      playSpy.mockClear();
+      useThemeSpy.mockReturnValue({ theme: 'light', isLight: true, setTheme: jest.fn(), toggleTheme: jest.fn() });
+      rerender(<TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />);
+      const lightVideo2 = container.querySelector('video');
+      expect(lightVideo2).not.toBe(darkVideo2);
+      expect(lightVideo2.querySelector('source').getAttribute('src')).toContain('236653.mp4');
+      expect(playSpy).toHaveBeenCalled();
+
+      // Reduced motion skips play() and calls pause()
+      playSpy.mockClear();
+      pauseSpy.mockClear();
+      const origMatchMedia = window.matchMedia;
+      window.matchMedia = jest.fn().mockImplementation((q) => ({
+        matches: q === '(prefers-reduced-motion: reduce)',
+        media: q,
+        addListener: jest.fn(),
+        removeListener: jest.fn(),
+        addEventListener: jest.fn(),
+        removeEventListener: jest.fn(),
+      }));
+      try {
+        useThemeSpy.mockReturnValue({ theme: 'dark', isLight: false, setTheme: jest.fn(), toggleTheme: jest.fn() });
+        rerender(<TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />);
+        expect(playSpy).not.toHaveBeenCalled();
+        expect(pauseSpy).toHaveBeenCalled();
+      } finally {
+        window.matchMedia = origMatchMedia;
+      }
+
+      const jumbotronSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'Title_Jumbotron.jsx'), 'utf8');
+      expect(jumbotronSrc).not.toContain('inactiveVideo');
+    } finally {
+      useThemeSpy.mockRestore();
+      playSpy.mockRestore();
+      pauseSpy.mockRestore();
+    }
+  });
+
+  test('ButtonWithIcon hover keeps 10px vertical padding, Events shows notice in Curved Lens, Developers count matches, and closed banner has light-mode contrast', async () => {
+    const btnScss = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'ui', 'ButtonWithIcon.scss'), 'utf8');
+    expect(btnScss).not.toMatch(/padding:\s*4px\s+24px\s+4px\s+56px/);
+    expect(btnScss).toMatch(/padding:\s*10px\s+24px\s+10px\s+56px/);
+
+    const devSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Developers.tsx'), 'utf8');
+    expect(devSrc).not.toContain('count="( 6 projects )"');
+
+    const authFuseSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'ui', 'auth-fuse.tsx'), 'utf8');
+    expect(authFuseSrc).toContain('auth-closed-notice');
+    const twCss = fs.readFileSync(path.join(process.cwd(), 'src', 'tailwind.css'), 'utf8');
+    expect(twCss).toContain('html.site-theme-light .auth-closed-notice');
+
+    // Events shows catalogNotice in Curved Lens view too
+    supabaseClientModule.__setMockSupabase(null);
+    render(
+      <MemoryRouter>
+        <Events />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText(/Schedule and fees may change/i)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Curved Lens/i }));
+    expect(screen.getByText(/Schedule and fees may change/i)).toBeInTheDocument();
   });
 });
