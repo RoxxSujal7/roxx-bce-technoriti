@@ -40,12 +40,17 @@ const LABEL_SIZE = 0.022;
 const WHEEL_LOCK_MS = 260;
 
 function getSafeHref(href?: string): string | undefined {
-  if (!href) return undefined;
+  if (typeof href !== "string") return undefined;
   const trimmed = href.trim();
-  if (/^(https?:\/\/|\/(?!\/)|#\/)/i.test(trimmed)) {
+  if (/^(https?:\/\/|\/(?![/\\])|#\/)/i.test(trimmed)) {
     return trimmed;
   }
   return undefined;
+}
+
+function clampIndex(value: number, count: number): number {
+  if (count <= 0 || !Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(Math.trunc(value), count - 1));
 }
 
 export function HeroCarousel({
@@ -56,11 +61,10 @@ export function HeroCarousel({
   className,
   onActiveChange,
 }: HeroCarouselProps) {
-  const prefersReduced = useReducedMotion();
-  const safeInitial =
-    items.length > 0
-      ? Math.max(0, Math.min(initialIndex, items.length - 1))
-      : 0;
+  const prefersReduced = Boolean(useReducedMotion());
+  const safeList = Array.isArray(items) ? items : [];
+  const count = safeList.length;
+  const safeInitial = clampIndex(initialIndex, count);
   const [index, setIndex] = useState(safeInitial);
   const [box, setBox] = useState({ w: 390, h: 640 });
   const [dragging, setDragging] = useState(false);
@@ -70,16 +74,18 @@ export function HeroCarousel({
   const didDragRef = useRef(false);
   const dragTimerRef = useRef<number | null>(null);
   const onActiveChangeRef = useRef(onActiveChange);
-  onActiveChangeRef.current = onActiveChange;
 
-  const count = items.length;
-  const safeIndex = count > 0 ? Math.max(0, Math.min(index, count - 1)) : 0;
-  const active = items[safeIndex];
+  const safeIndex = clampIndex(index, count);
+  const active = safeList[safeIndex];
   const hasActive = Boolean(active);
 
   useLayoutEffect(() => {
+    onActiveChangeRef.current = onActiveChange;
+  }, [onActiveChange]);
+
+  useLayoutEffect(() => {
     const el = stageRef.current;
-    if (!el || typeof ResizeObserver === "undefined") return;
+    if (!el) return;
     const update = () => {
       const rect = el.getBoundingClientRect();
       if (rect.width > 0 && rect.height > 0) {
@@ -91,9 +97,13 @@ export function HeroCarousel({
       }
     };
     update();
-    const ro = new ResizeObserver(update);
-    ro.observe(el);
-    return () => ro.disconnect();
+    if (typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(update);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
   }, [hasActive]);
 
   useEffect(() => {
@@ -101,6 +111,13 @@ export function HeroCarousel({
       setIndex(safeIndex);
     }
   }, [safeIndex, index]);
+
+  useEffect(() => {
+    if (count <= 1) {
+      setDragging(false);
+      didDragRef.current = false;
+    }
+  }, [count]);
 
   useEffect(() => {
     if (active && onActiveChangeRef.current) {
@@ -119,27 +136,49 @@ export function HeroCarousel({
   const goTo = useCallback(
     (next: number) => {
       if (count === 0) return;
-      const clamped = Math.max(0, Math.min(next, count - 1));
-      setIndex(clamped);
+      setIndex(clampIndex(next, count));
     },
     [count],
   );
 
   useEffect(() => {
     if (!autoplay || prefersReduced || count <= 1) return;
+    if (!Number.isFinite(autoplayInterval) || autoplayInterval <= 0) return;
     const id = window.setInterval(() => {
-      setIndex((prev) => (prev + 1) % count);
+      setIndex((prev) => (clampIndex(prev, count) + 1) % count);
     }, autoplayInterval);
     return () => window.clearInterval(id);
   }, [autoplay, prefersReduced, autoplayInterval, count]);
 
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      // Allow vertical scrolling to pass through untouched.
+      if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
+      if (Math.abs(e.deltaX) < 8) return;
+
+      const atStart = e.deltaX < 0 && safeIndex === 0;
+      const atEnd = e.deltaX > 0 && safeIndex === count - 1;
+      if (atStart || atEnd) return;
+
+      e.preventDefault();
+      const now = Date.now();
+      if (now - wheelLockRef.current < WHEEL_LOCK_MS) return;
+      wheelLockRef.current = now;
+      goTo(e.deltaX > 0 ? safeIndex + 1 : safeIndex - 1);
+    };
+    el.addEventListener("wheel", onNativeWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onNativeWheel);
+  }, [hasActive, safeIndex, count, goTo]);
+
   const handleKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === "ArrowRight") {
       e.preventDefault();
-      goTo(index + 1);
+      goTo(safeIndex + 1);
     } else if (e.key === "ArrowLeft") {
       e.preventDefault();
-      goTo(index - 1);
+      goTo(safeIndex - 1);
     } else if (e.key === "Home") {
       e.preventDefault();
       goTo(0);
@@ -147,22 +186,6 @@ export function HeroCarousel({
       e.preventDefault();
       goTo(count - 1);
     }
-  };
-
-  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
-    // Allow vertical scrolling to pass through untouched.
-    if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) return;
-    if (Math.abs(e.deltaX) < 8) return;
-
-    const atStart = e.deltaX < 0 && index === 0;
-    const atEnd = e.deltaX > 0 && index === count - 1;
-    if (atStart || atEnd) return;
-
-    e.preventDefault();
-    const now = Date.now();
-    if (now - wheelLockRef.current < WHEEL_LOCK_MS) return;
-    wheelLockRef.current = now;
-    goTo(e.deltaX > 0 ? index + 1 : index - 1);
   };
 
   const handleDragStart = () => {
@@ -184,6 +207,9 @@ export function HeroCarousel({
       goTo(safeIndex + 1);
     } else if (info.offset.x > threshold || info.velocity.x > 300) {
       goTo(safeIndex - 1);
+    }
+    if (dragTimerRef.current !== null) {
+      window.clearTimeout(dragTimerRef.current);
     }
     dragTimerRef.current = window.setTimeout(() => {
       didDragRef.current = false;
@@ -219,7 +245,6 @@ export function HeroCarousel({
       aria-label="Featured competition arenas"
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      onWheel={handleWheel}
       style={{
         height: "80svh",
         minHeight: "24rem",
@@ -228,11 +253,15 @@ export function HeroCarousel({
         color: "#ffffff",
       }}
       className={cn(
-        "relative w-full overflow-hidden select-none rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
+        "relative w-full overflow-clip select-none rounded-2xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white",
         className,
       )}
     >
-      <span className="sr-only" aria-live="polite">
+      <span
+        className="sr-only"
+        aria-live={autoplay && !prefersReduced ? "off" : "polite"}
+        aria-atomic="true"
+      >
         Slide {safeIndex + 1} of {count}: {active.title.replace(/\n/g, " ")}
       </span>
 
@@ -240,6 +269,7 @@ export function HeroCarousel({
       <AnimatePresence mode="sync" initial={false}>
         <motion.div
           key={active.id}
+          aria-hidden="true"
           initial={{ opacity: prefersReduced ? 1 : 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: prefersReduced ? 1 : 0 }}
@@ -325,13 +355,14 @@ export function HeroCarousel({
             animate={{ x: trackX }}
             transition={dragging || prefersReduced ? { duration: 0 } : cardTransition}
           >
-            {items.map((item, i) => {
+            {safeList.map((item, i) => {
               const isActive = i === safeIndex;
               const cleanTitle = item.title.replace(/\n/g, " ");
               return (
                 <motion.button
                   key={item.id}
                   type="button"
+                  tabIndex={isActive ? 0 : -1}
                   aria-label={`Select ${cleanTitle}`}
                   aria-current={isActive ? "true" : undefined}
                   onClick={() => {
@@ -358,17 +389,17 @@ export function HeroCarousel({
                 >
                   <img
                     src={item.image}
-                    alt={item.alt || cleanTitle}
+                    alt={item.alt ?? cleanTitle}
                     loading={Math.abs(i - safeIndex) <= 3 ? "eager" : "lazy"}
                     decoding="async"
                     className="w-full h-full object-cover pointer-events-none"
                     draggable={false}
                   />
                   <div
-                    className="absolute inset-x-0 bottom-0 p-1.5"
+                    className="absolute inset-x-0 bottom-0 p-1.5 pt-4"
                     style={{
                       background:
-                        "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.92) 100%)",
+                        "linear-gradient(180deg, transparent 0%, rgba(0,0,0,0.75) 40%, rgba(0,0,0,0.92) 100%)",
                     }}
                   >
                     <span

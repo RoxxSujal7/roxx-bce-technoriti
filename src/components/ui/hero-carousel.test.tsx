@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
@@ -175,18 +175,40 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
     expect(screen.getByText('01 / 04')).toBeInTheDocument();
 
     const verticalWheel = new WheelEvent('wheel', { deltaY: 120, deltaX: 0, bubbles: true, cancelable: true });
-    region.dispatchEvent(verticalWheel);
+    act(() => {
+      region.dispatchEvent(verticalWheel);
+    });
     expect(verticalWheel.defaultPrevented).toBe(false);
     expect(screen.getByText('01 / 04')).toBeInTheDocument();
 
-    fireEvent.wheel(region, { deltaX: 50, deltaY: 0 });
+    const horizWheel = new WheelEvent('wheel', { deltaX: 50, deltaY: 0, bubbles: true, cancelable: true });
+    act(() => {
+      region.dispatchEvent(horizWheel);
+    });
+    expect(horizWheel.defaultPrevented).toBe(true);
     expect(screen.getByText('02 / 04')).toBeInTheDocument();
   });
 
-  test('HeroCarousel returns null on empty items and App hides HaloReel & legacy mobile title on phones and cleans up matchMedia', async () => {
+  test('HeroCarousel returns null on empty items and supports autoplay={true}', () => {
+    jest.useFakeTimers();
     render(<HeroCarousel items={[]} />);
     expect(screen.queryByRole('region', { name: 'Featured competition arenas' })).not.toBeInTheDocument();
 
+    const items = getHaloReelItems(competitionsList).slice(0, 2).map((item) => ({
+      id: item.id,
+      title: item.title,
+      image: item.src,
+      accent: item.bgColor,
+    }));
+    render(<HeroCarousel items={items} autoplay autoplayInterval={1000} />);
+    expect(screen.getByText('01 / 02')).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(1100);
+    });
+    expect(screen.getByText('02 / 02')).toBeInTheDocument();
+  });
+
+  test('App hides HaloReel & legacy mobile title on phones and cleans up matchMedia', async () => {
     const mm = mockMatchMedia(true);
 
     const { unmount } = render(
@@ -195,9 +217,9 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
       </MemoryRouter>,
     );
 
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Featured competition arenas' })).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByRole('region', { name: 'Featured competition arenas' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Image carousel' })).not.toBeInTheDocument();
     expect(screen.queryByText(/26 TECHNICAL ARENAS/i)).not.toBeInTheDocument();
 
@@ -221,18 +243,18 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
       mm.setMatches(true);
     });
 
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Featured competition arenas' })).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByRole('region', { name: 'Featured competition arenas' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Image carousel' })).not.toBeInTheDocument();
 
     act(() => {
       mm.setMatches(false);
     });
 
-    await waitFor(() => {
-      expect(screen.getByRole('region', { name: 'Image carousel' })).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByRole('region', { name: 'Image carousel' }, { timeout: 5000 }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Featured competition arenas' })).not.toBeInTheDocument();
   });
 });

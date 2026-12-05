@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import './App.scss';
 import TitleJumbotron from './components/Title_Jumbotron';
 import SliderSection from './components/slider_section';
@@ -20,7 +20,33 @@ function getIsPhoneViewport() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return false;
   }
-  return window.matchMedia(PHONE_MEDIA_QUERY).matches;
+  const mql = window.matchMedia(PHONE_MEDIA_QUERY);
+  return Boolean(mql?.matches);
+}
+
+class HeroCarouselErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          className="w-full rounded-2xl bg-black/80 d-flex align-items-center justify-content-center p-4 text-center"
+          style={{ height: '80svh', minHeight: '24rem' }}
+        >
+          <ButtonWithIcon to="/events">Explore All 26 Arenas</ButtonWithIcon>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
 }
 
 function HaloFeaturedShowcase() {
@@ -46,14 +72,18 @@ function HaloFeaturedShowcase() {
       return undefined;
     }
     const mql = window.matchMedia(PHONE_MEDIA_QUERY);
-    const update = (e) => setIsPhone(e.matches);
-    setIsPhone(mql.matches);
+    if (!mql) return undefined;
+    const update = (e) => setIsPhone(Boolean(e?.matches));
+    setIsPhone(Boolean(mql.matches));
     if (typeof mql.addEventListener === 'function') {
       mql.addEventListener('change', update);
-      return () => mql.removeEventListener('change', update);
+      return () => mql.removeEventListener?.('change', update);
     }
-    mql.addListener(update);
-    return () => mql.removeListener(update);
+    if (typeof mql.addListener === 'function') {
+      mql.addListener(update);
+      return () => mql.removeListener?.(update);
+    }
+    return undefined;
   }, []);
 
   useEffect(() => {
@@ -97,17 +127,20 @@ function HaloFeaturedShowcase() {
           </div>
         </div>
         {isPhone ? (
-          <Suspense
-            fallback={
-              <div
-                className="w-full rounded-2xl bg-black/80"
-                style={{ height: '80svh', minHeight: '24rem' }}
-                aria-hidden="true"
-              />
-            }
-          >
-            <HeroCarousel items={heroCarouselItems} autoplay={false} />
-          </Suspense>
+          <HeroCarouselErrorBoundary>
+            <Suspense
+              fallback={
+                <div
+                  className="w-full rounded-2xl bg-black/80"
+                  style={{ height: '80svh', minHeight: '24rem' }}
+                  role="status"
+                  aria-label="Loading featured arenas"
+                />
+              }
+            >
+              <HeroCarousel items={heroCarouselItems} autoplay={false} />
+            </Suspense>
+          </HeroCarouselErrorBoundary>
         ) : (
           <>
             <div className="halo-stage-wrapper">
