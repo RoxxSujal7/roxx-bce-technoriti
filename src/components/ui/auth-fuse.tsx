@@ -827,9 +827,18 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleUpdate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg(null);
     const pwErr = validateStrongPassword(password);
     if (pwErr) {
@@ -847,6 +856,7 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
+      if (!mountedRef.current) return;
       if (error) {
         setErrorMsg(getSafeAuthErrorMessage(error, "Unable to update password."));
         return;
@@ -855,9 +865,13 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
       clearPasswordRecovery();
       onDone();
     } catch {
-      setErrorMsg("Unable to update password. Please request a new recovery link.");
+      if (mountedRef.current) {
+        setErrorMsg("Unable to update password. Please request a new recovery link.");
+      }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -916,6 +930,14 @@ export function MfaChallengeForm({
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleVerify = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -937,16 +959,22 @@ export function MfaChallengeForm({
         factorId: factor.id,
         code: cleaned,
       });
+      if (!mountedRef.current) return;
       if (error) {
         setErrorMsg("Invalid or expired authenticator code. Please try again.");
         return;
       }
       const mfaState = await refreshMfaStatus();
+      if (!mountedRef.current) return;
       onSuccess?.(mfaState);
     } catch {
-      setErrorMsg("Unable to verify authenticator code right now.");
+      if (mountedRef.current) {
+        setErrorMsg("Unable to verify authenticator code right now.");
+      }
     } finally {
-      setVerifying(false);
+      if (mountedRef.current) {
+        setVerifying(false);
+      }
     }
   };
 
@@ -1039,6 +1067,7 @@ function AuthFormContainer({
     setCommittedEmail("");
     setShowRecovery(false);
     setOauthError(null);
+    setOauthLoading(false);
   }, [isSignIn]);
 
   const handleGoogleSignIn = async () => {

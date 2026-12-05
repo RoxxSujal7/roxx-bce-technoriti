@@ -337,14 +337,16 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
           redirectTo: getRedirectUrl(),
         },
       });
-      if (error && mountedRef.current) {
+      if (error) {
         clearOAuthKeys();
-        setOauthError('Google authentication could not be started. Please try again.');
-        setOauthLoading(false);
+        if (mountedRef.current) {
+          setOauthError('Google authentication could not be started. Please try again.');
+          setOauthLoading(false);
+        }
       }
     } catch {
+      clearOAuthKeys();
       if (mountedRef.current) {
-        clearOAuthKeys();
         setOauthError('Unable to start Google OAuth flow.');
         setOauthLoading(false);
       }

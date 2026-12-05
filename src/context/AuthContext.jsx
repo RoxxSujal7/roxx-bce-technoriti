@@ -52,7 +52,7 @@ function sanitizeAuthCallbackUrl() {
     }
   }
   let nextHash = window.location.hash;
-  if (/^#(?:error|error_code|error_description|access_token)=/i.test(nextHash)) {
+  if (/^#\/?(?:error|error_code|error_description|access_token)=/i.test(nextHash)) {
     nextHash = '#/';
     changed = true;
   }
@@ -217,7 +217,7 @@ export function AuthProvider({ children }) {
         navigateRef.current(target, { replace: true });
       }
     }
-    if (isRecoveryLink) {
+    if (isRecoveryLink && !urlError) {
       setIsPasswordRecovery(true);
     }
 
