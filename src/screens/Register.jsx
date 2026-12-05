@@ -26,6 +26,7 @@ import {
   callEdgeFunction,
   checkTeamNameAvailability,
   fetchPublicCompetitionsCatalog,
+  isRegistrationOpen,
   isSupabaseConfigured,
   supabase,
   UPI_CONFIG,
@@ -438,6 +439,11 @@ const Register = () => {
       return;
     }
 
+    if (!isRegistrationOpen()) {
+      setFormError('Registrations open soon.');
+      return;
+    }
+
     if (!configured) {
       setFormError('Backend service is not configured. Registration cannot be completed right now.');
       return;
@@ -506,6 +512,10 @@ const Register = () => {
   const handleFinalVerify = async (e) => {
     e.preventDefault();
     setModalError('');
+    if (!isRegistrationOpen()) {
+      setModalError('Registrations open soon.');
+      return;
+    }
     const cleanUtr = utrNumber.trim();
     if (!cleanUtr || !/^\d{12}$/.test(cleanUtr)) {
       setModalError('Please enter a valid 12-digit numeric UPI UTR / Transaction Reference Number (digits only).');
@@ -557,7 +567,7 @@ const Register = () => {
               <div className="card-header-badge mb-4">
                 <span className="register-status-pill">
                   <span className="register-status-dot" aria-hidden="true" />
-                  <span>Registrations Open · Jan 2027</span>
+                  <span>{isRegistrationOpen() ? 'Registrations Open · Jan 2027' : 'Registrations open soon'}</span>
                 </span>
                 <h2 className="register-form-title text-white fw-bold mt-3 mb-1">
                   Participant Registration
@@ -569,6 +579,12 @@ const Register = () => {
                   </Link>
                 </p>
               </div>
+
+              {!isRegistrationOpen() && (
+                <div role="status" className="alert alert-warning mb-4 small">
+                  Registrations open soon. Registration and payment submissions are currently paused.
+                </div>
+              )}
 
               {configured && !session && (
                 <div className="register-signin-banner d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4">
@@ -1102,7 +1118,7 @@ const Register = () => {
                       type="button"
                       variant="purple"
                       onClick={nextStep}
-                      disabled={!isStepValid()}
+                      disabled={!isRegistrationOpen() || !isStepValid()}
                       className="d-inline-flex align-items-center gap-1 rounded-pill px-4"
                     >
                       <span>Next</span>
@@ -1112,7 +1128,7 @@ const Register = () => {
                     <Button
                       type="submit"
                       variant="purple"
-                      disabled={!isStepValid() || creatingReg}
+                      disabled={!isRegistrationOpen() || !isStepValid() || creatingReg}
                       data-slot="questionnaire-submit"
                       aria-label={creatingReg ? 'Creating Registration' : 'Proceed to Payment Gateway'}
                       className="d-inline-flex align-items-center gap-2 rounded-pill px-4"

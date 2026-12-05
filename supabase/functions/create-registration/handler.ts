@@ -132,7 +132,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     }
 
     const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
-    const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti 2026 BCE").trim() || "Technoriti 2026 BCE";
+    const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti '27, BCE Bhagalpur").trim() || "Technoriti '27, BCE Bhagalpur";
     const totalInr = Number(data.computed_total_inr ?? 0);
     const passCode = String(data.pass_code ?? "");
 
@@ -140,7 +140,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       registrationId: String(data.id),
       eventType: "REGISTRATION_CREATED",
       recipientEmail: actor.email,
-      subject: `TECHNORITI '26 Registration Created (${passCode})`,
+      subject: `TECHNORITI '27 Registration Created (${passCode})`,
       html: `<p>Hello ${escapeHtml(fullName)},</p><p>Your registration <strong>${escapeHtml(passCode)}</strong> was created with an authoritative payable amount of <strong>Rs. ${totalInr}</strong>.</p><p>Status: <strong>PENDING PAYMENT</strong>. Complete UPI payment and submit your 12-digit UTR in the portal.</p>`,
       idempotencyKey: `reg_created:${String(data.id)}`,
     });

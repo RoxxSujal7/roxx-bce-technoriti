@@ -10,7 +10,6 @@ import work1Img from "../assets/developers/work-1.webp";
 import work2Img from "../assets/developers/work-2.webp";
 import work3Img from "../assets/developers/work-3.webp";
 import work4Img from "../assets/developers/work-4.webp";
-import work5Img from "../assets/developers/work-5.webp";
 import work6Img from "../assets/developers/work-6.webp";
 import "./Developers.scss";
 
@@ -19,7 +18,6 @@ const DEVELOPER_PROJECTS: HelixProject[] = [
   { src: work2Img, title: "Sargam" },
   { src: work3Img, title: "BR Ambedkar Digital Library" },
   { src: work4Img, title: "Portfolio" },
-  { src: work5Img, title: "Photography" },
   { src: work6Img, title: "Technoriti '27" },
 ];
 

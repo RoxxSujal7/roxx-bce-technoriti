@@ -1,6 +1,8 @@
+import { useState } from "react";
 import "./One_faq_question_home.scss";
 
 function OneFaqQuestionHome(props) {
+  const [isOpen, setIsOpen] = useState(false);
   const headingid = "heading" + props.id;
   const divid = "collapse" + props.id;
   return (
@@ -8,10 +10,9 @@ function OneFaqQuestionHome(props) {
       <div className="accordion-header container homeac" id={headingid}>
         <button
           type="button"
-          className="accordion-button collapsed acbtn homeacbtn"
-          data-bs-toggle="collapse"
-          data-bs-target={"#" + divid}
-          aria-expanded="false"
+          className={`accordion-button acbtn homeacbtn${isOpen ? "" : " collapsed"}`}
+          onClick={() => setIsOpen((prev) => !prev)}
+          aria-expanded={isOpen}
           aria-controls={divid}
         >
           {props.heading}
@@ -19,9 +20,8 @@ function OneFaqQuestionHome(props) {
       </div>
       <div
         id={divid}
-        className="accordion-collapse collapse acc homeac"
+        className={`accordion-collapse collapse${isOpen ? " show" : ""} acc homeac`}
         aria-labelledby={headingid}
-        data-bs-parent="#accordionExample"
       >
         <div className="accordion-body acbdy homeac">
           <p>{props.body}</p>

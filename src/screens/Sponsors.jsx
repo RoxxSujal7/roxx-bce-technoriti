@@ -10,7 +10,7 @@ const sponsorsList = [
     name: 'CFET New Delhi',
     abbr: 'CFET',
     role: 'Technical & Forensics Partner',
-    desc: 'Centre for Forensic Excellence & Tech — Co-organizers and official evaluation partners for the Forensic Hackathon challenge.',
+    desc: 'Centre for Forensic Excellence & Tech — Co-organizers and official evaluation partners for the Cybersecurity Capture The Flag (CTF) challenge.',
     tier: 'TECHNICAL PATRON'
   },
   {
@@ -45,7 +45,7 @@ const sponsorsList = [
     name: 'ESROS Robotics',
     abbr: 'ESROS',
     role: 'Robotics Arena Engineers',
-    desc: 'Industrial robotics automation firm providing certified combat arena cages, pit crew tools, and telemetry scoring for RoboWar & RoboSoccer.',
+    desc: 'Industrial robotics automation firm providing certified combat arena cages, pit crew tools, and telemetry scoring for Robo Sumo Tournament & Robo Soccer.',
     tier: 'ROBOTICS ARENA PARTNER'
   }
 ];

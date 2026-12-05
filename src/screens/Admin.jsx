@@ -471,7 +471,7 @@ const Admin = () => {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `technoriti26-registrations-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.download = `technoriti27-registrations-${new Date().toISOString().slice(0, 10)}.csv`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -2089,7 +2089,7 @@ const Admin = () => {
                             required
                             minLength={2}
                             maxLength={160}
-                            placeholder="e.g. Official Technoriti '27 Schedule Circular or RoboWar Rulebook"
+                            placeholder="e.g. Official Technoriti '27 Schedule Circular or Robo Sumo Rulebook"
                             value={docForm.title}
                             onChange={(e) => setDocForm((f) => ({ ...f, title: e.target.value }))}
                           />
@@ -2294,7 +2294,7 @@ const Admin = () => {
                   <CardHeader>
                     <CardTitle className="text-lg">Admins &amp; Coordinators</CardTitle>
                     <CardDescription>
-                      Grant or revoke administrative roles and assign coordinators to specific TECHNORITI &apos;26 arenas.
+                      Grant or revoke administrative roles and assign coordinators to specific TECHNORITI &apos;27 arenas.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6">
@@ -3187,7 +3187,7 @@ const Admin = () => {
                       <Input
                         id="edit-comp-coordinator-phone"
                         maxLength={80}
-                        placeholder="e.g. 7903456789 / 9876543210"
+                        placeholder="e.g. Coordinator phone numbers"
                         value={editingComp.coordinator_phone}
                         onChange={(e) => setEditingComp((c) => ({ ...c, coordinator_phone: e.target.value }))}
                       />

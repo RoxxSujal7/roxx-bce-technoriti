@@ -13,6 +13,7 @@ import {
   callEdgeFunction,
   checkTeamNameAvailability,
   fetchPublicCompetitionsCatalog,
+  isRegistrationOpen,
   isSupabaseConfigured,
   supabase,
   UPI_CONFIG,
@@ -342,6 +343,10 @@ const Dashboard = () => {
   const handleSubmitUtr = async (e) => {
     e.preventDefault();
     setUtrError('');
+    if (!isRegistrationOpen()) {
+      setUtrError('Registrations open soon.');
+      return;
+    }
     if (!activeReg?.id) {
       setUtrError('No active registration selected.');
       return;
@@ -434,6 +439,10 @@ const Dashboard = () => {
 
   const handleJoinByCode = async (e) => {
     e.preventDefault();
+    if (!isRegistrationOpen()) {
+      setJoinError('Registrations open soon.');
+      return;
+    }
     const code = joinCodeInput.trim().toUpperCase();
     if (!code) return;
     setJoinError('');
@@ -741,8 +750,14 @@ const Dashboard = () => {
                         <span>Have a teammate&apos;s code?</span>
                       </div>
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
-                        Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
-                        {' '}(1st pass ₹{pricingSettings.first_team_fee_inr} · after paying ₹{pricingSettings.first_team_fee_inr}: ₹{pricingSettings.repeat_team_fee_inr})
+                        {isRegistrationOpen() ? (
+                          <>
+                            Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
+                            {' '}(1st pass ₹{pricingSettings.first_team_fee_inr} · after paying ₹{pricingSettings.first_team_fee_inr}: ₹{pricingSettings.repeat_team_fee_inr})
+                          </>
+                        ) : (
+                          'Registrations open soon. Team join and payment are currently paused.'
+                        )}
                       </div>
                     </div>
                     <div className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end" style={{ maxWidth: '400px' }}>
@@ -753,6 +768,7 @@ const Dashboard = () => {
                         className="dark-input"
                         style={{ minHeight: '38px', padding: '6px 14px' }}
                         value={joinCodeInput}
+                        disabled={!isRegistrationOpen()}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                       />
                       <Button
@@ -760,7 +776,7 @@ const Dashboard = () => {
                         size="sm"
                         variant="purple"
                         className="rounded-pill px-3 flex-shrink-0"
-                        disabled={joiningTeam || !joinCodeInput.trim()}
+                        disabled={!isRegistrationOpen() || joiningTeam || !joinCodeInput.trim()}
                       >
                         {joiningTeam ? 'Joining...' : 'Join Team'}
                       </Button>
@@ -869,6 +885,7 @@ const Dashboard = () => {
                                 size="sm"
                                 variant="purple"
                                 className="rounded-pill px-3"
+                                disabled={!isRegistrationOpen()}
                                 onClick={() => {
                                   setUtrError('');
                                   setUtrInput('');
@@ -971,6 +988,7 @@ const Dashboard = () => {
                               <Button
                                 size="sm"
                                 variant="purple"
+                                disabled={!isRegistrationOpen()}
                                 onClick={() => {
                                   setUtrError('');
                                   setUtrInput('');

@@ -35,6 +35,11 @@
     border : none !important;
 }
 
+.acbtn:focus-visible{
+    outline: 2px solid var(--site-accent, #be00d7) !important;
+    outline-offset: 2px !important;
+}
+
 .acbdy{
     margin-top: 0.5rem;
     border-radius: 12px;

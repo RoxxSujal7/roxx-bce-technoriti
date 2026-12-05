@@ -70,8 +70,6 @@ export const TECHNORITI_ACCOMMODATION_PLANS: PricingPlan[] = [
       "Full campus hostel room stay (₹50 value)",
       "All 3 daily meals in college mess (₹125 value)",
       "24/7 Campus Wi-Fi & continuous electricity",
-      "Flat ₹150 off for collegiate teams of >4 members",
-      "Flat ₹250 off for contingents of 12+ members",
     ],
     plan_recommended: true,
     cta_label: "Book Complete Stay",

@@ -227,7 +227,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
         headers: {
           ...corsHeaders,
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="technoriti26-registrations.csv"`,
+          "Content-Disposition": `attachment; filename="technoriti27-registrations.csv"`,
           "X-Total-Count": String(res.total),
           "X-Export-Truncated": String(exportOffset + res.rows.length < res.total),
           "Access-Control-Expose-Headers": "X-Total-Count, X-Export-Truncated",

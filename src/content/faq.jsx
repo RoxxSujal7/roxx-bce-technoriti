@@ -45,7 +45,7 @@ const faqs = [
         id: "08",
         category: "CONTINGENTS",
         question: "Can college teams or contingents book stay together?",
-        answer: "Yes. Teams from the same institution are allotted shared rooms together based on availability, with group discounts available for contingents of more than 4 members."
+        answer: "Yes. Teams from the same institution are allotted shared rooms together based on availability."
     }
 ];
 

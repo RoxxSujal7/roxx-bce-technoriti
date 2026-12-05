@@ -5,6 +5,10 @@ const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
+export function isRegistrationOpen() {
+  return String(process.env.REACT_APP_REGISTRATION_OPEN || '').trim().toLowerCase() === 'true';
+}
+
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
@@ -17,8 +21,8 @@ export const supabase = isSupabaseConfigured
   : null;
 
 export const UPI_CONFIG = {
-  vpa: (process.env.REACT_APP_UPI_VPA || 'bcebhagalpur@upi').trim(),
-  payeeName: (process.env.REACT_APP_UPI_PAYEE_NAME || 'Technoriti 2026 BCE').trim(),
+  vpa: (process.env.REACT_APP_UPI_VPA || '').trim(),
+  payeeName: (process.env.REACT_APP_UPI_PAYEE_NAME || "Technoriti '27, BCE Bhagalpur").trim(),
 };
 
 export async function callEdgeFunction(

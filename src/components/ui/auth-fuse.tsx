@@ -12,7 +12,7 @@ import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
-import { supabase } from "../../lib/supabaseClient";
+import { isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
 
@@ -299,12 +299,14 @@ function EmailStepField({
   onEmailChange,
   label = "Email",
   placeholder = "m@example.com",
+  disabled = false,
 }: {
   emailId: string;
   email: string;
   onEmailChange: (value: string) => void;
   label?: string;
   placeholder?: string;
+  disabled?: boolean;
 }) {
   return (
     <>
@@ -318,10 +320,11 @@ function EmailStepField({
           onChange={(e) => onEmailChange(e.target.value)}
           placeholder={placeholder}
           required
+          disabled={disabled}
           autoComplete="email"
         />
       </div>
-      <ButtonWithIcon type="submit" className="w-full">
+      <ButtonWithIcon type="submit" disabled={disabled} className="w-full">
         Continue
       </ButtonWithIcon>
     </>
@@ -453,6 +456,11 @@ export function SignInForm({
           </p>
         </div>
       )}
+      {!hideHeader && !isRegistrationOpen() && (
+        <div role="status" className="rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+          Registrations open soon. Existing staff and registered accounts can still sign in below.
+        </div>
+      )}
       {displayError && (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
           {displayError}
@@ -542,11 +550,17 @@ function SignUpForm({
     onStepChange?.(next);
   };
 
+  const registrationOpen = isRegistrationOpen();
+
   const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
     setInfoMsg(null);
+    if (!registrationOpen) {
+      setErrorMsg("Registrations open soon.");
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (step === "email") {
       if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
@@ -611,6 +625,11 @@ function SignUpForm({
             : "Complete your profile and password to finish"}
         </p>
       </div>
+      {!registrationOpen && (
+        <div role="status" className="rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+          Registrations open soon. Account sign-up will unlock when registration opens.
+        </div>
+      )}
       {errorMsg && (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
           {errorMsg}
@@ -632,6 +651,7 @@ function SignUpForm({
                 emailId={emailId}
                 email={email}
                 onEmailChange={setEmail}
+                disabled={!registrationOpen}
               />
             ) : (
               <>
@@ -681,7 +701,7 @@ function SignUpForm({
                   Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
                 </p>
                 <div className="mt-1 flex justify-center">
-                  <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
+                  <ButtonWithIcon type="submit" disabled={submitting || !registrationOpen} className="w-full justify-between">
                     {submitting ? "Creating Account..." : "Sign Up"}
                   </ButtonWithIcon>
                 </div>
@@ -1074,7 +1094,7 @@ function AuthFormContainer({
           <SignUpForm key="signup" onStepChange={handleStepChange} />
         )}
         <AnimatePresence initial={false}>
-          {authStep === "email" && (
+          {authStep === "email" && (isSignIn || isRegistrationOpen()) && (
             <motion.div
               key="oauth-options"
               initial={{ opacity: 0, height: 0 }}

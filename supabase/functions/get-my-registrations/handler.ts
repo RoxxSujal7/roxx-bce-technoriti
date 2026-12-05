@@ -38,7 +38,7 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
     }
 
     const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
-    const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti 2026 BCE").trim() || "Technoriti 2026 BCE";
+    const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti '27, BCE Bhagalpur").trim() || "Technoriti '27, BCE Bhagalpur";
     const joinedRegistrations = result.joinedRegistrations ?? [];
     const paidStatuses = new Set(["PENDING_VERIFICATION", "VERIFIED"]);
     const paidTeamCount =
