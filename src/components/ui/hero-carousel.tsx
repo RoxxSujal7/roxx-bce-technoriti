@@ -39,6 +39,15 @@ const TITLE_SIZE = 0.088;
 const LABEL_SIZE = 0.022;
 const WHEEL_LOCK_MS = 260;
 
+function getSafeHref(href?: string): string | undefined {
+  if (!href) return undefined;
+  const trimmed = href.trim();
+  if (/^(https?:\/\/|\/(?!\/)|#\/)/i.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
+}
+
 export function HeroCarousel({
   items,
   initialIndex = 0,
@@ -59,9 +68,14 @@ export function HeroCarousel({
   const stageRef = useRef<HTMLDivElement | null>(null);
   const wheelLockRef = useRef<number>(0);
   const didDragRef = useRef(false);
+  const dragTimerRef = useRef<number | null>(null);
+  const onActiveChangeRef = useRef(onActiveChange);
+  onActiveChangeRef.current = onActiveChange;
 
   const count = items.length;
-  const active = items[index] ?? items[0];
+  const safeIndex = count > 0 ? Math.max(0, Math.min(index, count - 1)) : 0;
+  const active = items[safeIndex];
+  const hasActive = Boolean(active);
 
   useLayoutEffect(() => {
     const el = stageRef.current;
@@ -80,19 +94,27 @@ export function HeroCarousel({
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
+  }, [hasActive]);
+
+  useEffect(() => {
+    if (safeIndex !== index) {
+      setIndex(safeIndex);
+    }
+  }, [safeIndex, index]);
+
+  useEffect(() => {
+    if (active && onActiveChangeRef.current) {
+      onActiveChangeRef.current(active, safeIndex);
+    }
+  }, [active, safeIndex]);
+
+  useEffect(() => {
+    return () => {
+      if (dragTimerRef.current !== null) {
+        window.clearTimeout(dragTimerRef.current);
+      }
+    };
   }, []);
-
-  useEffect(() => {
-    if (index >= count && count > 0) {
-      setIndex(0);
-    }
-  }, [count, index]);
-
-  useEffect(() => {
-    if (active && onActiveChange) {
-      onActiveChange(active, index);
-    }
-  }, [active, index, onActiveChange]);
 
   const goTo = useCallback(
     (next: number) => {
@@ -144,6 +166,10 @@ export function HeroCarousel({
   };
 
   const handleDragStart = () => {
+    if (dragTimerRef.current !== null) {
+      window.clearTimeout(dragTimerRef.current);
+      dragTimerRef.current = null;
+    }
     setDragging(true);
     didDragRef.current = true;
   };
@@ -155,23 +181,25 @@ export function HeroCarousel({
     setDragging(false);
     const threshold = Math.max(32, box.w * 0.08);
     if (info.offset.x < -threshold || info.velocity.x < -300) {
-      goTo(index + 1);
+      goTo(safeIndex + 1);
     } else if (info.offset.x > threshold || info.velocity.x > 300) {
-      goTo(index - 1);
+      goTo(safeIndex - 1);
     }
-    window.setTimeout(() => {
+    dragTimerRef.current = window.setTimeout(() => {
       didDragRef.current = false;
-    }, 0);
+      dragTimerRef.current = null;
+    }, 100);
   };
 
   if (!active) return null;
 
+  const safeHref = getSafeHref(active.href);
   const gapPx = Math.max(8, Math.round(box.w * GAP));
   const cardW = Math.max(60, Math.round(Math.min(box.w * 0.28, 128)));
   const fullH = Math.max(96, Math.round(box.h * FULL_RATIO));
   const halfH = Math.max(48, Math.round(fullH * HALF_RATIO));
   const step = cardW + gapPx;
-  const trackX = box.w / 2 - cardW / 2 - index * step;
+  const trackX = box.w / 2 - cardW / 2 - safeIndex * step;
 
   const titleSize = Math.max(24, Math.min(48, Math.round(box.h * TITLE_SIZE)));
   const labelSize = Math.max(11, Math.round(box.h * LABEL_SIZE));
@@ -205,7 +233,7 @@ export function HeroCarousel({
       )}
     >
       <span className="sr-only" aria-live="polite">
-        Slide {index + 1} of {count}: {active.title.replace(/\n/g, " ")}
+        Slide {safeIndex + 1} of {count}: {active.title.replace(/\n/g, " ")}
       </span>
 
       {/* Graded backdrop */}
@@ -238,7 +266,7 @@ export function HeroCarousel({
       </AnimatePresence>
 
       {/* Active title & counter */}
-      <div className="relative z-10 flex flex-col justify-between h-full px-5 pt-6 pb-5 pointer-events-none">
+      <div className="relative z-10 flex flex-col justify-between h-full !px-5 pt-6 !pb-5 pointer-events-none">
         <div className="flex items-center justify-between gap-3">
           {active.subtitle ? (
             <span
@@ -254,7 +282,7 @@ export function HeroCarousel({
             className="tabular-nums font-medium"
             style={{ fontSize: `${labelSize}px`, lineHeight: 1.3, color: "rgba(255,255,255,0.85)" }}
           >
-            {String(index + 1).padStart(2, "0")} /{" "}
+            {String(safeIndex + 1).padStart(2, "0")} /{" "}
             {String(count).padStart(2, "0")}
           </span>
         </div>
@@ -270,9 +298,9 @@ export function HeroCarousel({
               </span>
             ))}
           </h3>
-          {active.href && (
+          {safeHref && (
             <a
-              href={active.href}
+              href={safeHref}
               className="pointer-events-auto inline-flex items-center justify-center mt-4 px-4 rounded-full bg-white text-black font-semibold no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
               style={{ minHeight: "44px", minWidth: "44px", fontSize: `${Math.max(12, labelSize)}px` }}
             >
@@ -290,7 +318,7 @@ export function HeroCarousel({
             className="flex items-end"
             style={{ gap: `${gapPx}px`, touchAction: "pan-y" }}
             drag={count > 1 ? "x" : false}
-            dragConstraints={{ left: 0, right: 0 }}
+            dragConstraints={{ left: trackX, right: trackX }}
             dragElastic={0.18}
             onDragStart={handleDragStart}
             onDragEnd={handleDragEnd}
@@ -298,7 +326,7 @@ export function HeroCarousel({
             transition={dragging || prefersReduced ? { duration: 0 } : cardTransition}
           >
             {items.map((item, i) => {
-              const isActive = i === index;
+              const isActive = i === safeIndex;
               const cleanTitle = item.title.replace(/\n/g, " ");
               return (
                 <motion.button
@@ -324,14 +352,14 @@ export function HeroCarousel({
                   className={cn(
                     "relative overflow-hidden rounded-xl border p-0 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white",
                     isActive
-                      ? "border-white/95 shadow-lg"
-                      : "border-white/50",
+                      ? "!border-white/95 shadow-lg"
+                      : "!border-white/50",
                   )}
                 >
                   <img
                     src={item.image}
                     alt={item.alt || cleanTitle}
-                    loading={Math.abs(i - index) <= 3 ? "eager" : "lazy"}
+                    loading={Math.abs(i - safeIndex) <= 3 ? "eager" : "lazy"}
                     decoding="async"
                     className="w-full h-full object-cover pointer-events-none"
                     draggable={false}

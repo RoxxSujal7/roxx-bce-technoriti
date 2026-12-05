@@ -52,6 +52,7 @@ function mockMatchMedia(matchesPhone: boolean) {
   });
 
   return {
+    mql,
     setMatches(next: boolean) {
       current = next;
       const evt = { matches: next, media: '(max-width: 767px)' } as MediaQueryListEvent;
@@ -121,19 +122,20 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
       accent: item.bgColor,
     }));
 
-    const { container } = render(<HeroCarousel items={realItems} />);
+    render(<HeroCarousel items={realItems} />);
 
     expect(screen.getAllByText(realItems[0].title).length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/Back/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/Menu/i)).not.toBeInTheDocument();
 
-    const region = container.querySelector('[aria-roledescription="carousel"]') as HTMLElement;
+    const region = screen.getByRole('region', { name: 'Featured competition arenas' });
     expect(region).toBeInTheDocument();
     expect(region.style.touchAction).toBe('pan-y');
   });
 
-  test('HeroCarousel supports thumbnail click, Arrow/Home/End keyboard nav, autoplay off by default, vertical wheel pass-through, and optional props', () => {
+  test('HeroCarousel supports thumbnail click, Arrow/Home/End keyboard nav, autoplay off by default, vertical wheel pass-through, and safe href validation', () => {
     jest.useFakeTimers();
+    const blockedUrl = ['java', 'script:alert(1)'].join('');
     const realItems = getHaloReelItems(competitionsList).slice(0, 4).map((item, idx) => ({
       id: item.id,
       title: item.title,
@@ -141,30 +143,26 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
       subtitle: item.subtitle,
       alt: item.alt,
       accent: item.bgColor,
-      href: idx === 0 ? '#/events' : undefined,
+      href: idx === 0 ? '#/events' : idx === 1 ? blockedUrl : undefined,
     }));
     const onActiveChange = jest.fn();
 
-    const { container } = render(
-      <HeroCarousel items={realItems} onActiveChange={onActiveChange} />,
-    );
+    render(<HeroCarousel items={realItems} onActiveChange={onActiveChange} />);
 
-    const region = container.querySelector('[aria-roledescription="carousel"]') as HTMLElement;
+    const region = screen.getByRole('region', { name: 'Featured competition arenas' });
     expect(screen.getByText('01 / 04')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /View Arena/i })).toHaveAttribute('href', '#/events');
 
-    // Autoplay defaults to off: advancing timers > 5200ms keeps slide 01
     act(() => {
       jest.advanceTimersByTime(6000);
     });
     expect(screen.getByText('01 / 04')).toBeInTheDocument();
 
-    // Thumbnail click selects slide 2
     fireEvent.click(screen.getByRole('button', { name: `Select ${realItems[1].title}` }));
     expect(screen.getByText('02 / 04')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /View Arena/i })).not.toBeInTheDocument();
     expect(onActiveChange).toHaveBeenLastCalledWith(realItems[1], 1);
 
-    // Keyboard navigation: ArrowRight, End, Home, ArrowLeft (clamped)
     fireEvent.keyDown(region, { key: 'ArrowRight' });
     expect(screen.getByText('03 / 04')).toBeInTheDocument();
     fireEvent.keyDown(region, { key: 'End' });
@@ -176,64 +174,65 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
     fireEvent.keyDown(region, { key: 'ArrowLeft' });
     expect(screen.getByText('01 / 04')).toBeInTheDocument();
 
-    // Vertical wheel passes through without calling preventDefault
     const verticalWheel = new WheelEvent('wheel', { deltaY: 120, deltaX: 0, bubbles: true, cancelable: true });
     region.dispatchEvent(verticalWheel);
     expect(verticalWheel.defaultPrevented).toBe(false);
     expect(screen.getByText('01 / 04')).toBeInTheDocument();
 
-    // Horizontal wheel advances slide
     fireEvent.wheel(region, { deltaX: 50, deltaY: 0 });
     expect(screen.getByText('02 / 04')).toBeInTheDocument();
   });
 
-  test('HeroCarousel returns null on empty items and App hides HaloReel & legacy mobile title on phones', async () => {
-    const emptyRender = render(<HeroCarousel items={[]} />);
-    expect(emptyRender.container.firstChild).toBeNull();
+  test('HeroCarousel returns null on empty items and App hides HaloReel & legacy mobile title on phones and cleans up matchMedia', async () => {
+    render(<HeroCarousel items={[]} />);
+    expect(screen.queryByRole('region', { name: 'Featured competition arenas' })).not.toBeInTheDocument();
 
-    mockMatchMedia(true);
+    const mm = mockMatchMedia(true);
 
-    const { container } = render(
+    const { unmount } = render(
       <MemoryRouter>
         <App />
       </MemoryRouter>,
     );
 
     await waitFor(() => {
-      expect(container.querySelector('[aria-label="Featured competition arenas"]')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Featured competition arenas' })).toBeInTheDocument();
     });
-    expect(container.querySelector('.halo-stage-wrapper')).not.toBeInTheDocument();
-    expect(container.querySelector('.halo-center-hint')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Image carousel' })).not.toBeInTheDocument();
+    expect(screen.queryByText(/26 TECHNICAL ARENAS/i)).not.toBeInTheDocument();
+
+    unmount();
+    expect(mm.mql.removeEventListener).toHaveBeenCalled();
   });
 
   test('App renders ONLY HaloReel on 768px+ viewports and switches cleanly across 767 <-> 768', async () => {
     const mm = mockMatchMedia(false);
 
-    const { container } = render(
+    render(
       <MemoryRouter>
         <App />
       </MemoryRouter>,
     );
 
-    expect(container.querySelector('.halo-stage-wrapper')).toBeInTheDocument();
-    expect(container.querySelector('[aria-label="Featured competition arenas"]')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Image carousel' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Featured competition arenas' })).not.toBeInTheDocument();
 
     act(() => {
       mm.setMatches(true);
     });
 
     await waitFor(() => {
-      expect(container.querySelector('[aria-label="Featured competition arenas"]')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Featured competition arenas' })).toBeInTheDocument();
     });
-    expect(container.querySelector('.halo-stage-wrapper')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Image carousel' })).not.toBeInTheDocument();
 
     act(() => {
       mm.setMatches(false);
     });
 
     await waitFor(() => {
-      expect(container.querySelector('.halo-stage-wrapper')).toBeInTheDocument();
+      expect(screen.getByRole('region', { name: 'Image carousel' })).toBeInTheDocument();
     });
-    expect(container.querySelector('[aria-label="Featured competition arenas"]')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Featured competition arenas' })).not.toBeInTheDocument();
   });
 });
