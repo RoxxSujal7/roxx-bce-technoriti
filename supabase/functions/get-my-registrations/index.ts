@@ -12,7 +12,7 @@ Deno.serve((req) => {
       const [profileRes, regRes, memberRes, coordRes, pricingRes] = await Promise.all([
         admin
           .from("profiles")
-          .select("id, email, full_name, roll_number, phone, college, branch, role, is_active, created_at")
+          .select("id, email, full_name, roll_number, phone, college, branch, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at")
           .eq("id", userId)
           .single(),
         admin

@@ -208,7 +208,7 @@ function HaloFeaturedShowcase() {
                 {activeArena?.title || "TECHNORITI '27"}
               </h3>
               <div className="halo-center-hint" style={{ fontSize: "0.7rem", letterSpacing: "1.5px" }}>
-                26 TECHNICAL ARENAS · DRAG / SCROLL TO ROTATE
+                26 TECHNICAL ARENAS · SWIPE TO EXPLORE
               </div>
             </div>
           </>

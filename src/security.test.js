@@ -2164,4 +2164,80 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     fireEvent.click(screen.getByRole('button', { name: /Curved Lens/i }));
     expect(screen.getByText(/Schedule and fees may change/i)).toBeInTheDocument();
   });
+
+  test('Dashboard charges ₹250 until profile.has_paid_first_pass is verified, then switches to ₹100', async () => {
+    const baseProfile = {
+      id: 'u-pass-1',
+      role: 'participant',
+      email: 'pass@bce.ac.in',
+      full_name: 'Pass User',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'Bhagalpur College of Engineering, Bhagalpur',
+      branch: 'CSE',
+      has_paid_first_pass: false,
+    };
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-pass-1', email: 'pass@bce.ac.in' } },
+      user: { id: 'u-pass-1', email: 'pass@bce.ac.in' },
+      profile: baseProfile,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      profile: { ...baseProfile, has_paid_first_pass: false },
+      registrations: [{ id: 'r1', pass_code: 'TR27-PEND1', status: 'PENDING_VERIFICATION', primary_arena_id: 'hackathon', team_size: 1, accommodation_id: 'none', computed_total_inr: 250, payments: [] }],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: true, vpa: 'bce@upi', payee_name: 'Technoriti' },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/First Pass Unverified/i)).toBeInTheDocument();
+    expect(screen.getByText(/Join pass fee: ₹250/i)).toBeInTheDocument();
+
+    unmount();
+
+    edgeSpy.mockResolvedValue({
+      profile: { ...baseProfile, has_paid_first_pass: true },
+      registrations: [{ id: 'r1', pass_code: 'TR27-VER1', status: 'VERIFIED', primary_arena_id: 'hackathon', team_size: 1, accommodation_id: 'none', computed_total_inr: 250, payments: [] }],
+      joined_registrations: [],
+      has_paid_first_pass: true,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: true, vpa: 'bce@upi', payee_name: 'Technoriti' },
+    });
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-pass-1', email: 'pass@bce.ac.in' } },
+      user: { id: 'u-pass-1', email: 'pass@bce.ac.in' },
+      profile: { ...baseProfile, has_paid_first_pass: true },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/First Pass Verified ✓ • Repeat Rate ₹100/i)).toBeInTheDocument();
+    expect(screen.getByText(/Join pass fee: ₹100/i)).toBeInTheDocument();
+  });
 });

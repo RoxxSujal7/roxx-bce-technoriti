@@ -21,10 +21,6 @@
         z-index: 2;
         pointer-events: none;
         transition: opacity 560ms cubic-bezier(0.22, 1, 0.36, 1);
-
-        @media (max-width: 767px) {
-            display: none;
-        }
     }
 
     &::before {
@@ -33,6 +29,11 @@
             linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0.85) 8%, rgba(0, 0, 0, 0.28) 22%, rgba(0, 0, 0, 0) 36%),
             linear-gradient(to bottom, rgba(0, 0, 0, 0.72) 0%, rgba(0, 0, 0, 0.22) 12%, rgba(0, 0, 0, 0) 24%),
             linear-gradient(90deg, #000000 0%, rgba(0, 0, 0, 0.92) 30%, rgba(0, 0, 0, 0.35) 48%, rgba(0, 0, 0, 0) 64%);
+
+        @media (max-width: 767px) {
+            background-image:
+                linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0.88) 26%, rgba(0, 0, 0, 0.46) 54%, rgba(0, 0, 0, 0.08) 82%, rgba(0, 0, 0, 0) 100%);
+        }
     }
 
     &::after {
@@ -43,6 +44,11 @@
             linear-gradient(90deg, #faf8fc 0%, rgba(250, 248, 252, 0.95) 32%, rgba(250, 248, 252, 0.44) 50%, rgba(250, 248, 252, 0) 68%),
             linear-gradient(to left, #faf8fc 0%, rgba(250, 248, 252, 0.6) 4%, rgba(250, 248, 252, 0) 15%),
             linear-gradient(180deg, rgba(250, 248, 252, 0.14) 0%, rgba(244, 241, 248, 0.22) 100%);
+
+        @media (max-width: 767px) {
+            background-image:
+                linear-gradient(to top, #faf8fc 0%, rgba(250, 248, 252, 0.92) 28%, rgba(250, 248, 252, 0.54) 56%, rgba(250, 248, 252, 0.12) 84%, rgba(250, 248, 252, 0) 100%);
+        }
     }
 
     @media (min-width: 768px) and (max-width: 991px) {
@@ -50,10 +56,10 @@
     }
 
     @media (max-width: 767px) {
-        min-height: auto;
-        justify-content: flex-start;
-        padding-top: 58px;
-        padding-bottom: 28px;
+        min-height: clamp(500px, 80svh, 700px);
+        justify-content: flex-end;
+        padding-top: clamp(112px, 20svh, 176px);
+        padding-bottom: 24px;
         padding-left: 0;
         padding-right: 0;
     }
@@ -76,13 +82,12 @@
     }
 
     @media (max-width: 767px) {
-        position: relative;
-        inset: auto;
+        position: absolute;
+        inset: 0;
         width: 100%;
-        height: auto;
-        aspect-ratio: 16 / 9;
-        -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 76%, transparent 100%);
-        mask-image: linear-gradient(to bottom, transparent 0%, #000 12%, #000 76%, transparent 100%);
+        height: 100%;
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 76%, rgba(0, 0, 0, 0.2) 100%);
+        mask-image: linear-gradient(to bottom, #000 0%, #000 76%, rgba(0, 0, 0, 0.2) 100%);
     }
 }
 
@@ -126,10 +131,12 @@
     }
 
     @media (max-width: 767px) {
-        object-position: center center;
+        top: -10%;
+        height: 112%;
+        object-position: 50% 44%;
 
         &--light.is-active {
-            opacity: 0.94;
+            opacity: 0.9;
         }
     }
 }
@@ -162,10 +169,19 @@ html.site-theme-light .title_background {
     display: none;
 }
 
+.hero_text_column {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding-left: clamp(20px, 5vw, 72px);
+    padding-right: clamp(20px, 5vw, 40px);
+}
+
 .synergy_is,
 .back_dot {
-    padding-left: clamp(16px, 5vw, 72px);
-    padding-right: clamp(16px, 4vw, 40px);
+    width: 100%;
+    margin: 0;
+    padding: 0;
 }
 
 
@@ -174,9 +190,11 @@ html.site-theme-light .title_background {
     white-space: pre-line;
     color: var(--site-fg, white);
     text-align: left;
-    font-size: clamp(2.4rem, 8.6vw, 13.5vmin);
-    line-height: 1.05;
+    font-size: clamp(2.3rem, 8.6vw, 13.5vmin);
+    line-height: 1.04;
     font-weight: 800;
+    margin: 0;
+    padding: 0;
     overflow-wrap: break-word;
 }
 
@@ -188,12 +206,16 @@ html.site-theme-light .title_background {
 }
 
 .hero_title_row {
+    width: 100%;
+    margin: 0;
+    padding: 0;
     gap: 0.45rem;
 }
 
 .hero_college_block {
     display: flex;
     flex-direction: column;
+    align-items: flex-start;
     gap: 0.15rem;
     font-weight: 800;
     font-size: clamp(1.05rem, 2.6vw, 4.2vmin);
@@ -203,6 +225,7 @@ html.site-theme-light .title_background {
     text-transform: none;
     margin-top: clamp(0.85rem, 2.2vh, 1.35rem);
     margin-bottom: 0;
+    padding: 0;
 
     .dot_color {
         font-size: inherit;
@@ -216,7 +239,7 @@ html.site-theme-light .title_background {
     @media (max-width: 767px) {
         margin-top: 0.75rem;
         margin-bottom: 0;
-        font-size: clamp(0.95rem, 4vw, 1.2rem);
+        font-size: clamp(0.98rem, 4.1vw, 1.22rem);
     }
 
     @media (max-width: 359px) {
@@ -231,48 +254,27 @@ html.site-theme-light .title_background {
 }
 
 .intro_text {
-    padding-left: clamp(16px, 5vw, 72px);
-    padding-right: clamp(16px, 5vw, 72px);
+    width: 100%;
+    margin: 0;
+    padding: 0;
     color: var(--site-fg-secondary, rgba(255, 255, 255, 0.7));
     font-size: clamp(0.95rem, 1.35vw, 1.18rem);
     line-height: 1.6;
-    padding-top: clamp(1.35rem, 3.2vh, 2.25rem);
+    padding-top: clamp(1.25rem, 3vh, 2.1rem);
 
     @media(max-width:767px) {
-        font-size: clamp(0.85rem, 3.4vw, 0.96rem);
-        padding-top: 1.15rem;
+        font-size: clamp(0.88rem, 3.6vw, 0.98rem);
+        padding-top: 1.05rem;
     }
 }
 
-.icon_col {
-    color: var(--site-fg, white);
-    font-weight: 600;
-    display: flex;
-    justify-content: center;
+.introtextpara {
+    width: 100%;
+    max-width: 38rem;
+    text-align: left;
+    margin: 0;
+    padding: 0;
 }
-
-.down_arrow_icon {
-    height: clamp(32px, 4.5vw, 44px);
-    width: clamp(32px, 4.5vw, 44px);
-    color: var(--site-fg-secondary, rgba(255, 255, 255, 0.8));
-}
-
-.down_arrow_icon_span {
-    margin-top: 0;
-    height: fit-content;
-    width: fit-content;
-    padding: 8px;
-}
-
-.icon-bt-row {
-    position: relative;
-    z-index: 3;
-    display: flex;
-    justify-content: center;
-    margin-top: clamp(1rem, 3vh, 2.25rem);
-    margin-bottom: 4px;
-}
-
 
 .navlogo {
     height: 38px;
@@ -282,23 +284,19 @@ html.site-theme-light .title_background {
     position: relative;
     z-index: 3;
     width: 100%;
+    --bs-gutter-x: 0;
     margin: 0;
 
     @media (max-width: 767px) {
-        margin-top: -0.75rem;
+        margin-top: 0;
     }
 }
 
 .synergy_is,
 .back_dot,
-.intro_text,
-.icon-bt-row {
+.intro_text {
     transition: opacity 620ms cubic-bezier(0.22, 1, 0.36, 1),
         transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.icon-bt-row {
-    transition-delay: 140ms;
 }
 
 .title_background.has-custom-hero-video {
@@ -326,12 +324,13 @@ html.site-theme-light .title_background {
         }
 
         @media (max-width: 767px) {
+            position: absolute;
+            inset: 0;
             width: 100%;
+            height: 100%;
             right: auto;
-            aspect-ratio: 720 / 824;
-            max-height: 62svh;
-            -webkit-mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 82%, transparent 100%);
-            mask-image: linear-gradient(to bottom, transparent 0%, #000 10%, #000 82%, transparent 100%);
+            -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 78%, rgba(0, 0, 0, 0.2) 100%);
+            mask-image: linear-gradient(to bottom, #000 0%, #000 78%, rgba(0, 0, 0, 0.2) 100%);
         }
     }
 
@@ -350,8 +349,7 @@ html.site-theme-light .title_background.has-custom-hero-video .hero-bg-video--cu
 .title_background.hero-stage-waiting {
     .synergy_is,
     .back_dot,
-    .intro_text,
-    .icon-bt-row {
+    .intro_text {
         opacity: 0;
         transform: translate3d(0, 14px, 0);
     }
@@ -361,8 +359,7 @@ html.site-theme-light .title_background.has-custom-hero-video .hero-bg-video--cu
 .title_background.hero-stage-ready {
     .synergy_is,
     .back_dot,
-    .intro_text,
-    .icon-bt-row {
+    .intro_text {
         opacity: 1;
         transform: translate3d(0, 0, 0);
     }
@@ -371,8 +368,7 @@ html.site-theme-light .title_background.has-custom-hero-video .hero-bg-video--cu
 @media (prefers-reduced-motion: reduce) {
     .synergy_is,
     .back_dot,
-    .intro_text,
-    .icon-bt-row {
+    .intro_text {
         transition: none;
         opacity: 1 !important;
         transform: none !important;

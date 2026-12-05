@@ -288,9 +288,9 @@ function Events() {
                         style={{
                             position: "relative",
                             width: "100%",
-                            height: "72vh",
-                            minHeight: "560px",
-                            maxHeight: "780px",
+                            height: "76vh",
+                            minHeight: "580px",
+                            maxHeight: "760px",
                             overflow: "hidden",
                             borderTop: "1px solid var(--site-border, rgba(255,255,255,0.1))",
                             borderBottom: "1px solid var(--site-border, rgba(255,255,255,0.1))"

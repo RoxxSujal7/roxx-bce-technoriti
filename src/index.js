@@ -121,6 +121,7 @@ function AppLayout() {
                 <Route path="/signup" element={<Auth />} />
                 <Route path="/admin-login" element={<AdminLogin />} />
                 <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/dashboard/edit/:registrationId" element={<Dashboard />} />
                 <Route path="/admin" element={<Admin />} />
                 <Route path="*" element={<App />} />
               </Routes>

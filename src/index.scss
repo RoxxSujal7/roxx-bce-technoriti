@@ -24,7 +24,7 @@ html:not(.site-theme-light) body {
 html.site-theme-transitioning,
 html.site-theme-transitioning body,
 html.site-theme-transitioning .site-public-shell,
-html.site-theme-transitioning .site-public-shell *:not(canvas):not(video):not(.hero-bg-video):not(.hero-video-stack):not(.clc-ch):not(.clc-cap):not(.clc-bar > span):not(.synergy_is):not(.back_dot):not(.intro_text):not(.icon-bt-row) {
+html.site-theme-transitioning .site-public-shell *:not(canvas):not(video):not(.hero-bg-video):not(.hero-video-stack):not(.clc-ch):not(.clc-cap):not(.clc-bar > span):not(.synergy_is):not(.back_dot):not(.intro_text) {
     transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke, -webkit-text-stroke-color !important;
     transition-duration: 520ms !important;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
