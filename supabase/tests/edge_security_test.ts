@@ -3,7 +3,9 @@ import { errorResponse } from "../functions/_shared/http.ts";
 import { createSupabaseAuthLookup, type AuthenticatedActor, type AuthLookup } from "../functions/_shared/auth.ts";
 import type { RateLimiter } from "../functions/_shared/rateLimit.ts";
 import { makeCreateRegistrationHandler } from "../functions/create-registration/handler.ts";
+import { makeJoinRegistrationHandler } from "../functions/join-registration/handler.ts";
 import { makeSubmitUtrHandler } from "../functions/submit-utr/handler.ts";
+import { makeUpdateRegistrationHandler } from "../functions/update-registration/handler.ts";
 import { makeVerifyPaymentHandler } from "../functions/verify-payment/handler.ts";
 import { makeGetAdminRegistrationsHandler, sanitizeAuditLogRow } from "../functions/get-admin-registrations/handler.ts";
 import { makeManageAdminsHandler } from "../functions/manage-admins/handler.ts";
@@ -100,6 +102,7 @@ Deno.test("create-registration rejects malformed JSON, price tampering, mass ass
     {
       authLookup,
       rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
       async createRegistrationRpc(p) {
         if (p.p_primary_arena_id === "nukkad" && Number(p.p_team_size) < 6) {
           return { data: null, error: { code: "22023", message: "Team size 1 outside 6..15" } };
@@ -234,6 +237,7 @@ Deno.test("submit-utr enforces 12-digit numeric UTR, ownership, and blocks dupli
     {
       authLookup,
       rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
       async submitUtrRpc(p) {
         if (p.p_user_id !== ACTORS["tok-participant"].id) {
           return { data: null, error: { code: "42501", message: "Forbidden" } };
@@ -1549,4 +1553,101 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
   assertEquals(body4c.error.code, "STATE_DIVERGED");
   assertEquals(body4c.error.state_diverged, true);
   assertEquals(calls4c, ["rpc:true", "ban:none", "rpc:false", "ban:876000h"]);
+});
+
+Deno.test("create-registration, join-registration, submit-utr, and update-registration return 403 unless REGISTRATION_OPEN is exactly 'true'", async () => {
+  const prevEnv = Deno.env.get("REGISTRATION_OPEN");
+  const restoreEnv = () => {
+    if (prevEnv === undefined) {
+      Deno.env.delete("REGISTRATION_OPEN");
+    } else {
+      Deno.env.set("REGISTRATION_OPEN", prevEnv);
+    }
+  };
+
+  const createHandler = makeCreateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async createRegistrationRpc() {
+        return { data: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, error: null };
+      },
+      async sendEmail() {
+        return { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  const joinHandler = makeJoinRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async joinByCodeRpc() {
+        return { data: { registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, error: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  const submitUtrHandler = makeSubmitUtrHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async submitUtrRpc() {
+        return { data: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }, error: null };
+      },
+      async sendEmail() {
+        return { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  const updateHandler = makeUpdateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async updateRegistrationRpc() {
+        return { data: { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }, error: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  try {
+    for (const mode of [undefined, "false", "TRUE"]) {
+      if (mode === undefined) {
+        Deno.env.delete("REGISTRATION_OPEN");
+      } else {
+        Deno.env.set("REGISTRATION_OPEN", mode);
+      }
+
+      for (const [name, fn, method, body] of [
+        ["create-registration", createHandler, "POST", {}],
+        ["join-registration", joinHandler, "POST", { pass_code: "TR27-ABCDE" }],
+        ["submit-utr", submitUtrHandler, "POST", { registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", utr_number: "123456789012" }],
+        ["update-registration", updateHandler, "PATCH", { registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }],
+      ] as const) {
+        const res = await fn(makeJsonReq("http://localhost/fn", method, "tok-participant", body));
+        assertEquals(res.status, 403, `${name} must return 403 when REGISTRATION_OPEN=${String(mode)}`);
+        const json = await res.json();
+        assertEquals(json.error.code, "REGISTRATION_CLOSED");
+      }
+    }
+
+    Deno.env.set("REGISTRATION_OPEN", "true");
+
+    // When REGISTRATION_OPEN === "true", requests pass the gate and reach handler validation (400 on minimal/empty body)
+    const createOpen = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
+    assertEquals(createOpen.status, 400);
+
+    const joinOpen = await joinHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", { pass_code: "" }));
+    assertEquals(joinOpen.status, 400);
+
+    const utrOpen = await submitUtrHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", { registration_id: "bad", utr_number: "bad" }));
+    assertEquals(utrOpen.status, 400);
+
+    const updateOpen = await updateHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-participant", {}));
+    assertEquals(updateOpen.status, 400);
+  } finally {
+    restoreEnv();
+  }
 });

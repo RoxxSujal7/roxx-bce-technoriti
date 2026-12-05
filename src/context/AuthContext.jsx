@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isSupabaseConfigured, supabase } from '../lib/supabaseClient';
+import { isSupabaseConfigured, SESSION_EXPIRED_NOTICE_KEY, supabase } from '../lib/supabaseClient';
 
 export const POST_AUTH_REDIRECT_KEY = 'technoriti_post_auth_redirect';
 export const POST_AUTH_ORIGIN_KEY = 'technoriti_post_auth_origin';
@@ -51,9 +51,14 @@ function sanitizeAuthCallbackUrl() {
       changed = true;
     }
   }
+  let nextHash = window.location.hash;
+  if (/^#(?:error|error_code|error_description|access_token)=/i.test(nextHash)) {
+    nextHash = '#/';
+    changed = true;
+  }
   if (changed) {
     const qs = search.toString();
-    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${nextHash}`;
     window.history.replaceState({}, document.title, nextUrl);
   }
 }
@@ -78,6 +83,8 @@ export function AuthProvider({ children }) {
   const authEventSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const urlCallbackRef = useRef(null);
+  const hadActiveSessionRef = useRef(false);
+  const explicitSignOutRef = useRef(false);
 
   const fetchMfaState = useCallback(async () => {
     if (!supabase?.auth?.mfa) {
@@ -169,23 +176,36 @@ export function AuthProvider({ children }) {
 
     if (!urlCallbackRef.current) {
       const urlSearch = new URLSearchParams(window.location.search);
+      const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
+      const hashParams = /^\/?(?:error|error_code|error_description)=/i.test(rawHash)
+        ? new URLSearchParams(rawHash.replace(/^\//, ''))
+        : new URLSearchParams();
       urlCallbackRef.current = {
         hadOAuthCode: urlSearch.has('code'),
-        urlError: urlSearch.get('error_description') || urlSearch.get('error'),
+        urlError: urlSearch.get('error_description') || urlSearch.get('error') || hashParams.get('error_description') || hashParams.get('error'),
+        urlErrorCode: urlSearch.get('error_code') || urlSearch.get('error') || hashParams.get('error_code') || hashParams.get('error'),
         isRecoveryLink: urlSearch.get('type') === 'recovery' || window.location.hash.includes('type=recovery'),
       };
     }
 
-    const { hadOAuthCode, urlError, isRecoveryLink } = urlCallbackRef.current;
+    const { hadOAuthCode, urlError, urlErrorCode, isRecoveryLink } = urlCallbackRef.current;
 
     if (urlError) {
-      setAuthError('Authentication could not be completed. Please try signing in again.');
+      const errText = `${urlErrorCode || ''} ${urlError}`.toLowerCase();
+      const friendlyErr = errText.includes('access_denied') || errText.includes('cancel')
+        ? 'Sign-in was cancelled. Please try again.'
+        : 'Authentication could not be completed. Please try signing in again.';
+      setAuthError(friendlyErr);
       try {
         const errOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
         sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
         sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
         if (errOrigin === '/admin-login') {
           navigateRef.current('/admin-login', { replace: true });
+        } else if (errOrigin === '/signup') {
+          navigateRef.current('/signup', { replace: true });
+        } else {
+          navigateRef.current('/signin', { replace: true });
         }
       } catch (_) {}
     }
@@ -204,10 +224,23 @@ export function AuthProvider({ children }) {
       if (event === 'SIGNED_OUT') {
         profileReqRef.current += 1;
         mfaReqRef.current += 1;
+        let hasExpiredNotice = false;
+        try {
+          if (sessionStorage.getItem(SESSION_EXPIRED_NOTICE_KEY) === '1') {
+            hasExpiredNotice = true;
+            sessionStorage.removeItem(SESSION_EXPIRED_NOTICE_KEY);
+          }
+        } catch (_) {}
+        const unexpectedExpiry = !explicitSignOutRef.current && (hasExpiredNotice || hadActiveSessionRef.current);
+        hadActiveSessionRef.current = false;
+        explicitSignOutRef.current = false;
         setSession(null);
         setProfile(null);
         setProfileLoadError(false);
         setMfaLoadError(false);
+        if (unexpectedExpiry) {
+          setAuthError('Your session has expired. Please sign in again.');
+        }
         setAal({ currentLevel: null, nextLevel: null });
         setMfaFactors([]);
         setIsPasswordRecovery(false);
@@ -232,6 +265,7 @@ export function AuthProvider({ children }) {
             return;
           }
           mfaState = resolvedMfa;
+          hadActiveSessionRef.current = true;
           setSession(nextSession);
           setProfile(profRes.profile);
           setProfileLoadError(profRes.profileLoadError);
@@ -319,6 +353,7 @@ export function AuthProvider({ children }) {
           if (!active || !mountedRef.current || listenerStarted || initialResolved || profRes.stale || mfaReqRef.current !== mfaId) {
             return;
           }
+          hadActiveSessionRef.current = true;
           setSession(activeSession);
           setProfile(profRes.profile);
           setProfileLoadError(profRes.profileLoadError);
@@ -336,6 +371,9 @@ export function AuthProvider({ children }) {
       })
       .catch(() => {
         if (active && mountedRef.current && !initialResolved) {
+          if (!urlError) {
+            setAuthError('Unable to restore your session. Please sign in again.');
+          }
           initialResolved = true;
           setLoading(false);
         }
@@ -365,6 +403,11 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     profileReqRef.current += 1;
     mfaReqRef.current += 1;
+    explicitSignOutRef.current = true;
+    hadActiveSessionRef.current = false;
+    try {
+      sessionStorage.removeItem(SESSION_EXPIRED_NOTICE_KEY);
+    } catch (_) {}
     let signOutErr = null;
     try {
       if (supabase) {

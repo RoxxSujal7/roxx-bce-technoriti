@@ -1,5 +1,5 @@
 import { authenticateRequest, type AuthLookup } from "../_shared/auth.ts";
-import { createEdgeHandler } from "../_shared/edge.ts";
+import { createEdgeHandler, requireRegistrationOpen } from "../_shared/edge.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
 import { cleanPhone10, cleanText, isValidCompetitionId, isValidUuid, parseStrictInt } from "../_shared/validation.ts";
@@ -7,6 +7,7 @@ import { cleanPhone10, cleanText, isValidCompetitionId, isValidUuid, parseStrict
 export interface UpdateRegistrationDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
+  isRegistrationOpen?(): boolean;
   updateRegistrationRpc(params: Record<string, unknown>): Promise<{
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
@@ -42,6 +43,9 @@ export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allo
       corsHeaders,
     );
     if (rateLimited) return rateLimited;
+
+    const closedRes = requireRegistrationOpen(corsHeaders, deps.isRegistrationOpen);
+    if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
     if (!parsed.ok) {

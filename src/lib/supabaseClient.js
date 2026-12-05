@@ -4,6 +4,15 @@ const supabaseUrl = (process.env.REACT_APP_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const SESSION_EXPIRED_NOTICE_KEY = 'technoriti_session_expired_notice';
+
+function markSessionExpiredNotice() {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, '1');
+    }
+  } catch (_) {}
+}
 
 export function isRegistrationOpen() {
   return String(process.env.REACT_APP_REGISTRATION_OPEN || '').trim().toLowerCase() === 'true';
@@ -35,6 +44,8 @@ export async function callEdgeFunction(
 
   const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
   if (sessionErr || !sessionData?.session?.access_token) {
+    markSessionExpiredNotice();
+    await supabase.auth.signOut().catch(() => {});
     const authErr = new Error('Your session has expired. Please sign in again.');
     authErr.code = 'UNAUTHORIZED';
     authErr.status = 401;
@@ -81,6 +92,7 @@ export async function callEdgeFunction(
 
   if (response.status === 401) {
     // Clear stale client session cleanly on expired/revoked token
+    markSessionExpiredNotice();
     await supabase.auth.signOut().catch(() => {});
   }
 

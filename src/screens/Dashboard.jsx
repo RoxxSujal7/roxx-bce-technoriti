@@ -307,7 +307,7 @@ const Dashboard = () => {
     setProfileMsg('');
     setProfileError('');
     try {
-      const { error } = await supabase
+      const { data: updatedRow, error } = await supabase
         .from('profiles')
         .update({
           full_name: profileForm.full_name.trim(),
@@ -316,9 +316,15 @@ const Dashboard = () => {
           college: profileForm.college.trim(),
           branch: profileForm.branch.trim(),
         })
-        .eq('id', userId);
+        .eq('id', userId)
+        .select('id')
+        .maybeSingle();
       if (error) {
         setProfileError(error.message || 'Unable to save profile.');
+        return;
+      }
+      if (!updatedRow) {
+        setProfileError('Unable to save profile. Your account may be inactive or missing.');
         return;
       }
       const updated = await refreshProfile();
@@ -597,7 +603,13 @@ const Dashboard = () => {
     }
   };
 
-  const isStaff = profile?.role && ['super_admin', 'admin', 'coordinator'].includes(profile.role);
+  const isAccountDisabled = Boolean(profile && profile.is_active === false);
+  const isStaff = Boolean(
+    profile?.is_active === true &&
+    profile?.role &&
+    ['super_admin', 'admin', 'coordinator'].includes(profile.role),
+  );
+  const registrationOpen = isRegistrationOpen();
 
   return (
     <div className="register-page-wrapper">
@@ -634,6 +646,11 @@ const Dashboard = () => {
                     Unable to load your profile record from the server. Some fields may be out of sync.
                   </div>
                 )}
+                {isAccountDisabled && (
+                  <div role="alert" className="alert alert-danger py-2 px-3 small">
+                    Your account has been deactivated. Please contact the event organizers.
+                  </div>
+                )}
                 {mfaLoadError && (
                   <div role="alert" className="alert alert-warning text-dark py-2 px-3 small">
                     Multi-factor status could not be verified. Sign out and back in if staff actions are restricted.
@@ -642,6 +659,13 @@ const Dashboard = () => {
                 {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
                 {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
 
+                {isAccountDisabled ? (
+                  <div className="d-grid gap-2 mt-3">
+                    <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
+                      Sign Out
+                    </Button>
+                  </div>
+                ) : (
                 <Form onSubmit={handleSaveProfile}>
                   <Form.Group controlId="dash-full-name" className="mb-2">
                     <Form.Label className="text-white-50 small">Full Name</Form.Label>
@@ -720,6 +744,7 @@ const Dashboard = () => {
                     </Button>
                   </div>
                 </Form>
+                )}
               </Card>
             </Col>
 
@@ -733,11 +758,21 @@ const Dashboard = () => {
                       Track your event passes and payment status
                     </p>
                   </div>
-                  <Link to="/register" className="btn btn-purple btn-sm px-3">
-                    ＋ New Registration
-                  </Link>
+                  {!isAccountDisabled && registrationOpen && (
+                    <Link to="/register" className="btn btn-purple btn-sm px-3">
+                      ＋ New Registration
+                    </Link>
+                  )}
                 </div>
 
+                {isAccountDisabled ? (
+                  <div className="text-center py-5 dashboard-reg-card">
+                    <p className="text-white-50 mb-0">
+                      Account access is disabled. Registration and team actions are unavailable.
+                    </p>
+                  </div>
+                ) : (
+                <>
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
@@ -792,9 +827,13 @@ const Dashboard = () => {
                 ) : registrations.length === 0 && joinedRegistrations.length === 0 ? (
                   <div className="text-center py-5 dashboard-reg-card">
                     <p className="text-white-50 mb-3">You have not registered for any arenas yet.</p>
-                    <Link to="/register" className="btn btn-purple btn-sm px-4">
-                      Register Now
-                    </Link>
+                    {registrationOpen ? (
+                      <Link to="/register" className="btn btn-purple btn-sm px-4">
+                        Register Now
+                      </Link>
+                    ) : (
+                      <p className="text-white-50 small mb-0">Registrations open soon.</p>
+                    )}
                   </div>
                 ) : (
                   <div className="d-flex flex-column gap-3">
@@ -1009,6 +1048,8 @@ const Dashboard = () => {
                       );
                     })}
                   </div>
+                )}
+                </>
                 )}
               </Card>
             </Col>

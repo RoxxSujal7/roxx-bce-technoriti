@@ -10,7 +10,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
-import { PASSWORD_RECOVERY_ORIGIN_KEY, useAuth } from "../../context/AuthContext";
+import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 
@@ -528,7 +528,7 @@ function SignUpForm({
 }: {
   onStepChange?: (step: "email" | "details") => void;
 }) {
-  const { configured } = useAuth();
+  const { configured, authError, clearAuthError } = useAuth();
   const fullNameId = useId();
   const emailId = useId();
   const mountedRef = useRef(true);
@@ -544,6 +544,7 @@ function SignUpForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const displayError = errorMsg || authError;
 
   const updateStep = (next: "email" | "details") => {
     setStep(next);
@@ -557,6 +558,7 @@ function SignUpForm({
     if (submitting) return;
     setErrorMsg(null);
     setInfoMsg(null);
+    clearAuthError?.();
     if (!registrationOpen) {
       setErrorMsg("Registrations open soon.");
       return;
@@ -630,9 +632,9 @@ function SignUpForm({
           Registrations open soon. Account sign-up will unlock when registration opens.
         </div>
       )}
-      {errorMsg && (
+      {displayError && (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
-          {errorMsg}
+          {displayError}
         </div>
       )}
       {infoMsg && (
@@ -751,16 +753,12 @@ export function RecoveryRequestForm({
         const msg = String(error.message || "").toLowerCase();
         if (error.status === 429 || msg.includes("rate limit")) {
           setErrorMsg("Too many reset requests. Please wait a minute and try again.");
-          return;
-        }
-        if (Number(error.status ?? 0) >= 500 || msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
+        } else if (Number(error.status ?? 0) >= 500 || msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
           setErrorMsg("Recovery service temporarily unavailable. Please try again.");
-          return;
-        }
-        if (error.status === 400 && msg.includes("redirect")) {
+        } else {
           setErrorMsg("Could not initiate password recovery. Check site configuration or try again.");
-          return;
         }
+        return;
       }
       // Non-enumerating confirmation when request succeeded or email was unrecognized
       setStatusMsg("If an account exists for that email, a recovery link has been sent.");
@@ -1040,10 +1038,18 @@ function AuthFormContainer({
         },
       });
       if (error) {
-        setOauthError(error.message || "Google sign-in unavailable.");
+        try {
+          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+        } catch (_) {}
+        setOauthError(getSafeAuthErrorMessage(error, "Google sign-in unavailable."));
         setOauthLoading(false);
       }
     } catch {
+      try {
+        sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+        sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+      } catch (_) {}
       setOauthError("Unable to start Google OAuth flow.");
       setOauthLoading(false);
     }

@@ -1,5 +1,5 @@
 import { authenticateRequest, type AuthLookup } from "../_shared/auth.ts";
-import { createEdgeHandler } from "../_shared/edge.ts";
+import { createEdgeHandler, requireRegistrationOpen } from "../_shared/edge.ts";
 import { sendTransactionalEmail, escapeHtml, type EmailOutcome } from "../_shared/email.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
@@ -8,6 +8,7 @@ import { cleanUtr12, isValidUuid } from "../_shared/validation.ts";
 export interface SubmitUtrDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
+  isRegistrationOpen?(): boolean;
   submitUtrRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   submitMemberUtrRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
@@ -29,6 +30,9 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
       corsHeaders,
     );
     if (rateLimited) return rateLimited;
+
+    const closedRes = requireRegistrationOpen(corsHeaders, deps.isRegistrationOpen);
+    if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
     if (!parsed.ok) {

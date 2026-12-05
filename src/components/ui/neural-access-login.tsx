@@ -377,8 +377,15 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
         redirectTo: getRedirectUrl(),
       });
       if (!mountedRef.current) return;
-      if (error && (error.status === 429 || String(error.message || '').toLowerCase().includes('rate limit'))) {
-        setRecoveryError('Too many reset requests. Please wait a minute and try again.');
+      if (error) {
+        const msg = String(error.message || '').toLowerCase();
+        if (error.status === 429 || msg.includes('rate limit')) {
+          setRecoveryError('Too many reset requests. Please wait a minute and try again.');
+        } else if (Number(error.status ?? 0) >= 500 || msg.includes('fetch') || msg.includes('network') || msg.includes('timeout')) {
+          setRecoveryError('Recovery service temporarily unavailable. Please try again.');
+        } else {
+          setRecoveryError('Could not initiate password recovery. Check site configuration or try again.');
+        }
         return;
       }
       setRecoveryStatus('If an account exists for that email, a recovery link has been sent.');

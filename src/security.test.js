@@ -2065,4 +2065,263 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(match).not.toBeNull();
     expect(Number(match[1])).toBeLessThanOrEqual(1800);
   });
+
+  test('CSP in vercel.json and public/.htaccess allows https://lh3.googleusercontent.com in img-src', () => {
+    const vercelCfg = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8'));
+    const allHeaders = vercelCfg.headers.flatMap((h) => h.headers || []);
+    const vercelCsp = allHeaders.find((h) => h.key === 'Content-Security-Policy')?.value || '';
+    expect(vercelCsp).toMatch(/img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+
+    const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
+    const htaccessCspLine = htaccess.split(/\r?\n/).find((l) => l.includes('Content-Security-Policy')) || '';
+    expect(htaccessCspLine).toMatch(/img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+  });
+
+  test('Dashboard hides /register links while registration is closed and blocks disabled accounts', async () => {
+    jest.spyOn(supabaseClientModule, 'isRegistrationOpen').mockReturnValue(false);
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      user_team_count: 0,
+    });
+
+    // Active participant with closed registration: no links to /register
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt', user: { id: 'u1', email: 'u1@example.com' } },
+      user: { id: 'u1', email: 'u1@example.com' },
+      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', full_name: 'User One', is_active: true },
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      aal: { currentLevel: 'aal1', nextLevel: 'aal1' },
+      mfaFactors: [],
+      needsMfaChallenge: false,
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(null),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.queryByText(/Loading your registrations/i)).not.toBeInTheDocument();
+    });
+    expect(screen.queryByRole('link', { name: /New Registration/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Register Now/i })).not.toBeInTheDocument();
+    unmount();
+
+    // Disabled admin account: blocked with alert, Admin Desk link hidden, profile form hidden
+    useAuthSpy.mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt', user: { id: 'u2', email: 'disabled@example.com' } },
+      user: { id: 'u2', email: 'disabled@example.com' },
+      profile: { id: 'u2', role: 'admin', email: 'disabled@example.com', full_name: 'Disabled Staff', is_active: false },
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      aal: { currentLevel: 'aal1', nextLevel: 'aal1' },
+      mfaFactors: [],
+      needsMfaChallenge: false,
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(null),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/deactivated|disabled/i);
+    expect(screen.queryByRole('link', { name: /Open Staff \/ Admin Desk/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
+  });
+
+  test('Dashboard profile update never reports "Profile saved." when 0 rows are updated', async () => {
+    const maybeSingle = jest.fn().mockResolvedValue({ data: null, error: null });
+    const select = jest.fn().mockReturnValue({ maybeSingle });
+    const eq = jest.fn().mockReturnValue({ select });
+    const update = jest.fn().mockReturnValue({ eq });
+    supabaseClientModule.__setMockSupabase({
+      from: (table) => {
+        if (table === 'profiles') return { update };
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => Promise.resolve({ data: [], error: null }),
+              then: (fn) => Promise.resolve({ data: [], error: null }).then(fn),
+            }),
+          }),
+        };
+      },
+      auth: {
+        getSession: jest.fn().mockResolvedValue({ data: { session: { access_token: 'jwt', user: { id: 'u1' } } }, error: null }),
+      },
+    });
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      user_team_count: 0,
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt', user: { id: 'u1', email: 'u1@example.com' } },
+      user: { id: 'u1', email: 'u1@example.com' },
+      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', full_name: 'User One', phone: '9876543210', is_active: true },
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      aal: { currentLevel: 'aal1', nextLevel: 'aal1' },
+      mfaFactors: [],
+      needsMfaChallenge: false,
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue({ id: 'u1', is_active: true }),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Update Profile/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Profile saved\./i)).not.toBeInTheDocument();
+  });
+
+  test('Password reset never shows success when resetPasswordForEmail fails (AuthUI & AdminLogin)', async () => {
+    const resetPasswordForEmail = jest.fn().mockResolvedValue({
+      data: null,
+      error: { status: 400, message: 'Bad request' },
+    });
+    supabaseClientModule.__setMockSupabase({
+      auth: {
+        resetPasswordForEmail,
+        getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+      },
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      aal: { currentLevel: null, nextLevel: null },
+      mfaFactors: [],
+      needsMfaChallenge: false,
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'user@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Forgot password/i })).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Forgot password/i }));
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'user@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send Recovery Link/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/could not initiate password recovery/i);
+    });
+    expect(screen.queryByText(/recovery link has been sent/i)).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <MemoryRouter>
+        <AdminLogin />
+      </MemoryRouter>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /ENCRYPTED RECOVERY/i }));
+    fireEvent.change(screen.getByLabelText(/Administrator Email/i), { target: { value: 'admin@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send Recovery Link/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/could not initiate password recovery/i);
+    });
+    expect(screen.queryByText(/recovery link has been sent/i)).not.toBeInTheDocument();
+  });
+
+  test('Cancelled/OAuth errors and expired session notices render clearly on /signin and /admin-login', () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: 'Sign-in was cancelled. Please try again.',
+      isPasswordRecovery: false,
+      aal: { currentLevel: null, nextLevel: null },
+      mfaFactors: [],
+      needsMfaChallenge: false,
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const { unmount: unmountSignin } = render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Sign-in was cancelled/i);
+    unmountSignin();
+
+    const { unmount: unmountSignup } = render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Sign-in was cancelled/i);
+    unmountSignup();
+
+    render(
+      <MemoryRouter>
+        <AdminLogin />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent(/Sign-in was cancelled/i);
+  });
 });

@@ -30,7 +30,7 @@ const DemoOne = () => {
   const handleBeforeOAuth = () => {
     try {
       sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, safeRedirect);
-      sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+      sessionStorage.setItem(POST_AUTH_ORIGIN_KEY, location.pathname === "/signup" ? "/signup" : "/signin");
     } catch (_) {}
   };
 
