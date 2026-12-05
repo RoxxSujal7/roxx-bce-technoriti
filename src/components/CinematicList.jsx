@@ -36,6 +36,7 @@ export function CinematicListItem({
   variant = "event",
   isExpanded = false,
   expandedDetail,
+  canRestoreFocus = true,
   onClick,
 }) {
   const isFaq = variant === "faq" || Boolean(answer);
@@ -63,6 +64,7 @@ export function CinematicListItem({
     } else if (
       justCollapsed &&
       hadInlineFocusRef.current &&
+      canRestoreFocus &&
       !isFaq &&
       typeof document !== "undefined" &&
       document.activeElement === document.body
@@ -72,7 +74,7 @@ export function CinematicListItem({
     } else if (!isExpanded) {
       hadInlineFocusRef.current = false;
     }
-  }, [isExpanded, hasInlineDetail, isFaq]);
+  }, [isExpanded, hasInlineDetail, canRestoreFocus, isFaq]);
 
   return (
     <div
@@ -229,6 +231,7 @@ export function CinematicList({
               {...item}
               variant={variant}
               isExpanded={isRowExpanded}
+              canRestoreFocus={selectedId === undefined || selectedId == null}
               expandedDetail={
                 isRowExpanded && renderExpandedDetail ? renderExpandedDetail(item) : undefined
               }

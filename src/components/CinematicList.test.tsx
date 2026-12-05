@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
@@ -21,6 +21,10 @@ function mockPhoneMatchMedia(matchesPhone: boolean, reducedMotion = false) {
     addListener: jest.fn((cb: (e: MediaQueryListEvent) => void) => listeners.add(cb)),
     removeListener: jest.fn((cb: (e: MediaQueryListEvent) => void) => listeners.delete(cb)),
     dispatchEvent: jest.fn(),
+    setMatches(next: boolean) {
+      current = next;
+      listeners.forEach((cb) => cb({ matches: next, media: '(max-width: 767px)' } as MediaQueryListEvent));
+    },
   };
 
   Object.defineProperty(window, 'matchMedia', {
@@ -46,6 +50,7 @@ function mockPhoneMatchMedia(matchesPhone: boolean, reducedMotion = false) {
 
 describe('Mobile Events CinematicList optimisation (<=767px)', () => {
   const origMatchMedia = window.matchMedia;
+  const origScrollIntoView = Element.prototype.scrollIntoView;
   const origIO = window.IntersectionObserver;
   const origRO = window.ResizeObserver;
   const origGetContext = HTMLCanvasElement.prototype.getContext;
@@ -70,6 +75,7 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
       configurable: true,
       value: origMatchMedia,
     });
+    Element.prototype.scrollIntoView = origScrollIntoView;
   });
 
   afterAll(() => {
@@ -89,9 +95,10 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(scss).toContain('display: none !important;');
     expect(scss).toContain('height: auto;');
     expect(scss).toContain('scroll-margin-top:');
+    expect(scss).toContain('.cinematic-faq-answer-wrapper');
   });
 
-  test('On phones (<=767px), Events renders full details inline inside the tapped row, switches rows, respects reduced motion, and cleans up matchMedia', () => {
+  test('On phones (<=767px), Events renders full details inline, supports second-tap close, cross-category switch, focus restoration without stealing, and reduced-motion scrollIntoView', () => {
     const mql = mockPhoneMatchMedia(true, true);
     const scrollIntoViewMock = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoViewMock;
@@ -104,37 +111,87 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
 
     const firstTrigger = screen.getByRole('button', { name: /The Limited-AI Hackathon/i });
     const secondTrigger = screen.getByRole('button', { name: /Code Chaos/i });
+    const roboticsTrigger = screen.getByRole('button', { name: /The RC Plane Challenge/i });
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
 
+    // First tap opens inline details
     fireEvent.click(firstTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(firstTrigger).toHaveAttribute('aria-controls');
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
-    expect(screen.getByRole('button', { name: /Close Details/i })).toBeInTheDocument();
+    const firstCloseBtn = screen.getByRole('button', { name: /Close Details/i });
+    expect(firstCloseBtn).toBeInTheDocument();
 
-    // Switching to second row closes first row (only one open at a time) without stealing focus
+    // Focus inside inline detail, then switch to second row without focusing secondTrigger:
+    // Row 1 must NOT steal focus back!
+    firstCloseBtn.focus();
     fireEvent.click(secondTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(firstTrigger).not.toHaveFocus();
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
 
-    // Close Details button collapses the row and restores focus to trigger
-    const closeBtn = screen.getByRole('button', { name: /Close Details/i });
-    const controlsId = secondTrigger.getAttribute('aria-controls');
-    expect(controlsId).toBeTruthy();
-
-    closeBtn.focus();
-    fireEvent.click(closeBtn);
+    // Second-tap close on same row
+    fireEvent.click(secondTrigger);
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(secondTrigger).not.toHaveAttribute('aria-controls');
     expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
-    expect(secondTrigger).toHaveFocus();
+
+    // Cross-category single-row open
+    fireEvent.click(roboticsTrigger);
+    expect(roboticsTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
+
+    // Close Details restores focus to active trigger
+    const roboticsCloseBtn = screen.getByRole('button', { name: /Close Details/i });
+    roboticsCloseBtn.focus();
+    fireEvent.click(roboticsCloseBtn);
+    expect(roboticsTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(roboticsTrigger).not.toHaveAttribute('aria-controls');
+    expect(roboticsTrigger).toHaveFocus();
+
+    // Moving focus out of inline detail to search input clears focus restoration
+    fireEvent.click(firstTrigger);
+    const closeAgain = screen.getByRole('button', { name: /Close Details/i });
+    closeAgain.focus();
+    const searchInput = screen.getByRole('textbox');
+    searchInput.focus();
+    fireEvent.click(screen.getByRole('button', { name: /02 · ROBOTICS/i }));
+    expect(firstTrigger).not.toHaveFocus();
+    expect(searchInput).toHaveFocus();
+
+    // Live matchMedia resize to 768px+ switches cleanly to desktop drawer mode
+    act(() => {
+      mql.setMatches(false);
+    });
+    const desktopRow = screen.getByRole('button', { name: /The RC Plane Challenge/i });
+    fireEvent.click(desktopRow);
+    expect(desktopRow).toHaveAttribute('aria-expanded', 'true');
+    expect(desktopRow).not.toHaveAttribute('aria-controls');
 
     unmount();
     expect(mql.removeEventListener).toHaveBeenCalled();
   });
 
-  test('On 768px+ viewports, Events keeps the desktop drawer behavior and hint text unchanged', () => {
+  test('On phones with default motion (no reduced motion), scrollIntoView uses smooth behavior', () => {
+    mockPhoneMatchMedia(true, false);
+    const scrollIntoViewMock = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
+
+    render(
+      <MemoryRouter>
+        <Events />
+      </MemoryRouter>,
+    );
+
+    const firstTrigger = screen.getByRole('button', { name: /The Limited-AI Hackathon/i });
+    fireEvent.click(firstTrigger);
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
+
+  test('On 768px+ viewports, Events keeps the desktop drawer behavior, second-tap/Close Details, and does not scrollIntoView', () => {
     mockPhoneMatchMedia(false);
+    const scrollIntoViewMock = jest.fn();
+    Element.prototype.scrollIntoView = scrollIntoViewMock;
 
     render(
       <MemoryRouter>
@@ -145,24 +202,45 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     const firstTrigger = screen.getByRole('button', { name: /The Limited-AI Hackathon/i });
     fireEvent.click(firstTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
+    expect(firstTrigger).not.toHaveAttribute('aria-controls');
+    expect(scrollIntoViewMock).not.toHaveBeenCalled();
     expect(screen.getAllByText(/Select row to view full rules & registration/i).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole('button', { name: /Close Details/i })).toBeInTheDocument();
+
+    const closeBtn = screen.getByRole('button', { name: /Close Details/i });
+    expect(closeBtn).toBeInTheDocument();
+    fireEvent.click(closeBtn);
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
   });
 
-  test('FAQ mode (variant="faq") stays unchanged', () => {
+  test('FAQ mode (variant="faq") stays unchanged with single-row open and second-tap close', () => {
     render(
       <CinematicList
         variant="faq"
         items={[
-          { id: '01', title: 'What is Technoriti?', answer: 'Annual tech fest.' },
+          { id: '01', title: 'What is Technoriti?', location: 'General', answer: 'Annual tech fest.' },
+          { id: '02', title: 'Where is BCE?', location: 'Venue', answer: 'Bhagalpur, Bihar.' },
         ]}
       />,
     );
 
-    const faqBtn = screen.getByRole('button', { name: /What is Technoriti\?/i });
-    expect(faqBtn).toHaveAttribute('aria-expanded', 'false');
-    fireEvent.click(faqBtn);
-    expect(faqBtn).toHaveAttribute('aria-expanded', 'true');
+    const faqBtn1 = screen.getByRole('button', { name: /What is Technoriti\?/i });
+    const faqBtn2 = screen.getByRole('button', { name: /Where is BCE\?/i });
+    expect(faqBtn1).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Annual tech fest.')).not.toBeVisible();
+
+    fireEvent.click(faqBtn1);
+    expect(faqBtn1).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText('Annual tech fest.')).toBeVisible();
+
+    fireEvent.click(faqBtn2);
+    expect(faqBtn1).toHaveAttribute('aria-expanded', 'false');
+    expect(faqBtn2).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByText('Bhagalpur, Bihar.')).toBeVisible();
+
+    // Second-tap closes FAQ item
+    fireEvent.click(faqBtn2);
+    expect(faqBtn2).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByText('Bhagalpur, Bihar.')).not.toBeVisible();
   });
 });
