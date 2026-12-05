@@ -3016,7 +3016,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           </AuthContext.AuthProvider>
         </MemoryRouter>,
       );
-      await waitFor(() => expect(screen.getByText('recovery-off')).toBeInTheDocument());
+      await screen.findByText('recovery-off');
       expect(screen.getAllByRole('alert').some((el) => /Sign-in was cancelled/i.test(el.textContent || ''))).toBe(true);
     } finally {
       window.history.replaceState({}, '', origUrl || '/');

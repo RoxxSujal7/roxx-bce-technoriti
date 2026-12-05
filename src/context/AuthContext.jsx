@@ -347,11 +347,27 @@ export function AuthProvider({ children }) {
     supabase.auth
       .getSession()
       .then(async ({ data, error }) => {
-        if (!active || !mountedRef.current || listenerStarted || initialResolved) return;
-        if (error && !urlError) {
-          setAuthError('Unable to restore your session. Please sign in again.');
-        }
+        if (!active || !mountedRef.current) return;
         const activeSession = data?.session ?? null;
+        if (error && !urlError && !activeSession) {
+          setAuthError('Unable to restore your session. Please sign in again.');
+        } else if (hadOAuthCode && !urlError && !activeSession && !urlCallbackRef.current?.urlErrorNavigated) {
+          urlCallbackRef.current.urlErrorNavigated = true;
+          let failedOrigin = null;
+          try {
+            failedOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
+            sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+            sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+          } catch (_) {}
+          setAuthError('Authentication could not be completed. Please try signing in again.');
+          const target = failedOrigin === '/admin-login'
+            ? '/admin-login'
+            : failedOrigin === '/signup'
+              ? '/signup'
+              : '/signin';
+          navigateRef.current(target, { replace: true });
+        }
+        if (listenerStarted || initialResolved) return;
         if (activeSession?.user?.id) {
           const reqId = ++profileReqRef.current;
           const mfaId = ++mfaReqRef.current;
@@ -424,10 +440,14 @@ export function AuthProvider({ children }) {
         const res = await supabase.auth.signOut();
         if (res?.error) {
           signOutErr = res.error;
+          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
         }
       }
     } catch (err) {
       signOutErr = err;
+      if (supabase?.auth?.signOut) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+      }
     } finally {
       if (mountedRef.current) {
         setSession(null);
