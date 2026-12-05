@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
@@ -93,10 +93,10 @@ beforeEach(() => {
         matches: false,
         media: query,
         onchange: null,
-        addListener: () => {},
-        removeListener: () => {},
-        addEventListener: () => {},
-        removeEventListener: () => {},
+        addListener: () => { },
+        removeListener: () => { },
+        addEventListener: () => { },
+        removeEventListener: () => { },
         dispatchEvent: () => false,
       }),
     });
@@ -2071,7 +2071,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const ThemeContext = require('./context/ThemeContext');
     const useThemeSpy = jest.spyOn(ThemeContext, 'useTheme');
     const playSpy = jest.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
-    const pauseSpy = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+    const pauseSpy = jest.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => { });
 
     try {
       useThemeSpy.mockReturnValue({ theme: 'dark', isLight: false, setTheme: jest.fn(), toggleTheme: jest.fn() });
@@ -2719,7 +2719,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
     unmountClosed();
 
-    // 3. profileLoadError: forms are locked/hidden and no backend call is made
+    // 3. profileLoadError: forms are locked/hidden even when registration is open, and no backend call is made
+    jest.spyOn(supabaseClientModule, 'isRegistrationOpen').mockReturnValue(true);
     callSpy.mockClear();
     useAuthSpy.mockReturnValue({
       configured: true,
@@ -2747,6 +2748,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>,
     );
     expect(screen.getByRole('alert')).toHaveTextContent(/Unable to load your profile record/i);
+    expect(screen.getByText(/Profile verification is required before accessing registrations\./i)).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /New Registration/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
     expect(callSpy).not.toHaveBeenCalled();
   });
@@ -2785,10 +2788,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       });
 
       function ManualSignOutProbe() {
-        const { authError, signOut, loading } = AuthContext.useAuth();
+        const { authError, signOut, loading, session } = AuthContext.useAuth();
         return (
           <div>
             <span>{loading ? 'loading' : 'ready'}</span>
+            <span>{session ? 'signed-in' : 'signed-out'}</span>
             {authError && <div role="alert">{authError}</div>}
             <button type="button" onClick={() => signOut()}>Manual Sign Out</button>
           </div>
@@ -2803,10 +2807,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         </MemoryRouter>,
       );
       await screen.findByText('ready');
+      expect(screen.getByText('signed-in')).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /Manual Sign Out/i }));
       await waitFor(() => expect(authCb).toBeTruthy());
-      authCb('SIGNED_OUT', null);
-      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      await act(async () => {
+        authCb('SIGNED_OUT', null);
+      });
+      await screen.findByText('signed-out');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       u1();
 
       // 2. OAuth errors in URL hash are shown and URL hash is cleaned
@@ -2831,6 +2839,15 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       u2();
 
       // 3. /signup error return under StrictMode
+      function SignupErrorProbe() {
+        const { authError } = AuthContext.useAuth();
+        return (
+          <div>
+            <div>Signup Route</div>
+            {authError && <div role="alert">{authError}</div>}
+          </div>
+        );
+      }
       sessionStorage.setItem(origSignIn, '/signup');
       window.history.replaceState({}, '', '/?error=server_error');
       const { unmount: u3 } = render(
@@ -2838,7 +2855,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           <MemoryRouter initialEntries={['/']}>
             <AuthContext.AuthProvider>
               <Routes>
-                <Route path="/signup" element={<div>Signup Route</div>} />
+                <Route path="/signup" element={<SignupErrorProbe />} />
                 <Route path="/signin" element={<div>Signin Route</div>} />
                 <Route path="/" element={<div>Root</div>} />
               </Routes>
@@ -2847,6 +2864,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         </React.StrictMode>,
       );
       await screen.findByText('Signup Route');
+      expect(screen.getByRole('alert')).toHaveTextContent(/Authentication could not be completed\. Please try signing in again\./i);
       u3();
 
       // 4. getSession error finishes loading and surfaces restore error
@@ -2869,7 +2887,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       u4();
 
       // 5. signInWithOAuth failure cleans up POST_AUTH_ORIGIN_KEY & POST_AUTH_REDIRECT_KEY
-      const signInWithOAuth = jest.fn().mockResolvedValue({ data: {}, error: { message: 'OAuth start failed' } });
+      let originWhenCalled = null;
+      const signInWithOAuth = jest.fn().mockImplementation(async () => {
+        originWhenCalled = sessionStorage.getItem(origSignIn);
+        return { data: {}, error: { message: 'OAuth start failed' } };
+      });
       supabaseClientModule.__setMockSupabase({
         auth: {
           signInWithOAuth,
@@ -2902,10 +2924,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           </Routes>
         </MemoryRouter>,
       );
-      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+      const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
+      fireEvent.click(googleBtn);
       await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+      expect(originWhenCalled).toBe('/signin');
       await waitFor(() => expect(sessionStorage.getItem(origSignIn)).toBeNull());
       expect(sessionStorage.getItem(origRedir)).toBeNull();
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(googleBtn).not.toBeDisabled();
     } finally {
       window.history.replaceState({}, '', origUrl || '/');
     }

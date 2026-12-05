@@ -204,8 +204,10 @@ const Dashboard = () => {
     }
   }, [profile]);
 
+  const isProfileActive = Boolean(profile && profile.is_active !== false);
+
   const loadDashboard = useCallback(async () => {
-    if (!configured || !userId || authLoading || !profile || profile.is_active === false) return;
+    if (!configured || !userId || authLoading || profileLoadError || !isProfileActive) return;
     const seq = ++loadSeqRef.current;
     setLoadingData(true);
     setDataError('');
@@ -239,7 +241,7 @@ const Dashboard = () => {
         setLoadingData(false);
       }
     }
-  }, [configured, userId, authLoading, profile]);
+  }, [configured, userId, authLoading, profileLoadError, isProfileActive]);
 
   useEffect(() => {
     loadDashboard();
@@ -637,6 +639,10 @@ const Dashboard = () => {
               Account services are currently offline. Please try again shortly.
             </p>
           </Card>
+        ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
         ) : (
           <Row className="gy-4">
             {/* Profile Column */}
@@ -674,7 +680,11 @@ const Dashboard = () => {
                       Sign Out
                     </Button>
                   </div>
-                ) : (
+                ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                 <Form onSubmit={handleSaveProfile}>
                   <Form.Group controlId="dash-full-name" className="mb-2">
                     <Form.Label className="text-white-50 small">Full Name</Form.Label>
@@ -782,7 +792,11 @@ const Dashboard = () => {
                         : 'Profile verification is required before accessing registrations.'}
                     </p>
                   </div>
-                ) : (
+                ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                 <>
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
@@ -801,7 +815,11 @@ const Dashboard = () => {
                             Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
                             {' '}(1st pass ₹{pricingSettings.first_team_fee_inr} · after paying ₹{pricingSettings.first_team_fee_inr}: ₹{pricingSettings.repeat_team_fee_inr})
                           </>
-                        ) : (
+                        ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                           'Registrations open soon. Team join and payment are currently paused.'
                         )}
                       </div>
@@ -842,11 +860,19 @@ const Dashboard = () => {
                       <Link to="/register" className="btn btn-purple btn-sm px-4">
                         Register Now
                       </Link>
-                    ) : (
+                    ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                       <p className="text-white-50 small mb-0">Registrations open soon.</p>
                     )}
                   </div>
-                ) : (
+                ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                   <div className="d-flex flex-column gap-3">
                     {registrations.map((reg) => {
                       const payments = sortPaymentsNewestFirst(reg.payments);
@@ -965,7 +991,11 @@ const Dashboard = () => {
                             >
                               {copiedTarget === `code:${reg.pass_code}` ? (
                                 <Check size={13} aria-hidden="true" />
-                              ) : (
+                              ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                                 <Copy size={13} aria-hidden="true" />
                               )}
                               <span>{copiedTarget === `code:${reg.pass_code}` ? 'Code Copied' : 'Copy Code'}</span>
@@ -978,7 +1008,11 @@ const Dashboard = () => {
                             >
                               {copiedTarget === `link:${reg.pass_code}` ? (
                                 <Check size={13} aria-hidden="true" />
-                              ) : (
+                              ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                                 <Share2 size={13} aria-hidden="true" />
                               )}
                               <span>{copiedTarget === `link:${reg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
@@ -1071,7 +1105,7 @@ const Dashboard = () => {
       </ThemedGravityStars>
 
       {/* Inline UTR Payment / Retry Modal */}
-      <Modal show={Boolean(activeReg)} onHide={() => setActiveReg(null)} centered className="technoriti-payment-modal">
+      <Modal show={!isProfileLocked && Boolean(activeReg)} onHide={() => setActiveReg(null)} centered className="technoriti-payment-modal">
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Submit UPI UTR • {activeReg?.pass_code}
@@ -1094,7 +1128,11 @@ const Dashboard = () => {
               VPA:{' '}
               {upiConfig.configured ? (
                 <code className="text-purple">{upiConfig.vpa}</code>
-              ) : (
+              ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                 <strong className="text-warning">Pending Institutional Configuration</strong>
               )}{' '}
               • Payable: <strong>₹{activeReg?.computed_total_inr}</strong>
@@ -1123,7 +1161,7 @@ const Dashboard = () => {
 
       {/* Edit Registration Modal */}
       <Modal
-        show={Boolean(editingReg)}
+        show={!isProfileLocked && Boolean(editingReg)}
         onHide={() => !savingEdit && setEditingReg(null)}
         centered
         size="lg"
@@ -1150,7 +1188,11 @@ const Dashboard = () => {
                 >
                   {copiedTarget === `modal-code:${editingReg.pass_code}` ? (
                     <Check size={13} aria-hidden="true" />
-                  ) : (
+                  ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                     <Copy size={13} aria-hidden="true" />
                   )}
                   <span>{copiedTarget === `modal-code:${editingReg.pass_code}` ? 'Copied' : 'Copy Code'}</span>
@@ -1164,7 +1206,11 @@ const Dashboard = () => {
                 >
                   {copiedTarget === `link:${editingReg.pass_code}` ? (
                     <Check size={13} aria-hidden="true" />
-                  ) : (
+                  ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : (
                     <Share2 size={13} aria-hidden="true" />
                   )}
                   <span>{copiedTarget === `link:${editingReg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>

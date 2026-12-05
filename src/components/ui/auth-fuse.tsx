@@ -730,9 +730,18 @@ export function RecoveryRequestForm({
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleReset = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg(null);
     setStatusMsg(null);
     if (!configured || !supabase) {
@@ -749,6 +758,7 @@ export function RecoveryRequestForm({
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: getRedirectUrl(),
       });
+      if (!mountedRef.current) return;
       if (error) {
         const msg = String(error.message || "").toLowerCase();
         if (error.status === 429 || msg.includes("rate limit")) {
@@ -763,9 +773,13 @@ export function RecoveryRequestForm({
       // Non-enumerating confirmation when request succeeded or email was unrecognized
       setStatusMsg("If an account exists for that email, a recovery link has been sent.");
     } catch {
-      setErrorMsg("Could not initiate password recovery.");
+      if (mountedRef.current) {
+        setErrorMsg("Could not initiate password recovery.");
+      }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -1028,6 +1042,7 @@ function AuthFormContainer({
   }, [isSignIn]);
 
   const handleGoogleSignIn = async () => {
+    if (oauthLoading) return;
     setOauthError(null);
     clearAuthError?.();
     if (!configured || !supabase) {
@@ -1043,21 +1058,21 @@ function AuthFormContainer({
           redirectTo: getRedirectUrl(),
         },
       });
-      if (!mountedRef.current) return;
       if (error) {
         try {
           sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
           sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
         } catch (_) { }
+        if (!mountedRef.current) return;
         setOauthError(getSafeAuthErrorMessage(error, "Google sign-in unavailable."));
         setOauthLoading(false);
       }
     } catch {
-      if (!mountedRef.current) return;
       try {
         sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
         sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
       } catch (_) { }
+      if (!mountedRef.current) return;
       setOauthError("Unable to start Google OAuth flow.");
       setOauthLoading(false);
     }
