@@ -111,9 +111,10 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'auto', block: 'start' });
     expect(screen.getByRole('button', { name: /Close Details/i })).toBeInTheDocument();
 
-    // Switching to second row closes first row (only one open at a time)
+    // Switching to second row closes first row (only one open at a time) without stealing focus
     fireEvent.click(secondTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(firstTrigger).not.toHaveFocus();
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
 
     // Close Details button collapses the row and restores focus to trigger
@@ -124,6 +125,7 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     closeBtn.focus();
     fireEvent.click(closeBtn);
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(secondTrigger).not.toHaveAttribute('aria-controls');
     expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
     expect(secondTrigger).toHaveFocus();
 

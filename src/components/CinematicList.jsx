@@ -43,6 +43,7 @@ export function CinematicListItem({
   const panelId = useId();
   const itemRef = useRef(null);
   const triggerRef = useRef(null);
+  const hadInlineFocusRef = useRef(false);
   const wasExpandedRef = useRef(isExpanded);
 
   useEffect(() => {
@@ -61,11 +62,15 @@ export function CinematicListItem({
       });
     } else if (
       justCollapsed &&
+      hadInlineFocusRef.current &&
       !isFaq &&
       typeof document !== "undefined" &&
       document.activeElement === document.body
     ) {
+      hadInlineFocusRef.current = false;
       triggerRef.current?.focus?.();
+    } else if (!isExpanded) {
+      hadInlineFocusRef.current = false;
     }
   }, [isExpanded, hasInlineDetail, isFaq]);
 
@@ -150,7 +155,18 @@ export function CinematicListItem({
 
       {/* Inline Expanded Detail Drawer (Phone Event Mode) */}
       {hasInlineDetail && isExpanded && (
-        <div id={panelId} className="cinematic-inline-detail">
+        <div
+          id={panelId}
+          className="cinematic-inline-detail"
+          onFocusCapture={() => {
+            hadInlineFocusRef.current = true;
+          }}
+          onBlurCapture={(e) => {
+            if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) {
+              hadInlineFocusRef.current = false;
+            }
+          }}
+        >
           {expandedDetail}
         </div>
       )}

@@ -270,7 +270,7 @@ function Events() {
                                             minHeight: inline ? "44px" : undefined,
                                         }}
                                     >
-                                        ✕ Close Details
+                                        <span aria-hidden="true">✕</span> Close Details
                                     </button>
                                 </div>
                                 <div className="selected-event-card-wrap">
