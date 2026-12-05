@@ -2719,7 +2719,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
     unmountClosed();
 
-    // 3. profileLoadError: forms are locked/hidden
+    // 3. profileLoadError: forms are locked/hidden and no backend call is made
+    callSpy.mockClear();
     useAuthSpy.mockReturnValue({
       configured: true,
       loading: false,
@@ -2747,5 +2748,166 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     expect(screen.getByRole('alert')).toHaveTextContent(/Unable to load your profile record/i);
     expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
+    expect(callSpy).not.toHaveBeenCalled();
+  });
+
+  test('Manual sign-out shows no expiry notice; URL hash OAuth errors are shown and cleaned; /signup error return; signInWithOAuth failure cleanup; getSession error', async () => {
+    const origUrl = window.location.pathname + window.location.search + window.location.hash;
+    const origSignIn = AuthContext.POST_AUTH_ORIGIN_KEY;
+    const origRedir = AuthContext.POST_AUTH_REDIRECT_KEY;
+
+    try {
+      // 1. Manual sign-out shows no expiry notice
+      let authCb = null;
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          onAuthStateChange: jest.fn((cb) => {
+            authCb = cb;
+            return { data: { subscription: { unsubscribe: jest.fn() } } };
+          }),
+          getSession: jest.fn().mockResolvedValue({
+            data: { session: { access_token: 'jwt', user: { id: 'u1', email: 'u1@example.com' } } },
+            error: null,
+          }),
+          signOut: jest.fn().mockResolvedValue({ error: null }),
+          mfa: {
+            getAuthenticatorAssuranceLevel: jest.fn().mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
+            listFactors: jest.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
+          },
+        },
+        from: jest.fn(() => ({
+          select: jest.fn(() => ({
+            eq: jest.fn(() => ({
+              maybeSingle: jest.fn().mockResolvedValue({ data: { id: 'u1', role: 'participant', is_active: true }, error: null }),
+            })),
+          })),
+        })),
+      });
+
+      function ManualSignOutProbe() {
+        const { authError, signOut, loading } = AuthContext.useAuth();
+        return (
+          <div>
+            <span>{loading ? 'loading' : 'ready'}</span>
+            {authError && <div role="alert">{authError}</div>}
+            <button type="button" onClick={() => signOut()}>Manual Sign Out</button>
+          </div>
+        );
+      }
+
+      const { unmount: u1 } = render(
+        <MemoryRouter>
+          <AuthContext.AuthProvider>
+            <ManualSignOutProbe />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await screen.findByText('ready');
+      fireEvent.click(screen.getByRole('button', { name: /Manual Sign Out/i }));
+      await waitFor(() => expect(authCb).toBeTruthy());
+      authCb('SIGNED_OUT', null);
+      await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
+      u1();
+
+      // 2. OAuth errors in URL hash are shown and URL hash is cleaned
+      window.history.replaceState({}, '', '/#error=access_denied&error_description=User%20cancelled');
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        },
+      });
+      const { unmount: u2 } = render(
+        <MemoryRouter initialEntries={['/']}>
+          <AuthContext.AuthProvider>
+            <ManualSignOutProbe />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => {
+        expect(screen.getByRole('alert')).toHaveTextContent(/Sign-in was cancelled\. Please try again\./i);
+      });
+      await waitFor(() => expect(window.location.hash).toBe('#/'));
+      u2();
+
+      // 3. /signup error return under StrictMode
+      sessionStorage.setItem(origSignIn, '/signup');
+      window.history.replaceState({}, '', '/?error=server_error');
+      const { unmount: u3 } = render(
+        <React.StrictMode>
+          <MemoryRouter initialEntries={['/']}>
+            <AuthContext.AuthProvider>
+              <Routes>
+                <Route path="/signup" element={<div>Signup Route</div>} />
+                <Route path="/signin" element={<div>Signin Route</div>} />
+                <Route path="/" element={<div>Root</div>} />
+              </Routes>
+            </AuthContext.AuthProvider>
+          </MemoryRouter>
+        </React.StrictMode>,
+      );
+      await screen.findByText('Signup Route');
+      u3();
+
+      // 4. getSession error finishes loading and surfaces restore error
+      window.history.replaceState({}, '', '/');
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: { message: 'Session check failed' } }),
+        },
+      });
+      const { unmount: u4 } = render(
+        <MemoryRouter>
+          <AuthContext.AuthProvider>
+            <ManualSignOutProbe />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await screen.findByText('ready');
+      expect(screen.getByRole('alert')).toHaveTextContent(/Unable to restore your session\. Please sign in again\./i);
+      u4();
+
+      // 5. signInWithOAuth failure cleans up POST_AUTH_ORIGIN_KEY & POST_AUTH_REDIRECT_KEY
+      const signInWithOAuth = jest.fn().mockResolvedValue({ data: {}, error: { message: 'OAuth start failed' } });
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          signInWithOAuth,
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        },
+      });
+      jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+        configured: true,
+        loading: false,
+        session: null,
+        user: null,
+        profile: null,
+        profileLoadError: false,
+        mfaLoadError: false,
+        authError: null,
+        isPasswordRecovery: false,
+        aal: { currentLevel: null, nextLevel: null },
+        mfaFactors: [],
+        needsMfaChallenge: false,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshProfile: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: jest.fn(),
+      });
+      render(
+        <MemoryRouter initialEntries={['/signin']}>
+          <Routes>
+            <Route path="/signin" element={<Auth />} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+      await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+      await waitFor(() => expect(sessionStorage.getItem(origSignIn)).toBeNull());
+      expect(sessionStorage.getItem(origRedir)).toBeNull();
+    } finally {
+      window.history.replaceState({}, '', origUrl || '/');
+    }
   });
 });
