@@ -98,7 +98,7 @@ describe('RPC contract across Edge Functions, frontend, and SQL migrations', () 
     );
     expect(mig023).toMatch(/AND\s+status\s+IN\s*\(\s*'PENDING_VERIFICATION'\s*,\s*'VERIFIED'\s*\)/i);
     expect(mig023).toMatch(/SET\s+pending_screenshot_path\s*=\s*v_clean_shot/i);
-    expect(mig023).toMatch(/REVOKE\s+ALL\s+ON\s+TABLE\s+public\.payment_settings\s+FROM\s+anon,\s*authenticated/i);
+    expect(mig023).toMatch(/REVOKE\s+ALL\s+ON\s+TABLE\s+public\.payment_settings\s+FROM\s+(?:PUBLIC,\s*)?anon,\s*authenticated/i);
     expect(mig023).toMatch(/GRANT\s+SELECT\s+ON\s+TABLE\s+public\.payment_settings\s+TO\s+authenticated/i);
   });
 });
