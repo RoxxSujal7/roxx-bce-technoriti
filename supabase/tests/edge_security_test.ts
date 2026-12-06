@@ -1674,41 +1674,57 @@ Deno.test("create-registration, join-registration, submit-utr, and update-regist
   }
 });
 
-Deno.test("submit-utr attach_screenshot maps SQLSTATE 22023 to HTTP 400 VALIDATION_ERROR", async () => {
+Deno.test("submit-utr attach_screenshot forwards RPC params and maps SQLSTATE 22023/42501/P0002 to 400/403/404", async () => {
   const prevEnv = Deno.env.get("REGISTRATION_OPEN");
   try {
     Deno.env.set("REGISTRATION_OPEN", "true");
+    let capturedParams: Record<string, unknown> | null = null;
+    let nextError: { code?: string; message: string } = {
+      code: "22023",
+      message: "Verified payment screenshots cannot be modified",
+    };
+
     const handler = makeSubmitUtrHandler(
       {
         authLookup,
         rateLimiter: allowLimiter,
         submitUtrRpc: async () => ({ data: null, error: null }),
-        attachScreenshotRpc: async () => ({
-          data: null,
-          error: {
-            code: "22023",
-            message: "Verified payment screenshots cannot be modified",
-          },
-        }),
+        attachScreenshotRpc: async (params) => {
+          capturedParams = params;
+          return { data: null, error: nextError };
+        },
         sendEmail: async () => ({ sent: false, status: "SKIPPED_UNCONFIGURED" }),
       },
       ["http://localhost:3000"],
     );
 
-    const res = await handler(
-      makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
-        action: "attach_screenshot",
-        target_type: "registration",
-        target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-        screenshot_path:
-          "11111111-1111-4111-8111-111111111111/reg/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/proof.webp",
-      }),
-    );
+    const payload = {
+      action: "attach_screenshot",
+      target_type: "registration",
+      target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      screenshot_path:
+        "11111111-1111-4111-8111-111111111111/reg/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/proof.webp",
+    };
 
-    assertEquals(res.status, 400);
-    const json = await res.json();
-    assertEquals(json.error.code, "VALIDATION_ERROR");
-    assertEquals(json.error.message, "Verified payment screenshots cannot be modified");
+    const res400 = await handler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", payload));
+    assertEquals(res400.status, 400);
+    const json400 = await res400.json();
+    assertEquals(json400.error.code, "VALIDATION_ERROR");
+    assertEquals(json400.error.message, "Verified payment screenshots cannot be modified");
+    assertEquals(capturedParams, {
+      p_user_id: "11111111-1111-4111-8111-111111111111",
+      p_target_type: "registration",
+      p_target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      p_screenshot_path: payload.screenshot_path,
+    });
+
+    nextError = { code: "42501", message: "Forbidden" };
+    const res403 = await handler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", payload));
+    assertEquals(res403.status, 403);
+
+    nextError = { code: "P0002", message: "Not found" };
+    const res404 = await handler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", payload));
+    assertEquals(res404.status, 404);
   } finally {
     if (prevEnv === undefined) {
       Deno.env.delete("REGISTRATION_OPEN");

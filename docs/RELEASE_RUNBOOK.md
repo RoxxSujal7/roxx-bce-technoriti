@@ -18,16 +18,19 @@ Verify all prior migrations `001`–`018` are applied, then apply `019`–`023` 
 
 ## 2. Supabase Edge Functions to Deploy
 
-Deploy all 8 registration/payment/admin edge functions (with `--no-verify-jwt` only if the function enforces JWT verification internally via `_shared/auth.ts`, matching project `config.toml`):
+Deploy all 11 registration, payment, coordinator, and admin edge functions (matching `supabase/config.toml` JWT settings):
 
 1. `create-registration`
-2. `submit-utr`
-3. `join-registration`
-4. `update-registration`
-5. `get-my-registrations`
-6. `get-admin-registrations`
+2. `get-admin-registrations`
+3. `get-coordinator-registrations`
+4. `get-my-registrations`
+5. `join-registration`
+6. `manage-admins`
 7. `manage-competitions`
-8. `verify-payment`
+8. `manage-documents`
+9. `submit-utr`
+10. `update-registration`
+11. `verify-payment`
 
 ---
 
@@ -35,10 +38,9 @@ Deploy all 8 registration/payment/admin edge functions (with `--no-verify-jwt` o
 
 Configure via `supabase secrets set` or **Supabase Dashboard → Edge Functions → Secrets**:
 
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `ALLOWED_ORIGINS` (comma-separated production origins, e.g., primary domain + Vercel preview/prod origin if applicable)
+- `ALLOWED_ORIGINS` (comma-separated trusted production origins)
 - `REGISTRATION_OPEN` — **Leave unset** (or `"false"`) until launch; edge functions fail closed (`403 REGISTRATION_CLOSED`) unless `REGISTRATION_OPEN === "true"`.
+- `ENFORCE_PRIVILEGED_MFA` — Set to `"true"` **only after** the `super_admin` has enrolled MFA (see Section 6 below).
 - Optional payment/email secrets (if used): `UPI_VPA`, `UPI_PAYEE_NAME`, `RESEND_API_KEY`, `EMAIL_FROM`
 
 ---
@@ -57,18 +59,21 @@ Configure in **Vercel Project → Settings → Environment Variables** (never pu
 ## 5. Google OAuth & Supabase Auth Redirect URLs
 
 1. **Google Cloud Console → OAuth 2.0 Client:**
-   - Authorized JavaScript origins: production site origin (`https://<domain>`) and `http://localhost:3000` (local dev only if needed).
+   - Authorized JavaScript origins: production site origin (`https://<domain>`).
    - Authorized redirect URIs: Supabase Auth callback URI (`https://<PROJECT_REF>.supabase.co/auth/v1/callback`).
 2. **Supabase Dashboard → Authentication → URL Configuration:**
    - **Site URL:** production frontend URL (`https://<domain>`).
-   - **Redirect URLs:** allowlist production `/#/auth/callback` (and `https://<domain>/**` if wildcarded) plus `http://localhost:3000/**` for local testing if needed.
+   - **Redirect URLs:** allowlist the exact production origin (`https://<domain>/`).
 
 ---
 
-## 6. Institutional Bank Details Entry
+## 6. Strict Admin MFA Cutover & Institutional Bank Details Entry
 
-1. Sign in as an active `super_admin` (with MFA enabled).
-2. Open **Admin Dashboard → Payment Settings**.
+> **WARNING:** Enabling strict MFA (`ENFORCE_PRIVILEGED_MFA` or `supabase/scripts/enable_strict_mfa.sql`) **before** the `super_admin` (and any active `admin`/`coordinator` staff) has enrolled TOTP MFA will **lock admins out** of privileged RPCs and admin endpoints.
+
+1. Sign in as the initial `super_admin` and enroll TOTP MFA in the Admin Portal.
+2. **Only after** `super_admin` MFA enrollment is verified, run `supabase/scripts/enable_strict_mfa.sql` in the SQL Editor and set Edge Function secret `ENFORCE_PRIVILEGED_MFA="true"`.
+3. Open **Admin Dashboard → Payment Settings**.
 3. Enter **Bank Name**, **Account Number** (6–24 digits), and **IFSC Code** (11-character format) and save (`admin_update_payment_settings_tx`).
 4. Confirm the bank details render for an authenticated participant in the Dashboard payment section.
 

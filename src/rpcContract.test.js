@@ -84,4 +84,21 @@ describe('RPC contract across Edge Functions, frontend, and SQL migrations', () 
 
     expect(missingDefinitions).toEqual([]);
   });
+
+  test('migration 023 attach_payment_screenshot_tx stages REJECTED registrations in pending_screenshot_path and preserves REJECTED payments', () => {
+    const repoRoot = path.resolve(__dirname, '..');
+    const mig023 = fs.readFileSync(
+      path.join(
+        repoRoot,
+        'supabase',
+        'migrations',
+        '20261207000023_harden_screenshot_tx_and_payment_settings_grants.sql',
+      ),
+      'utf8',
+    );
+    expect(mig023).toMatch(/AND\s+status\s+IN\s*\(\s*'PENDING_VERIFICATION'\s*,\s*'VERIFIED'\s*\)/i);
+    expect(mig023).toMatch(/SET\s+pending_screenshot_path\s*=\s*v_clean_shot/i);
+    expect(mig023).toMatch(/REVOKE\s+ALL\s+ON\s+TABLE\s+public\.payment_settings\s+FROM\s+anon,\s*authenticated/i);
+    expect(mig023).toMatch(/GRANT\s+SELECT\s+ON\s+TABLE\s+public\.payment_settings\s+TO\s+authenticated/i);
+  });
 });
