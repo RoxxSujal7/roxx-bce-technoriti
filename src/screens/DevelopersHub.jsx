@@ -50,17 +50,16 @@ const DevelopersHub = () => {
                         ) : (
                           <div className="dev-choice-photo-placeholder" aria-label={`${dev.name} portrait placeholder`}>
                             <span className="dev-choice-initials">{dev.initials}</span>
-                            <UserRound size={14} className="dev-choice-placeholder-icon" aria-hidden="true" />
+                            <UserRound size={20} className="dev-choice-placeholder-icon" aria-hidden="true" />
                           </div>
                         )}
                       </div>
                       <div className="dev-choice-heading-wrap">
                         <h2 className="dev-choice-name">{dev.name}</h2>
                         <div className="dev-choice-bracket-role">{dev.bracketRole}</div>
+                        <p className="dev-choice-summary">{dev.summary}</p>
                       </div>
                     </div>
-
-                    <p className="dev-choice-summary">{dev.summary}</p>
                   </div>
 
                   <div className="dev-choice-body">
