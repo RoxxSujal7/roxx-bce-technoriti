@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Check, Copy, Pencil, Plus, Share2, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Pencil, Plus, Share2, Trophy, Users, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
@@ -36,6 +36,18 @@ const STATUS_BADGE = {
   REJECTED: 'danger',
 };
 
+const STAY_LABELS = {
+  none: 'No Stay',
+  lodging: 'Lodging Only',
+  mess: 'Mess Only',
+  both: 'Stay + Mess',
+};
+
+function formatStayLabel(accommodationId) {
+  if (!accommodationId) return 'No Stay';
+  return STAY_LABELS[String(accommodationId).toLowerCase()] || String(accommodationId);
+}
+
 function sortPaymentsNewestFirst(payments) {
   if (!Array.isArray(payments)) return [];
   return [...payments].sort(
@@ -63,10 +75,16 @@ const Dashboard = () => {
     return raw.trim().toUpperCase();
   }, [location.search]);
 
+  const editRouteId = useMemo(() => {
+    const match = String(location.pathname || '').match(/^\/dashboard\/edit\/([^/]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }, [location.pathname]);
+  const isEditPage = Boolean(editRouteId);
+
   const [registrations, setRegistrations] = useState([]);
   const [joinedRegistrations, setJoinedRegistrations] = useState([]);
   const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
-  const [userTeamCount, setUserTeamCount] = useState(0);
+  const [hasPaidFirstPass, setHasPaidFirstPass] = useState(Boolean(profile?.has_paid_first_pass));
   const [upiConfig, setUpiConfig] = useState({
     configured: false,
     vpa: '',
@@ -201,6 +219,9 @@ const Dashboard = () => {
         branch: profile.branch || '',
       });
       setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
+      if (typeof profile.has_paid_first_pass === 'boolean') {
+        setHasPaidFirstPass(profile.has_paid_first_pass);
+      }
     }
   }, [profile]);
 
@@ -222,12 +243,16 @@ const Dashboard = () => {
           repeat_team_fee_inr: Number(res.pricing_settings.repeat_team_fee_inr ?? 100),
         });
       }
-      setUserTeamCount(
-        typeof res.user_team_count === 'number'
-          ? res.user_team_count
-          : (Array.isArray(res.registrations) ? res.registrations.length : 0) +
-            (Array.isArray(res.joined_registrations) ? res.joined_registrations.length : 0),
-      );
+      const verifiedFallback =
+        (Array.isArray(res.registrations) && res.registrations.some((r) => r.status === 'VERIFIED')) ||
+        (Array.isArray(res.joined_registrations) && res.joined_registrations.some((r) => r.member_payment_status === 'VERIFIED'));
+      const resolvedPaid =
+        typeof res.has_paid_first_pass === 'boolean'
+          ? res.has_paid_first_pass
+          : typeof res.profile?.has_paid_first_pass === 'boolean'
+            ? res.profile.has_paid_first_pass
+            : Boolean(verifiedFallback || profile?.has_paid_first_pass);
+      setHasPaidFirstPass(resolvedPaid);
       setUpiConfig({
         configured: Boolean(res.upi_config?.configured && res.upi_config?.vpa),
         vpa: res.upi_config?.vpa || '',
@@ -241,7 +266,7 @@ const Dashboard = () => {
         setLoadingData(false);
       }
     }
-  }, [configured, userId, authLoading, profileLoadError, isProfileActive]);
+  }, [configured, userId, authLoading, profileLoadError, isProfileActive, profile?.has_paid_first_pass]);
 
   useEffect(() => {
     loadDashboard();
@@ -519,13 +544,14 @@ const Dashboard = () => {
 
   const editPreviewTotal = useMemo(() => {
     const members = Math.min(Math.max(Number(editForm.team_size) || 1, editTeamRange.min), editTeamRange.max);
-    const passFee = userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr;
+    const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
     const additionalCost = editForm.additional_arena_ids.length * pricingSettings.repeat_team_fee_inr;
     const accomCost = (accomRates[editForm.accommodation_id] ?? 0) * members;
     return passFee + additionalCost + accomCost;
-  }, [userTeamCount, pricingSettings, editForm, editTeamRange, accomRates]);
+  }, [hasPaidFirstPass, pricingSettings, editForm, editTeamRange, accomRates]);
 
-  const openEditModal = (reg) => {
+  const hydrateEditForm = useCallback((reg) => {
+    if (!reg) return;
     const additionalIds = Array.isArray(reg.arenas)
       ? reg.arenas.filter((a) => !a.is_primary && a.competition_id).map((a) => a.competition_id)
       : [];
@@ -549,8 +575,26 @@ const Dashboard = () => {
     setEditAdditionalSelection('');
     setEditError('');
     setEditTeamNameCheck({ status: 'idle', conflicts: [] });
-    setDashboardNotice('');
     setEditingReg(reg);
+  }, [catalog, profileForm.branch, profileForm.full_name, profileForm.phone, profileForm.roll_number]);
+
+  useEffect(() => {
+    if (!editRouteId) {
+      if (editingReg) setEditingReg(null);
+      return;
+    }
+    const matched = registrations.find(
+      (r) => String(r.id) === editRouteId || String(r.pass_code) === editRouteId,
+    );
+    if (matched && editingReg?.id !== matched.id) {
+      hydrateEditForm(matched);
+    }
+  }, [editRouteId, registrations, editingReg, hydrateEditForm]);
+
+  const openEditPage = (reg) => {
+    setDashboardNotice('');
+    hydrateEditForm(reg);
+    navigate(`/dashboard/edit/${encodeURIComponent(reg.id)}`);
   };
 
   const handleSaveEdit = async (e) => {
@@ -601,6 +645,7 @@ const Dashboard = () => {
       const savedPass = editingReg.pass_code;
       setEditingReg(null);
       setDashboardNotice(`Registration ${savedPass} updated successfully.`);
+      navigate('/dashboard');
       await Promise.all([loadDashboard(), refreshProfile()]);
     } catch (err) {
       if (mountedRef.current) {
@@ -622,18 +667,31 @@ const Dashboard = () => {
   );
   const registrationOpen = isRegistrationOpen();
 
+  const editTargetReg = editingReg || (
+    editRouteId
+      ? registrations.find((r) => String(r.id) === editRouteId || String(r.pass_code) === editRouteId) || null
+      : null
+  );
+  const canEditTargetReg = Boolean(
+    editTargetReg && (editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'REJECTED'),
+  );
+
   return (
     <div className="register-page-wrapper">
       <TitleJumbotron
-        bigHeader="Delegate"
-        bigHeaderCaps="Dashboard"
-        subtitle="Event passes, payment verification & profile"
+        bigHeader={isEditPage ? 'Edit' : 'Delegate'}
+        bigHeaderCaps={isEditPage ? 'Registration' : 'Dashboard'}
+        subtitle={
+          isEditPage
+            ? 'Update your team, competition arenas & participant details'
+            : 'Event passes, payment verification & profile'
+        }
       />
 
       <ThemedGravityStars count={180}>
-      <Container className="py-5">
+      <Container className="py-4 py-sm-5 px-3 px-sm-4">
         {!configured ? (
-          <Card className="registration-card p-4 rounded-4 text-center">
+          <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
             <h4 className="text-white">Service Temporarily Unavailable</h4>
             <p className="text-white-50 small mb-0">
               Account services are currently offline. Please try again shortly.
@@ -643,18 +701,439 @@ const Dashboard = () => {
           <Card className="registration-card p-4 rounded-4 text-center">
             <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
           </Card>
+        ) : isEditPage && registrationOpen && !isProfileLocked ? (
+          <Row className="justify-content-center">
+            <Col lg={9} xl={8}>
+              <div className="mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline-light"
+                  className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                  disabled={savingEdit}
+                  onClick={() => navigate('/dashboard')}
+                >
+                  <ArrowLeft size={15} aria-hidden="true" />
+                  <span>Back to Dashboard</span>
+                </Button>
+                {editTargetReg && (
+                  <div className="d-flex align-items-center flex-wrap gap-2">
+                    <span className="badge bg-purple-glow font-monospace">{editTargetReg.pass_code}</span>
+                    <Badge
+                      bg={STATUS_BADGE[editTargetReg.status] || 'secondary'}
+                      className={
+                        editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'PENDING_VERIFICATION'
+                          ? 'text-dark fw-semibold'
+                          : ''
+                      }
+                    >
+                      {(editTargetReg.status || 'UNKNOWN').replace(/_/g, ' ')}
+                    </Badge>
+                  </div>
+                )}
+              </div>
+
+              {loadingData && !editTargetReg ? (
+                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                  <p className="text-white-75 mb-0">Loading registration details...</p>
+                </Card>
+              ) : !editTargetReg ? (
+                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                  <h4 className="text-white fw-bold mb-2">Registration Not Found</h4>
+                  <p className="text-white-50 small mb-4">
+                    This registration could not be found under your account.
+                  </p>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="purple"
+                      className="rounded-pill px-4"
+                      onClick={() => navigate('/dashboard')}
+                    >
+                      Return to Dashboard
+                    </Button>
+                  </div>
+                </Card>
+              ) : !canEditTargetReg ? (
+                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                  <h4 className="text-white fw-bold mb-2">Editing Locked</h4>
+                  <p className="text-white-50 small mb-4">
+                    Registrations that are already verified or pending bank verification cannot be edited online.
+                  </p>
+                  <div>
+                    <Button
+                      type="button"
+                      variant="purple"
+                      className="rounded-pill px-4"
+                      onClick={() => navigate('/dashboard')}
+                    >
+                      Back to Dashboard
+                    </Button>
+                  </div>
+                </Card>
+              ) : (
+                <Card className="registration-card p-3 p-sm-4 p-md-5 rounded-4">
+                  <div className="mb-4">
+                    <h2 className="register-form-title text-white fw-bold mb-1">
+                      Edit Registration
+                    </h2>
+                    <p className="text-white-50 small mb-0">
+                      Team <span className="text-white fw-semibold">{editForm.team_name || editTargetReg.team_name || editTargetReg.pass_code}</span> · Changes update your payable fee automatically.
+                    </p>
+                  </div>
+
+                  {/* Team Invite Bar */}
+                  <div className="edit-section-card p-3 mb-4 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
+                    <div className="small text-white-75">
+                      Invite teammates with code{' '}
+                      <code className="text-purple fw-bold">{editTargetReg.pass_code}</code>
+                    </div>
+                    <div className="d-flex align-items-center gap-2 flex-wrap">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline-light"
+                        className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                        onClick={() => handleCopyText(editTargetReg.pass_code, `edit-code:${editTargetReg.pass_code}`)}
+                      >
+                        {copiedTarget === `edit-code:${editTargetReg.pass_code}` ? (
+                          <Check size={13} aria-hidden="true" />
+                        ) : (
+                          <Copy size={13} aria-hidden="true" />
+                        )}
+                        <span>{copiedTarget === `edit-code:${editTargetReg.pass_code}` ? 'Copied' : 'Copy Code'}</span>
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline-light"
+                        className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                        onClick={() => handleShareInvite(editTargetReg)}
+                      >
+                        {copiedTarget === `link:${editTargetReg.pass_code}` ? (
+                          <Check size={13} aria-hidden="true" />
+                        ) : (
+                          <Share2 size={13} aria-hidden="true" />
+                        )}
+                        <span>{copiedTarget === `link:${editTargetReg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {editError && <div role="alert" className="alert alert-danger small mb-4">{editError}</div>}
+
+                  <Form id="edit-registration-form" onSubmit={handleSaveEdit}>
+                    {/* Section 1: Team & Event Selection */}
+                    <div className="edit-section-card p-3 p-sm-4 mb-4">
+                      <div className="edit-section-heading mb-3">Team &amp; Event Details</div>
+                      <Row className="gy-3">
+                        <Col xs={12}>
+                          <Form.Group controlId="edit-reg-team-name">
+                            <Form.Label className="register-field-label text-white">Team Name *</Form.Label>
+                            <Form.Control
+                              className="dark-input"
+                              required
+                              minLength={2}
+                              maxLength={80}
+                              placeholder="Enter a unique team name for your selected event(s)"
+                              value={editForm.team_name}
+                              onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
+                            />
+                            <div className="mt-1 small" aria-live="polite">
+                              {editTeamNameCheck.status === 'checking' && (
+                                <span className="text-white-50">Checking team name availability...</span>
+                              )}
+                              {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
+                                <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
+                              )}
+                              {editTeamNameCheck.status === 'taken' && (
+                                <span className="text-danger fw-semibold" role="alert">
+                                  ✕ Not Available — already taken in{' '}
+                                  {editTeamNameCheck.conflicts
+                                    .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                                    .join(', ') || 'your selected event'}.
+                                </span>
+                              )}
+                            </div>
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={8}>
+                          <Form.Group controlId="edit-reg-primary">
+                            <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
+                            <Form.Select
+                              className="dark-input"
+                              value={editForm.primary_arena_id}
+                              onChange={(e) => {
+                                const nextId = e.target.value;
+                                const nextComp = catalog.find((c) => c.id === nextId);
+                                const range = parseTeamRange(nextComp);
+                                setEditForm((p) => ({
+                                  ...p,
+                                  primary_arena_id: nextId,
+                                  team_size: Math.min(Math.max(Number(p.team_size) || range.min, range.min), range.max),
+                                  additional_arena_ids: p.additional_arena_ids.filter((id) => id !== nextId),
+                                }));
+                              }}
+                            >
+                              {groupCompetitionsByCategory(catalog).map((group) => (
+                                <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
+                                  {group.items.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.title} ({c.team_size})
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </Form.Select>
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={4}>
+                          <Form.Group controlId="edit-reg-team-size">
+                            <Form.Label className="register-field-label text-white">Team Size *</Form.Label>
+                            <Form.Select
+                              className="dark-input"
+                              value={String(editForm.team_size)}
+                              onChange={(e) => setEditForm((p) => ({ ...p, team_size: Number(e.target.value) }))}
+                            >
+                              {editTeamOptions.map((n) => (
+                                <option key={n} value={String(n)}>
+                                  {n === 1 ? '1 (Solo)' : `${n} Members`}
+                                </option>
+                              ))}
+                            </Form.Select>
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12}>
+                          <Form.Label htmlFor="edit-reg-additional" className="register-field-label text-white">
+                            Additional Competitions <span className="register-label-hint">(Optional)</span>
+                          </Form.Label>
+                          <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
+                            <Form.Select
+                              id="edit-reg-additional"
+                              className="dark-input flex-grow-1 min-w-0"
+                              value={editAdditionalSelection}
+                              onChange={(e) => setEditAdditionalSelection(e.target.value)}
+                            >
+                              <option value="">Add another competition...</option>
+                              {groupCompetitionsByCategory(
+                                catalog.filter((c) => c.id !== editForm.primary_arena_id && !editForm.additional_arena_ids.includes(c.id))
+                              ).map((group) => (
+                                <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
+                                  {group.items.map((c) => (
+                                    <option key={c.id} value={c.id}>
+                                      {c.title} (+₹{pricingSettings.repeat_team_fee_inr})
+                                    </option>
+                                  ))}
+                                </optgroup>
+                              ))}
+                            </Form.Select>
+                            <Button
+                              type="button"
+                              variant="purple"
+                              disabled={!editAdditionalSelection}
+                              className="btn-mobile-full d-inline-flex align-items-center justify-content-center gap-1 px-4 flex-shrink-0"
+                              onClick={() => {
+                                if (!editAdditionalSelection) return;
+                                setEditForm((p) => ({
+                                  ...p,
+                                  additional_arena_ids: [...p.additional_arena_ids, editAdditionalSelection],
+                                }));
+                                setEditAdditionalSelection('');
+                              }}
+                            >
+                              <Plus size={15} aria-hidden="true" />
+                              <span>Add</span>
+                            </Button>
+                          </div>
+                          {editForm.additional_arena_ids.length > 0 && (
+                            <div className="mt-3 d-flex gap-2 flex-wrap">
+                              {editForm.additional_arena_ids.map((aId) => {
+                                const comp = catalog.find((c) => c.id === aId);
+                                return (
+                                  <Badge key={aId} bg="secondary" className="register-arena-chip px-3 py-2 d-inline-flex align-items-center gap-2">
+                                    <span>{comp?.title || aId} (+₹{pricingSettings.repeat_team_fee_inr})</span>
+                                    <button
+                                      type="button"
+                                      aria-label={`Remove ${comp?.title || aId}`}
+                                      className="bg-transparent border-0 text-white p-0 lh-1 d-inline-flex align-items-center"
+                                      onClick={() =>
+                                        setEditForm((p) => ({
+                                          ...p,
+                                          additional_arena_ids: p.additional_arena_ids.filter((id) => id !== aId),
+                                        }))
+                                      }
+                                    >
+                                      <X size={13} aria-hidden="true" />
+                                    </button>
+                                  </Badge>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </Col>
+                        <Col xs={12}>
+                          <Form.Group controlId="edit-reg-accom">
+                            <Form.Label className="register-field-label text-white">Campus Stay &amp; Dining *</Form.Label>
+                            <Form.Select
+                              className="dark-input"
+                              value={editForm.accommodation_id}
+                              onChange={(e) => setEditForm((p) => ({ ...p, accommodation_id: e.target.value }))}
+                            >
+                              <option value="none">No Stay (₹{accomRates.none})</option>
+                              <option value="lodging">Lodging Only (₹{accomRates.lodging} / member)</option>
+                              <option value="mess">Mess Only (₹{accomRates.mess} / member)</option>
+                              <option value="both">Stay + Mess Combo (₹{accomRates.both} / member)</option>
+                            </Form.Select>
+                          </Form.Group>
+                        </Col>
+                      </Row>
+                    </div>
+
+                    {/* Section 2: Participant Details */}
+                    <div className="edit-section-card p-3 p-sm-4 mb-4">
+                      <div className="edit-section-heading mb-3">Participant Details</div>
+                      <Row className="gy-3">
+                        <Col xs={12} md={6}>
+                          <Form.Group controlId="edit-reg-name">
+                            <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
+                            <Form.Control
+                              required
+                              minLength={2}
+                              maxLength={120}
+                              className="dark-input"
+                              value={editForm.full_name}
+                              onChange={(e) => setEditForm((p) => ({ ...p, full_name: e.target.value }))}
+                            />
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={6}>
+                          <Form.Group controlId="edit-reg-roll">
+                            <Form.Label className="register-field-label text-white">Registration Number *</Form.Label>
+                            <Form.Control
+                              required
+                              minLength={2}
+                              maxLength={40}
+                              className="dark-input"
+                              value={editForm.roll_number}
+                              onChange={(e) => setEditForm((p) => ({ ...p, roll_number: e.target.value }))}
+                            />
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={6}>
+                          <Form.Group controlId="edit-reg-phone">
+                            <Form.Label className="register-field-label text-white">Mobile Number (10 digits) *</Form.Label>
+                            <Form.Control
+                              required
+                              type="tel"
+                              inputMode="numeric"
+                              pattern="\d{10}"
+                              maxLength={10}
+                              className="dark-input"
+                              value={editForm.phone}
+                              onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                            />
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={6}>
+                          <Form.Group controlId="edit-reg-branch">
+                            <Form.Label className="register-field-label text-white">Branch &amp; Department *</Form.Label>
+                            <Form.Control
+                              required
+                              minLength={2}
+                              maxLength={120}
+                              className="dark-input"
+                              value={editForm.branch}
+                              onChange={(e) => setEditForm((p) => ({ ...p, branch: e.target.value }))}
+                            />
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12}>
+                          <Form.Group controlId="edit-reg-college">
+                            <Form.Label className="register-field-label text-white">College / University Name *</Form.Label>
+                            <Form.Select
+                              aria-label="College / University Name *"
+                              className="dark-input"
+                              required
+                              value={isEditOtherCollege ? OTHER_COLLEGE : editForm.college}
+                              onChange={(e) => {
+                                const other = e.target.value === OTHER_COLLEGE;
+                                setIsEditOtherCollege(other);
+                                setEditForm((p) => ({ ...p, college: other ? '' : e.target.value }));
+                              }}
+                            >
+                              <option value="" disabled>Select college</option>
+                              {biharEngineeringColleges.map((name) => (
+                                <option key={name} value={name}>{name}</option>
+                              ))}
+                              <option value={OTHER_COLLEGE}>Other (enter manually)</option>
+                            </Form.Select>
+                            {isEditOtherCollege && (
+                              <Form.Control
+                                className="dark-input mt-2"
+                                required
+                                minLength={2}
+                                maxLength={160}
+                                placeholder="Enter college name"
+                                value={editForm.college}
+                                onChange={(e) => setEditForm((p) => ({ ...p, college: e.target.value }))}
+                              />
+                            )}
+                          </Form.Group>
+                        </Col>
+                      </Row>
+                    </div>
+
+                    {/* Footer Summary & Actions */}
+                    <div className="fee-summary-strip p-3 p-sm-4 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3">
+                      <div>
+                        <div className="text-white-50 small">Updated Payable Total</div>
+                        <div className="fs-3 fw-bold text-purple lh-sm mt-1">₹{editPreviewTotal}</div>
+                      </div>
+                      <div className="d-flex flex-column-reverse flex-sm-row align-items-stretch align-items-sm-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline-light"
+                          className="btn-mobile-full rounded-pill px-4"
+                          disabled={savingEdit}
+                          onClick={() => navigate('/dashboard')}
+                        >
+                          Cancel
+                        </Button>
+                        <Button
+                          type="submit"
+                          form="edit-registration-form"
+                          variant="purple"
+                          className="btn-mobile-full rounded-pill px-4"
+                          disabled={savingEdit || editTeamNameCheck.status === 'taken' || editTeamNameCheck.status === 'checking'}
+                        >
+                          {savingEdit ? 'Saving...' : 'Save Changes'}
+                        </Button>
+                      </div>
+                    </div>
+                  </Form>
+                </Card>
+              )}
+            </Col>
+          </Row>
         ) : (
           <Row className="gy-4">
             {/* Profile Column */}
             <Col lg={4}>
-              <Card className="registration-card p-4 rounded-4">
+              <Card className="registration-card p-3 p-sm-4 rounded-4">
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h5 className="text-white fw-bold mb-0">Account Profile</h5>
                   <Badge bg="secondary" className="text-uppercase">
                     {profile?.role || 'participant'}
                   </Badge>
                 </div>
-                <p className="text-white-50 small mb-3">{profile?.email || session?.user?.email}</p>
+                <p className="text-white-50 small mb-2">{profile?.email || session?.user?.email}</p>
+                <div className="mb-3">
+                  <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
+                    {hasPaidFirstPass
+                      ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
+                      : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
+                  </Badge>
+                </div>
 
                 {profileLoadError && (
                   <div role="alert" className="alert alert-danger py-2 px-3 small">
@@ -765,7 +1244,7 @@ const Dashboard = () => {
 
             {/* Registrations Column */}
             <Col lg={8}>
-              <Card className="registration-card p-4 rounded-4">
+              <Card className="registration-card p-3 p-sm-4 rounded-4">
                 <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                   <div>
                     <h4 className="text-white fw-bold mb-1">My Registrations &amp; Passes</h4>
@@ -804,21 +1283,24 @@ const Dashboard = () => {
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
                         {isRegistrationOpen() ? (
                           <>
-                            Join pass fee: ₹{userTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr}
-                            {' '}(1st pass ₹{pricingSettings.first_team_fee_inr} · after paying ₹{pricingSettings.first_team_fee_inr}: ₹{pricingSettings.repeat_team_fee_inr})
+                            Join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
+                            {' '}
+                            {hasPaidFirstPass
+                              ? `(First pass verified ✓ · ₹${pricingSettings.repeat_team_fee_inr} repeat rate unlocked)`
+                              : `(1st pass ₹${pricingSettings.first_team_fee_inr} · once verified, next teams are ₹${pricingSettings.repeat_team_fee_inr})`}
                           </>
                         ) : (
                           'Registrations open soon. Team join and payment are currently paused.'
                         )}
                       </div>
                     </div>
-                    <div className="d-flex align-items-center gap-2 flex-grow-1 justify-content-end" style={{ maxWidth: '400px' }}>
+                    <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 flex-grow-1 justify-content-end w-100" style={{ maxWidth: '420px' }}>
                       <Form.Control
                         size="sm"
                         aria-label="Team invite code"
                         placeholder="Enter team code (e.g. TR27-...)"
-                        className="dark-input"
-                        style={{ minHeight: '38px', padding: '6px 14px' }}
+                        className="dark-input flex-grow-1 min-w-0"
+                        style={{ minHeight: '40px', padding: '6px 14px' }}
                         value={joinCodeInput}
                         disabled={!isRegistrationOpen()}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
@@ -827,7 +1309,7 @@ const Dashboard = () => {
                         type="submit"
                         size="sm"
                         variant="purple"
-                        className="rounded-pill px-3 flex-shrink-0"
+                        className="btn-mobile-full rounded-pill px-3 flex-shrink-0"
                         disabled={!isRegistrationOpen() || joiningTeam || !joinCodeInput.trim()}
                       >
                         {joiningTeam ? 'Joining...' : 'Join Team'}
@@ -860,20 +1342,20 @@ const Dashboard = () => {
                       const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
                       const members = Array.isArray(reg.members) ? reg.members : [];
                       const occupiedSlots = 1 + members.length;
+                      const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
+                      const extraArenas = Array.isArray(reg.arenas)
+                        ? reg.arenas.filter((a) => !a.is_primary)
+                        : [];
 
                       return (
                         <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
-                          <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                          {/* Top Meta Strip: Pass Code, Role & Status */}
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                             <div className="d-flex align-items-center flex-wrap gap-2">
-                              <span className="badge bg-purple-glow">{reg.pass_code}</span>
-                              <span className="text-white fw-bold">
-                                {reg.primary_competition?.title || reg.primary_arena_id}
+                              <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
+                              <span className="dash-role-pill">
+                                {reg.team_size > 1 ? 'Team Leader' : 'Solo Entry'}
                               </span>
-                              {reg.team_name && (
-                                <Badge bg="dark" className="border border-secondary text-white-75">
-                                  Team: {reg.team_name}
-                                </Badge>
-                              )}
                             </div>
                             <Badge
                               bg={STATUS_BADGE[reg.status] || 'secondary'}
@@ -883,40 +1365,67 @@ const Dashboard = () => {
                             </Badge>
                           </div>
 
-                          <div className="row g-2 small text-white-50 mb-2">
-                            <div className="col-sm-4">
-                              Team Size: <strong className="text-white">{reg.team_size}</strong>
-                              {reg.team_size > 1 && (
-                                <span className="ms-1 text-white-50">({occupiedSlots}/{reg.team_size} joined)</span>
-                              )}
+                          {/* Primary Focus: Team Name */}
+                          <div className="mb-3">
+                            <h5 className="dash-team-heading mb-1">
+                              {reg.team_name
+                                ? `Team: ${reg.team_name}`
+                                : reg.full_name || 'Participant Pass'}
+                            </h5>
+                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
+                              <span className="dash-comp-pill is-primary">
+                                <Trophy size={12} aria-hidden="true" />
+                                <span>{primaryTitle}</span>
+                              </span>
+                              {extraArenas.map((a) => (
+                                <span
+                                  key={a.competition_id}
+                                  className="dash-comp-pill"
+                                >
+                                  <span>+ {a.competition?.title || a.competition_id}</span>
+                                </span>
+                              ))}
                             </div>
-                            <div className="col-sm-4">Stay: <strong className="text-white text-capitalize">{reg.accommodation_id}</strong></div>
-                            <div className="col-sm-4">Total: <strong className="text-purple">₹{reg.computed_total_inr}</strong></div>
+                          </div>
+
+                          {/* Team Metrics Grid */}
+                          <div className="dash-meta-grid mb-2">
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Team Members</span>
+                              <span className="dash-meta-value">
+                                {reg.team_size > 1
+                                  ? `${occupiedSlots} / ${reg.team_size} joined`
+                                  : `1 (${reg.full_name || 'Solo'})`}
+                              </span>
+                            </div>
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Campus Stay</span>
+                              <span className="dash-meta-value">{formatStayLabel(reg.accommodation_id)}</span>
+                            </div>
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Total Fee</span>
+                              <span className="dash-meta-value text-purple">₹{reg.computed_total_inr}</span>
+                            </div>
                           </div>
 
                           {members.length > 0 && (
-                            <div className="small text-white-50 mb-2">
-                              Teammates:{' '}
-                              <span className="text-white">
-                                {members.map((m) => m.full_name || m.roll_number || 'Member').join(', ')}
-                              </span>
-                            </div>
-                          )}
-
-                          {Array.isArray(reg.arenas) && reg.arenas.some((a) => !a.is_primary) && (
-                            <div className="small text-white-50 mb-2">
-                              Additional:{' '}
-                              <span className="text-white">
-                                {reg.arenas
-                                  .filter((a) => !a.is_primary)
-                                  .map((a) => a.competition?.title || a.competition_id)
-                                  .join(', ')}
-                              </span>
+                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
+                              <span className="dash-meta-label mb-0">Roster:</span>
+                              {reg.full_name && (
+                                <span className="dash-member-chip is-leader">
+                                  {reg.full_name} (Leader)
+                                </span>
+                              )}
+                              {members.map((m, idx) => (
+                                <span key={m.id || idx} className="dash-member-chip">
+                                  {m.full_name || m.roll_number || 'Member'}
+                                </span>
+                              ))}
                             </div>
                           )}
 
                           {latestPay && (
-                            <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
+                            <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
                               Latest UTR: <code className="text-white">{latestPay.utr_number}</code> • {latestPay.status}
                               {latestPay.rejection_reason && (
                                 <div className="text-danger mt-1">
@@ -927,15 +1436,15 @@ const Dashboard = () => {
                           )}
 
                           {reg.status === 'VERIFIED' && (
-                            <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center">
-                              <span>Official Entry Pass Confirmed — Present Pass Code <strong>{reg.pass_code}</strong> & College ID at Main Gate.</span>
+                            <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                              <span>Official Entry Pass Confirmed — Present Pass Code <strong>{reg.pass_code}</strong> &amp; College ID at Main Gate.</span>
                               <Button size="sm" variant="outline-success" onClick={() => window.print()}>
                                 Print Pass
                               </Button>
                             </div>
                           )}
 
-                          <div className="mt-3 d-flex align-items-center flex-wrap gap-2">
+                          <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
                             {canSubmitUtr && (
                               <Button
                                 size="sm"
@@ -957,7 +1466,7 @@ const Dashboard = () => {
                                 variant="outline-light"
                                 className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
                                 disabled={!registrationOpen}
-                                onClick={() => openEditModal(reg)}
+                                onClick={() => openEditPage(reg)}
                               >
                                 <Pencil size={13} aria-hidden="true" />
                                 <span>Edit Registration</span>
@@ -1002,20 +1511,17 @@ const Dashboard = () => {
                         joinFee > 0 &&
                         reg.member_id &&
                         (joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'REJECTED');
+                      const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
+                      const extraArenas = Array.isArray(reg.arenas)
+                        ? reg.arenas.filter((a) => !a.is_primary)
+                        : [];
+
                       return (
                         <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
-                          <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
                             <div className="d-flex align-items-center flex-wrap gap-2">
-                              <span className="badge bg-purple-glow">{reg.pass_code}</span>
-                              <span className="text-white fw-bold">
-                                {reg.primary_competition?.title || reg.primary_arena_id}
-                              </span>
-                              {reg.team_name && (
-                                <Badge bg="dark" className="border border-secondary text-white-75">
-                                  Team: {reg.team_name}
-                                </Badge>
-                              )}
-                              <Badge bg="secondary">TEAM MEMBER</Badge>
+                              <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
+                              <span className="dash-role-pill">Team Member</span>
                             </div>
                             <Badge
                               bg={STATUS_BADGE[joinPayStatus] || 'secondary'}
@@ -1024,14 +1530,47 @@ const Dashboard = () => {
                               {joinPayStatus.replace(/_/g, ' ')}
                             </Badge>
                           </div>
-                          <div className="row g-2 small text-white-50">
-                            <div className="col-sm-3">Leader: <strong className="text-white">{reg.full_name}</strong></div>
-                            <div className="col-sm-3">Team Slots: <strong className="text-white">{1 + members.length}/{reg.team_size}</strong></div>
-                            <div className="col-sm-3">Stay: <strong className="text-white text-capitalize">{reg.accommodation_id}</strong></div>
-                            <div className="col-sm-3">Join Fee: <strong className="text-purple">₹{joinFee}</strong></div>
+
+                          <div className="mb-3">
+                            <h5 className="dash-team-heading mb-1">
+                              {reg.team_name
+                                ? `Team: ${reg.team_name}`
+                                : reg.full_name ? `${reg.full_name}'s Team` : 'Joined Team'}
+                            </h5>
+                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
+                              <span className="dash-comp-pill is-primary">
+                                <Trophy size={12} aria-hidden="true" />
+                                <span>{primaryTitle}</span>
+                              </span>
+                              {extraArenas.map((a) => (
+                                <span key={a.competition_id} className="dash-comp-pill">
+                                  <span>+ {a.competition?.title || a.competition_id}</span>
+                                </span>
+                              ))}
+                            </div>
                           </div>
+
+                          <div className="dash-meta-grid">
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Team Leader</span>
+                              <span className="dash-meta-value">{reg.full_name}</span>
+                            </div>
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Team Slots</span>
+                              <span className="dash-meta-value">{1 + members.length} / {reg.team_size} joined</span>
+                            </div>
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Campus Stay</span>
+                              <span className="dash-meta-value">{formatStayLabel(reg.accommodation_id)}</span>
+                            </div>
+                            <div className="dash-meta-cell">
+                              <span className="dash-meta-label">Your Join Fee</span>
+                              <span className="dash-meta-value text-purple">₹{joinFee}</span>
+                            </div>
+                          </div>
+
                           {reg.member_utr_number && (
-                            <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
+                            <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
                               Your UTR: <code className="text-white">{reg.member_utr_number}</code> • {joinPayStatus.replace(/_/g, ' ')}
                               {reg.member_rejection_reason && (
                                 <div className="text-danger mt-1">
@@ -1041,10 +1580,11 @@ const Dashboard = () => {
                             </div>
                           )}
                           {canPayJoinFee && (
-                            <div className="mt-3">
+                            <div className="mt-3 pt-2 border-top border-secondary">
                               <Button
                                 size="sm"
                                 variant="purple"
+                                className="rounded-pill px-3"
                                 disabled={!isRegistrationOpen()}
                                 onClick={() => {
                                   setUtrError('');
@@ -1077,13 +1617,13 @@ const Dashboard = () => {
       </ThemedGravityStars>
 
       {/* Inline UTR Payment / Retry Modal */}
-      <Modal show={Boolean(session) && !authLoading && isProfileActive && !profileLoadError && Boolean(activeReg)} onHide={() => setActiveReg(null)} centered className="technoriti-payment-modal">
+      <Modal show={Boolean(session) && !authLoading && isProfileActive && !profileLoadError && Boolean(activeReg)} onHide={() => setActiveReg(null)} centered scrollable className="technoriti-payment-modal">
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Submit UPI UTR • {activeReg?.pass_code}
           </Modal.Title>
         </Modal.Header>
-        <Modal.Body className="p-4 text-white">
+        <Modal.Body className="p-3 p-sm-4 text-white">
           {utrError && <div role="alert" className="alert alert-danger small">{utrError}</div>}
           {!upiConfig.configured && (
             <div role="alert" className="alert alert-warning text-dark small mb-3">
@@ -1123,338 +1663,6 @@ const Dashboard = () => {
             <Button type="submit" variant="purple" className="w-100" disabled={submittingUtr || !upiConfig.configured}>
               {submittingUtr ? 'Submitting...' : 'Submit UTR for Verification'}
             </Button>
-          </Form>
-        </Modal.Body>
-      </Modal>
-
-      {/* Edit Registration Modal */}
-      <Modal
-        show={Boolean(session) && !authLoading && isProfileActive && !profileLoadError && Boolean(editingReg)}
-        onHide={() => !savingEdit && setEditingReg(null)}
-        centered
-        size="lg"
-        className="technoriti-payment-modal"
-      >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
-          <Modal.Title className="text-white fs-5 fw-bold">
-            Edit Registration · {editingReg?.pass_code}
-          </Modal.Title>
-        </Modal.Header>
-        <Modal.Body className="p-4 text-white">
-          {editingReg && (
-            <div className="order-summary-box p-3 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div className="small text-white-75">
-                Invite teammates with code <code className="text-purple fw-bold">{editingReg.pass_code}</code>
-              </div>
-              <div className="d-flex align-items-center gap-2 flex-wrap">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline-light"
-                  className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                  onClick={() => handleCopyText(editingReg.pass_code, `modal-code:${editingReg.pass_code}`)}
-                >
-                  {copiedTarget === `modal-code:${editingReg.pass_code}` ? (
-                    <Check size={13} aria-hidden="true" />
-                  ) : (
-                    <Copy size={13} aria-hidden="true" />
-                  )}
-                  <span>{copiedTarget === `modal-code:${editingReg.pass_code}` ? 'Copied' : 'Copy Code'}</span>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline-light"
-                  className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                  onClick={() => handleShareInvite(editingReg)}
-                >
-                  {copiedTarget === `link:${editingReg.pass_code}` ? (
-                    <Check size={13} aria-hidden="true" />
-                  ) : (
-                    <Share2 size={13} aria-hidden="true" />
-                  )}
-                  <span>{copiedTarget === `link:${editingReg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
-                </Button>
-              </div>
-            </div>
-          )}
-          {editError && <div role="alert" className="alert alert-danger small mb-3">{editError}</div>}
-          <Form onSubmit={handleSaveEdit}>
-            <Row className="gy-3">
-              <Col md={6}>
-                <Form.Group controlId="edit-reg-name">
-                  <Form.Label className="small text-white-75">Full Name *</Form.Label>
-                  <Form.Control
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    className="dark-input"
-                    value={editForm.full_name}
-                    onChange={(e) => setEditForm((p) => ({ ...p, full_name: e.target.value }))}
-                  />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group controlId="edit-reg-roll">
-                  <Form.Label className="small text-white-75">Registration Number *</Form.Label>
-                  <Form.Control
-                    required
-                    minLength={2}
-                    maxLength={40}
-                    className="dark-input"
-                    value={editForm.roll_number}
-                    onChange={(e) => setEditForm((p) => ({ ...p, roll_number: e.target.value }))}
-                  />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group controlId="edit-reg-phone">
-                  <Form.Label className="small text-white-75">Mobile Number (10 digits) *</Form.Label>
-                  <Form.Control
-                    required
-                    type="tel"
-                    inputMode="numeric"
-                    pattern="\d{10}"
-                    maxLength={10}
-                    className="dark-input"
-                    value={editForm.phone}
-                    onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
-                  />
-                </Form.Group>
-              </Col>
-              <Col md={6}>
-                <Form.Group controlId="edit-reg-branch">
-                  <Form.Label className="small text-white-75">Branch &amp; Department *</Form.Label>
-                  <Form.Control
-                    required
-                    minLength={2}
-                    maxLength={120}
-                    className="dark-input"
-                    value={editForm.branch}
-                    onChange={(e) => setEditForm((p) => ({ ...p, branch: e.target.value }))}
-                  />
-                </Form.Group>
-              </Col>
-              <Col md={12}>
-                <Form.Group controlId="edit-reg-college">
-                  <Form.Label className="small text-white-75">College / University Name *</Form.Label>
-                  <Form.Select
-                    aria-label="College / University Name *"
-                    className="dark-input"
-                    required
-                    value={isEditOtherCollege ? OTHER_COLLEGE : editForm.college}
-                    onChange={(e) => {
-                      const other = e.target.value === OTHER_COLLEGE;
-                      setIsEditOtherCollege(other);
-                      setEditForm((p) => ({ ...p, college: other ? '' : e.target.value }));
-                    }}
-                  >
-                    <option value="" disabled>Select college</option>
-                    {biharEngineeringColleges.map((name) => (
-                      <option key={name} value={name}>{name}</option>
-                    ))}
-                    <option value={OTHER_COLLEGE}>Other (enter manually)</option>
-                  </Form.Select>
-                  {isEditOtherCollege && (
-                    <Form.Control
-                      className="dark-input mt-2"
-                      required
-                      minLength={2}
-                      maxLength={160}
-                      placeholder="Enter college name"
-                      value={editForm.college}
-                      onChange={(e) => setEditForm((p) => ({ ...p, college: e.target.value }))}
-                    />
-                  )}
-                </Form.Group>
-              </Col>
-              <Col md={12}>
-                <Form.Group controlId="edit-reg-team-name">
-                  <Form.Label className="small text-white-75">Team Name *</Form.Label>
-                  <Form.Control
-                    className="dark-input"
-                    required
-                    minLength={2}
-                    maxLength={80}
-                    placeholder="Enter a unique team name for your selected event(s)"
-                    value={editForm.team_name}
-                    onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
-                  />
-                  <div className="mt-1 small" aria-live="polite">
-                    {editTeamNameCheck.status === 'checking' && (
-                      <span className="text-white-50">Checking team name availability...</span>
-                    )}
-                    {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
-                      <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
-                    )}
-                    {editTeamNameCheck.status === 'taken' && (
-                      <span className="text-danger fw-semibold" role="alert">
-                        ✕ Not Available — already taken in{' '}
-                        {editTeamNameCheck.conflicts
-                          .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
-                          .join(', ') || 'your selected event'}.
-                      </span>
-                    )}
-                  </div>
-                </Form.Group>
-              </Col>
-              <Col md={8}>
-                <Form.Group controlId="edit-reg-primary">
-                  <Form.Label className="small text-white-75">Primary Competition *</Form.Label>
-                  <Form.Select
-                    className="dark-input"
-                    value={editForm.primary_arena_id}
-                    onChange={(e) => {
-                      const nextId = e.target.value;
-                      const nextComp = catalog.find((c) => c.id === nextId);
-                      const range = parseTeamRange(nextComp);
-                      setEditForm((p) => ({
-                        ...p,
-                        primary_arena_id: nextId,
-                        team_size: Math.min(Math.max(Number(p.team_size) || range.min, range.min), range.max),
-                        additional_arena_ids: p.additional_arena_ids.filter((id) => id !== nextId),
-                      }));
-                    }}
-                  >
-                    {groupCompetitionsByCategory(catalog).map((group) => (
-                      <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
-                        {group.items.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.title} ({c.team_size})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </Form.Select>
-                </Form.Group>
-              </Col>
-              <Col md={4}>
-                <Form.Group controlId="edit-reg-team-size">
-                  <Form.Label className="small text-white-75">Team Size *</Form.Label>
-                  <Form.Select
-                    className="dark-input"
-                    value={String(editForm.team_size)}
-                    onChange={(e) => setEditForm((p) => ({ ...p, team_size: Number(e.target.value) }))}
-                  >
-                    {editTeamOptions.map((n) => (
-                      <option key={n} value={String(n)}>
-                        {n === 1 ? '1 (Solo)' : `${n} Members`}
-                      </option>
-                    ))}
-                  </Form.Select>
-                </Form.Group>
-              </Col>
-              <Col md={12}>
-                <Form.Label htmlFor="edit-reg-additional" className="small text-white-75">
-                  Additional Competitions (Optional)
-                </Form.Label>
-                <div className="d-flex gap-2">
-                  <Form.Select
-                    id="edit-reg-additional"
-                    className="dark-input"
-                    value={editAdditionalSelection}
-                    onChange={(e) => setEditAdditionalSelection(e.target.value)}
-                  >
-                    <option value="">Add another competition...</option>
-                    {groupCompetitionsByCategory(
-                      catalog.filter((c) => c.id !== editForm.primary_arena_id && !editForm.additional_arena_ids.includes(c.id))
-                    ).map((group) => (
-                      <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
-                        {group.items.map((c) => (
-                          <option key={c.id} value={c.id}>
-                            {c.title} (+₹{pricingSettings.repeat_team_fee_inr})
-                          </option>
-                        ))}
-                      </optgroup>
-                    ))}
-                  </Form.Select>
-                  <Button
-                    type="button"
-                    variant="purple"
-                    disabled={!editAdditionalSelection}
-                    className="d-inline-flex align-items-center gap-1 px-3 flex-shrink-0"
-                    onClick={() => {
-                      if (!editAdditionalSelection) return;
-                      setEditForm((p) => ({
-                        ...p,
-                        additional_arena_ids: [...p.additional_arena_ids, editAdditionalSelection],
-                      }));
-                      setEditAdditionalSelection('');
-                    }}
-                  >
-                    <Plus size={15} aria-hidden="true" />
-                    <span>Add</span>
-                  </Button>
-                </div>
-                {editForm.additional_arena_ids.length > 0 && (
-                  <div className="mt-2 d-flex gap-2 flex-wrap">
-                    {editForm.additional_arena_ids.map((aId) => {
-                      const comp = catalog.find((c) => c.id === aId);
-                      return (
-                        <Badge key={aId} bg="secondary" className="px-3 py-2 d-inline-flex align-items-center gap-2 rounded-pill">
-                          <span>{comp?.title || aId} (+₹{pricingSettings.repeat_team_fee_inr})</span>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${comp?.title || aId}`}
-                            className="bg-transparent border-0 text-white p-0 lh-1 d-inline-flex align-items-center"
-                            onClick={() =>
-                              setEditForm((p) => ({
-                                ...p,
-                                additional_arena_ids: p.additional_arena_ids.filter((id) => id !== aId),
-                              }))
-                            }
-                          >
-                            <X size={13} aria-hidden="true" />
-                          </button>
-                        </Badge>
-                      );
-                    })}
-                  </div>
-                )}
-              </Col>
-              <Col md={12}>
-                <Form.Group controlId="edit-reg-accom">
-                  <Form.Label className="small text-white-75">Campus Stay &amp; Dining *</Form.Label>
-                  <Form.Select
-                    className="dark-input"
-                    value={editForm.accommodation_id}
-                    onChange={(e) => setEditForm((p) => ({ ...p, accommodation_id: e.target.value }))}
-                  >
-                    <option value="none">No Stay (₹{accomRates.none})</option>
-                    <option value="lodging">Lodging Only (₹{accomRates.lodging} / member)</option>
-                    <option value="mess">Mess Only (₹{accomRates.mess} / member)</option>
-                    <option value="both">Stay + Mess Combo (₹{accomRates.both} / member)</option>
-                  </Form.Select>
-                </Form.Group>
-              </Col>
-            </Row>
-
-            <div className="order-summary-box p-3 rounded-3 mt-4 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-              <div className="small text-white-75">
-                Updated Payable Total (recomputed server-side)
-              </div>
-              <div className="fs-5 fw-bold text-purple">₹{editPreviewTotal}</div>
-            </div>
-
-            <div className="d-flex justify-content-end gap-2">
-              <Button
-                type="button"
-                variant="outline-light"
-                className="rounded-pill px-3"
-                disabled={savingEdit}
-                onClick={() => setEditingReg(null)}
-              >
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="purple"
-                className="rounded-pill px-4"
-                disabled={savingEdit || editTeamNameCheck.status === 'taken' || editTeamNameCheck.status === 'checking'}
-              >
-                {savingEdit ? 'Saving...' : 'Save Changes'}
-              </Button>
-            </div>
           </Form>
         </Modal.Body>
       </Modal>

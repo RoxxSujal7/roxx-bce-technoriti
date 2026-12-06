@@ -40,10 +40,10 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
     const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
     const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti '27, BCE Bhagalpur").trim() || "Technoriti '27, BCE Bhagalpur";
     const joinedRegistrations = result.joinedRegistrations ?? [];
-    const paidStatuses = new Set(["PENDING_VERIFICATION", "VERIFIED"]);
-    const paidTeamCount =
-      result.registrations.filter((r) => paidStatuses.has(String(r.status ?? ""))).length +
-      joinedRegistrations.filter((r) => paidStatuses.has(String(r.member_payment_status ?? ""))).length;
+    const verifiedCount =
+      result.registrations.filter((r) => String(r.status ?? "") === "VERIFIED").length +
+      joinedRegistrations.filter((r) => String(r.member_payment_status ?? "") === "VERIFIED").length;
+    const hasPaidFirstPass = Boolean(result.profile?.has_paid_first_pass) || verifiedCount > 0;
 
     return jsonResponse(
       {
@@ -52,7 +52,8 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
         joined_registrations: joinedRegistrations,
         coordinator_assignments: result.coordinatorAssignments,
         pricing_settings: result.pricingSettings ?? null,
-        user_team_count: paidTeamCount,
+        has_paid_first_pass: hasPaidFirstPass,
+        user_team_count: hasPaidFirstPass ? Math.max(1, verifiedCount) : 0,
         upi_config: {
           configured: Boolean(upiVpa),
           vpa: upiVpa || null,

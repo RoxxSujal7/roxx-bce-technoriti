@@ -992,23 +992,23 @@ Deno.test("manage-competitions enforces super_admin on pricing_settings and get-
   assertEquals(pricingBody.pricing_settings.first_team_fee_inr, 300);
   assertEquals(pricingBody.pricing_settings.repeat_team_fee_inr, 120);
 
-  // get-my-registrations only counts PENDING_VERIFICATION / VERIFIED toward user_team_count
+  // get-my-registrations unlocks has_paid_first_pass strictly on VERIFIED or profile.has_paid_first_pass
+  let mockPaid = false;
   const myHandler = makeGetMyRegistrationsHandler(
     {
       authLookup,
       rateLimiter: allowLimiter,
       async fetchUserDashboard() {
         return {
-          profile: { id: ACTORS["tok-participant"].id, role: "participant" },
+          profile: { id: ACTORS["tok-participant"].id, role: "participant", has_paid_first_pass: mockPaid },
           registrations: [
             { id: "r1", status: "PENDING_PAYMENT" },
             { id: "r2", status: "REJECTED" },
             { id: "r3", status: "PENDING_VERIFICATION" },
           ],
-          joinedRegistrations: [
-            { id: "r4", member_payment_status: "PENDING_PAYMENT" },
-            { id: "r5", member_payment_status: "VERIFIED" },
-          ],
+          joinedRegistrations: mockPaid
+            ? [{ id: "r4", member_payment_status: "PENDING_PAYMENT" }, { id: "r5", member_payment_status: "VERIFIED" }]
+            : [{ id: "r4", member_payment_status: "PENDING_PAYMENT" }],
           coordinatorAssignments: [],
           pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
           error: null,
@@ -1017,10 +1017,18 @@ Deno.test("manage-competitions enforces super_admin on pricing_settings and get-
     },
     ["http://localhost:3000"],
   );
-  const myRes = await myHandler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"));
-  assertEquals(myRes.status, 200);
-  const myJson = await myRes.json();
-  assertEquals(myJson.user_team_count, 2);
+  const myPendingRes = await myHandler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"));
+  assertEquals(myPendingRes.status, 200);
+  const myPendingJson = await myPendingRes.json();
+  assertEquals(myPendingJson.has_paid_first_pass, false);
+  assertEquals(myPendingJson.user_team_count, 0);
+
+  mockPaid = true;
+  const myVerifiedRes = await myHandler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"));
+  assertEquals(myVerifiedRes.status, 200);
+  const myVerifiedJson = await myVerifiedRes.json();
+  assertEquals(myVerifiedJson.has_paid_first_pass, true);
+  assertEquals(myVerifiedJson.user_team_count, 1);
 });
 
 function makeFakeManageAdminsSupabase(opts: {

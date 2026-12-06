@@ -31,9 +31,9 @@ export function springStep(pos, vel, target, dt, omega = 11) {
   return [pos + v * dt, v];
 }
 
-/** Card size in px for a stage of w × h: portrait cards, smaller share of a wide stage. */
+/** Card size in px for a stage of w × h: portrait cards positioned cleanly in the upper lens band. */
 export function cardSize(w, h) {
-  const cw = Math.min(w < 640 ? w * 0.56 : w * 0.22, h * 0.34);
+  const cw = Math.min(w < 640 ? w * 0.5 : w * 0.2, h * 0.29);
   return [Math.round(cw), Math.round(cw * 1.25)];
 }
 
@@ -86,13 +86,13 @@ const CSS =
   ".clc-canvas:active{cursor:grabbing}" +
   ".clc-top{position:absolute;left:clamp(20px,4vw,48px);right:clamp(20px,4vw,48px);top:clamp(18px,3.4vw,36px);display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--clc-ink);opacity:.62;pointer-events:none}" +
   ".clc-top b{font-weight:500;letter-spacing:.14em}" +
-  ".clc-copy{position:absolute;left:clamp(20px,4vw,48px);bottom:clamp(22px,4vw,44px);max-width:min(560px,70%);color:var(--clc-ink);pointer-events:none}" +
-  ".clc-kicker{display:block;font-size:11px;letter-spacing:.24em;text-transform:uppercase;opacity:.55;margin-bottom:10px}" +
-  ".clc-title{font-family:var(--clc-font);font-weight:400;font-size:clamp(44px,7.2vw,104px);line-height:.92;letter-spacing:-.02em;margin:0;display:block}" +
+  ".clc-copy{position:absolute;left:clamp(20px,4vw,48px);bottom:clamp(20px,3.5vw,40px);max-width:min(640px,64%);color:var(--clc-ink);pointer-events:none;z-index:2}" +
+  ".clc-kicker{display:block;font-size:11px;letter-spacing:.22em;text-transform:uppercase;opacity:.65;margin-bottom:8px}" +
+  ".clc-title{font-family:var(--clc-font);font-weight:700;font-size:clamp(24px,3.2vw,44px);line-height:1.08;letter-spacing:-.02em;margin:0;display:block}" +
   ".clc-ch{display:inline-block;transform:translateY(105%) rotate(6deg);opacity:0;transition:transform .9s cubic-bezier(.2,.9,.1,1),opacity .6s ease}" +
-  ".clc-line{display:block;overflow:hidden;padding-bottom:.06em}" +
+  ".clc-line{display:block;overflow:hidden;padding-bottom:.12em}" +
   ".clc-in .clc-ch{transform:none;opacity:1}" +
-  ".clc-cap{display:block;margin-top:14px;font-size:14px;line-height:1.5;opacity:0;transform:translateY(10px);transition:opacity .7s ease .25s,transform .7s cubic-bezier(.2,.9,.1,1) .25s;max-width:34ch}" +
+  ".clc-cap{display:block;margin-top:10px;font-size:14px;line-height:1.45;opacity:0;transform:translateY(10px);transition:opacity .7s ease .25s,transform .7s cubic-bezier(.2,.9,.1,1) .25s;max-width:52ch}" +
   ".clc-in .clc-cap{opacity:.66;transform:none}" +
   ".clc-ctl{position:absolute;right:clamp(20px,4vw,48px);bottom:clamp(22px,4vw,44px);display:flex;flex-direction:column;align-items:flex-end;gap:16px;color:var(--clc-ink)}" +
   ".clc-count{font-size:12px;letter-spacing:.18em;font-variant-numeric:tabular-nums;opacity:.8}" +
@@ -295,7 +295,7 @@ export default function CurvedLensCarousel({
       gl.uniform2f(u.uSize, cw, ch);
       gl.uniform1f(u.uBend, bend);
       gl.uniform1f(u.uVel, reduced.matches ? 0 : Math.max(-1, Math.min(1, vel * 0.12)));
-      gl.uniform1f(u.uLift, W < 640 ? 0.3 : 0.15);
+      gl.uniform1f(u.uLift, W < 640 ? 0.34 : 0.28);
       const step = cw + gap;
       const centerIdx = wrap(Math.round(pos), n);
       for (let k = -3; k <= 3; k++) {

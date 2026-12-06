@@ -1,11 +1,13 @@
 import * as React from "react";
 import {
+  AnimatePresence,
   animate,
   motion,
   useMotionValue,
   useReducedMotion,
   useTransform,
 } from "framer-motion";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../lib/utils";
 import { useMotion } from "../context/MotionContext";
 import "./HaloReel.scss";
@@ -99,16 +101,17 @@ export function HaloReel({
   }, []);
 
   const isCompactStage = size.w > 0 && size.w < 640;
-  const effectiveCenterXRatio = isCompactStage ? 0.37 : centerXRatio;
-  const effectiveRadiusXRatio = isCompactStage ? 0.23 : radiusXRatio;
-  const effectiveRadiusYRatio = isCompactStage ? 0.29 : radiusYRatio;
+  const [mobileIdx, setMobileIdx] = React.useState(0);
+  const [mobileDir, setMobileDir] = React.useState(1);
+  const mobilePausedRef = React.useRef(false);
+  const effectiveCenterXRatio = centerXRatio;
+  const effectiveRadiusXRatio = radiusXRatio;
+  const effectiveRadiusYRatio = radiusYRatio;
 
   const radiusX = size.w * effectiveRadiusXRatio;
   const radiusY = size.h * effectiveRadiusYRatio;
 
-  // On compact mobile viewports, show 13 slots around the bounded ellipse so
-  // rich cards appear in the back arc while the main front card stays prominent.
-  const desktopSlots = clamp(
+  const slots = clamp(
     Math.ceil(
       TAU *
         Math.max(
@@ -119,35 +122,60 @@ export function HaloReel({
     count,
     Math.max(count, maxCards),
   );
-  const slots = isCompactStage ? Math.min(count, 13) : desktopSlots;
   const step = slots ? TAU / slots : 0;
 
   // Cards shrink continuously to fit whatever box they are given, instead of
   // stepping at a breakpoint — a ring that jumps at 768px reads as broken on
   // every width either side of it.
   const stageCenterX = size.w * effectiveCenterXRatio;
-  const maxFit = isCompactStage ? 0.82 : 1;
   const fit = size.w
     ? clamp(
         Math.min(
-          isCompactStage
-            ? ((size.w - stageCenterX - radiusX - 16) * 2) / cardWidth
-            : size.w / (radiusX + cardWidth),
-          isCompactStage
-            ? ((stageCenterX - radiusX - 12) * 2) / Math.max(cardWidth * minScale, 1)
-            : Infinity,
-          size.h / (2 * radiusY * 0.72 + cardHeight * maxFit + (isCompactStage ? 24 : 0)),
+          size.w / (radiusX + cardWidth),
+          size.h / (2 * radiusY * 0.72 + cardHeight),
         ),
         0.45,
-        maxFit,
+        1,
       )
     : 1;
   const cardW = cardWidth * fit;
   const cardH = cardHeight * fit;
 
-  // Notify parent whenever the front-most card slot changes during autoplay, drag, or keyboard spin.
+  const stepMobile = React.useCallback(
+    (delta) => {
+      if (!count) return;
+      setMobileDir(delta >= 0 ? 1 : -1);
+      setMobileIdx((prev) => (((prev + delta) % count) + count) % count);
+    },
+    [count],
+  );
+
+  // Sync parent active arena when compact mobile single-card slider changes
   React.useEffect(() => {
-    if (!count || !slots || !step) return;
+    if (!isCompactStage || !count) return;
+    const safeIdx = ((mobileIdx % count) + count) % count;
+    if (safeIdx !== lastActiveIndexRef.current) {
+      lastActiveIndexRef.current = safeIdx;
+      onActiveItemChangeRef.current?.(items[safeIdx], safeIdx);
+    }
+  }, [count, isCompactStage, items, mobileIdx]);
+
+  // Mobile single-card autoplay (gentle pace so user can enjoy each card)
+  React.useEffect(() => {
+    if (!isCompactStage || !autoPlay || reduceMotion || count <= 1 || !isIntroDone || !isInView) {
+      return undefined;
+    }
+    const intervalMs = Math.max(holdDuration + stepDuration, 2400);
+    const id = window.setInterval(() => {
+      if (document.hidden || mobilePausedRef.current) return;
+      stepMobile(1);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [autoPlay, count, holdDuration, isCompactStage, isInView, isIntroDone, reduceMotion, stepDuration, stepMobile]);
+
+  // Notify parent whenever the front-most card slot changes during autoplay, drag, or keyboard spin on desktop.
+  React.useEffect(() => {
+    if (isCompactStage || !count || !slots || !step) return undefined;
 
     const notifyFrontItem = (r) => {
       const rawSlot = Math.round(-r / step);
@@ -160,11 +188,11 @@ export function HaloReel({
 
     notifyFrontItem(rotation.get());
     return rotation.on("change", notifyFrontItem);
-  }, [count, items, rotation, slots, step]);
+  }, [count, isCompactStage, items, rotation, slots, step]);
 
-  // Autoplay wakes only after intro finishes AND HaloReel enters viewport.
+  // Desktop ring autoplay wakes only after intro finishes AND HaloReel enters viewport.
   React.useEffect(() => {
-    if (!autoPlay || reduceMotion || !count || !isIntroDone || !isInView) return undefined;
+    if (isCompactStage || !autoPlay || reduceMotion || !count || !isIntroDone || !isInView) return undefined;
 
     let timer = 0;
     let controls;
@@ -198,6 +226,7 @@ export function HaloReel({
     autoPlay,
     count,
     holdDuration,
+    isCompactStage,
     isInView,
     isIntroDone,
     pauseOnHover,
@@ -258,6 +287,10 @@ export function HaloReel({
   };
 
   const spinBy = (direction) => {
+    if (isCompactStage) {
+      stepMobile(direction);
+      return;
+    }
     const target = Math.round(rotation.get() / step) * step - direction * step;
     if (reduceMotion) {
       rotation.set(target);
@@ -279,6 +312,9 @@ export function HaloReel({
 
   if (!count) return null;
 
+  const safeMobileIdx = ((mobileIdx % count) + count) % count;
+  const activeMobileItem = items[safeMobileIdx] ?? items[0];
+
   return (
     <div
       ref={stageRef}
@@ -287,56 +323,170 @@ export function HaloReel({
       aria-label={props["aria-label"] ?? "Image carousel"}
       tabIndex={0}
       onKeyDown={onKeyDown}
-      onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
-      onPointerUp={endDrag}
-      onPointerCancel={endDrag}
+      onPointerDown={!isCompactStage ? onPointerDown : undefined}
+      onPointerMove={!isCompactStage ? onPointerMove : undefined}
+      onPointerUp={!isCompactStage ? endDrag : undefined}
+      onPointerCancel={!isCompactStage ? endDrag : undefined}
       className={cn(
         "relative h-[390px] sm:h-[540px] lg:h-[78vh] lg:max-h-[760px] w-full touch-pan-y select-none overflow-hidden outline-none",
-        draggable && "cursor-grab active:cursor-grabbing",
+        !isCompactStage && draggable && "cursor-grab active:cursor-grabbing",
         "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
         className,
       )}
       style={style}
       {...props}
     >
-      {showCenterLabel && centerLabel && !isCompactStage ? (
-        <div
-          className="pointer-events-none absolute inset-y-0 z-0 flex items-center justify-center px-4 text-center"
-          // Parked in whatever space the ring leaves rather than at a fixed
-          // spot, so it can never end up underneath the cards at any width.
-          style={{
-            left: size.w * effectiveCenterXRatio + radiusX + cardW / 2,
-            right: 0,
+      {isCompactStage ? (
+        <motion.div
+          className="halo-mobile-slider"
+          initial={reduceMotion ? false : { opacity: 0, y: 22, scale: 0.94 }}
+          animate={isInView || isIntroDone ? { opacity: 1, y: 0, scale: 1 } : undefined}
+          transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+          onTouchStart={() => {
+            mobilePausedRef.current = true;
+          }}
+          onTouchEnd={() => {
+            mobilePausedRef.current = false;
           }}
         >
-          {centerLabel}
-        </div>
-      ) : null}
+          <div className="halo-mobile-stage">
+            <AnimatePresence mode="popLayout" initial={false} custom={mobileDir}>
+              <motion.div
+                key={safeMobileIdx}
+                custom={mobileDir}
+                role="group"
+                aria-roledescription="slide"
+                aria-label={`${safeMobileIdx + 1} of ${count}: ${activeMobileItem?.title || ""}`}
+                className="halo-mobile-card shadow-xl"
+                drag={draggable && !reduceMotion ? "x" : false}
+                dragConstraints={{ left: 0, right: 0 }}
+                dragElastic={0.25}
+                onDragStart={() => {
+                  mobilePausedRef.current = true;
+                }}
+                onDragEnd={(_, info) => {
+                  mobilePausedRef.current = false;
+                  if (info.offset.x < -36 || info.velocity.x < -300) {
+                    stepMobile(1);
+                  } else if (info.offset.x > 36 || info.velocity.x > 300) {
+                    stepMobile(-1);
+                  }
+                }}
+                variants={{
+                  enter: (dir) =>
+                    reduceMotion
+                      ? { opacity: 0 }
+                      : { x: dir * 68, opacity: 0, scale: 0.93 },
+                  center: {
+                    x: 0,
+                    opacity: 1,
+                    scale: 1,
+                  },
+                  exit: (dir) =>
+                    reduceMotion
+                      ? { opacity: 0 }
+                      : { x: -dir * 68, opacity: 0, scale: 0.93 },
+                }}
+                initial="enter"
+                animate="center"
+                exit="exit"
+                transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
+              >
+                {activeMobileItem?.src ? (
+                  <img
+                    src={activeMobileItem.src}
+                    alt={activeMobileItem.alt ?? activeMobileItem.title ?? ""}
+                    draggable={false}
+                    decoding="async"
+                    className="halo-mobile-img"
+                  />
+                ) : (
+                  <div
+                    className="flex h-full w-full flex-col items-center justify-center gap-1 bg-card p-3 text-center text-card-foreground"
+                    style={{
+                      backgroundColor: activeMobileItem?.bgColor,
+                      color: activeMobileItem?.textColor,
+                    }}
+                  >
+                    {activeMobileItem?.title && (
+                      <span className="text-2xl font-black leading-none">
+                        {activeMobileItem.title}
+                      </span>
+                    )}
+                    {activeMobileItem?.subtitle && (
+                      <span className="text-[0.6rem] uppercase tracking-[0.2em] opacity-70">
+                        {activeMobileItem.subtitle}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </div>
 
-      {Array.from({ length: slots }, (_, i) => (
-        <WheelCard
-          key={i}
-          items={items}
-          slots={slots}
-          decorative={i >= count}
-          index={i}
-          step={step}
-          rotation={rotation}
-          radiusX={radiusX}
-          radiusY={radiusY}
-          centerX={stageCenterX}
-          centerXRatio={effectiveCenterXRatio}
-          isCompact={isCompactStage}
-          hasSize={size.w > 0}
-          minScale={minScale}
-          width={cardW}
-          height={cardH}
-          onHoverChange={(hovered) => {
-            hoverRef.current = hovered;
-          }}
-        />
-      ))}
+          <div className="halo-mobile-controls">
+            <button
+              type="button"
+              className="halo-mobile-nav-btn"
+              aria-label="Previous arena"
+              onClick={() => stepMobile(-1)}
+            >
+              <ChevronLeft size={16} aria-hidden="true" />
+            </button>
+            <span className="halo-mobile-counter">
+              {String(safeMobileIdx + 1).padStart(2, "0")} / {String(count).padStart(2, "0")}
+            </span>
+            <button
+              type="button"
+              className="halo-mobile-nav-btn"
+              aria-label="Next arena"
+              onClick={() => stepMobile(1)}
+            >
+              <ChevronRight size={16} aria-hidden="true" />
+            </button>
+          </div>
+        </motion.div>
+      ) : (
+        <>
+          {showCenterLabel && centerLabel ? (
+            <div
+              className="pointer-events-none absolute inset-y-0 z-0 flex items-center justify-center px-4 text-center"
+              // Parked in whatever space the ring leaves rather than at a fixed
+              // spot, so it can never end up underneath the cards at any width.
+              style={{
+                left: size.w * effectiveCenterXRatio + radiusX + cardW / 2,
+                right: 0,
+              }}
+            >
+              {centerLabel}
+            </div>
+          ) : null}
+
+          {Array.from({ length: slots }, (_, i) => (
+            <WheelCard
+              key={i}
+              items={items}
+              slots={slots}
+              decorative={i >= count}
+              index={i}
+              step={step}
+              rotation={rotation}
+              radiusX={radiusX}
+              radiusY={radiusY}
+              centerX={stageCenterX}
+              centerXRatio={effectiveCenterXRatio}
+              isCompact={false}
+              hasSize={size.w > 0}
+              minScale={minScale}
+              width={cardW}
+              height={cardH}
+              onHoverChange={(hovered) => {
+                hoverRef.current = hovered;
+              }}
+            />
+          ))}
+        </>
+      )}
     </div>
   );
 }

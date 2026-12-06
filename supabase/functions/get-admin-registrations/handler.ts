@@ -81,6 +81,8 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "first_team_fee_inr",
   "repeat_team_fee_inr",
   "team_entry_fee_snapshot_inr",
+  "has_paid_first_pass",
+  "first_pass_unlocked",
   "prior_paid_count",
   "before",
   "after",

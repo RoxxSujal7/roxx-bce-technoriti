@@ -1804,7 +1804,7 @@ const Admin = () => {
                   <CardHeader>
                     <CardTitle className="text-lg">Global Registration &amp; Team Pass Pricing</CardTitle>
                     <CardDescription>
-                      Unified entry pricing across all competitions (no individual competition fees). Any new registration or team join charges the First Pass fee until the user has paid it once, then the Repeat Pass fee applies.
+                      Unified entry pricing across all competitions (no individual competition fees). First Pass Fee applies until the user&apos;s first payment is VERIFIED on their profile; once verified, Repeat Pass Fee applies to every subsequent registration or team join.
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
@@ -1867,14 +1867,14 @@ const Admin = () => {
                         <tbody className={TBODY_CLASS}>
                           <tr className={ROW_HOVER_CLASS}>
                             <td className={`${TD_CLASS} font-medium`}>First Pass (Default ₹250)</td>
-                            <td className={TD_CLASS}>User&apos;s first registration or team join before any pass is paid</td>
+                            <td className={TD_CLASS}>New registrations &amp; team joins while user&apos;s profile has not verified its first pass</td>
                             <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
                               ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250}
                             </td>
                           </tr>
                           <tr className={ROW_HOVER_CLASS}>
                             <td className={`${TD_CLASS} font-medium`}>Repeat Pass (Default ₹100)</td>
-                            <td className={TD_CLASS}>Every subsequent registration or team join once the user has paid the first pass</td>
+                            <td className={TD_CLASS}>Every subsequent registration or team join once the user&apos;s first pass payment is VERIFIED</td>
                             <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
                               ₹{catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
                             </td>

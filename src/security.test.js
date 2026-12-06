@@ -3078,4 +3078,151 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       window.history.replaceState({}, '', origUrl || '/');
     }
   });
+
+  test('Dashboard charges ₹250 until profile.has_paid_first_pass is verified, then switches to ₹100', async () => {
+    const baseProfile = {
+      id: 'u-pass-1',
+      role: 'participant',
+      email: 'pass@bce.ac.in',
+      full_name: 'Pass User',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'Bhagalpur College of Engineering, Bhagalpur',
+      branch: 'CSE',
+      has_paid_first_pass: false,
+    };
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-pass-1', email: 'pass@bce.ac.in' } },
+      user: { id: 'u-pass-1', email: 'pass@bce.ac.in' },
+      profile: baseProfile,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      profile: { ...baseProfile, has_paid_first_pass: false },
+      registrations: [{ id: 'r1', pass_code: 'TR27-PEND1', status: 'PENDING_VERIFICATION', primary_arena_id: 'hackathon', team_size: 1, accommodation_id: 'none', computed_total_inr: 250, payments: [] }],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: true, vpa: 'bce@upi', payee_name: 'Technoriti' },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/First Pass Unverified/i)).toBeInTheDocument();
+    expect(screen.getByText(/Join pass fee: ₹250/i)).toBeInTheDocument();
+
+    unmount();
+
+    edgeSpy.mockResolvedValue({
+      profile: { ...baseProfile, has_paid_first_pass: true },
+      registrations: [{ id: 'r1', pass_code: 'TR27-VER1', status: 'VERIFIED', primary_arena_id: 'hackathon', team_size: 1, accommodation_id: 'none', computed_total_inr: 250, payments: [] }],
+      joined_registrations: [],
+      has_paid_first_pass: true,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: true, vpa: 'bce@upi', payee_name: 'Technoriti' },
+    });
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-pass-1', email: 'pass@bce.ac.in' } },
+      user: { id: 'u-pass-1', email: 'pass@bce.ac.in' },
+      profile: { ...baseProfile, has_paid_first_pass: true },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/First Pass Verified ✓ • Repeat Rate ₹100/i)).toBeInTheDocument();
+    expect(screen.getByText(/Join pass fee: ₹100/i)).toBeInTheDocument();
+  });
+
+  test('Dashboard edit route stays blocked when registration is closed or account is disabled in new layout', async () => {
+    const baseProfile = {
+      id: 'u-edit-guard',
+      role: 'participant',
+      email: 'guard@bce.ac.in',
+      full_name: 'Guard User',
+      roll_number: '24104',
+      phone: '9876543210',
+      college: 'Bhagalpur College of Engineering, Bhagalpur',
+      branch: 'CSE',
+      is_active: true,
+      has_paid_first_pass: true,
+    };
+
+    jest.spyOn(supabaseClientModule, 'isRegistrationOpen').mockReturnValue(false);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-edit-guard', email: 'guard@bce.ac.in' } },
+      user: { id: 'u-edit-guard', email: 'guard@bce.ac.in' },
+      profile: baseProfile,
+      profileLoadError: false,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      profile: baseProfile,
+      registrations: [{ id: 'r1', pass_code: 'TR27-PEND2', status: 'PENDING_PAYMENT', primary_arena_id: 'hackathon', team_size: 1, accommodation_id: 'none', computed_total_inr: 250, payments: [] }],
+      joined_registrations: [],
+      has_paid_first_pass: true,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: true, vpa: 'bce@upi', payee_name: 'Technoriti' },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/dashboard/edit/r1']}>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/First Pass Verified ✓ • Repeat Rate ₹100/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save Changes/i })).not.toBeInTheDocument();
+    unmount();
+
+    // Disabled account stays locked out even if registration is open
+    jest.spyOn(supabaseClientModule, 'isRegistrationOpen').mockReturnValue(true);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-edit-guard', email: 'guard@bce.ac.in' } },
+      user: { id: 'u-edit-guard', email: 'guard@bce.ac.in' },
+      profile: { ...baseProfile, is_active: false },
+      profileLoadError: false,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard/edit/r1']}>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText(/Your account has been deactivated/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Save Changes/i })).not.toBeInTheDocument();
+  });
 });

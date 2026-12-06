@@ -40,7 +40,7 @@ const NavigationBar = () => {
 
     useEffect(() => {
         const changeNavbarColor = () => {
-            const shouldBeSolid = window.scrollY >= 80 || window.innerWidth <= 767;
+            const shouldBeSolid = window.scrollY >= 48;
             setColorchange((prev) => (prev === shouldBeSolid ? prev : shouldBeSolid));
         };
 
@@ -65,7 +65,7 @@ const NavigationBar = () => {
                 expand="lg"
                 expanded={expanded}
                 onToggle={setExpanded}
-                className={colorChange ? 'navbar-main navbar_black' : 'navbar-main navbar_transparent'}
+                className={(colorChange || expanded) ? 'navbar-main navbar_black' : 'navbar-main navbar_transparent'}
                 fixed="top"
             >
                 <Container fluid className="navbar-inner-container">

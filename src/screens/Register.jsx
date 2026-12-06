@@ -66,7 +66,7 @@ const Register = () => {
   const [catalog, setCatalog] = useState(competitionsList);
   const [accomRates, setAccomRates] = useState({ none: 0, lodging: 50, mess: 125, both: 175 });
   const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
-  const [priorTeamCount, setPriorTeamCount] = useState(0);
+  const [hasPaidFirstPass, setHasPaidFirstPass] = useState(Boolean(profile?.has_paid_first_pass));
   const [catalogWarning, setCatalogWarning] = useState('');
 
   // Form State (supports ?arena=...&plan=... deep links)
@@ -186,33 +186,27 @@ const Register = () => {
   }, []);
 
   useEffect(() => {
+    setHasPaidFirstPass(Boolean(profile?.has_paid_first_pass));
     if (!isSupabaseConfigured || !supabase || !session?.user?.id) {
-      setPriorTeamCount(0);
       return;
     }
     let active = true;
-    const uid = session.user.id;
-    Promise.all([
-      supabase
-        .from('registrations')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', uid)
-        .in('status', ['PENDING_VERIFICATION', 'VERIFIED']),
-      supabase
-        .from('registration_members')
-        .select('id', { count: 'exact', head: true })
-        .eq('user_id', uid)
-        .in('payment_status', ['PENDING_VERIFICATION', 'VERIFIED']),
-    ])
-      .then(([rCount, mCount]) => {
-        if (!active) return;
-        setPriorTeamCount((rCount.count || 0) + (mCount.count || 0));
+    supabase
+      .from('profiles')
+      .select('has_paid_first_pass')
+      .eq('id', session.user.id)
+      .maybeSingle()
+      .then((res) => {
+        if (!active || !res?.data) return;
+        if (typeof res.data.has_paid_first_pass === 'boolean') {
+          setHasPaidFirstPass(res.data.has_paid_first_pass);
+        }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [session?.user?.id]);
+  }, [session?.user?.id, profile?.has_paid_first_pass]);
 
   const primaryComp = useMemo(
     () => catalog.find((c) => c.id === formData.primaryArena) || catalog[0] || competitionsList[0],
@@ -230,7 +224,7 @@ const Register = () => {
   }, [teamRange.min, teamRange.max, formData.teamSize]);
 
   const parsedTeamSize = Math.min(teamRange.max, Math.max(teamRange.min, parseInt(formData.teamSize, 10) || teamRange.min));
-  const passFee = priorTeamCount === 0 ? pricingSettings.first_team_fee_inr : pricingSettings.repeat_team_fee_inr;
+  const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
   const additionalCost = formData.additionalArenas.length * pricingSettings.repeat_team_fee_inr;
   const accomCost = (accomRates[formData.accommodation] ?? 0) * parsedTeamSize;
   const previewTotal = passFee + additionalCost + accomCost;
@@ -560,10 +554,10 @@ const Register = () => {
       />
 
       <ThemedGravityStars count={180}>
-      <Container className="py-5">
+      <Container className="py-4 py-sm-5 px-3 px-sm-4">
         <Row className="justify-content-center">
           <Col lg={10}>
-            <Card className="registration-card p-4 p-md-5 rounded-4">
+            <Card className="registration-card p-3 p-sm-4 p-md-5 rounded-4">
               <div className="card-header-badge mb-4">
                 <span className="register-status-pill">
                   <span className="register-status-dot" aria-hidden="true" />
@@ -857,9 +851,9 @@ const Register = () => {
                               </Form.Select>
                               <Form.Text className="text-white-50 small d-block mt-1">
                                 Prize: {primaryComp.prize_pool} · Venue: {primaryComp.venue} ·{' '}
-                                {priorTeamCount === 0
-                                  ? `First pass: ₹${pricingSettings.first_team_fee_inr} (repeat passes ₹${pricingSettings.repeat_team_fee_inr})`
-                                  : `Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
+                                {!hasPaidFirstPass
+                                  ? `First pass: ₹${pricingSettings.first_team_fee_inr} (₹${pricingSettings.repeat_team_fee_inr} once 1st payment is verified)`
+                                  : `First pass verified ✓ · Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
                               </Form.Text>
                             </Form.Group>
                           </Col>
@@ -887,12 +881,12 @@ const Register = () => {
                             <Form.Label htmlFor="reg-additional-arena" className="register-field-label text-white">
                               Additional Competitions <span className="register-label-hint">(Optional)</span>
                             </Form.Label>
-                            <div className="d-flex gap-2">
+                            <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
                               <Form.Select
                                 id="reg-additional-arena"
                                 value={additionalSelection}
                                 onChange={(e) => setAdditionalSelection(e.target.value)}
-                                className="dark-input"
+                                className="dark-input flex-grow-1 min-w-0"
                               >
                                 <option value="">Add another competition...</option>
                                 {groupCompetitionsByCategory(
@@ -912,7 +906,7 @@ const Register = () => {
                                 type="button"
                                 onClick={handleAddArena}
                                 disabled={!additionalSelection}
-                                className="d-inline-flex align-items-center gap-1 px-4 rounded-3 flex-shrink-0"
+                                className="btn-mobile-full d-inline-flex align-items-center justify-content-center gap-1 px-4 flex-shrink-0"
                               >
                                 <Plus size={16} aria-hidden="true" />
                                 <span>Add</span>
@@ -1067,7 +1061,7 @@ const Register = () => {
                           </div>
                         )}
 
-                        <div className="fee-summary-strip p-4 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                        <div className="fee-summary-strip p-3 p-sm-4 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
                           <div>
                             <div className="register-fee-eyebrow text-white-50 small">
                               Total Payable
@@ -1079,7 +1073,7 @@ const Register = () => {
                               </span>
                             </div>
                             <div className="small text-white-75 mt-1">
-                              {priorTeamCount === 0 ? 'First Pass Fee' : 'Repeat Pass Fee'}: ₹{passFee}
+                              {!hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee'}: ₹{passFee}
                               {additionalCost > 0 ? ` · Extra Arenas (${formData.additionalArenas.length}): ₹${additionalCost}` : ''}
                               {' · '}Stay: ₹{accomCost}
                             </div>
@@ -1170,7 +1164,7 @@ const Register = () => {
             UPI Payment · Technoriti &apos;27
           </Modal.Title>
         </Modal.Header>
-        <Modal.Body className="p-4 text-white">
+        <Modal.Body className="p-3 p-sm-4 text-white">
           {!submittedPayment ? (
             <div>
               {modalError && (
