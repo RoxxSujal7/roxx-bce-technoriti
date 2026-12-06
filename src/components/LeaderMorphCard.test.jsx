@@ -125,6 +125,7 @@ describe('LeaderMorphCard & Team/About integration', () => {
       </div>,
     );
 
+    const rootEl = screen.getByTestId('app-root');
     const readBtn = screen.getByRole('button', { name: /Read Message/i });
     act(() => {
       readBtn.focus();
@@ -133,11 +134,22 @@ describe('LeaderMorphCard & Team/About integration', () => {
 
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent(patron.caption);
+    expect(rootEl.inert).toBe(true);
+    expect(rootEl).toHaveAttribute('aria-hidden', 'true');
     const closeBtn = screen.getByRole('button', { name: /Close message/i });
     await waitFor(() => expect(closeBtn).toHaveFocus());
 
+    // Shift+Tab from dialog panel stays trapped on closeBtn
+    act(() => {
+      dialog.focus();
+    });
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(closeBtn).toHaveFocus();
+
     fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(rootEl.inert).toBe(false);
+    expect(rootEl).not.toHaveAttribute('aria-hidden');
     expect(readBtn).toHaveFocus();
   });
 });

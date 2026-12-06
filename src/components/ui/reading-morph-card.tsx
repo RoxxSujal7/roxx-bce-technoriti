@@ -35,6 +35,8 @@ export interface ReadingMorphCardProps {
   open?: boolean;
   /** Optional callback when interactive open state changes. */
   onOpenChange?: (nextOpen: boolean) => void;
+  /** Pause blur/outside-tap close while a child modal/dialog is open. */
+  pauseClose?: boolean;
   /** Card width; it never grows past its container. */
   width?: string;
   /** Card height. Must be a definite length. */
@@ -133,6 +135,7 @@ export default function ReadingMorphCard({
   onResume,
   open,
   onOpenChange,
+  pauseClose = false,
   width = "min(460px, 100%)",
   height = "544px",
   fontHref = null,
@@ -227,6 +230,8 @@ export default function ReadingMorphCard({
     if (L.ctl) {
       L.ctl.style.opacity = String(ctl);
       L.ctl.style.pointerEvents = ctl > 0.6 ? "auto" : "none";
+      L.ctl.style.visibility = ctl > 0.01 ? "visible" : "hidden";
+      (L.ctl as HTMLDivElement & { inert: boolean }).inert = ctl <= 0.6;
     }
     L.slides.forEach((img, j) => {
       if (!img) return;
@@ -387,6 +392,7 @@ export default function ReadingMorphCard({
     kick();
   }, [index, kick]);
 
+  const initOpenRef = React.useRef(Boolean(open));
   React.useLayoutEffect(() => {
     const mq =
       typeof window !== "undefined" && typeof window.matchMedia === "function"
@@ -397,7 +403,7 @@ export default function ReadingMorphCard({
     };
     onMq();
     mq?.addEventListener?.("change", onMq);
-    if (open) {
+    if (initOpenRef.current) {
       anim.current.m = 1;
       target.current.m = 1;
     }
@@ -430,13 +436,16 @@ export default function ReadingMorphCard({
       if (st.raf) cancelAnimationFrame(st.raf);
       st.raf = 0;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure]);
 
-  // A tap outside closes an open card.
+  React.useLayoutEffect(() => {
+    measure();
+  }, [title, author, synopsis, resumeLabel, stats, scenes, measure]);
+
+  // A tap outside closes a tapped-open card.
   React.useEffect(() => {
-    const activeTap = isControlled ? isOpen : tapped;
-    if (!activeTap) return;
+    const activeTap = isControlled ? isOpen && !hovered && !focusOpen : tapped;
+    if (!activeTap || pauseClose) return;
     const onDown = (e: PointerEvent) => {
       if (cardRef.current && !cardRef.current.contains(e.target as Node)) {
         setTapped(false);
@@ -445,7 +454,7 @@ export default function ReadingMorphCard({
     };
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
-  }, [isControlled, isOpen, setOpenState, tapped]);
+  }, [focusOpen, hovered, isControlled, isOpen, pauseClose, setOpenState, tapped]);
 
   const go = (d: number) => setIndex((i) => i + d);
   const goTo = (j: number) =>
@@ -486,7 +495,7 @@ export default function ReadingMorphCard({
       onPointerLeave={(e) => {
         if (e.pointerType === "mouse") {
           setHovered(false);
-          setOpenState(false);
+          if (!focusOpen && !pauseClose) setOpenState(false);
         }
       }}
       onPointerDown={(e) => {
@@ -518,6 +527,7 @@ export default function ReadingMorphCard({
         }
       }}
       onBlur={(e) => {
+        if (pauseClose) return;
         if (!cardRef.current || !cardRef.current.contains(e.relatedTarget as Node)) {
           setFocusOpen(false);
           setOpenState(false);
@@ -528,6 +538,14 @@ export default function ReadingMorphCard({
           setFocusOpen(false);
           setTapped(false);
           setOpenState(false);
+          return;
+        }
+        if ((e.key === "Enter" || e.key === " ") && e.target === cardRef.current) {
+          e.preventDefault();
+          const next = !isOpen;
+          setFocusOpen(next);
+          setTapped(next);
+          setOpenState(next);
           return;
         }
         if (!isOpen || !hasMultipleScenes) return;
@@ -541,7 +559,9 @@ export default function ReadingMorphCard({
         }
       }}
     >
-      {fontHref ? <link rel="stylesheet" href={fontHref} /> : null}
+      {fontHref && /^(https:\/\/|\/)/.test(fontHref) ? (
+        <link rel="stylesheet" href={fontHref} />
+      ) : null}
 
       {/* Ghost faces: laid out for real, never shown, measured for the morph. */}
       <div ref={ghostA} className="rmc-ghost rmc-ghost-a" aria-hidden="true">
@@ -633,12 +653,14 @@ export default function ReadingMorphCard({
             ref={(el) => {
               L.ctl = el;
             }}
-            style={{ opacity: 0 }}
+            aria-hidden={!isOpen || undefined}
+            style={{ opacity: 0, visibility: isOpen ? "visible" : "hidden" }}
           >
             <button
               type="button"
               className="rmc-arrow"
               style={{ left: 10 }}
+              tabIndex={isOpen ? 0 : -1}
               aria-label="Previous scene"
               onClick={() => go(-1)}
               onPointerUp={stop}
@@ -659,6 +681,7 @@ export default function ReadingMorphCard({
               type="button"
               className="rmc-arrow"
               style={{ right: 10 }}
+              tabIndex={isOpen ? 0 : -1}
               aria-label="Next scene"
               onClick={() => go(1)}
               onPointerUp={stop}
@@ -681,6 +704,7 @@ export default function ReadingMorphCard({
                   key={j}
                   type="button"
                   className="rmc-dot"
+                  tabIndex={isOpen ? 0 : -1}
                   aria-label={"Show scene " + (j + 1) + " of " + n}
                   aria-current={j === current ? "true" : "false"}
                   onClick={() => goTo(j)}
@@ -700,9 +724,9 @@ export default function ReadingMorphCard({
         style={{ zIndex: 2 }}
       >
         <span className="rmc-inkl">
-          <span className="rmc-t" style={{ fontSize: "inherit" }}>
+          <h3 className="rmc-t" style={{ fontSize: "inherit" }}>
             {title}
-          </span>
+          </h3>
         </span>
         <span className="rmc-inkd" aria-hidden="true">
           <span className="rmc-t" style={{ fontSize: "inherit" }}>
@@ -736,6 +760,7 @@ export default function ReadingMorphCard({
           ref={(el) => {
             L.syn = el;
           }}
+          aria-hidden={!isOpen || undefined}
           style={{ margin: 0, opacity: 0, zIndex: 1 }}
         >
           {synopsis}
@@ -749,6 +774,7 @@ export default function ReadingMorphCard({
           ref={(el) => {
             L.stats[i] = el;
           }}
+          aria-hidden={Boolean(s.restOnly && isOpen) || undefined}
           style={{ zIndex: 2 }}
         >
           <span className="rmc-inkl">{statBlock(s)}</span>

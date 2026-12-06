@@ -154,6 +154,41 @@ describe('ReadingMorphCard component interactions', () => {
 
     fireEvent.keyDown(card, { key: 'Escape' });
     expect(card).toHaveAttribute('data-open', 'false');
+
+    // Enter / Space toggles card on keyboard focus
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(card).toHaveAttribute('data-open', 'true');
+    fireEvent.keyDown(card, { key: ' ' });
+    expect(card).toHaveAttribute('data-open', 'false');
+  });
+
+  test('hides multi-scene controls from tab order when closed and exposes them when open', () => {
+    render(
+      <ReadingMorphCard
+        title="Multi Scene"
+        author="Leader"
+        synopsis="Desc"
+        scenes={[
+          { src: '/1.webp', alt: 'Scene 1' },
+          { src: '/2.webp', alt: 'Scene 2' },
+        ]}
+        resumeLabel="Read Message"
+      />,
+    );
+
+    const card = screen.getByRole('group', { name: /Multi Scene/i });
+    const prevBtn = screen.getByLabelText(/Previous scene/i);
+    expect(prevBtn).toHaveAttribute('tabindex', '-1');
+
+    fireEvent.keyDown(card, { key: 'Enter' });
+    expect(card).toHaveAttribute('data-open', 'true');
+    expect(screen.getByRole('button', { name: /Previous scene/i })).toHaveAttribute('tabindex', '0');
+
+    fireEvent.keyDown(card, { key: 'ArrowRight' });
+    expect(screen.getByRole('button', { name: /Show scene 2 of 2/i })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   test('respects prefers-reduced-motion: reduce without crashing', () => {

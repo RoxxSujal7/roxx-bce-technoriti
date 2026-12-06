@@ -12,7 +12,15 @@ const FOCAL_POSITIONS = {
 
 function extractNoticeNumber(attribution) {
   const match = String(attribution || '').match(/Notice\s+No\.?\s*([A-Za-z0-9-]+)/i);
-  return match ? `No. ${match[1]}` : 'Notice 2363';
+  return match ? `No. ${match[1]}` : '';
+}
+
+function getConciseRole(roleTitle, designation) {
+  if (/co-convenor/i.test(designation || '')) return 'Co-Convenor';
+  if (/convenor/i.test(designation || '') || /convenor/i.test(roleTitle || '')) return 'Convenor';
+  if (/co-patron/i.test(roleTitle || '')) return 'Co-Patron';
+  if (/patron/i.test(roleTitle || '')) return 'Patron';
+  return roleTitle || 'Leadership';
 }
 
 const LeaderMorphCard = ({
@@ -46,15 +54,18 @@ const LeaderMorphCard = ({
     return raw.map((src) => ({ src, alt: name || 'Leadership member' }));
   }, [member?.img, member?.photos, name]);
 
-  const stats = useMemo(
-    () => [
-      { value: roleTitle, label: 'Role' },
+  const stats = useMemo(() => {
+    const noticeNo = extractNoticeNumber(noticeAttribution);
+    const items = [
+      { value: getConciseRole(roleTitle, designation), label: 'Role' },
       { value: 'BCE Bhagalpur', label: 'Institution' },
       { value: "Technoriti '27", label: 'Edition' },
-      { value: extractNoticeNumber(noticeAttribution), label: 'Official Notice', restOnly: true },
-    ],
-    [noticeAttribution, roleTitle],
-  );
+    ];
+    if (noticeNo) {
+      items.push({ value: noticeNo, label: 'Official Notice', restOnly: true });
+    }
+    return items;
+  }, [designation, noticeAttribution, roleTitle]);
 
   const resolvedPosition =
     objectPosition || FOCAL_POSITIONS[member?.id] || '50% 22%';
@@ -63,7 +74,10 @@ const LeaderMorphCard = ({
     if (!dialogOpen) return undefined;
     const prevOverflow = document.body.style.overflow;
     const rootEl = document.getElementById('root');
-    if (rootEl) rootEl.inert = true;
+    if (rootEl) {
+      rootEl.inert = true;
+      rootEl.setAttribute('aria-hidden', 'true');
+    }
     document.body.style.overflow = 'hidden';
     closeBtnRef.current?.focus();
 
@@ -86,10 +100,10 @@ const LeaderMorphCard = ({
       }
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === dialogRef.current)) {
         e.preventDefault();
         last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
+      } else if (!e.shiftKey && (document.activeElement === last || !dialogRef.current.contains(document.activeElement))) {
         e.preventDefault();
         first.focus();
       }
@@ -98,7 +112,10 @@ const LeaderMorphCard = ({
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      if (rootEl) rootEl.inert = false;
+      if (rootEl) {
+        rootEl.inert = false;
+        rootEl.removeAttribute('aria-hidden');
+      }
       document.body.style.overflow = prevOverflow;
       openerRef.current?.focus();
     };
@@ -122,6 +139,7 @@ const LeaderMorphCard = ({
         onResume={caption ? handleOpenDialog : undefined}
         open={open}
         onOpenChange={onOpenChange}
+        pauseClose={dialogOpen}
         width="min(460px, 100%)"
         height="544px"
         fontHref={null}
@@ -152,7 +170,8 @@ const LeaderMorphCard = ({
                     {scenes[0]?.src ? (
                       <img
                         src={scenes[0].src}
-                        alt={name}
+                        alt=""
+                        aria-hidden="true"
                         style={{
                           width: 56,
                           height: 56,
@@ -174,9 +193,9 @@ const LeaderMorphCard = ({
                       >
                         {roleTitle}
                       </div>
-                      <h3 id={dialogTitleId} className="h5 fw-bold mb-1">
+                      <h2 id={dialogTitleId} className="h5 fw-bold mb-1">
                         {name}
-                      </h3>
+                      </h2>
                       {designation ? (
                         <p className="small mb-0 opacity-75">{designation}</p>
                       ) : null}

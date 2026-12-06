@@ -61,9 +61,9 @@ const About = () => {
               </p>
               <div className="d-flex gap-3 flex-wrap">
                 <Link to="/events" className="btn btn-purple px-4 py-2">
-                  Explore 26 Arenas ➔
+                  Explore 26 Arenas <span aria-hidden="true">➔</span>
                 </Link>
-                <Link to="/register" className="btn btn-outline-light px-4 py-2">
+                <Link to="/register" className="btn btn-outline-light px-4 py-2 d-inline-flex align-items-center" style={{ minHeight: '44px' }}>
                   Register for Festival
                 </Link>
               </div>

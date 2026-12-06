@@ -36,27 +36,13 @@
     width: 100%;
 
     &--featured {
-        --member-photo: 200px;
         grid-template-columns: minmax(0, 1fr);
         justify-items: center;
-
-        @media (max-width: 1199px) {
-            --member-photo: 170px;
-        }
-
-        @media (max-width: 767px) {
-            --member-photo: 128px;
-        }
     }
 
     &--prominent {
-        --member-photo: 150px;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         justify-items: center;
-
-        @media (max-width: 1199px) {
-            --member-photo: 128px;
-        }
 
         @media (max-width: 991px) {
             grid-template-columns: minmax(0, 1fr);
@@ -206,7 +192,17 @@
         transform: translateY(-2px);
         border-color: var(--site-accent, #be00d7);
         box-shadow: 0 10px 28px rgba(190, 0, 215, 0.16);
-        outline: none;
+        outline: 2px solid var(--site-accent-bright, #e879f9);
+        outline-offset: 2px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+        transition: none;
+
+        &:hover,
+        &:focus-visible {
+            transform: none;
+        }
     }
 }
 
