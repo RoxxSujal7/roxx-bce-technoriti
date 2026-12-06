@@ -8,6 +8,8 @@ import { prefetchRoute } from "../lib/routePrefetch";
 import "./DevelopersHub.scss";
 
 const DevelopersHub = () => {
+  const [failedPhotos, setFailedPhotos] = React.useState({});
+
   return (
     <div className="developers-hub-page">
       <ThemedGravityStars count={100} className="developers-hub-stars">
@@ -40,11 +42,13 @@ const DevelopersHub = () => {
 
                     <div className="dev-choice-identity">
                       <div className="dev-choice-photo-wrap">
-                        {dev.photo ? (
+                        {dev.photo && !failedPhotos[dev.id] ? (
                           <img
                             src={dev.photo}
                             alt={dev.photoAlt || dev.name}
                             className="dev-choice-photo"
+                            style={{ objectPosition: dev.photoPosition || "50% 20%" }}
+                            onError={() => setFailedPhotos((prev) => ({ ...prev, [dev.id]: true }))}
                             loading="lazy"
                           />
                         ) : (

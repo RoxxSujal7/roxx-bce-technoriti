@@ -11,6 +11,7 @@ export const DEVELOPERS_LIST = [
     initials: 'SK',
     photo: sujalPortrait,
     photoAlt: 'Portrait of Sujal Kumar',
+    photoPosition: '50% 18%',
     bracketRole: '(Full-Stack Developer)',
     roleTitle: 'Full-Stack Developer',
     department: 'ECE • BCE Bhagalpur',
@@ -33,8 +34,9 @@ export const DEVELOPERS_LIST = [
     name: 'Aashutosh Kumar Mishra',
     shortName: 'Aashutosh Kumar Mishra',
     initials: 'AK',
-    photo: null, // Drop Aashutosh's photo asset import here once provided
+    photo: `${process.env.PUBLIC_URL || ''}/developers/aashutosh.jpeg`,
     photoAlt: 'Portrait of Aashutosh Kumar Mishra',
+    photoPosition: '42% 32%',
     bracketRole: '(Backend & UI • Backend Architect)',
     roleTitle: 'Backend Architect • Backend & UI Systems Engineer',
     department: 'M&C • BCE Bhagalpur',

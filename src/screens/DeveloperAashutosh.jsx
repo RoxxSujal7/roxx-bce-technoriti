@@ -79,6 +79,7 @@ const STACK_GROUPS = [
 
 const DeveloperAashutosh = () => {
   const developer = getDeveloperBySlug("aashutosh");
+  const [photoFailed, setPhotoFailed] = React.useState(false);
 
   const scrollToModules = () => {
     const el = document.getElementById("aashutosh-modules");
@@ -143,11 +144,13 @@ const DeveloperAashutosh = () => {
             <aside className="dev2-snapshot-card" aria-label="Profile and Technical Snapshot">
               <div className="dev2-portrait-row">
                 <div className="dev2-portrait-frame">
-                  {developer?.photo ? (
+                  {developer?.photo && !photoFailed ? (
                     <img
                       src={developer.photo}
                       alt={developer.photoAlt || developer.name}
                       className="dev2-portrait-img"
+                      style={{ objectPosition: developer.photoPosition || "42% 32%" }}
+                      onError={() => setPhotoFailed(true)}
                     />
                   ) : (
                     <div className="dev2-portrait-placeholder" aria-label={`${developer?.name} portrait placeholder`}>
