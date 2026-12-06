@@ -1729,11 +1729,13 @@ const Dashboard = () => {
                         <span className="text-white-50 small text-break">
                           {profile?.email || session?.user?.email}
                         </span>
-                        <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
-                          {hasPaidFirstPass
-                            ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
-                            : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
-                        </Badge>
+                        {!loadingData && (hasPaidFirstPass || registrations.length > 0 || joinedRegistrations.length > 0) && (
+                          <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
+                            {hasPaidFirstPass
+                              ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
+                              : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
+                          </Badge>
+                        )}
                       </div>
                     </div>
                   </div>

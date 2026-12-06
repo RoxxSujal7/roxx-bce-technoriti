@@ -3740,6 +3740,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
 
     const codeInput = await screen.findByLabelText(/Team invite code/i);
+    expect(screen.queryByText(/First Pass Unverified/i)).not.toBeInTheDocument();
     fireEvent.change(codeInput, { target: { value: 'TR27-A7C822BBD2' } });
     fireEvent.click(screen.getByRole('button', { name: /Join Team/i }));
 
@@ -3832,7 +3833,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('tab', { name: /Both Profiles/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: /Open Developer 1: Sujal Kumar \(Full-Stack Developer\)/i })).toHaveAttribute('href', '/developers/sujal');
     expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
-    fireEvent.click(screen.getByText(/Aashutosh Kumar Mishra/i).closest('article'));
+    fireEvent.click(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra/i }).closest('article'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Close full-screen photo/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -3849,5 +3850,109 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getAllByText(/\(Backend & UI • Backend Architect\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
     expect(screen.getByText(/Interactive Application UI & State Architecture/i)).toBeInTheDocument();
+  });
+
+  test('Footer and public CTAs condition Sign In, Create Account, Admin Login, and Participate/Dashboard links on auth & registration state', () => {
+    const About = require('./screens/About').default;
+    const FaqPage = require('./screens/FaqPage').default;
+    const prevRegOpen = process.env.REACT_APP_REGISTRATION_OPEN;
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+
+    try {
+      // 1. Signed-out visitor: Footer shows Sign In, Create Account, Event Registration, and Admin Login
+      jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+        configured: true,
+        loading: false,
+        session: null,
+        user: null,
+        profile: null,
+        isPasswordRecovery: false,
+        clearPasswordRecovery: jest.fn(),
+        refreshProfile: jest.fn(),
+        signOut: jest.fn(),
+      });
+
+      const { rerender, unmount } = render(
+        <MemoryRouter>
+          <Footer />
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /Participant Sign In/i })).toHaveAttribute('href', '/signin');
+      expect(screen.getByRole('link', { name: /Create Account/i })).toHaveAttribute('href', '/signup');
+      expect(screen.getByRole('link', { name: /Admin Login/i })).toHaveAttribute('href', '/admin-login');
+      expect(screen.queryByRole('link', { name: /Delegate Dashboard/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
+
+      // 2. Signed-in participant: Footer hides Sign In / Create Account / Admin Login, shows Participate & Dashboard only
+      AuthContext.useAuth.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'part-jwt', user: { id: 'p-1', email: 'part@bce.ac.in' } },
+        user: { id: 'p-1', email: 'part@bce.ac.in' },
+        profile: { id: 'p-1', role: 'participant', is_active: true },
+        isPasswordRecovery: false,
+        clearPasswordRecovery: jest.fn(),
+        refreshProfile: jest.fn(),
+        signOut: jest.fn(),
+      });
+      rerender(
+        <MemoryRouter>
+          <Footer />
+        </MemoryRouter>
+      );
+      expect(screen.queryByRole('link', { name: /Create Account/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Participant Sign In/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Admin Login/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Event Participation/i })).toHaveAttribute('href', '/register');
+      expect(screen.getByRole('link', { name: /Delegate Dashboard/i })).toHaveAttribute('href', '/dashboard');
+
+      // 3. Signed-in active staff: Footer additionally shows Admin Desk while still hiding auth links
+      AuthContext.useAuth.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'adm-jwt', user: { id: 'a-1', email: 'admin@bce.ac.in' } },
+        user: { id: 'a-1', email: 'admin@bce.ac.in' },
+        profile: { id: 'a-1', role: 'super_admin', is_active: true },
+        isPasswordRecovery: false,
+        clearPasswordRecovery: jest.fn(),
+        refreshProfile: jest.fn(),
+        signOut: jest.fn(),
+      });
+      rerender(
+        <MemoryRouter>
+          <Footer />
+        </MemoryRouter>
+      );
+      expect(screen.queryByRole('link', { name: /Create Account/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Admin Login/i })).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Admin Desk/i })).toHaveAttribute('href', '/admin');
+      unmount();
+
+      // 4. Logged-in About & FaqPage swap "Register for Festival" / "Register Now" to "Participate Now" (or "Open Dashboard" when closed)
+      const { unmount: unmountAbout } = render(
+        <MemoryRouter>
+          <About />
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /Participate Now/i })).toHaveAttribute('href', '/register');
+      expect(screen.queryByRole('link', { name: /Register for Festival/i })).not.toBeInTheDocument();
+      unmountAbout();
+
+      process.env.REACT_APP_REGISTRATION_OPEN = 'false';
+      render(
+        <MemoryRouter>
+          <FaqPage />
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /Open Dashboard/i })).toHaveAttribute('href', '/dashboard');
+      expect(screen.queryByRole('link', { name: /Register Now/i })).not.toBeInTheDocument();
+    } finally {
+      if (prevRegOpen === undefined) {
+        delete process.env.REACT_APP_REGISTRATION_OPEN;
+      } else {
+        process.env.REACT_APP_REGISTRATION_OPEN = prevRegOpen;
+      }
+    }
   });
 });

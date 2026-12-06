@@ -45,6 +45,12 @@
     align-items: center;
     gap: clamp(1.35rem, 2.5vw, 2rem);
     box-sizing: border-box;
+
+    @media (max-width: 767px) {
+      justify-content: flex-start;
+      padding-top: 5.5rem;
+      padding-bottom: 2.5rem;
+    }
   }
 
   /* Navbar-style Capsule Switcher */
@@ -595,17 +601,43 @@ html.site-theme-light .developers-hub-page {
     color: #7e22ce;
   }
 
+  .dev-showcase-stage--cyan .dev-showcase-badge,
+  .dev-both-card--cyan .dev-showcase-badge {
+    background: rgba(8, 145, 178, 0.1);
+    border-color: rgba(8, 145, 178, 0.28);
+    color: #0e7490;
+  }
+
   .dev-showcase-role {
     color: #7e22ce;
+  }
+
+  .dev-showcase-stage--cyan .dev-showcase-role,
+  .dev-both-card--cyan .dev-showcase-role {
+    color: #0e7490;
   }
 
   .dev-showcase-rule {
     background: linear-gradient(90deg, #9300a8, rgba(147, 0, 168, 0.15));
   }
 
+  .dev-showcase-stage--cyan .dev-showcase-rule,
+  .dev-both-card--cyan .dev-showcase-rule {
+    background: linear-gradient(90deg, #0891b2, rgba(8, 145, 178, 0.15));
+  }
+
   .dev-showcase-highlights li::before,
   .dev-both-highlights li::before {
     color: #9300a8;
+  }
+
+  .dev-showcase-stage--cyan .dev-showcase-highlights li::before,
+  .dev-both-card--cyan .dev-showcase-highlights li::before {
+    color: #0891b2;
+  }
+
+  .dev-both-card--cyan {
+    background: linear-gradient(135deg, #ffffff 0%, #eff9fb 100%);
   }
 
   .dev-showcase-pill {

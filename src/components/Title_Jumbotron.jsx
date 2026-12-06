@@ -109,7 +109,7 @@ const Title_Jumbotron = (props) => {
             ? 'hero-stage-entering'
             : 'hero-stage-waiting';
 
-    return <div className={`container-fluid title_background ${heroStageClass}${hasCustomVideo ? ' has-custom-hero-video' : ''}`}>
+    return <div className={`container-fluid title_background ${heroStageClass}${hasCustomVideo ? ' has-custom-hero-video' : ''}${props.collegeLabel ? ' title_background--home' : ''}`}>
         <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
             {hasCustomVideo ? (
                 <video

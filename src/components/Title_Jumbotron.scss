@@ -32,7 +32,7 @@
 
         @media (max-width: 767px) {
             background-image:
-                linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0.88) 26%, rgba(0, 0, 0, 0.46) 54%, rgba(0, 0, 0, 0.08) 82%, rgba(0, 0, 0, 0) 100%);
+                linear-gradient(to top, #000000 0%, rgba(0, 0, 0, 0.9) 34%, rgba(0, 0, 0, 0.56) 62%, rgba(0, 0, 0, 0.14) 86%, rgba(0, 0, 0, 0) 100%);
         }
     }
 
@@ -47,7 +47,7 @@
 
         @media (max-width: 767px) {
             background-image:
-                linear-gradient(to top, #faf8fc 0%, rgba(250, 248, 252, 0.92) 28%, rgba(250, 248, 252, 0.54) 56%, rgba(250, 248, 252, 0.12) 84%, rgba(250, 248, 252, 0) 100%);
+                linear-gradient(to top, #faf8fc 0%, rgba(250, 248, 252, 0.94) 36%, rgba(250, 248, 252, 0.62) 64%, rgba(250, 248, 252, 0.16) 88%, rgba(250, 248, 252, 0) 100%);
         }
     }
 
@@ -56,12 +56,21 @@
     }
 
     @media (max-width: 767px) {
-        min-height: clamp(500px, 80svh, 700px);
+        min-height: clamp(320px, 48svh, 420px);
         justify-content: flex-end;
-        padding-top: clamp(112px, 20svh, 176px);
-        padding-bottom: 24px;
+        padding-top: clamp(108px, 17svh, 140px);
+        padding-bottom: 28px;
         padding-left: 0;
         padding-right: 0;
+    }
+
+    &.title_background--home {
+        @media (max-width: 767px) {
+            min-height: 0;
+            justify-content: flex-start;
+            padding-top: clamp(148px, 24svh, 200px);
+            padding-bottom: 16px;
+        }
     }
 }
 
@@ -196,6 +205,11 @@ html.site-theme-light .title_background {
     margin: 0;
     padding: 0;
     overflow-wrap: break-word;
+
+    @media (max-width: 767px) {
+        font-size: clamp(2.05rem, 8.8vw, 3.05rem);
+        line-height: 1.04;
+    }
 }
 
 .back_dot_text {
@@ -203,6 +217,15 @@ html.site-theme-light .title_background {
     line-height: 0.95;
     margin-top: 0;
     margin-bottom: 0;
+}
+
+.title_background--home .synergy_is_text,
+.title_background--home .back_dot_text {
+    @media (max-width: 767px) {
+        font-size: clamp(2.65rem, 11.8vw, 3.85rem);
+        line-height: 0.96;
+        letter-spacing: -0.02em;
+    }
 }
 
 .hero_title_row {
@@ -237,9 +260,9 @@ html.site-theme-light .title_background {
     }
 
     @media (max-width: 767px) {
-        margin-top: 0.75rem;
+        margin-top: 0.9rem;
         margin-bottom: 0;
-        font-size: clamp(0.98rem, 4.1vw, 1.22rem);
+        font-size: clamp(1.04rem, 4.4vw, 1.32rem);
     }
 
     @media (max-width: 359px) {

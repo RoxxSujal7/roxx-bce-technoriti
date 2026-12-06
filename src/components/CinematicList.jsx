@@ -177,11 +177,13 @@ export function CinematicListItem({
       {isFaq && answer && (
         <div
           id={panelId}
-          hidden={!isExpanded}
+          aria-hidden={!isExpanded}
           className="cinematic-faq-answer-wrapper"
         >
-          <div className="cinematic-faq-answer-content">
-            {answer}
+          <div className="cinematic-faq-answer-inner">
+            <div className="cinematic-faq-answer-content">
+              {answer}
+            </div>
           </div>
         </div>
       )}

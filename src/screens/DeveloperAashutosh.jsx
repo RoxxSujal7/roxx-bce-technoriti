@@ -33,17 +33,17 @@ const ARCHITECTURE_SNAPSHOT = [
   {
     icon: Database,
     label: "Database",
-    value: "PostgreSQL + RLS & RPCs",
+    value: "PostgreSQL, RLS & RPC Functions",
   },
   {
     icon: Server,
     label: "Edge APIs",
-    value: "Deno Functions & Zero-Trust Pricing",
+    value: "Edge Functions & Payment Checks",
   },
   {
     icon: Lock,
     label: "Security",
-    value: "RBAC + AAL2 TOTP MFA",
+    value: "Role Access & 2FA Login",
   },
   {
     icon: LayoutDashboard,
@@ -57,13 +57,13 @@ const STACK_GROUPS = [
     title: "Backend, Database & Security",
     items: [
       "PostgreSQL Schema & Migrations",
-      "PL/pgSQL Transactional RPCs",
+      "SQL RPC Functions",
       "Row-Level Security (RLS)",
       "Supabase Edge Functions (Deno)",
-      "Role-Based Access Control (RBAC)",
-      "TOTP MFA (AAL2 Enforcement)",
-      "Per-Event Unique Index Engine",
-      "Audit Trail & UTR Validation",
+      "Role-Based Access Control",
+      "Two-Factor Auth (2FA / TOTP)",
+      "Unique Team Name Constraints",
+      "UPI / UTR Payment Validation",
     ],
   },
   {
@@ -72,11 +72,11 @@ const STACK_GROUPS = [
       "React 18",
       "TypeScript & JSX",
       "React Router & Route Prefetch",
-      "Multi-Step Forms & Deep Linking",
+      "Multi-Step Registration Forms",
       "Dashboard & Team Invite Flows",
-      "Admin CMS & Analytics Charts",
-      "Dark / Light Design Tokens",
-      "Jest Security Regression Suite",
+      "Admin Panel & Analytics Charts",
+      "Dark / Light Theme Support",
+      "Jest Automated Tests",
     ],
   },
 ];
@@ -107,7 +107,7 @@ const DeveloperAashutosh = () => {
                 transition={{ duration: 0.4, ease: REVEAL_EASE }}
               >
                 <Terminal size={13} aria-hidden="true" />
-                <span>DEVELOPER 2 // BACKEND ARCHITECT &amp; UI SYSTEMS</span>
+                <span>DEVELOPER 2 // BACKEND ARCHITECT &amp; UI</span>
               </motion.div>
 
               <div className="dev2-name-mask">
@@ -160,15 +160,6 @@ const DeveloperAashutosh = () => {
                 <ButtonWithIcon onClick={scrollToModules}>
                   Explore Architecture
                 </ButtonWithIcon>
-                <Link
-                  to="/developers/sujal"
-                  onMouseEnter={() => prefetchRoute("/developers/sujal")}
-                  onFocus={() => prefetchRoute("/developers/sujal")}
-                  className="dev2-pill-link"
-                >
-                  <span>Developer 1: Sujal Kumar</span>
-                  <ArrowUpRight size={15} aria-hidden="true" />
-                </Link>
               </motion.div>
             </div>
 
@@ -245,9 +236,9 @@ const DeveloperAashutosh = () => {
           {/* Two Core Engineering Pillars */}
           <section className="dev2-pillars-section" aria-labelledby="dev2-pillars-heading">
             <div className="dev2-section-head">
-              <span className="dev2-section-kicker">ROLE &amp; OWNERSHIP</span>
+              <span className="dev2-section-kicker">CORE WORK</span>
               <h2 id="dev2-pillars-heading" className="dev2-section-title">
-                Backend Architecture &amp; UI Systems Engineering
+                Backend &amp; Portal Engineering
               </h2>
             </div>
 
@@ -313,7 +304,7 @@ const DeveloperAashutosh = () => {
             aria-labelledby="dev2-modules-heading"
           >
             <div className="dev2-section-head">
-              <span className="dev2-section-kicker">SHIPPED PORTAL SYSTEMS</span>
+              <span className="dev2-section-kicker">PORTAL MODULES</span>
               <h2 id="dev2-modules-heading" className="dev2-section-title">
                 Live Modules Built for Technoriti &apos;27
               </h2>
@@ -356,7 +347,7 @@ const DeveloperAashutosh = () => {
             <div className="dev2-section-head">
               <span className="dev2-section-kicker">TECHNOLOGY STACK</span>
               <h2 id="dev2-stack-heading" className="dev2-section-title">
-                Tools &amp; Runtime Architecture
+                Tools &amp; Stack
               </h2>
             </div>
 
@@ -389,6 +380,7 @@ const DeveloperAashutosh = () => {
         open={lightboxOpen && !photoFailed}
         src={developer?.photo || ""}
         alt={developer?.photoAlt || developer?.name || ""}
+        photoPosition={developer?.photoPosition || "50% 20%"}
         badge={developer?.slotLabel || ""}
         department={developer?.department || ""}
         title={developer?.name || ""}

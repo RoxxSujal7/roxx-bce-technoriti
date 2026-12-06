@@ -243,22 +243,27 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
 
     const faqBtn1 = screen.getByRole('button', { name: /What is Technoriti\?/i });
     const faqBtn2 = screen.getByRole('button', { name: /Where is BCE\?/i });
+    const panel1Id = faqBtn1.getAttribute('aria-controls') || '';
+    const panel2Id = faqBtn2.getAttribute('aria-controls') || '';
     expect(faqBtn1).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('Annual tech fest.')).not.toBeVisible();
+    expect(document.getElementById(panel1Id)).toHaveAttribute('aria-hidden', 'true');
 
     fireEvent.click(faqBtn1);
     expect(faqBtn1).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Annual tech fest.')).toBeVisible();
+    expect(document.getElementById(panel1Id)).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByText('Annual tech fest.')).toBeInTheDocument();
 
     fireEvent.click(faqBtn2);
     expect(faqBtn1).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById(panel1Id)).toHaveAttribute('aria-hidden', 'true');
     expect(faqBtn2).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('Bhagalpur, Bihar.')).toBeVisible();
+    expect(document.getElementById(panel2Id)).toHaveAttribute('aria-hidden', 'false');
+    expect(screen.getByText('Bhagalpur, Bihar.')).toBeInTheDocument();
 
     // Second-tap closes FAQ item
     fireEvent.click(faqBtn2);
     expect(faqBtn2).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.getByText('Bhagalpur, Bihar.')).not.toBeVisible();
+    expect(document.getElementById(panel2Id)).toHaveAttribute('aria-hidden', 'true');
   });
 
   test('Uncontrolled CinematicList with renderExpandedDetail guards focus on row switch and restores on collapse', () => {

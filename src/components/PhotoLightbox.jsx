@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import { X } from "lucide-react";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
@@ -10,6 +11,7 @@ const PhotoLightbox = ({
   open = false,
   src = "",
   alt = "",
+  photoPosition = "50% 20%",
   title = "",
   subtitle = "",
   badge = "",
@@ -41,7 +43,7 @@ const PhotoLightbox = ({
     };
   }, [open, onClose]);
 
-  return (
+  const content = (
     <AnimatePresence>
       {open && src && (
         <motion.div
@@ -79,7 +81,12 @@ const PhotoLightbox = ({
               exit={{ opacity: 0, x: 24, scale: 0.94 }}
               transition={{ duration: 0.48, ease: REVEAL_EASE }}
             >
-              <img src={src} alt={alt || title} className="photo-lightbox-img" />
+              <img
+                src={src}
+                alt={alt || title}
+                className="photo-lightbox-img"
+                style={{ objectPosition: photoPosition || "50% 20%" }}
+              />
               <div className="photo-lightbox-sheen" aria-hidden="true" />
             </motion.div>
 
@@ -194,6 +201,11 @@ const PhotoLightbox = ({
       )}
     </AnimatePresence>
   );
+
+  if (typeof document !== "undefined" && document.body) {
+    return createPortal(content, document.body);
+  }
+  return content;
 };
 
 export default PhotoLightbox;

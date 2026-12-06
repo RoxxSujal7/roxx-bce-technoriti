@@ -7,10 +7,14 @@ import Timeline from "../components/ui/timeline-02";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { Button } from "../components/ui/button";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
+import { useAuth } from "../context/AuthContext";
+import { isRegistrationOpen } from "../lib/supabaseClient";
 import { branches, timelineEvents } from "../content/event_timeline";
 import "./Events.scss";
 
 function EventTimeline() {
+  const { session } = useAuth();
+  const registrationOpen = isRegistrationOpen();
   const [selectedBranch, setSelectedBranch] = useState("all");
   const prefersReducedMotion = useReducedMotion();
 
@@ -121,8 +125,24 @@ function EventTimeline() {
               Back to All 26 Arenas
             </Link>
 
-            <ButtonWithIcon to="/register">
-              Register for TECHNORITI '27
+            <ButtonWithIcon
+              to={
+                session
+                  ? registrationOpen
+                    ? "/register"
+                    : "/dashboard"
+                  : registrationOpen
+                    ? "/register"
+                    : "/signin"
+              }
+            >
+              {session
+                ? registrationOpen
+                  ? "Participate in TECHNORITI '27"
+                  : "Open My Dashboard"
+                : registrationOpen
+                  ? "Register for TECHNORITI '27"
+                  : "Participant Sign In"}
             </ButtonWithIcon>
           </div>
         </div>

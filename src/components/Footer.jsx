@@ -5,12 +5,24 @@ import { ChevronDown } from "lucide-react";
 import { InstagramIcon, LinkedinIcon, TwitterIcon, YoutubeIcon } from "./ui/SocialIcons";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
 import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
+import { isRegistrationOpen } from "../lib/supabaseClient";
 import { prefetchRoute } from "../lib/routePrefetch";
 import { DEVELOPERS_LIST } from "../content/developers";
 import "./Footer.scss";
 
+const ADMIN_STAFF_ROLES = new Set(["super_admin", "admin", "coordinator"]);
+
 const Footer = () => {
   const { isLight } = useTheme();
+  const { session, profile } = useAuth();
+  const isSignedIn = Boolean(session);
+  const isStaff = Boolean(
+    isSignedIn &&
+      profile?.is_active === true &&
+      ADMIN_STAFF_ROLES.has(profile?.role)
+  );
+  const registrationOpen = isRegistrationOpen();
   const { pathname } = useLocation();
   const [devMenuOpen, setDevMenuOpen] = useState(false);
   const scrollToTop = () => {
@@ -139,11 +151,26 @@ const Footer = () => {
           <div className="footer-col footer-nav-col">
             <h4 className="footer-col-heading">Participant Desk</h4>
             <ul className="footer-links-list">
-              <li><Link to="/register" {...prefetchProps("/register")} onClick={() => handleFooterNavClick("/register")}>Event Registration</Link></li>
-              <li><Link to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleFooterNavClick("/dashboard")}>Delegate Dashboard</Link></li>
-              <li><Link to="/signin" {...prefetchProps("/signin")} onClick={() => handleFooterNavClick("/signin")}>Participant Sign In</Link></li>
-              <li><Link to="/signup" {...prefetchProps("/signup")} onClick={() => handleFooterNavClick("/signup")}>Create Account</Link></li>
-              <li><Link to="/admin-login" {...prefetchProps("/admin-login")} onClick={() => handleFooterNavClick("/admin-login")}>Admin Login</Link></li>
+              {isSignedIn ? (
+                <>
+                  <li><Link to="/register" {...prefetchProps("/register")} onClick={() => handleFooterNavClick("/register")}>Event Participation</Link></li>
+                  <li><Link to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleFooterNavClick("/dashboard")}>Delegate Dashboard</Link></li>
+                  {isStaff && (
+                    <li><Link to="/admin" {...prefetchProps("/admin")} onClick={() => handleFooterNavClick("/admin")}>Admin Desk</Link></li>
+                  )}
+                </>
+              ) : (
+                <>
+                  {registrationOpen && (
+                    <>
+                      <li><Link to="/register" {...prefetchProps("/register")} onClick={() => handleFooterNavClick("/register")}>Event Registration</Link></li>
+                      <li><Link to="/signup" {...prefetchProps("/signup")} onClick={() => handleFooterNavClick("/signup")}>Create Account</Link></li>
+                    </>
+                  )}
+                  <li><Link to="/signin" {...prefetchProps("/signin")} onClick={() => handleFooterNavClick("/signin")}>Participant Sign In</Link></li>
+                  <li><Link to="/admin-login" {...prefetchProps("/admin-login")} onClick={() => handleFooterNavClick("/admin-login")}>Admin Login</Link></li>
+                </>
+              )}
               <li><Link to="/faq" {...prefetchProps("/faq")} onClick={() => handleFooterNavClick("/faq")}>Hospitality FAQs</Link></li>
               <li><Link to="/contact" {...prefetchProps("/contact")} onClick={() => handleFooterNavClick("/contact")}>Helpline & Contacts</Link></li>
             </ul>

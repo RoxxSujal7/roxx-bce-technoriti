@@ -334,6 +334,7 @@ const DevelopersHub = () => {
         open={Boolean(lightboxDev)}
         src={lightboxDev?.photo || ""}
         alt={lightboxDev?.photoAlt || lightboxDev?.name || ""}
+        photoPosition={lightboxDev?.photoPosition || "50% 20%"}
         badge={lightboxDev?.slotLabel || ""}
         department={lightboxDev?.department || ""}
         title={lightboxDev?.name || ""}
