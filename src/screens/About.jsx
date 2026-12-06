@@ -1,15 +1,19 @@
-import React from 'react';
-import { Container, Row, Col, Card } from 'react-bootstrap';
+import React, { useState } from 'react';
+import { Container, Row, Col } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
 import TitleJumbotron from '../components/Title_Jumbotron';
-import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.webp';
-import abhinavImg from '../assets/patrons/dr_abhinav_kumar.webp';
-import shashankImg from '../assets/patrons/prof_shashank_shekhar.webp';
-import pushpalataImg from '../assets/patrons/dr_pushpalata.webp';
+import LeaderMorphCard from '../components/LeaderMorphCard';
+import { leadershipSections, noticeAttribution } from '../content/teams';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './About.scss';
 
+const FEATURED_SECTION_IDS = new Set(['patron', 'co-patrons', 'convenors']);
+
 const About = () => {
+  const [openMorphId, setOpenMorphId] = useState(null);
+  const patronSections = (leadershipSections || []).filter((sec) =>
+    FEATURED_SECTION_IDS.has(sec?.id),
+  );
   return (
     <div className="about-page-wrapper">
       <TitleJumbotron
@@ -57,9 +61,9 @@ const About = () => {
               </p>
               <div className="d-flex gap-3 flex-wrap">
                 <Link to="/events" className="btn btn-purple px-4 py-2">
-                  Explore 26 Arenas ➔
+                  Explore 26 Arenas <span aria-hidden="true">➔</span>
                 </Link>
-                <Link to="/register" className="btn btn-outline-light px-4 py-2">
+                <Link to="/register" className="btn btn-outline-light px-4 py-2 d-inline-flex align-items-center" style={{ minHeight: '44px' }}>
                   Register for Festival
                 </Link>
               </div>
@@ -105,102 +109,28 @@ const About = () => {
             <p className="text-white-50">Under whose visionary guidance Technoriti '27 is orchestrated</p>
           </div>
 
-          <Row className="gy-4">
-            {/* Dr. Bimlesh Kumar */}
-            <Col lg={6}>
-              <Card className="patron-feature-card h-100 p-4 rounded-4">
-                <div className="d-flex gap-4 align-items-center flex-column flex-sm-row">
-                  <img
-                    src={bimleshImg}
-                    alt="Dr. Bimlesh Kumar"
-                    className="patron-avatar rounded-circle"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <div>
-                    <span className="badge bg-purple-subtle text-purple mb-1">PATRON • HEAD OF INSTITUTION</span>
-                    <h4 className="text-white mb-1">Dr. Bimlesh Kumar</h4>
-                    <p className="text-white-50 mb-2">Principal, Bhagalpur College of Engineering</p>
-                  </div>
-                </div>
-                <blockquote className="patron-quote mt-3 pt-3 border-top border-secondary text-white-50 fst-italic">
-                  "Education prepares a person to meet new challenges, scale fresh heights and lead a successful
-                  life. We, therefore, at BCE Bhagalpur, encourage all students to strive for the best and achieve
-                  excellence through inclusiveness, integrity, innovation and creativity."
-                </blockquote>
-              </Card>
-            </Col>
-
-            {/* Dr. Abhinav Kumar */}
-            <Col lg={6}>
-              <Card className="patron-feature-card h-100 p-4 rounded-4">
-                <div className="d-flex gap-4 align-items-center flex-column flex-sm-row">
-                  <img
-                    src={abhinavImg}
-                    alt="Dr. Abhinav Kumar"
-                    className="patron-avatar rounded-circle"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <div>
-                    <span className="badge bg-purple-subtle text-purple mb-1">CONVENOR • FESTIVAL STEERING LEAD</span>
-                    <h4 className="text-white mb-1">Dr. Abhinav Kumar</h4>
-                    <p className="text-white-50 mb-2">Faculty Convenor • Dept. of Electronics & Communication Engg.</p>
-                  </div>
-                </div>
-                <blockquote className="patron-quote mt-3 pt-3 border-top border-secondary text-white-50 fst-italic">
-                  "Technoriti represents the relentless curiosity and technical prowess of young engineers.
-                  We provide a national arena for builders, coders, and creators to push boundaries and build the
-                  future."
-                </blockquote>
-              </Card>
-            </Col>
-
-            {/* Prof. Shashank Shekhar */}
-            <Col md={6}>
-              <Card className="patron-feature-card h-100 p-4 rounded-4">
-                <div className="d-flex gap-3 align-items-center">
-                  <img
-                    src={shashankImg}
-                    alt="Prof. Shashank Shekhar"
-                    className="patron-avatar-sm rounded-circle"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <div>
-                    <span className="badge bg-purple-subtle text-purple mb-1">CO-PATRON</span>
-                    <h5 className="text-white mb-1">Prof. Shashank Shekhar</h5>
-                    <p className="text-white-50 mb-0 small">HoD, Applied Sciences & Humanities</p>
-                  </div>
-                </div>
-                <p className="text-white-50 small mt-3 mb-0">
-                  Nurturing fundamental scientific inquiry, ethical leadership, and academic rigor to empower future engineers at TECHNORITI '27.
-                </p>
-              </Card>
-            </Col>
-
-            {/* Dr. Pushpalata */}
-            <Col md={6}>
-              <Card className="patron-feature-card h-100 p-4 rounded-4">
-                <div className="d-flex gap-3 align-items-center">
-                  <img
-                    src={pushpalataImg}
-                    alt="Dr. Pushpalata"
-                    className="patron-avatar-sm rounded-circle"
-                    loading="lazy"
-                    decoding="async"
-                  />
-                  <div>
-                    <span className="badge bg-purple-subtle text-purple mb-1">CO-PATRON</span>
-                    <h5 className="text-white mb-1">Dr. Pushpalata</h5>
-                    <p className="text-white-50 mb-0 small">HoD, Electronics & Communication Engg.</p>
-                  </div>
-                </div>
-                <p className="text-white-50 small mt-3 mb-0">
-                  Driving technological breakthroughs, research endeavors, and student engineering innovations as Co-Patron of TECHNORITI '27.
-                </p>
-              </Card>
-            </Col>
+          <Row className="gy-4 justify-content-center">
+            {patronSections.flatMap((section) =>
+              (section.members || []).map((member, idx) => {
+                const leaderId = member?.id || `${section.id}-${member?.name || idx}`;
+                return (
+                  <Col key={leaderId} lg={6} className="d-flex justify-content-center">
+                    <LeaderMorphCard
+                      member={member}
+                      roleTitle={section.title || 'Leadership'}
+                      noticeAttribution={noticeAttribution}
+                      loading="lazy"
+                      open={openMorphId === leaderId}
+                      onOpenChange={(nextOpen) =>
+                        setOpenMorphId((prev) =>
+                          nextOpen ? leaderId : prev === leaderId ? null : prev,
+                        )
+                      }
+                    />
+                  </Col>
+                );
+              }),
+            )}
           </Row>
         </div>
       </Container>
