@@ -606,8 +606,14 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
           }}
           transition={context.reduce ? REDUCED_TRANSITION : PANEL_TRANSITION}
           className={cn(
-            "animated-sidebar-panel sticky top-20 flex w-full flex-col overflow-hidden",
-            collapsible === "offcanvas" && "w-[var(--sidebar-width)]",
+            "animated-sidebar-panel sticky top-20 flex flex-col overflow-hidden",
+            collapsible === "offcanvas"
+              ? variant === "sidebar"
+                ? "w-[var(--sidebar-width)]"
+                : "w-[calc(var(--sidebar-width)-1rem)]"
+              : variant === "sidebar"
+                ? "w-full"
+                : "w-[calc(100%-1rem)]",
             variant === "sidebar" && (side === "left" ? "border-r" : "border-l"),
             variant === "floating" && "m-2 rounded-2xl border shadow-sm",
             variant === "inset" && "m-2 rounded-2xl",

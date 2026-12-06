@@ -446,6 +446,7 @@ const Dashboard = () => {
             missing.length > 0 ? missing : PROFILE_REQUIRED_FIELDS,
           );
         } else {
+          setPendingJoinCode('');
           setJoinError(msg);
         }
       }
@@ -516,6 +517,7 @@ const Dashboard = () => {
       setProfileMissingKeys([]);
       if (pendingJoinCode) {
         const codeToJoin = pendingJoinCode;
+        setPendingJoinCode('');
         setPendingRegisterRedirect(false);
         setShowProfile(false);
         setActiveSection('joined');
@@ -531,6 +533,7 @@ const Dashboard = () => {
       if (updated) {
         setProfileMsg('Profile saved.');
         setShowProfile(false);
+        setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
       } else {
         setProfileError('Profile saved, but could not refresh the latest server view. Reload to verify.');
       }
@@ -695,7 +698,7 @@ const Dashboard = () => {
     if (!code) return;
 
     const missingForm = getMissingProfileFields(profileForm);
-    const missingSaved = getMissingProfileFields(profile || {});
+    const missingSaved = getMissingProfileFields(effectiveSavedProfile || {});
     if (missingForm.length > 0 || missingSaved.length > 0) {
       const missingToShow = missingForm.length > 0 ? missingForm : missingSaved;
       const msg = missingForm.length > 0
@@ -902,8 +905,20 @@ const Dashboard = () => {
     userId && !isStaff && !isProfileLocked && effectiveSavedProfile && missingSavedProfileFields.length > 0,
   );
   const isSidebarLocked = Boolean(
-    isProfileLocked || isProfileIncomplete || pendingJoinCode || profileMissingKeys.length > 0,
+    isProfileLocked ||
+      isProfileIncomplete ||
+      pendingJoinCode ||
+      pendingRegisterRedirect ||
+      profileMissingKeys.length > 0,
   );
+
+  const closeProfilePanel = useCallback(() => {
+    setShowProfile(false);
+    setPendingJoinCode('');
+    setPendingRegisterRedirect(false);
+    setProfileMissingKeys([]);
+    setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
+  }, []);
 
   // Immediately prompt user to complete Account Profile right after login if any required field is missing
   useEffect(() => {
@@ -1685,11 +1700,10 @@ const Dashboard = () => {
                         if (isProfileIncomplete) {
                           setShowProfile(true);
                           setActiveSection('profile');
-                        } else if (activeSection === 'profile') {
-                          setShowProfile(false);
-                          setActiveSection('overview');
+                        } else if (activeSection === 'profile' || showProfile) {
+                          closeProfilePanel();
                         } else {
-                          setShowProfile((v) => !v);
+                          setShowProfile(true);
                         }
                       }}
                       aria-expanded={showProfileCard}
@@ -1732,11 +1746,10 @@ const Dashboard = () => {
                         if (isProfileIncomplete) {
                           setShowProfile(true);
                           setActiveSection('profile');
-                        } else if (activeSection === 'profile') {
-                          setShowProfile(false);
-                          setActiveSection('overview');
+                        } else if (activeSection === 'profile' || showProfile) {
+                          closeProfilePanel();
                         } else {
-                          setShowProfile((v) => !v);
+                          setShowProfile(true);
                         }
                       }}
                     >
@@ -1802,13 +1815,7 @@ const Dashboard = () => {
                       <button
                         type="button"
                         aria-label="Close Account Profile"
-                        onClick={() => {
-                          setShowProfile(false);
-                          setPendingJoinCode('');
-                          setPendingRegisterRedirect(false);
-                          setProfileMissingKeys([]);
-                          setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
-                        }}
+                        onClick={closeProfilePanel}
                         className="college-select-icon-btn position-static"
                       >
                         <X size={16} aria-hidden="true" />
@@ -1933,13 +1940,7 @@ const Dashboard = () => {
                           variant="outline-light"
                           size="sm"
                           className="rounded-pill px-3"
-                          onClick={() => {
-                            setShowProfile(false);
-                            setPendingJoinCode('');
-                            setPendingRegisterRedirect(false);
-                            setProfileMissingKeys([]);
-                            setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
-                          }}
+                          onClick={closeProfilePanel}
                         >
                           Close
                         </Button>

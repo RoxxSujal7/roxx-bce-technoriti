@@ -464,4 +464,269 @@ describe('AnimatedSidebar & Dashboard integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Profile$/i }));
     expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
   });
+
+  function setupDashboard({
+    profileOverrides = {},
+    refreshResult = null,
+    updateRow = { id: 'u-1', full_name: 'Sujal Kumar', roll_number: '24103', phone: '9876543210', college: 'BCE Bhagalpur', branch: 'CSE' },
+    callEdgeImpl,
+  }: {
+    profileOverrides?: Record<string, unknown>;
+    refreshResult?: Record<string, unknown> | null;
+    updateRow?: Record<string, unknown> | null;
+    callEdgeImpl?: (fn: string, opts?: unknown) => Promise<unknown>;
+  } = {}) {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    mockViewport(false, true);
+
+    const mockMaybeSingle = jest.fn().mockResolvedValue({ data: updateRow, error: null });
+    const mockSelect = jest.fn(() => ({ maybeSingle: mockMaybeSingle }));
+    const mockEq = jest.fn(() => ({ select: mockSelect }));
+    const mockUpdate = jest.fn(() => ({ eq: mockEq }));
+    (supabaseClientModule as unknown as { __setMockSupabase: (v: unknown) => void }).__setMockSupabase({
+      from: jest.fn(() => ({ update: mockUpdate })),
+    });
+
+    const baseProfile = {
+      id: 'u-1',
+      role: 'participant',
+      email: 'u1@bce.ac.in',
+      full_name: 'Sujal Kumar',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'BCE Bhagalpur',
+      branch: 'CSE',
+      is_active: true,
+      has_paid_first_pass: false,
+      ...profileOverrides,
+    };
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt', user: { id: 'u-1', email: 'u1@bce.ac.in' } },
+      user: { id: 'u-1', email: 'u1@bce.ac.in' },
+      profile: baseProfile,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(refreshResult),
+      signOut: jest.fn(),
+    } as never);
+
+    const defaultEdge = async (fn: string) => {
+      if (fn === 'get-my-registrations') {
+        return {
+          registrations: [],
+          joined_registrations: [],
+          has_paid_first_pass: false,
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          payment_details: { configured: false },
+        };
+      }
+      return {};
+    };
+    const edgeSpy = jest
+      .spyOn(supabaseClientModule, 'callEdgeFunction')
+      .mockImplementation((callEdgeImpl || defaultEdge) as never);
+
+    return { edgeSpy };
+  }
+
+  test('(a) saving complete profile switches activeSection from profile to overview', async () => {
+    const completeProfile = {
+      id: 'u-1',
+      role: 'participant',
+      email: 'u1@bce.ac.in',
+      full_name: 'Sujal Kumar',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'BCE Bhagalpur',
+      branch: 'CSE',
+      is_active: true,
+      has_paid_first_pass: false,
+    };
+    setupDashboard({
+      profileOverrides: { phone: '' },
+      refreshResult: completeProfile,
+      updateRow: completeProfile,
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const phoneInput = await screen.findByLabelText(/Phone/i);
+    fireEvent.change(phoneInput, { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Account Profile|Update Profile/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Overview/i })).toHaveAttribute('aria-current', 'page');
+    });
+  });
+
+  test('(b) join-by-code error after saving profile clears pendingJoinCode and unlocks sidebar', async () => {
+    const completeProfile = {
+      id: 'u-1',
+      role: 'participant',
+      email: 'u1@bce.ac.in',
+      full_name: 'Sujal Kumar',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'BCE Bhagalpur',
+      branch: 'CSE',
+      is_active: true,
+      has_paid_first_pass: false,
+    };
+    setupDashboard({
+      refreshResult: completeProfile,
+      updateRow: completeProfile,
+      callEdgeImpl: async (fn) => {
+        if (fn === 'get-my-registrations') {
+          return {
+            registrations: [],
+            joined_registrations: [],
+            has_paid_first_pass: false,
+            pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+            payment_details: { configured: false },
+          };
+        }
+        if (fn === 'join-registration') {
+          throw new Error('Invalid team code');
+        }
+        return {};
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    // Clear phone in profile form first so handleJoinByCode triggers openProfileForJoin
+    fireEvent.click(await screen.findByRole('button', { name: /Account Details/i }));
+    fireEvent.change(screen.getByLabelText(/Phone/i), { target: { value: '' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Joined Teams/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Enter team code/i), { target: { value: 'BAD123' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Join Team$/i }));
+
+    const saveJoinBtn = await screen.findByRole('button', { name: /Save & Join Team/i });
+    fireEvent.change(screen.getByLabelText(/Phone/i), { target: { value: '9876543210' } });
+    fireEvent.click(saveJoinBtn);
+
+    expect(await screen.findByText(/Invalid team code/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Overview/i })).not.toBeDisabled();
+  });
+
+  test('(c) pendingRegisterRedirect locks sidebar and clears when closing profile via Account Details', async () => {
+    setupDashboard();
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    // Open Account Details and clear phone so Create Registration sets pendingRegisterRedirect
+    fireEvent.click(await screen.findByRole('button', { name: /Account Details/i }));
+    fireEvent.change(screen.getByLabelText(/Phone/i), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /New Registration/i }));
+
+    expect(await screen.findByRole('button', { name: /Save & Continue to Registration/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Overview/i })).toBeDisabled();
+
+    // Closing via Account Details clears pendingRegisterRedirect and unlocks sidebar
+    fireEvent.click(screen.getByRole('button', { name: /Account Details/i }));
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Overview/i })).not.toBeDisabled();
+    });
+  });
+
+  test('(d) handleJoinByCode uses effectiveSavedProfile after profile save when auth profile is stale', async () => {
+    const completeRow = {
+      id: 'u-1',
+      full_name: 'Sujal Kumar',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'BCE Bhagalpur',
+      branch: 'CSE',
+    };
+    const { edgeSpy } = setupDashboard({
+      profileOverrides: { phone: '' },
+      // refreshProfile returns null so AuthContext profile remains stale (phone: ''),
+      // while serverProfile (effectiveSavedProfile) has the newly saved phone.
+      refreshResult: null,
+      updateRow: completeRow,
+      callEdgeImpl: async (fn) => {
+        if (fn === 'get-my-registrations') {
+          return {
+            registrations: [],
+            joined_registrations: [],
+            has_paid_first_pass: false,
+            pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+            payment_details: { configured: false },
+          };
+        }
+        if (fn === 'join-registration') {
+          return { membership: { pass_code: 'TEAM99', role: 'member', fee_inr: 0 } };
+        }
+        return {};
+      },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const phoneInput = await screen.findByLabelText(/Phone/i);
+    fireEvent.change(phoneInput, { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Account Profile|Update Profile/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Joined Teams/i })).not.toBeDisabled();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /^Joined Teams/i }));
+    fireEvent.change(screen.getByPlaceholderText(/Enter team code/i), { target: { value: 'TEAM99' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Join Team$/i }));
+
+    await waitFor(() => {
+      expect(edgeSpy).toHaveBeenCalledWith('join-registration', {
+        method: 'POST',
+        body: { pass_code: 'TEAM99' },
+      });
+    });
+  });
+
+  test('(e) inset and floating sidebar panels do not combine w-full with m-2', () => {
+    mockViewport(false, true);
+    const { container } = render(
+      <div>
+        <AnimatedSidebarProvider>
+          <AnimatedSidebar variant="inset" ariaLabel="Inset nav">
+            <div>Inset</div>
+          </AnimatedSidebar>
+        </AnimatedSidebarProvider>
+        <AnimatedSidebarProvider>
+          <AnimatedSidebar variant="floating" ariaLabel="Floating nav">
+            <div>Floating</div>
+          </AnimatedSidebar>
+        </AnimatedSidebarProvider>
+      </div>,
+    );
+
+    // eslint-disable-next-line testing-library/no-container, testing-library/no-node-access
+    const panels = Array.from(container.querySelectorAll('.animated-sidebar-panel'));
+    expect(panels).toHaveLength(2);
+    for (const panel of panels) {
+      expect(panel.className).toContain('m-2');
+      expect(panel.className).not.toContain('w-full');
+      expect(panel.className).toContain('w-[calc(100%-1rem)]');
+    }
+  });
 });
