@@ -984,10 +984,20 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.1, 400)
 
+  const canHalfFloat = (() => {
+    const gl = renderer.getContext()
+    if (!gl) return false
+    if (renderer.capabilities.isWebGL2) {
+      return Boolean(gl.getExtension("EXT_color_buffer_float") || gl.getExtension("EXT_color_buffer_half_float"))
+    }
+    return Boolean(gl.getExtension("EXT_color_buffer_half_float"))
+  })()
+  const targetTexType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType
+
   // ---- planet surface, baked once ------------------------------------------
   const bakeTarget = keep(
     new THREE.WebGLRenderTarget(BAKE_W, BAKE_H, {
-      type: THREE.HalfFloatType,
+      type: targetTexType,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       wrapS: THREE.RepeatWrapping,
@@ -1196,7 +1206,11 @@ function buildScene(renderer: THREE.WebGLRenderer, P: BeltPlanetParams, paramsRe
   }
 
   // ---- post ----------------------------------------------------------------------
-  const sceneTarget = keep(new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }))
+  const msaaSamples =
+    renderer.capabilities.isWebGL2 && canHalfFloat
+      ? Math.min(4, renderer.capabilities.maxSamples || 0)
+      : 0
+  const sceneTarget = keep(new THREE.WebGLRenderTarget(4, 4, { type: targetTexType, samples: msaaSamples }))
   const postMat = keep(
     new THREE.ShaderMaterial({
       uniforms: {
@@ -1703,6 +1717,7 @@ export default function AsteroidBeltPlanet({
 }: AsteroidBeltPlanetProps) {
   const rootRef = React.useRef(null as HTMLElement | null)
   const canvasRef = React.useRef(null as HTMLCanvasElement | null)
+  const svgUid = React.useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const [failed, setFailed] = React.useState(false)
   const [generation, setGeneration] = React.useState(0)
   const [reduced, setReduced] = React.useState(false)
@@ -1750,16 +1765,17 @@ export default function AsteroidBeltPlanet({
     if (!canvas || !root) return
 
     let renderer: THREE.WebGLRenderer
+    let built: Scene
     try {
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "high-performance" })
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: "default" })
+      renderer.setPixelRatio(1)
+      renderer.autoClear = true
+      built = buildScene(renderer, paramsRef.current, paramsRef)
     } catch {
       setFailed(true)
       onReadyRef.current?.()
       return
     }
-    renderer.setPixelRatio(1)
-    renderer.autoClear = true
-    const built = buildScene(renderer, paramsRef.current, paramsRef)
     const still = fixedTime !== undefined || reduced
 
     // ---- sizing, from the element rather than the window -----------------------
@@ -1799,25 +1815,33 @@ export default function AsteroidBeltPlanet({
 
     let notifiedReady = false
     const draw = () => {
-      const sunMix = sunProgress * sunProgress * (3 - 2 * sunProgress)
-      built.render({
-        time: timeRef.current ?? time,
-        width,
-        height,
-        dpr,
-        par,
-        quality,
-        tiltOffset,
-        sunMix,
-        sunColor: sunColorRef.current,
-        darkInk: darkInkRef.current,
-        darkBackground: darkBackgroundRef.current,
-        darkLightAngle: darkLightAngleRef.current,
-        planetSpinExtra,
-      })
-      if (!notifiedReady) {
-        notifiedReady = true
-        requestAnimationFrame(() => onReadyRef.current?.())
+      try {
+        const sunMix = sunProgress * sunProgress * (3 - 2 * sunProgress)
+        built.render({
+          time: timeRef.current ?? time,
+          width,
+          height,
+          dpr,
+          par,
+          quality,
+          tiltOffset,
+          sunMix,
+          sunColor: sunColorRef.current,
+          darkInk: darkInkRef.current,
+          darkBackground: darkBackgroundRef.current,
+          darkLightAngle: darkLightAngleRef.current,
+          planetSpinExtra,
+        })
+        if (!notifiedReady) {
+          notifiedReady = true
+          requestAnimationFrame(() => onReadyRef.current?.())
+        }
+      } catch {
+        setFailed(true)
+        if (!notifiedReady) {
+          notifiedReady = true
+          onReadyRef.current?.()
+        }
       }
     }
     repaintRef.current = () => {
@@ -1883,14 +1907,27 @@ export default function AsteroidBeltPlanet({
     root.addEventListener("pointerup", onUp)
     root.addEventListener("pointercancel", onUp)
 
-    // ---- context loss: rebuild everything on restore ---------------------------------
+    // ---- context loss: rebuild everything on restore, or show clean fallback -----
     let raf = 0
+    let contextLostTimer: number | undefined
     const onLost = (e: Event) => {
       e.preventDefault()
       cancelAnimationFrame(raf)
       raf = 0
+      if (contextLostTimer === undefined) {
+        contextLostTimer = window.setTimeout(() => {
+          setFailed(true)
+          onReadyRef.current?.()
+        }, 1500)
+      }
     }
-    const onRestored = () => setGeneration((g) => g + 1)
+    const onRestored = () => {
+      if (contextLostTimer !== undefined) {
+        window.clearTimeout(contextLostTimer)
+        contextLostTimer = undefined
+      }
+      setGeneration((g) => g + 1)
+    }
     canvas.addEventListener("webglcontextlost", onLost)
     canvas.addEventListener("webglcontextrestored", onRestored)
 
@@ -1999,6 +2036,7 @@ export default function AsteroidBeltPlanet({
 
     return () => {
       cancelAnimationFrame(raf)
+      if (contextLostTimer !== undefined) window.clearTimeout(contextLostTimer)
       repaintRef.current = () => {}
       observer.disconnect()
       io.disconnect()
@@ -2018,27 +2056,94 @@ export default function AsteroidBeltPlanet({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [interactive, shatter, reform, reduced, renderScale, generation, key, fixedTime === undefined])
 
-  const [ir, ig, ib] = hexToRgb(P.ink).map((v) => Math.round(v * 255))
+  const activeInkHex = daylight ? P.ink : darkInk
+  const activeBgHex = daylight ? P.background : darkBackground
+  const [ir, ig, ib] = hexToRgb(activeInkHex).map((v) => Math.round(v * 255))
+  const inkRgba = (a: number) => `rgba(${ir},${ig},${ib},${a})`
   const cssHeight = typeof height === "number" ? height + "px" : height
+  const fallbackCx = P.center[0] * 100
+  const fallbackCy = P.center[1] * 100
+  const fallbackScale = Math.max(0.58, Math.min(1.18, P.size / 0.94)).toFixed(3)
+  const bodyGradId = `saturnBodyGrad-${svgUid}`
+  const frontClipId = `saturnFrontRingClip-${svgUid}`
+  const backClipId = `saturnBackRingClip-${svgUid}`
 
   return (
     <section
       ref={rootRef}
       className={"relative isolate w-full overflow-hidden " + className}
-      style={{ height: cssHeight, backgroundColor: daylight ? P.background : darkBackground, color: daylight ? P.ink : darkInk, cursor: interactive && !reduced ? "grab" : undefined, touchAction: interactive ? "pan-y" : undefined, userSelect: interactive && !reduced ? "none" : undefined }}
+      style={{ height: cssHeight, backgroundColor: activeBgHex, color: activeInkHex, cursor: interactive && !reduced ? "grab" : undefined, touchAction: interactive ? "pan-y" : undefined, userSelect: interactive && !reduced ? "none" : undefined }}
       aria-label={ariaLabel}
     >
       {failed ? (
-        // No WebGL: a still sketch of the same composition beats a black box.
+        // No WebGL fallback: crisp high-contrast vector Saturn with rings, terminator shading, and starfield.
         <div
           aria-hidden="true"
-          className="absolute inset-0"
+          className="absolute inset-0 overflow-hidden"
           style={{
-            background:
-              "radial-gradient(circle at " + (P.center[0] * 100 - 3) + "% " + (P.center[1] * 100 - 5) + "%, rgba(" + ir + "," + ig + "," + ib + ",.85), rgba(" + ir + "," + ig + "," + ib + ",.25) 14%, transparent 15%)," +
-              "radial-gradient(34% 9% at " + P.center[0] * 100 + "% " + P.center[1] * 100 + "%, rgba(" + ir + "," + ig + "," + ib + ",.28), transparent 70%)",
+            background: daylight
+              ? `radial-gradient(circle at 86% 18%, rgba(255, 214, 120, 0.42), transparent 36%), ${activeBgHex}`
+              : `radial-gradient(circle at ${fallbackCx}% ${fallbackCy}%, ${inkRgba(0.08)}, ${activeBgHex} 60%)`,
           }}
-        />
+        >
+          <svg
+            viewBox="0 0 1200 800"
+            preserveAspectRatio="xMidYMid slice"
+            className="h-full w-full"
+          >
+            <defs>
+              <radialGradient id={bodyGradId} cx="34%" cy="32%" r="68%">
+                <stop offset="0%" stopColor={inkRgba(0.95)} />
+                <stop offset="48%" stopColor={inkRgba(0.62)} />
+                <stop offset="78%" stopColor={inkRgba(0.18)} />
+                <stop offset="100%" stopColor={inkRgba(0.04)} />
+              </radialGradient>
+              <clipPath id={frontClipId}>
+                <rect x="0" y="400" width="1200" height="400" />
+              </clipPath>
+              <clipPath id={backClipId}>
+                <rect x="0" y="0" width="1200" height="400" />
+              </clipPath>
+            </defs>
+
+            {!daylight && (
+              <g fill={inkRgba(0.65)}>
+                <circle cx="140" cy="110" r="1.4" />
+                <circle cx="310" cy="240" r="1.1" />
+                <circle cx="490" cy="90" r="1.7" />
+                <circle cx="640" cy="180" r="1.2" />
+                <circle cx="980" cy="120" r="1.8" />
+                <circle cx="1090" cy="270" r="1.3" />
+                <circle cx="1040" cy="590" r="1.6" />
+                <circle cx="570" cy="640" r="1.2" />
+                <circle cx="720" cy="690" r="1.5" />
+                <circle cx="240" cy="610" r="1.3" />
+              </g>
+            )}
+
+            <g
+              transform={`translate(${(P.center[0] * 1200).toFixed(1)}, ${(P.center[1] * 800).toFixed(1)}) rotate(${P.roll - 18}) scale(${fallbackScale})`}
+            >
+              {/* Back half of rings (behind planet) */}
+              <g transform="translate(-600, -400)" clipPath={`url(#${backClipId})`}>
+                <ellipse cx="600" cy="400" rx="285" ry="72" fill="none" stroke={inkRgba(0.46)} strokeWidth="26" strokeDasharray="3 3" />
+                <ellipse cx="600" cy="400" rx="235" ry="59" fill="none" stroke={inkRgba(0.7)} strokeWidth="14" strokeDasharray="2 2" />
+                <ellipse cx="600" cy="400" rx="192" ry="48" fill="none" stroke={inkRgba(0.32)} strokeWidth="8" />
+              </g>
+
+              {/* Planet sphere */}
+              <circle cx="0" cy="0" r="122" fill={activeBgHex} />
+              <circle cx="0" cy="0" r="122" fill={`url(#${bodyGradId})`} stroke={inkRgba(0.3)} strokeWidth="1.2" />
+
+              {/* Front half of rings (in front of planet) */}
+              <g transform="translate(-600, -400)" clipPath={`url(#${frontClipId})`}>
+                <ellipse cx="600" cy="400" rx="285" ry="72" fill="none" stroke={inkRgba(0.55)} strokeWidth="26" strokeDasharray="3 3" />
+                <ellipse cx="600" cy="400" rx="235" ry="59" fill="none" stroke={inkRgba(0.82)} strokeWidth="14" strokeDasharray="2 2" />
+                <ellipse cx="600" cy="400" rx="192" ry="48" fill="none" stroke={inkRgba(0.38)} strokeWidth="8" />
+              </g>
+            </g>
+          </svg>
+        </div>
       ) : (
         <canvas
           ref={canvasRef}

@@ -3740,6 +3740,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
 
     const codeInput = await screen.findByLabelText(/Team invite code/i);
+    expect(screen.queryByText(/First Pass Unverified/i)).not.toBeInTheDocument();
     fireEvent.change(codeInput, { target: { value: 'TR27-A7C822BBD2' } });
     fireEvent.click(screen.getByRole('button', { name: /Join Team/i }));
 
