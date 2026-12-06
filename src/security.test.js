@@ -3849,7 +3849,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('heading', { name: /Aashutosh Kumar Mishra/i })).toBeInTheDocument();
     expect(screen.getAllByText(/\(Backend & UI • Backend Architect\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
-    expect(screen.getByText(/Interactive Application UI & State Architecture/i)).toBeInTheDocument();
+    expect(screen.getByText(/Frontend UI & Portal Systems/i)).toBeInTheDocument();
   });
 
   test('Footer and public CTAs condition Sign In, Create Account, Admin Login, and Participate/Dashboard links on auth & registration state', () => {
