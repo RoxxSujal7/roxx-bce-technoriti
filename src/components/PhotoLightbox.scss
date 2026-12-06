@@ -6,15 +6,16 @@
   align-items: center;
   justify-content: center;
   padding: clamp(1.25rem, 4vw, 2.75rem);
-  background: radial-gradient(circle at 28% 45%, rgba(190, 0, 215, 0.14), rgba(6, 5, 11, 0.94) 55%);
+  background: radial-gradient(
+    circle at 28% 48%,
+    rgba(235, 240, 250, 0.2),
+    rgba(148, 163, 184, 0.08) 28%,
+    rgba(6, 5, 11, 0.95) 56%
+  );
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   overflow-y: auto;
   cursor: zoom-out;
-
-  &--cyan {
-    background: radial-gradient(circle at 28% 45%, rgba(0, 229, 255, 0.12), rgba(6, 5, 11, 0.94) 55%);
-  }
 }
 
 .photo-lightbox-close {

@@ -1,6 +1,6 @@
-import React from "react";
-import { motion } from "framer-motion";
-import { Layers, Maximize2, UserRound } from "lucide-react";
+import React, { useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { UserRound } from "lucide-react";
 import { Container } from "react-bootstrap";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
@@ -9,190 +9,324 @@ import { DEVELOPERS_LIST } from "../content/developers";
 import { prefetchRoute } from "../lib/routePrefetch";
 import "./DevelopersHub.scss";
 
-const DevelopersHub = () => {
-  const [failedPhotos, setFailedPhotos] = React.useState({});
-  const [lightboxDev, setLightboxDev] = React.useState(null);
+const REVEAL_EASE = [0.22, 1, 0.36, 1];
 
-  const handleCardPointerMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.style.setProperty("--mx", `${e.clientX - rect.left}px`);
-    e.currentTarget.style.setProperty("--my", `${e.clientY - rect.top}px`);
+const VIEW_MODES = [
+  { id: "both", label: "Both Profiles", shortSlot: "All" },
+  ...DEVELOPERS_LIST.map((dev) => ({
+    id: dev.id,
+    slotLabel: dev.slotLabel,
+    name: dev.name,
+    route: dev.route,
+  })),
+];
+
+const DevelopersHub = () => {
+  const [viewMode, setViewMode] = useState("both");
+  const [failedPhotos, setFailedPhotos] = useState({});
+  const [lightboxDev, setLightboxDev] = useState(null);
+
+  const activeDev =
+    viewMode === "both"
+      ? null
+      : DEVELOPERS_LIST.find((dev) => dev.id === viewMode) || DEVELOPERS_LIST[0];
+
+  const handlePhotoError = (devId) => {
+    setFailedPhotos((prev) => ({ ...prev, [devId]: true }));
+  };
+
+  const renderPortrait = (dev, compact = false) => {
+    const hasValidPhoto = Boolean(dev.photo && !failedPhotos[dev.id]);
+    if (hasValidPhoto) {
+      return (
+        <img
+          src={dev.photo}
+          alt={dev.photoAlt || dev.name}
+          className="dev-showcase-img"
+          style={{ objectPosition: dev.photoPosition || "50% 20%" }}
+          onError={() => handlePhotoError(dev.id)}
+        />
+      );
+    }
+    return (
+      <div
+        className="dev-showcase-placeholder"
+        aria-label={`${dev.name} portrait placeholder`}
+      >
+        <span className="dev-showcase-initials">{dev.initials}</span>
+        <UserRound size={compact ? 24 : 32} aria-hidden="true" />
+      </div>
+    );
   };
 
   return (
-    <div className="developers-hub-page">
+    <div
+      className={`developers-hub-page developers-hub-page--${activeDev?.accent || "both"}`}
+    >
+      <h1 className="visually-hidden">Select a Developer</h1>
       <ThemedGravityStars count={100} className="developers-hub-stars">
-        <Container className="developers-hub-container">
-          <motion.header
-            className="developers-hub-header"
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <div className="developers-hub-eyebrow">
-              <Layers size={13} aria-hidden="true" />
-              <span>TECHNORITI &apos;27 BUILDERS</span>
+        <div className="dev-hub-spotlight" aria-hidden="true" />
+
+        <Container className="dev-hub-container">
+          {/* Navbar-style Capsule Switcher: Both + Developer 1 + Developer 2 */}
+          <div className="dev-hub-switcher-wrap">
+            <div
+              className="dev-hub-capsule-group"
+              role="tablist"
+              aria-label="Choose developer view"
+            >
+              {VIEW_MODES.map((tab) => {
+                const isSelected = tab.id === viewMode;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`dev-hub-capsule-tab${isSelected ? " active" : ""}`}
+                    onClick={() => setViewMode(tab.id)}
+                    onMouseEnter={() => tab.route && prefetchRoute(tab.route)}
+                  >
+                    {tab.id === "both" ? (
+                      <span className="dev-hub-tab-name">{tab.label}</span>
+                    ) : (
+                      <>
+                        <span className="dev-hub-tab-slot">{tab.slotLabel}:</span>{" "}
+                        <span className="dev-hub-tab-name">{tab.name}</span>
+                      </>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            <h1 className="developers-hub-title">
-              Select a Developer<span className="dot_color">.</span>
-            </h1>
-            <p className="developers-hub-subtitle">
-              Choose a profile based on role to view their work and system contributions.
-            </p>
-          </motion.header>
+          </div>
 
-          <section className="developers-hub-grid" aria-label="Developer Profiles">
-            {DEVELOPERS_LIST.map((dev, index) => {
-              const hasValidPhoto = Boolean(dev.photo && !failedPhotos[dev.id]);
-              const baseDelay = index * 0.14;
-              const easeOutQuint = [0.22, 1, 0.36, 1];
-
-              return (
-                <motion.article
-                  key={dev.id}
-                  className={`dev-choice-card dev-choice-card--${dev.accent}`}
-                  initial={{ opacity: 0, y: 22 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  whileHover={{ y: -6 }}
-                  transition={{
-                    duration: 0.45,
-                    delay: baseDelay,
-                    ease: easeOutQuint,
-                  }}
-                  onMouseMove={handleCardPointerMove}
-                >
-                  <div className="dev-choice-card-top">
+          <AnimatePresence mode="wait">
+            {viewMode === "both" ? (
+              <motion.section
+                key="both"
+                className="dev-both-grid"
+                aria-label="Both Developer Profiles"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.28, ease: REVEAL_EASE }}
+              >
+                {DEVELOPERS_LIST.map((dev, index) => (
+                  <motion.article
+                    key={dev.id}
+                    className={`dev-both-card dev-both-card--${dev.accent}`}
+                    initial={{ opacity: 0, y: 20 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    whileHover={{ y: -4 }}
+                    transition={{
+                      duration: 0.45,
+                      delay: index * 0.1,
+                      ease: REVEAL_EASE,
+                    }}
+                    onClick={() => setLightboxDev(dev)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setLightboxDev(dev);
+                      }
+                    }}
+                    tabIndex={0}
+                    aria-label={`Preview ${dev.slotLabel}: ${dev.name} full-screen`}
+                  >
                     <motion.div
-                      className="dev-choice-slot-row"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.35, delay: baseDelay + 0.08, ease: easeOutQuint }}
+                      className="dev-both-media"
+                      initial={{ opacity: 0, x: 24, scale: 0.94 }}
+                      animate={{ opacity: 1, x: 0, scale: 1 }}
+                      transition={{
+                        duration: 0.5,
+                        delay: 0.08 + index * 0.1,
+                        ease: REVEAL_EASE,
+                      }}
                     >
-                      <span className="dev-choice-slot-badge">{dev.slotLabel}</span>
-                      <span className="dev-choice-dept">{dev.department}</span>
+                      {renderPortrait(dev, true)}
+                      <div className="dev-showcase-sheen" aria-hidden="true" />
                     </motion.div>
 
-                    <div className="dev-choice-identity">
-                      <motion.div
-                        className="dev-choice-photo-wrap"
-                        initial={{ opacity: 0, x: 36, scale: 0.91 }}
-                        animate={{ opacity: 1, x: 0, scale: 1 }}
-                        transition={{ duration: 0.54, delay: baseDelay + 0.12, ease: easeOutQuint }}
+                    <div className="dev-both-info">
+                      <div className="dev-showcase-meta-row">
+                        <span className="dev-showcase-badge">{dev.slotLabel}</span>
+                        <span className="dev-showcase-dept">{dev.department}</span>
+                      </div>
+
+                      <div className="dev-showcase-title-mask">
+                        <motion.h2
+                          className="dev-both-name"
+                          initial={{ opacity: 0, y: "100%" }}
+                          animate={{ opacity: 1, y: "0%" }}
+                          transition={{
+                            duration: 0.45,
+                            delay: 0.14 + index * 0.1,
+                            ease: REVEAL_EASE,
+                          }}
+                        >
+                          {dev.name}
+                        </motion.h2>
+                      </div>
+
+                      <div className="dev-showcase-role">{dev.bracketRole}</div>
+                      <div className="dev-showcase-rule" aria-hidden="true" />
+
+                      <p className="dev-both-summary">{dev.summary}</p>
+
+                      <ul className="dev-both-highlights">
+                        {dev.focusAreas.map((item) => (
+                          <li key={item}>{item}</li>
+                        ))}
+                      </ul>
+
+                      <div className="dev-showcase-stack" aria-label={`${dev.name} tech stack`}>
+                        {dev.stack.map((tech) => (
+                          <span key={tech} className="dev-showcase-pill">
+                            {tech}
+                          </span>
+                        ))}
+                      </div>
+
+                      <div
+                        className="dev-showcase-actions"
+                        onClick={(e) => e.stopPropagation()}
                       >
-                        {hasValidPhoto ? (
-                          <button
-                            type="button"
-                            className="dev-choice-photo-btn"
-                            onClick={() => setLightboxDev(dev)}
-                            aria-label={`View full-screen photo of ${dev.name}`}
-                            title="Click to view full-screen photo"
-                          >
-                            <img
-                              src={dev.photo}
-                              alt={dev.photoAlt || dev.name}
-                              className="dev-choice-photo"
-                              style={{ objectPosition: dev.photoPosition || "50% 20%" }}
-                              onError={() =>
-                                setFailedPhotos((prev) => ({ ...prev, [dev.id]: true }))
-                              }
-                              loading="lazy"
-                            />
-                            <span className="dev-choice-photo-zoom" aria-hidden="true">
-                              <Maximize2 size={13} />
-                            </span>
-                          </button>
-                        ) : (
-                          <div
-                            className="dev-choice-photo-placeholder"
-                            aria-label={`${dev.name} portrait placeholder`}
-                          >
-                            <span className="dev-choice-initials">{dev.initials}</span>
-                            <UserRound
-                              size={20}
-                              className="dev-choice-placeholder-icon"
-                              aria-hidden="true"
-                            />
-                          </div>
-                        )}
-                      </motion.div>
-                      <div className="dev-choice-heading-wrap">
-                        <div className="dev-choice-name-mask">
-                          <motion.h2
-                            className="dev-choice-name"
-                            initial={{ opacity: 0, y: "100%" }}
-                            animate={{ opacity: 1, y: "0%" }}
-                            transition={{ duration: 0.48, delay: baseDelay + 0.2, ease: easeOutQuint }}
-                          >
-                            {dev.name}
-                          </motion.h2>
-                        </div>
-                        <motion.div
-                          className="dev-choice-bracket-role"
-                          initial={{ opacity: 0, x: 16 }}
-                          animate={{ opacity: 1, x: 0 }}
-                          transition={{ duration: 0.38, delay: baseDelay + 0.27, ease: easeOutQuint }}
+                        <ButtonWithIcon
+                          to={dev.route}
+                          onMouseEnter={() => prefetchRoute(dev.route)}
+                          onFocus={() => prefetchRoute(dev.route)}
+                          aria-label={`Open ${dev.slotLabel}: ${dev.name} ${dev.bracketRole}`}
                         >
-                          {dev.bracketRole}
-                        </motion.div>
-                        <motion.div
-                          className="dev-choice-role-rule"
-                          initial={{ scaleX: 0, opacity: 0 }}
-                          animate={{ scaleX: 1, opacity: 1 }}
-                          transition={{ duration: 0.42, delay: baseDelay + 0.3, ease: easeOutQuint }}
-                          aria-hidden="true"
-                        />
-                        <motion.p
-                          className="dev-choice-summary"
-                          initial={{ opacity: 0, y: 12 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          transition={{ duration: 0.38, delay: baseDelay + 0.34, ease: easeOutQuint }}
-                        >
-                          {dev.summary}
-                        </motion.p>
+                          View {dev.slotLabel} Profile
+                        </ButtonWithIcon>
                       </div>
                     </div>
-                  </div>
-
+                  </motion.article>
+                ))}
+              </motion.section>
+            ) : (
+              activeDev && (
+                <motion.section
+                  key={activeDev.id}
+                  className={`dev-showcase-stage dev-showcase-stage--${activeDev.accent}`}
+                  aria-label={`${activeDev.slotLabel}: ${activeDev.name}`}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                >
+                  {/* Left Portrait */}
                   <motion.div
-                    className="dev-choice-body"
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.38, delay: baseDelay + 0.38, ease: easeOutQuint }}
+                    className="dev-showcase-media dev-showcase-media--clickable"
+                    initial={{ opacity: 0, x: 42, scale: 0.92 }}
+                    animate={{ opacity: 1, x: 0, scale: 1 }}
+                    exit={{ opacity: 0, x: -24, scale: 0.95 }}
+                    transition={{ duration: 0.5, ease: REVEAL_EASE }}
+                    onClick={() => setLightboxDev(activeDev)}
                   >
-                    <ul className="dev-choice-focus-list">
-                      {dev.focusAreas.map((item) => (
+                    {renderPortrait(activeDev, false)}
+                    <div className="dev-showcase-sheen" aria-hidden="true" />
+                  </motion.div>
+
+                  {/* Right Editorial Reveal Panel */}
+                  <div className="dev-showcase-info">
+                    <motion.div
+                      className="dev-showcase-meta-row"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.36, delay: 0.1, ease: REVEAL_EASE }}
+                    >
+                      <span className="dev-showcase-badge">
+                        {activeDev.slotLabel}
+                      </span>
+                      <span className="dev-showcase-dept">
+                        {activeDev.department}
+                      </span>
+                    </motion.div>
+
+                    <div className="dev-showcase-title-mask">
+                      <motion.h2
+                        className="dev-showcase-name"
+                        initial={{ opacity: 0, y: "100%" }}
+                        animate={{ opacity: 1, y: "0%" }}
+                        transition={{ duration: 0.48, delay: 0.15, ease: REVEAL_EASE }}
+                      >
+                        {activeDev.name}
+                      </motion.h2>
+                    </div>
+
+                    <motion.div
+                      className="dev-showcase-role"
+                      initial={{ opacity: 0, x: 16 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      transition={{ duration: 0.38, delay: 0.22, ease: REVEAL_EASE }}
+                    >
+                      {activeDev.bracketRole}
+                    </motion.div>
+
+                    <motion.div
+                      className="dev-showcase-rule"
+                      initial={{ scaleX: 0, opacity: 0 }}
+                      animate={{ scaleX: 1, opacity: 1 }}
+                      transition={{ duration: 0.42, delay: 0.25, ease: REVEAL_EASE }}
+                      aria-hidden="true"
+                    />
+
+                    <motion.p
+                      className="dev-showcase-summary"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.38, delay: 0.29, ease: REVEAL_EASE }}
+                    >
+                      {activeDev.summary}
+                    </motion.p>
+
+                    <motion.ul
+                      className="dev-showcase-highlights"
+                      initial={{ opacity: 0, y: 12 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.38, delay: 0.34, ease: REVEAL_EASE }}
+                    >
+                      {activeDev.focusAreas.map((item) => (
                         <li key={item}>{item}</li>
                       ))}
-                    </ul>
+                    </motion.ul>
 
-                    <div className="dev-choice-stack" aria-label={`${dev.name} tech stack`}>
-                      {dev.stack.map((tech) => (
-                        <span key={tech} className="dev-choice-tech-pill">
+                    <motion.div
+                      className="dev-showcase-stack"
+                      aria-label={`${activeDev.name} tech stack`}
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.36, delay: 0.39, ease: REVEAL_EASE }}
+                    >
+                      {activeDev.stack.map((tech) => (
+                        <span key={tech} className="dev-showcase-pill">
                           {tech}
                         </span>
                       ))}
-                    </div>
-                  </motion.div>
+                    </motion.div>
 
-                  <motion.div
-                    className="dev-choice-footer"
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.36, delay: baseDelay + 0.44, ease: easeOutQuint }}
-                  >
-                    <ButtonWithIcon
-                      to={dev.route}
-                      onMouseEnter={() => prefetchRoute(dev.route)}
-                      onFocus={() => prefetchRoute(dev.route)}
-                      aria-label={`Open ${dev.slotLabel}: ${dev.name} ${dev.bracketRole}`}
+                    <motion.div
+                      className="dev-showcase-actions"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.36, delay: 0.44, ease: REVEAL_EASE }}
                     >
-                      View {dev.slotLabel} Profile
-                    </ButtonWithIcon>
-                  </motion.div>
-                </motion.article>
-              );
-            })}
-          </section>
+                      <ButtonWithIcon
+                        to={activeDev.route}
+                        onMouseEnter={() => prefetchRoute(activeDev.route)}
+                        onFocus={() => prefetchRoute(activeDev.route)}
+                        aria-label={`Open ${activeDev.slotLabel}: ${activeDev.name} ${activeDev.bracketRole}`}
+                      >
+                        View {activeDev.slotLabel} Profile
+                      </ButtonWithIcon>
+                    </motion.div>
+                  </div>
+                </motion.section>
+              )
+            )}
+          </AnimatePresence>
         </Container>
       </ThemedGravityStars>
 
