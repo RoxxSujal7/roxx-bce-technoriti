@@ -61,7 +61,7 @@ function sortPaymentsNewestFirst(payments) {
 
 const PROFILE_REQUIRED_FIELDS = [
   { key: 'full_name', inputId: 'dash-full-name', label: 'Full Name', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'roll_number', inputId: 'dash-roll-number', label: 'Registration Number', check: (v) => String(v || '').trim().length >= 2 },
+  { key: 'roll_number', inputId: 'dash-roll-number', label: 'College Registration Number', check: (v) => String(v || '').trim().length >= 2 },
   { key: 'phone', inputId: 'dash-phone', label: 'Phone (10 digits)', check: (v) => /^\d{10}$/.test(String(v || '').replace(/\D/g, '')) },
   { key: 'branch', inputId: 'dash-branch', label: 'Branch', check: (v) => String(v || '').trim().length >= 2 },
   { key: 'college', inputId: 'dash-college', label: 'College', check: (v) => String(v || '').trim().length >= 2 },
@@ -1219,11 +1219,12 @@ const Dashboard = () => {
                         </Col>
                         <Col xs={12} md={6}>
                           <Form.Group controlId="edit-reg-roll">
-                            <Form.Label className="register-field-label text-white">Registration Number *</Form.Label>
+                            <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
                             <Form.Control
                               required
                               minLength={2}
                               maxLength={40}
+                              placeholder="Enter your college registration number (e.g. 24103123001)"
                               className="dark-input"
                               value={editForm.roll_number}
                               onChange={(e) => setEditForm((p) => ({ ...p, roll_number: e.target.value }))}
@@ -1499,9 +1500,10 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-roll-number">
-                          <Form.Label className="text-white-50 small">Registration Number *</Form.Label>
+                          <Form.Label className="text-white-50 small">College Registration Number *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            placeholder="Enter your college registration number (e.g. 24103123001)"
                             className={`dark-input${profileMissingKeys.includes('roll_number') ? ' border-warning' : ''}`}
                             value={profileForm.roll_number}
                             onChange={(e) => {

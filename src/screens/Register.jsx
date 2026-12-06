@@ -723,7 +723,7 @@ const Register = () => {
                           </Col>
                           <Col md={6}>
                             <QuestionnaireItem name="rollNumber" required hidden={false} inert={false}>
-                              <QuestionnaireTitle className="register-field-label text-white">Registration Number *</QuestionnaireTitle>
+                              <QuestionnaireTitle className="register-field-label text-white">College Registration Number *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-roll-number"
                                 type="text"
@@ -732,10 +732,10 @@ const Register = () => {
                                 required
                                 minLength={2}
                                 maxLength={40}
-                                placeholder="24103123001"
+                                placeholder="Enter your college registration number (e.g. 24103123001)"
                                 className="dark-input"
                               />
-                              <QuestionnaireError>Enter your registration number.</QuestionnaireError>
+                              <QuestionnaireError>Enter your college registration number.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
