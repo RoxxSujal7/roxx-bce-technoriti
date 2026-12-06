@@ -1049,7 +1049,7 @@ function AuthFormContainer({
   onAuthSuccess?: () => void;
   onVisualSwitch?: (direction: 1 | -1) => void;
 }) {
-  const { configured, isPasswordRecovery, needsMfaChallenge, clearAuthError } = useAuth();
+  const { configured, session, isPasswordRecovery, needsMfaChallenge, mfaLoadError, clearAuthError, signOut } = useAuth();
   const prefersReducedMotion = useReducedMotion();
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -1116,6 +1116,19 @@ function AuthFormContainer({
     setShowRecovery(show);
     onVisualSwitch?.(show ? 1 : -1);
   };
+
+  if (session && mfaLoadError) {
+    return (
+      <div className="w-full grid gap-4 text-center">
+        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+          Unable to verify your multi-factor authentication status. Please sign out and try again.
+        </div>
+        <Button type="button" variant="outline" onClick={() => signOut()} className="mx-auto">
+          Sign out
+        </Button>
+      </div>
+    );
+  }
 
   if (needsMfaChallenge || isPasswordRecovery || showRecovery) {
     const viewKey = needsMfaChallenge ? "mfa" : isPasswordRecovery ? "recovery-update" : "recovery-request";

@@ -314,6 +314,9 @@ export function AuthProvider({ children }) {
       }
 
       if (isRecoveryEvent) {
+        if (urlCallbackRef.current) {
+          urlCallbackRef.current.hadOAuthCode = false;
+        }
         setIsPasswordRecovery(true);
         let recoveryTarget = '/signin';
         try {
@@ -327,7 +330,7 @@ export function AuthProvider({ children }) {
       }
 
       const pendingOAuthCode = Boolean(urlCallbackRef.current?.hadOAuthCode);
-      if ((event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && nextSession)) && pendingOAuthCode && !isRecoveryLink) {
+      if ((event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && nextSession)) && pendingOAuthCode && !isRecoveryLink && !isRecoveryEvent) {
         urlCallbackRef.current.hadOAuthCode = false;
         let storedTarget = null;
         let storedOrigin = null;

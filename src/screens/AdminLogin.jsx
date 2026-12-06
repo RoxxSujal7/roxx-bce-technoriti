@@ -13,6 +13,7 @@ const AdminLogin = () => {
     profile,
     isPasswordRecovery,
     needsMfaChallenge,
+    mfaLoadError,
   } = useAuth();
 
   const isActiveStaff = Boolean(
@@ -23,10 +24,10 @@ const AdminLogin = () => {
   );
 
   useEffect(() => {
-    if (!loading && isActiveStaff && !needsMfaChallenge && !isPasswordRecovery) {
+    if (!loading && isActiveStaff && !needsMfaChallenge && !isPasswordRecovery && !mfaLoadError) {
       navigate('/admin', { replace: true });
     }
-  }, [loading, isActiveStaff, needsMfaChallenge, isPasswordRecovery, navigate]);
+  }, [loading, isActiveStaff, needsMfaChallenge, isPasswordRecovery, mfaLoadError, navigate]);
 
   return (
     <NeuralAccessLogin
