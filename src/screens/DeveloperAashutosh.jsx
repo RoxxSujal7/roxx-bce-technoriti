@@ -96,7 +96,9 @@ const DeveloperAashutosh = () => {
             <div className="dev2-hero-copy">
               <div className="dev2-eyebrow">
                 <Terminal size={14} aria-hidden="true" />
-                <span>{developer?.slotLabel?.toUpperCase()} // BACKEND ARCHITECT &amp; UI SYSTEMS</span>
+                <span>
+                  {developer?.slotLabel?.toUpperCase()} {'//'} BACKEND ARCHITECT &amp; UI SYSTEMS
+                </span>
               </div>
 
               <h1 className="dev2-name">
