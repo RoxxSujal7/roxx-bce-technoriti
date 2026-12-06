@@ -1,4 +1,5 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
@@ -7,6 +8,7 @@ import {
   Database,
   LayoutDashboard,
   Lock,
+  Maximize2,
   Server,
   ShieldCheck,
   Terminal,
@@ -16,6 +18,7 @@ import {
 import { Container } from "react-bootstrap";
 import DeveloperSwitcher from "../components/DeveloperSwitcher";
 import ButtonWithIcon from "../components/ui/ButtonWithIcon";
+import PhotoLightbox from "../components/PhotoLightbox";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import {
   AASHUTOSH_ARCHITECT_MODULES,
@@ -80,6 +83,7 @@ const STACK_GROUPS = [
 const DeveloperAashutosh = () => {
   const developer = getDeveloperBySlug("aashutosh");
   const [photoFailed, setPhotoFailed] = React.useState(false);
+  const [lightboxOpen, setLightboxOpen] = React.useState(false);
 
   const scrollToModules = () => {
     const el = document.getElementById("aashutosh-modules");
@@ -94,7 +98,12 @@ const DeveloperAashutosh = () => {
         <Container className="dev-aashutosh-container">
           {/* Executive Engineering Hero */}
           <section className="dev2-hero" aria-label="Developer 2 Overview">
-            <div className="dev2-hero-copy">
+            <motion.div
+              className="dev2-hero-copy"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="dev2-eyebrow">
                 <Terminal size={14} aria-hidden="true" />
                 <span>
@@ -139,19 +148,37 @@ const DeveloperAashutosh = () => {
                   <span>Helpdesk</span>
                 </Link>
               </div>
-            </div>
+            </motion.div>
 
-            <aside className="dev2-snapshot-card" aria-label="Profile and Technical Snapshot">
+            <motion.aside
+              className="dev2-snapshot-card"
+              aria-label="Profile and Technical Snapshot"
+              initial={{ opacity: 0, y: 22, scale: 0.985 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              whileHover={{ y: -4 }}
+              transition={{ duration: 0.52, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+            >
               <div className="dev2-portrait-row">
                 <div className="dev2-portrait-frame">
                   {developer?.photo && !photoFailed ? (
-                    <img
-                      src={developer.photo}
-                      alt={developer.photoAlt || developer.name}
-                      className="dev2-portrait-img"
-                      style={{ objectPosition: developer.photoPosition || "42% 32%" }}
-                      onError={() => setPhotoFailed(true)}
-                    />
+                    <button
+                      type="button"
+                      className="dev2-portrait-btn"
+                      onClick={() => setLightboxOpen(true)}
+                      aria-label={`View full-screen photo of ${developer.name}`}
+                      title="Click to view full-screen photo"
+                    >
+                      <img
+                        src={developer.photo}
+                        alt={developer.photoAlt || developer.name}
+                        className="dev2-portrait-img"
+                        style={{ objectPosition: developer.photoPosition || "42% 32%" }}
+                        onError={() => setPhotoFailed(true)}
+                      />
+                      <span className="dev2-portrait-zoom" aria-hidden="true">
+                        <Maximize2 size={12} />
+                      </span>
+                    </button>
                   ) : (
                     <div className="dev2-portrait-placeholder" aria-label={`${developer?.name} portrait placeholder`}>
                       <span>{developer?.initials || "AK"}</span>
@@ -189,7 +216,7 @@ const DeveloperAashutosh = () => {
                   );
                 })}
               </div>
-            </aside>
+            </motion.aside>
           </section>
 
           {/* Two Core Engineering Pillars */}
@@ -202,7 +229,13 @@ const DeveloperAashutosh = () => {
             </div>
 
             <div className="dev2-pillars-grid">
-              <article className="dev2-pillar-card">
+              <motion.article
+                className="dev2-pillar-card"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                transition={{ duration: 0.48, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+              >
                 <div className="dev2-pillar-top">
                   <div className="dev2-pillar-icon" aria-hidden="true">
                     <ShieldCheck size={20} />
@@ -220,9 +253,15 @@ const DeveloperAashutosh = () => {
                     </li>
                   ))}
                 </ul>
-              </article>
+              </motion.article>
 
-              <article className="dev2-pillar-card">
+              <motion.article
+                className="dev2-pillar-card"
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                whileHover={{ y: -4 }}
+                transition={{ duration: 0.48, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
                 <div className="dev2-pillar-top">
                   <div className="dev2-pillar-icon dev2-pillar-icon--violet" aria-hidden="true">
                     <Workflow size={20} />
@@ -240,7 +279,7 @@ const DeveloperAashutosh = () => {
                     </li>
                   ))}
                 </ul>
-              </article>
+              </motion.article>
             </div>
           </section>
 
@@ -258,8 +297,15 @@ const DeveloperAashutosh = () => {
             </div>
 
             <div className="dev2-modules-grid">
-              {AASHUTOSH_ARCHITECT_MODULES.map((mod) => (
-                <article key={mod.id} className="dev2-module-card">
+              {AASHUTOSH_ARCHITECT_MODULES.map((mod, idx) => (
+                <motion.article
+                  key={mod.id}
+                  className="dev2-module-card"
+                  initial={{ opacity: 0, y: 20 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={{ y: -4 }}
+                  transition={{ duration: 0.46, delay: 0.1 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                >
                   <div className="dev2-module-meta">{mod.category}</div>
                   <h3 className="dev2-module-title">{mod.title}</h3>
                   <p className="dev2-module-desc">{mod.description}</p>
@@ -277,7 +323,7 @@ const DeveloperAashutosh = () => {
                     <span>{mod.ctaLabel}</span>
                     <ArrowUpRight size={15} aria-hidden="true" />
                   </Link>
-                </article>
+                </motion.article>
               ))}
             </div>
           </section>
@@ -292,8 +338,15 @@ const DeveloperAashutosh = () => {
             </div>
 
             <div className="dev2-stack-grid">
-              {STACK_GROUPS.map((group) => (
-                <div key={group.title} className="dev2-stack-card">
+              {STACK_GROUPS.map((group, idx) => (
+                <motion.div
+                  key={group.title}
+                  className="dev2-stack-card"
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  whileHover={{ y: -3 }}
+                  transition={{ duration: 0.44, delay: 0.1 + idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                >
                   <h3 className="dev2-stack-card-title">{group.title}</h3>
                   <div className="dev2-stack-pills">
                     {group.items.map((tech) => (
@@ -302,12 +355,22 @@ const DeveloperAashutosh = () => {
                       </span>
                     ))}
                   </div>
-                </div>
+                </motion.div>
               ))}
             </div>
           </section>
         </Container>
       </ThemedGravityStars>
+
+      <PhotoLightbox
+        open={lightboxOpen && !photoFailed}
+        src={developer?.photo || ""}
+        alt={developer?.photoAlt || developer?.name || ""}
+        badge={developer?.slotLabel || ""}
+        title={developer?.name || ""}
+        subtitle={developer?.bracketRole || ""}
+        onClose={() => setLightboxOpen(false)}
+      />
     </div>
   );
 };

@@ -25,7 +25,29 @@ const ThemedSelect = ({
   const rootRef = useRef(null);
   const inputRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !rootRef.current) {
+      setDropUp(false);
+      return;
+    }
+    const updatePlacement = () => {
+      if (!rootRef.current) return;
+      const rect = rootRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setDropUp(spaceBelow < 240 && spaceAbove > spaceBelow + 40);
+    };
+    updatePlacement();
+    window.addEventListener('resize', updatePlacement, { passive: true });
+    window.addEventListener('scroll', updatePlacement, { passive: true });
+    return () => {
+      window.removeEventListener('resize', updatePlacement);
+      window.removeEventListener('scroll', updatePlacement);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -212,7 +234,7 @@ const ThemedSelect = ({
       </div>
 
       {open && !disabled && (
-        <div id={id ? `${id}-listbox` : undefined} role="listbox" className="college-select-menu">
+        <div id={id ? `${id}-listbox` : undefined} role="listbox" className={`college-select-menu${dropUp ? ' is-dropup' : ''}`}>
           <div className="college-select-scroll">
             {filteredGroups.length > 0 ? (
               filteredGroups.map((group) => (
