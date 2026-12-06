@@ -1,4 +1,5 @@
 import React from "react";
+import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
 import "@fontsource/anton/400.css";
 import "@fontsource/inter-tight/500.css";
@@ -6,6 +7,7 @@ import "@fontsource/inter-tight/600.css";
 import "@fontsource/inter-tight/700.css";
 import HelixRibbonHero, { type HelixProject } from "../components/ui/helix-ribbon-hero";
 import DeveloperSwitcher from "../components/DeveloperSwitcher";
+import { DEVELOPERS_LIST } from "../content/developers";
 import portraitImg from "../assets/developers/portrait.webp";
 import work1Img from "../assets/developers/work-1.webp";
 import work2Img from "../assets/developers/work-2.webp";
@@ -24,14 +26,36 @@ const DEVELOPER_PROJECTS: HelixProject[] = [
 
 type SelectedWorkLink = {
   title: string;
-  url: string;
+  to: string;
+  description: string;
 };
 
 const SELECTED_WORKS: SelectedWorkLink[] = [
-  { title: "UDAAN", url: "https://roxx-udaan-bce.pages.dev/" },
-  { title: "BR Ambedkar Digital Library", url: "https://ambedkar-archive.vercel.app/" },
-  { title: "Portfolio", url: "https://portfolio-roxx.vercel.app/" },
-  { title: "Technoriti '27", url: "https://roxx-bce-technoriti-7.vercel.app/#/" },
+  {
+    title: "Sign-in & Google OAuth (PKCE)",
+    to: "/signin",
+    description: "Email login and Google PKCE sign-in with session recovery and open-redirect checks.",
+  },
+  {
+    title: "Admin Portal & Two-Factor Login",
+    to: "/admin-login",
+    description: "TOTP authenticator gate for staff roles before opening admin verification views.",
+  },
+  {
+    title: "Participant Dashboard",
+    to: "/dashboard",
+    description: "Profile completion, pass status, UTR submission, and team invite code joins.",
+  },
+  {
+    title: "Events & Registration Flow",
+    to: "/events",
+    description: "26-arena catalog with rules, team size limits, and registration entry.",
+  },
+  {
+    title: "Leadership & Team",
+    to: "/team",
+    description: "Institutional patrons, convenors, and committee directory backed by shared team data.",
+  },
 ];
 
 const DEVELOPER_LINKS = [
@@ -41,8 +65,8 @@ const DEVELOPER_LINKS = [
   { label: "Contact", href: "#/contact" },
 ];
 
-const DEVELOPER_BIO =
-  "Full-Stack Developer & ECE student at Bhagalpur College of Engineering. I build websites and platforms for campus clubs and libraries, like UDAAN, Sargam and the BR Ambedkar Digital Library, and I shoot photography on the side.";
+const SUJAL_PROFILE = DEVELOPERS_LIST.find((d) => d.id === "sujal");
+const DEVELOPER_BIO = SUJAL_PROFILE?.summary || "";
 
 function isLowPowerDevice(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -62,7 +86,7 @@ const Developers = () => {
   const [lowPower] = React.useState(isLowPowerDevice);
   const [finished, setFinished] = React.useState(false);
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
-  const selectedLinks = SELECTED_WORKS.filter((work) => Boolean(work.url));
+  const selectedLinks = SELECTED_WORKS.filter((work) => Boolean(work.to));
 
   React.useLayoutEffect(() => {
     window.scrollTo(0, 0);
@@ -185,16 +209,13 @@ const Developers = () => {
             <ul className="selected-works-list">
               {selectedLinks.map((work) => (
                 <li key={work.title} className="selected-works-item">
-                  <a
-                    href={work.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="selected-works-link"
-                    aria-label={`${work.title} (opens in a new tab)`}
-                  >
-                    <span className="selected-works-title">{work.title}</span>
+                  <Link to={work.to} className="selected-works-link">
+                    <span className="selected-works-copy">
+                      <span className="selected-works-title">{work.title}</span>
+                      <span className="selected-works-desc">{work.description}</span>
+                    </span>
                     <ArrowUpRight className="selected-works-icon" size={16} aria-hidden="true" />
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>

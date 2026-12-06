@@ -86,8 +86,23 @@
     }
   }
 
+  .selected-works-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+    min-width: 0;
+  }
+
   .selected-works-title {
     min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .selected-works-desc {
+    font-size: 0.85rem;
+    font-weight: 400;
+    line-height: 1.45;
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.72));
     overflow-wrap: anywhere;
   }
 
