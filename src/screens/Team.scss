@@ -52,18 +52,30 @@
     &--prominent {
         --member-photo: 150px;
         grid-template-columns: repeat(2, minmax(0, 1fr));
+        justify-items: center;
 
         @media (max-width: 1199px) {
             --member-photo: 128px;
         }
 
-        @media (max-width: 767px) {
-            --member-photo: 104px;
+        @media (max-width: 991px) {
             grid-template-columns: minmax(0, 1fr);
         }
     }
 
-    &--secondary,
+    &--secondary {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        justify-items: center;
+
+        @media (max-width: 1399px) {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        @media (max-width: 991px) {
+            grid-template-columns: minmax(0, 1fr);
+        }
+    }
+
     &--grid {
         --member-photo: 150px;
         grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -80,6 +92,13 @@
     }
 }
 
+.team-morph-slot {
+    width: 100%;
+    display: flex;
+    justify-content: center;
+    min-width: 0;
+}
+
 .team-leader-card {
     display: flex;
     align-items: center;
@@ -92,26 +111,10 @@
     color: var(--site-fg, currentColor);
     min-width: 0;
 
-    &--featured {
-        width: fit-content;
-        max-width: min(100%, 640px);
-        margin-inline: auto;
-        padding: 1.5rem 1.85rem;
-        border-color: var(--site-accent, currentColor);
-    }
-
-    &--prominent {
-        padding: 1.35rem 1.5rem;
-    }
-
     @media (max-width: 480px) {
         flex-direction: column;
         align-items: flex-start;
         padding: 1.1rem 1.15rem;
-
-        &--featured {
-            width: 100%;
-        }
     }
 }
 
@@ -163,16 +166,8 @@
     color: var(--site-fg, currentColor);
     overflow-wrap: anywhere;
 
-    .team-leader-card--featured & {
-        font-size: 1.75rem;
-    }
-
     @media (max-width: 767px) {
         font-size: 1.15rem;
-
-        .team-leader-card--featured & {
-            font-size: 1.35rem;
-        }
     }
 }
 
@@ -184,16 +179,8 @@
     opacity: 0.9;
     overflow-wrap: anywhere;
 
-    .team-leader-card--featured & {
-        font-size: 1rem;
-    }
-
     @media (max-width: 767px) {
         font-size: 0.85rem;
-
-        .team-leader-card--featured & {
-            font-size: 0.9rem;
-        }
     }
 }
 

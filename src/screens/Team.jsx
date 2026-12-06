@@ -5,14 +5,18 @@ import "./Team.scss";
 import { Container } from "react-bootstrap";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import GsapFlipCard from "../components/ui/gsap-card-flip";
+import LeaderMorphCard from "../components/LeaderMorphCard";
 import {
     digitalVision,
     leadershipSections,
     noticeAttribution,
 } from "../content/teams";
 
+const MORPH_TIERS = new Set(["featured", "prominent", "secondary"]);
+
 const Teams = () => {
     const [expandedLeaderId, setExpandedLeaderId] = useState(null);
+    const [openMorphId, setOpenMorphId] = useState(null);
 
     const toggleLeaderCard = (leaderId) => {
         if (!leaderId) return;
@@ -39,13 +43,36 @@ const Teams = () => {
                             {members.map((member, idx) => {
                                 const name = member?.name || "";
                                 const designation = member?.designation || "";
+                                const leaderId = member?.id || `${section.id || "sec"}-${name || idx}`;
+
+                                if (MORPH_TIERS.has(section.tier)) {
+                                    return (
+                                        <div
+                                            key={`${section.id}-${name || "member"}-${idx}`}
+                                            className="team-morph-slot"
+                                        >
+                                            <LeaderMorphCard
+                                                member={member}
+                                                roleTitle={section.title || "Leadership"}
+                                                noticeAttribution={noticeAttribution}
+                                                loading={section.tier === "featured" ? "eager" : "lazy"}
+                                                open={openMorphId === leaderId}
+                                                onOpenChange={(nextOpen) =>
+                                                    setOpenMorphId((prev) =>
+                                                        nextOpen ? leaderId : prev === leaderId ? null : prev,
+                                                    )
+                                                }
+                                            />
+                                        </div>
+                                    );
+                                }
+
                                 const photoSrc = member?.img || member?.photo || "";
                                 const rawPhotos = Array.isArray(member?.photos) && member.photos.length
                                     ? member.photos
                                     : photoSrc
                                     ? [photoSrc]
                                     : [];
-                                const leaderId = member?.id || `${section.id || "sec"}-${name || idx}`;
                                 const isInteractive = rawPhotos.length > 0;
                                 const isExpanded = isInteractive && expandedLeaderId === leaderId;
 
