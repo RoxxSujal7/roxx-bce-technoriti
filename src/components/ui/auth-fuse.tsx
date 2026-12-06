@@ -10,7 +10,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
-import { PASSWORD_RECOVERY_ORIGIN_KEY, useAuth } from "../../context/AuthContext";
+import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 
@@ -528,7 +528,7 @@ function SignUpForm({
 }: {
   onStepChange?: (step: "email" | "details") => void;
 }) {
-  const { configured } = useAuth();
+  const { configured, authError, clearAuthError } = useAuth();
   const fullNameId = useId();
   const emailId = useId();
   const mountedRef = useRef(true);
@@ -544,6 +544,7 @@ function SignUpForm({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
+  const displayError = errorMsg || authError;
 
   const updateStep = (next: "email" | "details") => {
     setStep(next);
@@ -557,6 +558,7 @@ function SignUpForm({
     if (submitting) return;
     setErrorMsg(null);
     setInfoMsg(null);
+    clearAuthError?.();
     if (!registrationOpen) {
       setErrorMsg("Registrations open soon.");
       return;
@@ -630,9 +632,9 @@ function SignUpForm({
           Registrations open soon. Account sign-up will unlock when registration opens.
         </div>
       )}
-      {errorMsg && (
+      {displayError && (
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
-          {errorMsg}
+          {displayError}
         </div>
       )}
       {infoMsg && (
@@ -728,9 +730,18 @@ export function RecoveryRequestForm({
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleReset = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg(null);
     setStatusMsg(null);
     if (!configured || !supabase) {
@@ -747,27 +758,28 @@ export function RecoveryRequestForm({
       const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
         redirectTo: getRedirectUrl(),
       });
+      if (!mountedRef.current) return;
       if (error) {
         const msg = String(error.message || "").toLowerCase();
         if (error.status === 429 || msg.includes("rate limit")) {
           setErrorMsg("Too many reset requests. Please wait a minute and try again.");
-          return;
-        }
-        if (Number(error.status ?? 0) >= 500 || msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
+        } else if (Number(error.status ?? 0) >= 500 || msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
           setErrorMsg("Recovery service temporarily unavailable. Please try again.");
-          return;
-        }
-        if (error.status === 400 && msg.includes("redirect")) {
+        } else {
           setErrorMsg("Could not initiate password recovery. Check site configuration or try again.");
-          return;
         }
+        return;
       }
       // Non-enumerating confirmation when request succeeded or email was unrecognized
       setStatusMsg("If an account exists for that email, a recovery link has been sent.");
     } catch {
-      setErrorMsg("Could not initiate password recovery.");
+      if (mountedRef.current) {
+        setErrorMsg("Could not initiate password recovery.");
+      }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -815,9 +827,18 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleUpdate = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (submitting) return;
     setErrorMsg(null);
     const pwErr = validateStrongPassword(password);
     if (pwErr) {
@@ -835,6 +856,7 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.updateUser({ password });
+      if (!mountedRef.current) return;
       if (error) {
         setErrorMsg(getSafeAuthErrorMessage(error, "Unable to update password."));
         return;
@@ -843,9 +865,13 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
       clearPasswordRecovery();
       onDone();
     } catch {
-      setErrorMsg("Unable to update password. Please request a new recovery link.");
+      if (mountedRef.current) {
+        setErrorMsg("Unable to update password. Please request a new recovery link.");
+      }
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
     }
   };
 
@@ -904,6 +930,14 @@ export function MfaChallengeForm({
   const [code, setCode] = useState("");
   const [verifying, setVerifying] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const handleVerify = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -925,16 +959,22 @@ export function MfaChallengeForm({
         factorId: factor.id,
         code: cleaned,
       });
+      if (!mountedRef.current) return;
       if (error) {
         setErrorMsg("Invalid or expired authenticator code. Please try again.");
         return;
       }
       const mfaState = await refreshMfaStatus();
+      if (!mountedRef.current) return;
       onSuccess?.(mfaState);
     } catch {
-      setErrorMsg("Unable to verify authenticator code right now.");
+      if (mountedRef.current) {
+        setErrorMsg("Unable to verify authenticator code right now.");
+      }
     } finally {
-      setVerifying(false);
+      if (mountedRef.current) {
+        setVerifying(false);
+      }
     }
   };
 
@@ -1009,8 +1049,13 @@ function AuthFormContainer({
   onAuthSuccess?: () => void;
   onVisualSwitch?: (direction: 1 | -1) => void;
 }) {
-  const { configured, isPasswordRecovery, needsMfaChallenge } = useAuth();
+  const { configured, session, isPasswordRecovery, needsMfaChallenge, mfaLoadError, clearAuthError, signOut } = useAuth();
   const prefersReducedMotion = useReducedMotion();
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const [authStep, setAuthStep] = useState<"email" | "details">("email");
   const [committedEmail, setCommittedEmail] = useState("");
   const [showRecovery, setShowRecovery] = useState(false);
@@ -1022,10 +1067,13 @@ function AuthFormContainer({
     setCommittedEmail("");
     setShowRecovery(false);
     setOauthError(null);
+    setOauthLoading(false);
   }, [isSignIn]);
 
   const handleGoogleSignIn = async () => {
+    if (oauthLoading) return;
     setOauthError(null);
+    clearAuthError?.();
     if (!configured || !supabase) {
       setOauthError("Authentication service is currently unavailable. Please try again later.");
       return;
@@ -1040,10 +1088,20 @@ function AuthFormContainer({
         },
       });
       if (error) {
-        setOauthError(error.message || "Google sign-in unavailable.");
+        try {
+          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+        } catch (_) { }
+        if (!mountedRef.current) return;
+        setOauthError(getSafeAuthErrorMessage(error, "Google sign-in unavailable."));
         setOauthLoading(false);
       }
     } catch {
+      try {
+        sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+        sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+      } catch (_) { }
+      if (!mountedRef.current) return;
       setOauthError("Unable to start Google OAuth flow.");
       setOauthLoading(false);
     }
@@ -1058,6 +1116,19 @@ function AuthFormContainer({
     setShowRecovery(show);
     onVisualSwitch?.(show ? 1 : -1);
   };
+
+  if (session && mfaLoadError) {
+    return (
+      <div className="w-full grid gap-4 text-center">
+        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+          Unable to verify your multi-factor authentication status. Please sign out and try again.
+        </div>
+        <Button type="button" variant="outline" onClick={() => signOut()} className="mx-auto">
+          Sign out
+        </Button>
+      </div>
+    );
+  }
 
   if (needsMfaChallenge || isPasswordRecovery || showRecovery) {
     const viewKey = needsMfaChallenge ? "mfa" : isPasswordRecovery ? "recovery-update" : "recovery-request";

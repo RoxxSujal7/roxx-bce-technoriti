@@ -427,16 +427,16 @@ const Admin = () => {
   const currentAal = aal?.currentLevel || '';
 
   useEffect(() => {
-    if (!isActiveStaff || needsMfaChallenge) return;
+    if (!isActiveStaff || needsMfaChallenge || mfaLoadError || profileLoadError) return;
     if (role === 'coordinator') {
       loadCoordinatorRegs();
     } else if (role === 'admin' || role === 'super_admin') {
       loadAdminRegs();
     }
-  }, [isActiveStaff, needsMfaChallenge, currentAal, role, loadAdminRegs, loadCoordinatorRegs]);
+  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, loadAdminRegs, loadCoordinatorRegs]);
 
   useEffect(() => {
-    if (!isActiveStaff || needsMfaChallenge) return;
+    if (!isActiveStaff || needsMfaChallenge || mfaLoadError || profileLoadError) return;
     if (role === 'admin' || role === 'super_admin') {
       loadCatalog();
       if (activeSection === 'documents') {
@@ -446,7 +446,7 @@ const Admin = () => {
         loadStaff();
       }
     }
-  }, [isActiveStaff, needsMfaChallenge, currentAal, role, activeSection, loadCatalog, loadDocuments, loadStaff]);
+  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, activeSection, loadCatalog, loadDocuments, loadStaff]);
 
   const handleExportCsv = async () => {
     if (isBusy('export_csv')) return;

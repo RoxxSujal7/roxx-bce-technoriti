@@ -228,8 +228,10 @@ const Dashboard = () => {
     }
   }, [profile]);
 
+  const isProfileActive = Boolean(profile && profile.is_active !== false);
+
   const loadDashboard = useCallback(async () => {
-    if (!configured || !userId) return;
+    if (!configured || !userId || authLoading || profileLoadError || !isProfileActive) return;
     const seq = ++loadSeqRef.current;
     setLoadingData(true);
     setDataError('');
@@ -267,7 +269,7 @@ const Dashboard = () => {
         setLoadingData(false);
       }
     }
-  }, [configured, userId, profile?.has_paid_first_pass]);
+  }, [configured, userId, authLoading, profileLoadError, isProfileActive, profile?.has_paid_first_pass]);
 
   useEffect(() => {
     loadDashboard();
@@ -335,7 +337,7 @@ const Dashboard = () => {
     setProfileMsg('');
     setProfileError('');
     try {
-      const { error } = await supabase
+      const { data: updatedRow, error } = await supabase
         .from('profiles')
         .update({
           full_name: profileForm.full_name.trim(),
@@ -344,9 +346,19 @@ const Dashboard = () => {
           college: profileForm.college.trim(),
           branch: profileForm.branch.trim(),
         })
-        .eq('id', userId);
+        .eq('id', userId)
+        .select('id')
+        .maybeSingle();
       if (error) {
-        setProfileError(error.message || 'Unable to save profile.');
+        if (mountedRef.current) {
+          setProfileError(error.message || 'Unable to save profile.');
+        }
+        return;
+      }
+      if (!updatedRow) {
+        if (mountedRef.current) {
+          setProfileError('Unable to save profile. Your account may be inactive or missing.');
+        }
         return;
       }
       const updated = await refreshProfile();
@@ -636,6 +648,10 @@ const Dashboard = () => {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingReg?.id) return;
+    if (!isRegistrationOpen()) {
+      setEditError('Registrations open soon.');
+      return;
+    }
     setEditError('');
     const cleanPhone = editForm.phone.replace(/\D/g, '');
     if (cleanPhone.length !== 10) {
@@ -690,7 +706,14 @@ const Dashboard = () => {
     }
   };
 
-  const isStaff = profile?.role && ['super_admin', 'admin', 'coordinator'].includes(profile.role);
+  const isAccountDisabled = Boolean(profile && profile.is_active === false);
+  const isProfileLocked = Boolean(isAccountDisabled || profileLoadError || (session && !authLoading && !profile));
+  const isStaff = Boolean(
+    profile?.is_active === true &&
+    profile?.role &&
+    ['super_admin', 'admin', 'coordinator'].includes(profile.role),
+  );
+  const registrationOpen = isRegistrationOpen();
 
   const editTargetReg = editingReg || (
     editRouteId
@@ -722,7 +745,11 @@ const Dashboard = () => {
               Account services are currently offline. Please try again shortly.
             </p>
           </Card>
-        ) : isEditPage ? (
+        ) : authLoading || !session ? (
+          <Card className="registration-card p-4 rounded-4 text-center">
+            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          </Card>
+        ) : isEditPage && registrationOpen && !isProfileLocked ? (
           <Row className="justify-content-center">
             <Col lg={9} xl={8}>
               <div className="mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -1188,15 +1215,27 @@ const Dashboard = () => {
                     Unable to load your profile record from the server. Some fields may be out of sync.
                   </div>
                 )}
+                {isAccountDisabled && (
+                  <div role="alert" className="alert alert-danger py-2 px-3 small">
+                    Your account has been deactivated. Please contact the event organizers.
+                  </div>
+                )}
                 {mfaLoadError && (
                   <div role="alert" className="alert alert-warning text-dark py-2 px-3 small mt-3 mb-0">
                     Multi-factor status could not be verified. Sign out and back in if staff actions are restricted.
                   </div>
                 )}
+                {isProfileLocked && (
+                  <div className="d-grid gap-2 mt-3">
+                    <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
+                      Sign Out
+                    </Button>
+                  </div>
+                )}
               </Card>
 
               {/* Expandable Account Profile Panel (hidden until Profile icon is clicked) */}
-              {showProfile && (
+              {showProfile && !isProfileLocked && (
                 <Card className="registration-card p-3 p-sm-4 rounded-4 mb-4">
                   <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
                     <div className="d-flex align-items-center gap-2">
@@ -1311,11 +1350,23 @@ const Dashboard = () => {
                       Track your event passes and payment status
                     </p>
                   </div>
-                  <Link to="/register" className="btn btn-purple btn-sm px-3">
-                    ＋ New Registration
-                  </Link>
+                  {!isProfileLocked && registrationOpen && (
+                    <Link to="/register" className="btn btn-purple btn-sm px-3">
+                      ＋ New Registration
+                    </Link>
+                  )}
                 </div>
 
+                {isProfileLocked ? (
+                  <div className="text-center py-5 dashboard-reg-card">
+                    <p className="text-white-50 mb-0">
+                      {isAccountDisabled
+                        ? 'Account access is disabled. Registration and team actions are unavailable.'
+                        : 'Profile verification is required before accessing registrations.'}
+                    </p>
+                  </div>
+                ) : (
+                <>
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
@@ -1373,9 +1424,13 @@ const Dashboard = () => {
                 ) : registrations.length === 0 && joinedRegistrations.length === 0 ? (
                   <div className="text-center py-5 dashboard-reg-card">
                     <p className="text-white-50 mb-3">You have not registered for any arenas yet.</p>
-                    <Link to="/register" className="btn btn-purple btn-sm px-4">
-                      Register Now
-                    </Link>
+                    {registrationOpen ? (
+                      <Link to="/register" className="btn btn-purple btn-sm px-4">
+                        Register Now
+                      </Link>
+                    ) : (
+                      <p className="text-white-50 small mb-0">Registrations open soon.</p>
+                    )}
                   </div>
                 ) : (
                   <div className="d-flex flex-column gap-3">
@@ -1508,6 +1563,7 @@ const Dashboard = () => {
                                 size="sm"
                                 variant="outline-light"
                                 className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                                disabled={!registrationOpen}
                                 onClick={() => openEditPage(reg)}
                               >
                                 <Pencil size={13} aria-hidden="true" />
@@ -1649,6 +1705,8 @@ const Dashboard = () => {
                     })}
                   </div>
                 )}
+                </>
+                )}
               </Card>
             </Col>
           </Row>
@@ -1657,7 +1715,7 @@ const Dashboard = () => {
       </ThemedGravityStars>
 
       {/* Inline UTR Payment / Retry Modal */}
-      <Modal show={Boolean(activeReg)} onHide={() => setActiveReg(null)} centered scrollable className="technoriti-payment-modal">
+      <Modal show={Boolean(session) && !authLoading && isProfileActive && !profileLoadError && Boolean(activeReg)} onHide={() => setActiveReg(null)} centered scrollable className="technoriti-payment-modal">
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Submit UPI UTR • {activeReg?.pass_code}

@@ -4,6 +4,15 @@ const supabaseUrl = (process.env.REACT_APP_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+export const SESSION_EXPIRED_NOTICE_KEY = 'technoriti_session_expired_notice';
+
+function markSessionExpiredNotice() {
+  try {
+    if (typeof sessionStorage !== 'undefined') {
+      sessionStorage.setItem(SESSION_EXPIRED_NOTICE_KEY, '1');
+    }
+  } catch (_) {}
+}
 
 export function isRegistrationOpen() {
   return String(process.env.REACT_APP_REGISTRATION_OPEN || '').trim().toLowerCase() === 'true';
@@ -35,9 +44,20 @@ export async function callEdgeFunction(
 
   const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
   if (sessionErr || !sessionData?.session?.access_token) {
+    if (sessionErr) {
+      console.error('[supabaseClient] getSession error before edge call:', sessionErr.message || sessionErr);
+    }
+    if (sessionData?.session || sessionErr) {
+      markSessionExpiredNotice();
+    }
+    const localRes = await supabase.auth.signOut({ scope: 'local' }).catch((e) => ({ error: e }));
+    if (localRes?.error) {
+      console.error('[supabaseClient] Local signOut failed:', localRes.error?.message || localRes.error);
+    }
     const authErr = new Error('Your session has expired. Please sign in again.');
     authErr.code = 'UNAUTHORIZED';
     authErr.status = 401;
+    if (sessionErr) authErr.cause = sessionErr;
     throw authErr;
   }
 
@@ -81,7 +101,11 @@ export async function callEdgeFunction(
 
   if (response.status === 401) {
     // Clear stale client session cleanly on expired/revoked token
-    await supabase.auth.signOut().catch(() => {});
+    markSessionExpiredNotice();
+    const localRes = await supabase.auth.signOut({ scope: 'local' }).catch((e) => ({ error: e }));
+    if (localRes?.error) {
+      console.error('[supabaseClient] Local signOut on 401 failed:', localRes.error?.message || localRes.error);
+    }
   }
 
   if (isCsv && response.ok) {

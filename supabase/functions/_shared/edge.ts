@@ -6,6 +6,22 @@ export type RouteHandler = (
   corsHeaders: Record<string, string>,
 ) => Promise<Response>;
 
+export function isServerRegistrationOpen(): boolean {
+  return Deno.env.get("REGISTRATION_OPEN") === "true";
+}
+
+export function requireRegistrationOpen(
+  corsHeaders: Record<string, string>,
+  isOpenOverride?: () => boolean,
+): Response | null {
+  const open = isOpenOverride ? isOpenOverride() : isServerRegistrationOpen();
+  if (!open) {
+    logSecurityEvent("registration_closed_blocked");
+    return errorResponse(403, "REGISTRATION_CLOSED", "Registrations open soon.", corsHeaders);
+  }
+  return null;
+}
+
 export function createEdgeHandler(
   allowedMethods: string[],
   handler: RouteHandler,

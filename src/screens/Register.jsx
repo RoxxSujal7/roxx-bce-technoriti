@@ -151,7 +151,8 @@ const Register = () => {
       supabase.from('pricing_settings').select('first_team_fee_inr, repeat_team_fee_inr').eq('id', 'default').maybeSingle(),
     ]).then(([cRes, aRes, pRes]) => {
       if (!mounted) return;
-      if (cRes.error || aRes.error) {
+      if (cRes.error || aRes.error || pRes?.error) {
+        console.error('[Register] Catalog sync error:', cRes.error || aRes.error || pRes?.error);
         setCatalogWarning('Live catalog sync unavailable; showing bundled rates. Server-side checkout totals remain authoritative.');
       }
       if (pRes?.data) {
