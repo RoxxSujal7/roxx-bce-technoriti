@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, ChevronDown, Copy, LogOut, Pencil, Plus, Share2, Trophy, User, Users, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Pencil, Plus, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
@@ -22,6 +22,23 @@ import {
   isSupabaseConfigured,
   supabase,
 } from '../lib/supabaseClient';
+import {
+  AnimatedSidebar,
+  AnimatedSidebarContent,
+  AnimatedSidebarFooter,
+  AnimatedSidebarGroup,
+  AnimatedSidebarGroupContent,
+  AnimatedSidebarGroupLabel,
+  AnimatedSidebarHeader,
+  AnimatedSidebarInset,
+  AnimatedSidebarMenu,
+  AnimatedSidebarMenuBadge,
+  AnimatedSidebarMenuButton,
+  AnimatedSidebarMenuItem,
+  AnimatedSidebarProvider,
+  AnimatedSidebarRail,
+  AnimatedSidebarTrigger,
+} from '../components/ui/animated-sidebar';
 import './Register.scss';
 
 function parseTeamRange(comp) {
@@ -121,6 +138,7 @@ const Dashboard = () => {
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
+  const [activeSection, setActiveSection] = useState(initialJoinCode ? 'joined' : 'overview');
   const [isOtherCollege, setIsOtherCollege] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -178,6 +196,7 @@ const Dashboard = () => {
   useEffect(() => {
     if (initialJoinCode) {
       setJoinCodeInput(initialJoinCode);
+      setActiveSection('joined');
     }
   }, [initialJoinCode]);
 
@@ -838,12 +857,66 @@ const Dashboard = () => {
 
   const isAccountDisabled = Boolean(profile && profile.is_active === false);
   const isProfileLocked = Boolean(isAccountDisabled || profileLoadError || (session && !authLoading && !profile));
+  const isSidebarLocked = Boolean(isProfileLocked || profileMissingKeys.length > 0);
   const isStaff = Boolean(
     profile?.is_active === true &&
     profile?.role &&
     ['super_admin', 'admin', 'coordinator'].includes(profile.role),
   );
   const registrationOpen = isRegistrationOpen();
+
+  useEffect(() => {
+    if (isSidebarLocked) {
+      setActiveSection('profile');
+      if (!isProfileLocked) {
+        setShowProfile(true);
+      }
+    }
+  }, [isSidebarLocked, isProfileLocked]);
+
+  const handleSelectSection = useCallback(
+    (section) => {
+      if (isSidebarLocked && section !== 'profile') {
+        setActiveSection('profile');
+        if (!isProfileLocked) {
+          setShowProfile(true);
+        }
+        return;
+      }
+      setActiveSection(section);
+      if (section === 'profile') {
+        setShowProfile(true);
+      }
+    },
+    [isSidebarLocked, isProfileLocked],
+  );
+
+  const pendingPaymentCount =
+    registrations.filter((r) => r.status === 'PENDING_PAYMENT' || r.status === 'REJECTED').length +
+    joinedRegistrations.filter(
+      (r) => Number(r.member_fee_inr ?? 0) > 0 && r.member_payment_status !== 'VERIFIED',
+    ).length;
+
+  const sectionLabels = {
+    overview: 'Overview',
+    registrations: 'My Registrations',
+    joined: 'Joined Teams',
+    payments: 'Payments',
+    profile: 'Profile',
+  };
+
+  const showProfileCard = !isProfileLocked && (showProfile || activeSection === 'profile');
+  const showMainWorkspace =
+    isProfileLocked ||
+    activeSection === 'overview' ||
+    activeSection === 'registrations' ||
+    activeSection === 'joined' ||
+    activeSection === 'payments';
+  const showJoinTeamBox = activeSection === 'overview' || activeSection === 'joined';
+  const showOwnedRegistrations =
+    activeSection === 'overview' || activeSection === 'registrations' || activeSection === 'payments';
+  const showJoinedRegistrations =
+    activeSection === 'overview' || activeSection === 'joined' || activeSection === 'payments';
 
   const editTargetReg = editingReg || (
     editRouteId
@@ -1355,8 +1428,197 @@ const Dashboard = () => {
             </Col>
           </Row>
         ) : (
-          <Row className="justify-content-center gy-4">
-            <Col lg={10} xl={9}>
+          <AnimatedSidebarProvider className="rounded-4 overflow-hidden">
+            <AnimatedSidebar
+              variant="inset"
+              collapsible="icon"
+              aria-label="Dashboard navigation"
+              className="border-end border-secondary border-opacity-25"
+            >
+              <AnimatedSidebarHeader className="px-3 pt-3 pb-2">
+                <div className="d-flex align-items-center justify-content-between gap-2 px-1">
+                  <div className="min-w-0">
+                    <div
+                      className="text-uppercase fw-semibold"
+                      style={{ color: 'var(--sb-fg-muted)', fontSize: '0.68rem', letterSpacing: '0.08em' }}
+                    >
+                      Technoriti &apos;27
+                    </div>
+                    <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)' }}>
+                      {profile?.full_name || session.user.email}
+                    </div>
+                  </div>
+                </div>
+              </AnimatedSidebarHeader>
+
+              <AnimatedSidebarContent className="px-2">
+                <AnimatedSidebarGroup>
+                  <AnimatedSidebarGroupLabel>Workspace</AnimatedSidebarGroupLabel>
+                  <AnimatedSidebarGroupContent>
+                    <AnimatedSidebarMenu>
+                      <AnimatedSidebarMenuItem>
+                        <AnimatedSidebarMenuButton
+                          type="button"
+                          icon={<LayoutDashboard size={16} />}
+                          isActive={activeSection === 'overview'}
+                          disabled={isSidebarLocked}
+                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Overview'}
+                          onClick={() => handleSelectSection('overview')}
+                        >
+                          Overview
+                        </AnimatedSidebarMenuButton>
+                      </AnimatedSidebarMenuItem>
+
+                      <AnimatedSidebarMenuItem>
+                        <AnimatedSidebarMenuButton
+                          type="button"
+                          icon={<Trophy size={16} />}
+                          isActive={activeSection === 'registrations'}
+                          disabled={isSidebarLocked}
+                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'My Registrations'}
+                          onClick={() => handleSelectSection('registrations')}
+                          badge={
+                            registrations.length > 0 ? (
+                              <AnimatedSidebarMenuBadge>{registrations.length}</AnimatedSidebarMenuBadge>
+                            ) : undefined
+                          }
+                        >
+                          My Registrations
+                        </AnimatedSidebarMenuButton>
+                      </AnimatedSidebarMenuItem>
+
+                      <AnimatedSidebarMenuItem>
+                        <AnimatedSidebarMenuButton
+                          type="button"
+                          icon={<Users size={16} />}
+                          isActive={activeSection === 'joined'}
+                          disabled={isSidebarLocked}
+                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Joined Teams'}
+                          onClick={() => handleSelectSection('joined')}
+                          badge={
+                            joinedRegistrations.length > 0 ? (
+                              <AnimatedSidebarMenuBadge>{joinedRegistrations.length}</AnimatedSidebarMenuBadge>
+                            ) : undefined
+                          }
+                        >
+                          Joined Teams
+                        </AnimatedSidebarMenuButton>
+                      </AnimatedSidebarMenuItem>
+
+                      <AnimatedSidebarMenuItem>
+                        <AnimatedSidebarMenuButton
+                          type="button"
+                          icon={<CreditCard size={16} />}
+                          isActive={activeSection === 'payments'}
+                          disabled={isSidebarLocked}
+                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Payments'}
+                          onClick={() => handleSelectSection('payments')}
+                          badge={
+                            pendingPaymentCount > 0 ? (
+                              <AnimatedSidebarMenuBadge>{pendingPaymentCount}</AnimatedSidebarMenuBadge>
+                            ) : undefined
+                          }
+                        >
+                          Payments
+                        </AnimatedSidebarMenuButton>
+                      </AnimatedSidebarMenuItem>
+
+                      <AnimatedSidebarMenuItem>
+                        <AnimatedSidebarMenuButton
+                          type="button"
+                          icon={<User size={16} />}
+                          isActive={activeSection === 'profile'}
+                          tooltip="Profile"
+                          onClick={() => handleSelectSection('profile')}
+                        >
+                          Profile
+                        </AnimatedSidebarMenuButton>
+                      </AnimatedSidebarMenuItem>
+                    </AnimatedSidebarMenu>
+                  </AnimatedSidebarGroupContent>
+                </AnimatedSidebarGroup>
+
+                <AnimatedSidebarGroup>
+                  <AnimatedSidebarGroupLabel>Explore</AnimatedSidebarGroupLabel>
+                  <AnimatedSidebarGroupContent>
+                    <AnimatedSidebarMenu>
+                      <AnimatedSidebarMenuItem>
+                        <AnimatedSidebarMenuButton
+                          type="button"
+                          icon={<Calendar size={16} />}
+                          disabled={isSidebarLocked}
+                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Events'}
+                          onClick={() => navigate('/events')}
+                        >
+                          Events
+                        </AnimatedSidebarMenuButton>
+                      </AnimatedSidebarMenuItem>
+
+                      <AnimatedSidebarMenuItem>
+                        {registrationOpen ? (
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<UserPlus size={16} />}
+                            disabled={isSidebarLocked}
+                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Register'}
+                            onClick={() => navigate('/register')}
+                          >
+                            Register
+                          </AnimatedSidebarMenuButton>
+                        ) : (
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<UserPlus size={16} />}
+                            disabled
+                            aria-disabled="true"
+                            tooltip="Registrations open soon"
+                            className="opacity-60"
+                          >
+                            Registrations open soon
+                          </AnimatedSidebarMenuButton>
+                        )}
+                      </AnimatedSidebarMenuItem>
+                    </AnimatedSidebarMenu>
+                  </AnimatedSidebarGroupContent>
+                </AnimatedSidebarGroup>
+              </AnimatedSidebarContent>
+
+              <AnimatedSidebarFooter className="px-2 pb-3">
+                <AnimatedSidebarMenu>
+                  <AnimatedSidebarMenuItem>
+                    <AnimatedSidebarMenuButton
+                      type="button"
+                      icon={<LogOut size={16} />}
+                      tooltip="Sign Out"
+                      onClick={handleSignOut}
+                    >
+                      Sign Out
+                    </AnimatedSidebarMenuButton>
+                  </AnimatedSidebarMenuItem>
+                </AnimatedSidebarMenu>
+              </AnimatedSidebarFooter>
+              <AnimatedSidebarRail />
+            </AnimatedSidebar>
+
+            <AnimatedSidebarInset className="min-w-0 bg-transparent">
+              <div className="d-flex align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
+                <div className="d-flex align-items-center gap-2 min-w-0">
+                  <AnimatedSidebarTrigger aria-label="Toggle dashboard sidebar" />
+                  <span className="fw-semibold small text-truncate" style={{ color: 'var(--site-fg, #ffffff)' }}>
+                    {sectionLabels[activeSection] || 'Overview'}
+                  </span>
+                </div>
+                {isSidebarLocked && (
+                  <span role="status" className="badge bg-warning text-dark">
+                    Complete Profile to Unlock
+                  </span>
+                )}
+              </div>
+
+              <Row className="justify-content-center gy-4">
+                <Col xs={12}>
+              {(activeSection === 'overview' || activeSection === 'profile' || isProfileLocked) && (
+              <>
               {/* Compact Account Bar with Profile Icon Trigger */}
               <Card className="registration-card p-3 p-sm-4 rounded-4 mb-4">
                 <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
@@ -1403,7 +1665,7 @@ const Dashboard = () => {
                       onClick={() => setShowProfile((v) => !v)}
                     >
                       <User size={14} aria-hidden="true" />
-                      <span>Profile</span>
+                      <span>Account Details</span>
                       <ChevronDown
                         size={14}
                         aria-hidden="true"
@@ -1453,7 +1715,7 @@ const Dashboard = () => {
               </Card>
 
               {/* Expandable Account Profile Panel (hidden until Profile icon is clicked or incomplete profile attempts to join) */}
-              {showProfile && !isProfileLocked && (
+              {showProfileCard && (
                 <Card ref={profileCardRef} className="registration-card p-3 p-sm-4 rounded-4 mb-4">
                   <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
                     <div className="d-flex align-items-center gap-2">
@@ -1604,14 +1866,27 @@ const Dashboard = () => {
                   </Form>
                 </Card>
               )}
+              </>
+              )}
 
               {/* Registrations Main Section */}
+              {showMainWorkspace && (
               <Card className="registration-card p-3 p-sm-4 rounded-4">
                 <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                   <div>
-                    <h4 className="text-white fw-bold mb-1">My Registrations &amp; Passes</h4>
+                    <h4 className="text-white fw-bold mb-1">
+                      {activeSection === 'joined'
+                        ? 'Joined Teams'
+                        : activeSection === 'payments'
+                          ? 'Payments & Proofs'
+                          : 'My Registrations & Passes'}
+                    </h4>
                     <p className="text-white-50 small mb-0">
-                      Track your event passes and payment status
+                      {activeSection === 'joined'
+                        ? 'Join a team using an invite code or manage joined passes'
+                        : activeSection === 'payments'
+                          ? 'Submit UTR references and payment screenshots'
+                          : 'Track your event passes and payment status'}
                     </p>
                   </div>
                   {!isProfileLocked && registrationOpen && (
@@ -1635,6 +1910,7 @@ const Dashboard = () => {
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
                 {/* Join Team by Code / Invite Link */}
+                {showJoinTeamBox && (
                 <div className="p-3 p-sm-4 mb-4 dashboard-reg-card">
                   <Form onSubmit={handleJoinByCode} className="d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <div className="small text-white-75">
@@ -1682,12 +1958,19 @@ const Dashboard = () => {
                     <div role="alert" className="text-danger small mt-2">{joinError}</div>
                   )}
                 </div>
+                )}
 
                 {loadingData ? (
                   <p className="text-white-50 small">Loading your registrations...</p>
-                ) : registrations.length === 0 && joinedRegistrations.length === 0 ? (
+                ) : (activeSection === 'registrations' && registrations.length === 0) ||
+                  (activeSection === 'joined' && joinedRegistrations.length === 0) ||
+                  (registrations.length === 0 && joinedRegistrations.length === 0) ? (
                   <div className="text-center py-5 dashboard-reg-card">
-                    <p className="text-white-50 mb-3">You have not registered for any arenas yet.</p>
+                    <p className="text-white-50 mb-3">
+                      {activeSection === 'joined'
+                        ? 'You have not joined any teams yet.'
+                        : 'You have not registered for any arenas yet.'}
+                    </p>
                     {registrationOpen ? (
                       <Link to="/register" className="btn btn-purple btn-sm px-4">
                         Register Now
@@ -1698,7 +1981,7 @@ const Dashboard = () => {
                   </div>
                 ) : (
                   <div className="d-flex flex-column gap-3">
-                    {registrations.map((reg) => {
+                    {showOwnedRegistrations && registrations.map((reg) => {
                       const payments = sortPaymentsNewestFirst(reg.payments);
                       const latestPay = payments[0] || null;
                       const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
@@ -1915,7 +2198,7 @@ const Dashboard = () => {
                       );
                     })}
 
-                    {joinedRegistrations.map((reg) => {
+                    {showJoinedRegistrations && joinedRegistrations.map((reg) => {
                       const members = Array.isArray(reg.members) ? reg.members : [];
                       const joinFee = Number(reg.member_fee_inr ?? 0);
                       const joinPayStatus = reg.member_payment_status || (joinFee === 0 ? 'VERIFIED' : 'PENDING_PAYMENT');
@@ -2063,8 +2346,11 @@ const Dashboard = () => {
                 </>
                 )}
               </Card>
+              )}
             </Col>
           </Row>
+            </AnimatedSidebarInset>
+          </AnimatedSidebarProvider>
         )}
       </Container>
       </ThemedGravityStars>

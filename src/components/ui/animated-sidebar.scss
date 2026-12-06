@@ -1,0 +1,94 @@
+/* Scoped theme tokens & responsive helpers for AnimatedSidebar (CRA + Tailwind 3.1.8) */
+.animated-sidebar-wrapper {
+  --sb-bg: var(--site-surface, #121115);
+  --sb-fg: var(--site-fg, #ffffff);
+  --sb-fg-muted: var(--site-fg-muted, rgba(255, 255, 255, 0.7));
+  --sb-border: var(--site-border, rgba(255, 255, 255, 0.14));
+  --sb-muted: rgba(255, 255, 255, 0.08);
+  --sb-hover: rgba(255, 255, 255, 0.06);
+  --sb-accent: var(--site-accent-bright, #e879f9);
+  --sb-ring: var(--site-accent-bright, #e879f9);
+  color: var(--sb-fg);
+}
+
+html.site-theme-light .animated-sidebar-wrapper {
+  --sb-bg: var(--site-surface, #ffffff);
+  --sb-fg: var(--site-fg, #14111a);
+  --sb-fg-muted: var(--site-fg-muted, #5c546b);
+  --sb-border: var(--site-border, rgba(20, 17, 26, 0.14));
+  --sb-muted: rgba(139, 0, 160, 0.09);
+  --sb-hover: rgba(20, 17, 26, 0.05);
+  --sb-accent: var(--site-accent-bright, #8b00a0);
+  --sb-ring: var(--site-accent-bright, #8b00a0);
+}
+
+.animated-sidebar-panel {
+  background-color: var(--sb-bg);
+  color: var(--sb-fg);
+  border-color: var(--sb-border);
+}
+
+.animated-sidebar-btn {
+  color: var(--sb-fg-muted);
+  background: transparent;
+  border: 0;
+  min-height: 44px;
+  scroll-margin-top: 96px;
+}
+
+.animated-sidebar-btn:hover:not(:disabled) {
+  background-color: var(--sb-hover);
+  color: var(--sb-fg);
+}
+
+.animated-sidebar-btn:focus-visible {
+  outline: 2px solid var(--sb-ring);
+  outline-offset: -2px;
+}
+
+.animated-sidebar-btn[data-active="true"] {
+  color: var(--sb-fg);
+}
+
+.animated-sidebar-active-pill {
+  background-color: var(--sb-muted);
+  border: 1px solid var(--sb-border);
+}
+
+.animated-sidebar-hover-pill {
+  background-color: var(--sb-hover);
+}
+
+.animated-sidebar-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 20;
+  width: 16px;
+  transform: translateX(-50%);
+  background: transparent;
+  border: 0;
+  cursor: ew-resize;
+}
+
+.animated-sidebar-rail[data-side="left"] {
+  left: 100%;
+}
+
+.animated-sidebar-rail[data-side="right"] {
+  right: 0;
+  transform: translateX(50%);
+}
+
+[data-slot="sidebar"][data-state="collapsed"] .animated-sidebar-hide-collapsed {
+  display: none;
+}
+
+.animated-sidebar-header-bar {
+  border-bottom: 1px solid var(--sb-border);
+  background-color: var(--sb-bg);
+}
+
+.animated-sidebar-footer-bar {
+  border-top: 1px solid var(--sb-border);
+}
