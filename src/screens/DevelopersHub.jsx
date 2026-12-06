@@ -44,29 +44,41 @@ const DevelopersHub = () => {
           <section className="developers-hub-grid" aria-label="Developer Profiles">
             {DEVELOPERS_LIST.map((dev, index) => {
               const hasValidPhoto = Boolean(dev.photo && !failedPhotos[dev.id]);
+              const baseDelay = index * 0.14;
+              const easeOutQuint = [0.22, 1, 0.36, 1];
 
               return (
                 <motion.article
                   key={dev.id}
                   className={`dev-choice-card dev-choice-card--${dev.accent}`}
-                  initial={{ opacity: 0, y: 28, scale: 0.985 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  initial={{ opacity: 0, y: 22 }}
+                  animate={{ opacity: 1, y: 0 }}
                   whileHover={{ y: -6 }}
                   transition={{
-                    duration: 0.52,
-                    delay: 0.08 + index * 0.12,
-                    ease: [0.22, 1, 0.36, 1],
+                    duration: 0.45,
+                    delay: baseDelay,
+                    ease: easeOutQuint,
                   }}
                   onMouseMove={handleCardPointerMove}
                 >
                   <div className="dev-choice-card-top">
-                    <div className="dev-choice-slot-row">
+                    <motion.div
+                      className="dev-choice-slot-row"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.35, delay: baseDelay + 0.08, ease: easeOutQuint }}
+                    >
                       <span className="dev-choice-slot-badge">{dev.slotLabel}</span>
                       <span className="dev-choice-dept">{dev.department}</span>
-                    </div>
+                    </motion.div>
 
                     <div className="dev-choice-identity">
-                      <div className="dev-choice-photo-wrap">
+                      <motion.div
+                        className="dev-choice-photo-wrap"
+                        initial={{ opacity: 0, x: 36, scale: 0.91 }}
+                        animate={{ opacity: 1, x: 0, scale: 1 }}
+                        transition={{ duration: 0.54, delay: baseDelay + 0.12, ease: easeOutQuint }}
+                      >
                         {hasValidPhoto ? (
                           <button
                             type="button"
@@ -102,16 +114,51 @@ const DevelopersHub = () => {
                             />
                           </div>
                         )}
-                      </div>
+                      </motion.div>
                       <div className="dev-choice-heading-wrap">
-                        <h2 className="dev-choice-name">{dev.name}</h2>
-                        <div className="dev-choice-bracket-role">{dev.bracketRole}</div>
-                        <p className="dev-choice-summary">{dev.summary}</p>
+                        <div className="dev-choice-name-mask">
+                          <motion.h2
+                            className="dev-choice-name"
+                            initial={{ opacity: 0, y: "100%" }}
+                            animate={{ opacity: 1, y: "0%" }}
+                            transition={{ duration: 0.48, delay: baseDelay + 0.2, ease: easeOutQuint }}
+                          >
+                            {dev.name}
+                          </motion.h2>
+                        </div>
+                        <motion.div
+                          className="dev-choice-bracket-role"
+                          initial={{ opacity: 0, x: 16 }}
+                          animate={{ opacity: 1, x: 0 }}
+                          transition={{ duration: 0.38, delay: baseDelay + 0.27, ease: easeOutQuint }}
+                        >
+                          {dev.bracketRole}
+                        </motion.div>
+                        <motion.div
+                          className="dev-choice-role-rule"
+                          initial={{ scaleX: 0, opacity: 0 }}
+                          animate={{ scaleX: 1, opacity: 1 }}
+                          transition={{ duration: 0.42, delay: baseDelay + 0.3, ease: easeOutQuint }}
+                          aria-hidden="true"
+                        />
+                        <motion.p
+                          className="dev-choice-summary"
+                          initial={{ opacity: 0, y: 12 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          transition={{ duration: 0.38, delay: baseDelay + 0.34, ease: easeOutQuint }}
+                        >
+                          {dev.summary}
+                        </motion.p>
                       </div>
                     </div>
                   </div>
 
-                  <div className="dev-choice-body">
+                  <motion.div
+                    className="dev-choice-body"
+                    initial={{ opacity: 0, y: 12 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.38, delay: baseDelay + 0.38, ease: easeOutQuint }}
+                  >
                     <ul className="dev-choice-focus-list">
                       {dev.focusAreas.map((item) => (
                         <li key={item}>{item}</li>
@@ -125,9 +172,14 @@ const DevelopersHub = () => {
                         </span>
                       ))}
                     </div>
-                  </div>
+                  </motion.div>
 
-                  <div className="dev-choice-footer">
+                  <motion.div
+                    className="dev-choice-footer"
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.36, delay: baseDelay + 0.44, ease: easeOutQuint }}
+                  >
                     <ButtonWithIcon
                       to={dev.route}
                       onMouseEnter={() => prefetchRoute(dev.route)}
@@ -136,7 +188,7 @@ const DevelopersHub = () => {
                     >
                       View {dev.slotLabel} Profile
                     </ButtonWithIcon>
-                  </div>
+                  </motion.div>
                 </motion.article>
               );
             })}

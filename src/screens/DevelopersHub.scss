@@ -276,6 +276,10 @@
     flex: 1;
   }
 
+  .dev-choice-name-mask {
+    overflow: hidden;
+  }
+
   .dev-choice-name {
     font-family: 'Poppins', sans-serif;
     font-size: clamp(1.22rem, 1.7vw, 1.46rem);
@@ -291,11 +295,24 @@
     font-weight: 600;
     color: var(--site-accent-bright, #e879f9);
     line-height: 1.3;
-    margin-bottom: 0.7rem;
+    margin-bottom: 0.45rem;
   }
 
   .dev-choice-card--cyan .dev-choice-bracket-role {
     color: var(--site-cyan, #00ffff);
+  }
+
+  .dev-choice-role-rule {
+    width: 44px;
+    height: 2.5px;
+    border-radius: 999px;
+    transform-origin: left center;
+    background: linear-gradient(90deg, var(--site-accent-bright, #e879f9), transparent);
+    margin-bottom: 0.6rem;
+  }
+
+  .dev-choice-card--cyan .dev-choice-role-rule {
+    background: linear-gradient(90deg, var(--site-cyan, #00ffff), transparent);
   }
 
   .dev-choice-summary {
