@@ -111,8 +111,10 @@ const Footer = () => {
                           onClick={() => handleFooterNavClick(dev.route)}
                           className="footer-dev-sublink"
                         >
-                          <span className="footer-dev-slot">{dev.slotLabel}:</span>{" "}
-                          <span className="footer-dev-name">{dev.name}</span>{" "}
+                          <span className="footer-dev-title-line">
+                            <span className="footer-dev-slot">{dev.slotLabel}:</span>{" "}
+                            <span className="footer-dev-name">{dev.name}</span>
+                          </span>
                           <span className="footer-dev-role">{dev.bracketRole}</span>
                         </Link>
                       </li>
