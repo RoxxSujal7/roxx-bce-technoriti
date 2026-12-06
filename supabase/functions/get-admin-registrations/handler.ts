@@ -84,6 +84,10 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "has_paid_first_pass",
   "first_pass_unlocked",
   "prior_paid_count",
+  "has_screenshot",
+  "bank_name",
+  "ifsc_code",
+  "account_last4",
   "before",
   "after",
 ] as const;

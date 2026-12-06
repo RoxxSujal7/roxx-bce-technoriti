@@ -2299,4 +2299,53 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(await screen.findByText(/First Pass Verified ✓ • Repeat Rate ₹100/i)).toBeInTheDocument();
     expect(screen.getByText(/Join pass fee: ₹100/i)).toBeInTheDocument();
   });
+
+  test('Dashboard blocks Join Team when profile details are missing and expands Account Profile fields immediately', async () => {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-incomplete', email: 'newuser@gmail.com' } },
+      user: { id: 'u-incomplete', email: 'newuser@gmail.com' },
+      profile: {
+        id: 'u-incomplete',
+        role: 'participant',
+        email: 'newuser@gmail.com',
+        full_name: 'Technoriti BCE',
+        roll_number: '',
+        phone: '',
+        college: '',
+        branch: '',
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: false, vpa: null, payee_name: 'Technoriti' },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    const codeInput = await screen.findByLabelText(/Team invite code/i);
+    fireEvent.change(codeInput, { target: { value: 'TR27-A7C822BBD2' } });
+    fireEvent.click(screen.getByRole('button', { name: /Join Team/i }));
+
+    expect(await screen.findByLabelText(/Registration Number \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Phone \(10 digits\) \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
+    expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
+  });
 });

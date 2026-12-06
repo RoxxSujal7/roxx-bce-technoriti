@@ -12,6 +12,7 @@ export interface GetMyRegistrationsDeps {
     joinedRegistrations?: Record<string, unknown>[];
     coordinatorAssignments: Record<string, unknown>[];
     pricingSettings?: Record<string, unknown> | null;
+    paymentSettings?: Record<string, unknown> | null;
     error: string | null;
   }>;
   upiConfig?: { vpa: string; payeeName: string };
@@ -37,8 +38,19 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
       return errorResponse(500, "FETCH_FAILED", "Could not load your registrations.", corsHeaders);
     }
 
-    const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
-    const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti '27, BCE Bhagalpur").trim() || "Technoriti '27, BCE Bhagalpur";
+    const bankName = String(result.paymentSettings?.bank_name ?? "").trim();
+    const accountNumber = String(result.paymentSettings?.account_number ?? "").trim();
+    const ifscCode = String(result.paymentSettings?.ifsc_code ?? "").trim().toUpperCase();
+    const bankConfigured = Boolean(bankName && accountNumber && ifscCode);
+
+    const paymentDetails = {
+      configured: bankConfigured,
+      method: "bank_transfer",
+      bank_name: bankName || null,
+      account_number: accountNumber || null,
+      ifsc_code: ifscCode || null,
+    };
+
     const joinedRegistrations = result.joinedRegistrations ?? [];
     const verifiedCount =
       result.registrations.filter((r) => String(r.status ?? "") === "VERIFIED").length +
@@ -52,12 +64,13 @@ export function makeGetMyRegistrationsHandler(deps: GetMyRegistrationsDeps, allo
         joined_registrations: joinedRegistrations,
         coordinator_assignments: result.coordinatorAssignments,
         pricing_settings: result.pricingSettings ?? null,
+        payment_details: paymentDetails,
         has_paid_first_pass: hasPaidFirstPass,
         user_team_count: hasPaidFirstPass ? Math.max(1, verifiedCount) : 0,
         upi_config: {
-          configured: Boolean(upiVpa),
-          vpa: upiVpa || null,
-          payee_name: upiPayeeName,
+          ...paymentDetails,
+          vpa: null,
+          payee_name: bankName || "Technoriti '27, BCE Bhagalpur",
         },
       },
       200,

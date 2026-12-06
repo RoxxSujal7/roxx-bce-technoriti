@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Check, ChevronDown, Copy, LogOut, Pencil, Plus, Share2, Trophy, User, Users, X } from 'lucide-react';
-import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
@@ -11,6 +10,10 @@ import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb 
 import { biharEngineeringColleges } from '../content/colleges';
 import CollegeSelect from '../components/ui/CollegeSelect';
 import ThemedSelect from '../components/ui/ThemedSelect';
+import PaymentScreenshotField, {
+  attachPaymentScreenshot,
+  uploadPaymentScreenshot,
+} from '../components/ui/PaymentScreenshotField';
 import {
   callEdgeFunction,
   checkTeamNameAvailability,
@@ -18,7 +21,6 @@ import {
   isRegistrationOpen,
   isSupabaseConfigured,
   supabase,
-  UPI_CONFIG,
 } from '../lib/supabaseClient';
 import './Register.scss';
 
@@ -57,6 +59,19 @@ function sortPaymentsNewestFirst(payments) {
   );
 }
 
+const PROFILE_REQUIRED_FIELDS = [
+  { key: 'full_name', inputId: 'dash-full-name', label: 'Full Name', check: (v) => String(v || '').trim().length >= 2 },
+  { key: 'roll_number', inputId: 'dash-roll-number', label: 'Registration Number', check: (v) => String(v || '').trim().length >= 2 },
+  { key: 'phone', inputId: 'dash-phone', label: 'Phone (10 digits)', check: (v) => /^\d{10}$/.test(String(v || '').replace(/\D/g, '')) },
+  { key: 'branch', inputId: 'dash-branch', label: 'Branch', check: (v) => String(v || '').trim().length >= 2 },
+  { key: 'college', inputId: 'dash-college', label: 'College', check: (v) => String(v || '').trim().length >= 2 },
+];
+
+function getMissingProfileFields(source) {
+  const data = source || {};
+  return PROFILE_REQUIRED_FIELDS.filter((field) => !field.check(data[field.key]));
+}
+
 const Dashboard = () => {
   const navigate = useNavigate();
   const location = useLocation();
@@ -87,10 +102,11 @@ const Dashboard = () => {
   const [joinedRegistrations, setJoinedRegistrations] = useState([]);
   const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
   const [hasPaidFirstPass, setHasPaidFirstPass] = useState(Boolean(profile?.has_paid_first_pass));
-  const [upiConfig, setUpiConfig] = useState({
+  const [paymentDetails, setPaymentDetails] = useState({
     configured: false,
-    vpa: '',
-    payeeName: UPI_CONFIG.payeeName,
+    bank_name: '',
+    account_number: '',
+    ifsc_code: '',
   });
   const [loadingData, setLoadingData] = useState(false);
   const [dataError, setDataError] = useState('');
@@ -112,9 +128,17 @@ const Dashboard = () => {
   // UTR Submission Modal State
   const [activeReg, setActiveReg] = useState(null);
   const [utrInput, setUtrInput] = useState('');
+  const [utrScreenshot, setUtrScreenshot] = useState(null);
   const [submittingUtr, setSubmittingUtr] = useState(false);
   const [utrError, setUtrError] = useState('');
-  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [copiedBankField, setCopiedBankField] = useState('');
+
+  // Standalone / Late Payment Screenshot Upload State
+  const [proofModalTarget, setProofModalTarget] = useState(null);
+  const [standaloneScreenshot, setStandaloneScreenshot] = useState(null);
+  const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const [screenshotStatusMsg, setScreenshotStatusMsg] = useState('');
+  const [screenshotErrMsg, setScreenshotErrMsg] = useState('');
 
   // Registration Edit Modal State
   const [catalog, setCatalog] = useState(competitionsList);
@@ -139,6 +163,8 @@ const Dashboard = () => {
   const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
+  const [pendingJoinCode, setPendingJoinCode] = useState('');
+  const [profileMissingKeys, setProfileMissingKeys] = useState([]);
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [copiedTarget, setCopiedTarget] = useState('');
@@ -146,6 +172,7 @@ const Dashboard = () => {
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
   const copyTimerRef = useRef(null);
+  const profileCardRef = useRef(null);
   const userId = session?.user?.id || '';
 
   useEffect(() => {
@@ -254,10 +281,15 @@ const Dashboard = () => {
             ? res.profile.has_paid_first_pass
             : Boolean(verifiedFallback || profile?.has_paid_first_pass);
       setHasPaidFirstPass(resolvedPaid);
-      setUpiConfig({
-        configured: Boolean(res.upi_config?.configured && res.upi_config?.vpa),
-        vpa: res.upi_config?.vpa || '',
-        payeeName: res.upi_config?.payee_name || UPI_CONFIG.payeeName,
+      const rawPayDetails = res.payment_details || res.upi_config || {};
+      const bankNameVal = String(rawPayDetails.bank_name || '').trim();
+      const accountNumberVal = String(rawPayDetails.account_number || '').trim();
+      const ifscCodeVal = String(rawPayDetails.ifsc_code || '').trim().toUpperCase();
+      setPaymentDetails({
+        configured: Boolean(rawPayDetails.configured && bankNameVal && accountNumberVal && ifscCodeVal),
+        bank_name: bankNameVal,
+        account_number: accountNumberVal,
+        ifsc_code: ifscCodeVal,
       });
     } catch (err) {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
@@ -301,61 +333,148 @@ const Dashboard = () => {
     };
   }, []);
 
-  // Generate local offline QR when active registration modal opens and VPA is configured
-  useEffect(() => {
-    if (!activeReg || !upiConfig.configured || !upiConfig.vpa) {
-      setQrDataUrl('');
-      return;
+  const handleCopyBankField = async (value, fieldKey) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopiedBankField(fieldKey);
+      window.setTimeout(() => setCopiedBankField(''), 2000);
+    } catch {
+      setUtrError(`Copy failed — please enter manually: ${value}`);
     }
-    let mounted = true;
-    const txnNote = activeReg.is_member_payment ? `${activeReg.pass_code} JOIN` : activeReg.pass_code;
-    const upiStr = `upi://pay?pa=${encodeURIComponent(upiConfig.vpa)}&pn=${encodeURIComponent(upiConfig.payeeName)}&am=${Number(activeReg.computed_total_inr)}&cu=INR&tn=${encodeURIComponent(txnNote)}`;
-    QRCode.toDataURL(upiStr, { width: 200, margin: 2 })
-      .then((url) => {
-        if (mounted) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (mounted) setQrDataUrl('');
+  };
+
+  const openProfileForJoin = useCallback((code, message, missingList = []) => {
+    setPendingJoinCode(code);
+    setShowProfile(true);
+    setProfileMsg('');
+    setProfileError(message);
+    setProfileMissingKeys(missingList.map((f) => f.key));
+    setJoinError(`Complete your profile details above to join team ${code}.`);
+    window.setTimeout(() => {
+      profileCardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      const firstInputId = missingList[0]?.inputId;
+      if (firstInputId) {
+        document.getElementById(firstInputId)?.focus?.();
+      }
+    }, 60);
+  }, []);
+
+  const executeJoinByCode = async (code) => {
+    setJoinError('');
+    setDashboardNotice('');
+    setJoiningTeam(true);
+    try {
+      const res = await callEdgeFunction('join-registration', {
+        method: 'POST',
+        body: { pass_code: code },
       });
-    return () => {
-      mounted = false;
-    };
-  }, [activeReg, upiConfig]);
+      if (!mountedRef.current) return;
+      const membership = res?.membership;
+      setJoinCodeInput('');
+      setPendingJoinCode('');
+      setProfileMissingKeys([]);
+      setDashboardNotice(
+        membership?.already_joined
+          ? `You are already part of team ${membership.pass_code}.`
+          : membership?.fee_inr > 0 && membership?.payment_status !== 'VERIFIED'
+            ? `Joined team ${membership?.pass_code || code}! Please complete the ₹${membership.fee_inr} pass fee via UPI below.`
+            : `Joined team ${membership?.pass_code || code} successfully.`,
+      );
+      if (
+        membership &&
+        membership.role === 'member' &&
+        membership.member_id &&
+        Number(membership.fee_inr) > 0 &&
+        membership.payment_status !== 'VERIFIED'
+      ) {
+        setUtrError('');
+        setUtrInput('');
+        setActiveReg({
+          id: membership.registration_id,
+          member_id: membership.member_id,
+          pass_code: membership.pass_code,
+          computed_total_inr: Number(membership.fee_inr),
+          is_member_payment: true,
+        });
+      }
+      await loadDashboard();
+    } catch (err) {
+      if (mountedRef.current) {
+        const msg = err?.message || 'Unable to join with that team code.';
+        if (msg.toLowerCase().includes('complete your profile')) {
+          const missing = getMissingProfileFields(profileForm);
+          openProfileForJoin(
+            code,
+            msg,
+            missing.length > 0 ? missing : PROFILE_REQUIRED_FIELDS,
+          );
+        } else {
+          setJoinError(msg);
+        }
+      }
+    } finally {
+      if (mountedRef.current) {
+        setJoiningTeam(false);
+      }
+    }
+  };
 
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (!supabase || !userId) return;
     const cleanPhone = profileForm.phone.replace(/\D/g, '').slice(0, 10);
     if (cleanPhone && cleanPhone.length !== 10) {
+      setProfileMissingKeys((prev) => (prev.includes('phone') ? prev : [...prev, 'phone']));
       setProfileError('Phone number must be exactly 10 digits.');
       setProfileMsg('');
       return;
     }
+
+    const normalizedValues = {
+      full_name: profileForm.full_name.trim(),
+      roll_number: profileForm.roll_number.trim(),
+      phone: cleanPhone,
+      college: profileForm.college.trim(),
+      branch: profileForm.branch.trim(),
+    };
+
+    if (pendingJoinCode) {
+      const missing = getMissingProfileFields(normalizedValues);
+      if (missing.length > 0) {
+        setProfileMissingKeys(missing.map((f) => f.key));
+        setProfileError(`Please fill in ${missing.map((f) => f.label).join(', ')} to join team ${pendingJoinCode}.`);
+        setProfileMsg('');
+        document.getElementById(missing[0].inputId)?.focus?.();
+        return;
+      }
+    }
+
     setSavingProfile(true);
     setProfileMsg('');
     setProfileError('');
     try {
       const { error } = await supabase
         .from('profiles')
-        .update({
-          full_name: profileForm.full_name.trim(),
-          roll_number: profileForm.roll_number.trim(),
-          phone: cleanPhone,
-          college: profileForm.college.trim(),
-          branch: profileForm.branch.trim(),
-        })
+        .update(normalizedValues)
         .eq('id', userId);
       if (error) {
         setProfileError(error.message || 'Unable to save profile.');
         return;
       }
       const updated = await refreshProfile();
-      if (mountedRef.current) {
-        if (updated) {
-          setProfileMsg('Profile saved.');
-        } else {
-          setProfileError('Profile saved, but could not refresh the latest server view. Reload to verify.');
-        }
+      if (!mountedRef.current) return;
+      setProfileMissingKeys([]);
+      if (pendingJoinCode) {
+        const codeToJoin = pendingJoinCode;
+        setShowProfile(false);
+        await executeJoinByCode(codeToJoin);
+        return;
+      }
+      if (updated) {
+        setProfileMsg('Profile saved.');
+      } else {
+        setProfileError('Profile saved, but could not refresh the latest server view. Reload to verify.');
       }
     } catch (err) {
       if (mountedRef.current) {
@@ -364,6 +483,32 @@ const Dashboard = () => {
     } finally {
       if (mountedRef.current) {
         setSavingProfile(false);
+      }
+    }
+  };
+
+  const handleSaveStandaloneScreenshot = async ({ targetType, targetId, compressed }) => {
+    if (!compressed || !targetId) return;
+    setUploadingScreenshot(true);
+    setScreenshotErrMsg('');
+    setScreenshotStatusMsg('');
+    try {
+      await attachPaymentScreenshot({ targetType, targetId, compressed });
+      if (!mountedRef.current) return;
+      setStandaloneScreenshot(null);
+      setScreenshotStatusMsg('Payment screenshot compressed, uploaded & attached cleanly.');
+      await loadDashboard();
+      if (proofModalTarget) {
+        setDashboardNotice('Payment screenshot uploaded & attached for admin verification.');
+        setProofModalTarget(null);
+      }
+    } catch (err) {
+      if (mountedRef.current) {
+        setScreenshotErrMsg(err?.message || 'Could not upload payment screenshot.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setUploadingScreenshot(false);
       }
     }
   };
@@ -386,9 +531,25 @@ const Dashboard = () => {
     }
     setSubmittingUtr(true);
     try {
+      let screenshotPath = null;
+      if (utrScreenshot) {
+        screenshotPath = await uploadPaymentScreenshot({
+          targetType: activeReg.is_member_payment && activeReg.member_id ? 'member' : 'registration',
+          targetId: activeReg.is_member_payment && activeReg.member_id ? activeReg.member_id : activeReg.id,
+          compressed: utrScreenshot,
+        });
+      }
       const payload = activeReg.is_member_payment && activeReg.member_id
-        ? { member_id: activeReg.member_id, utr_number: clean }
-        : { registration_id: activeReg.id, utr_number: clean };
+        ? {
+            member_id: activeReg.member_id,
+            utr_number: clean,
+            ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
+          }
+        : {
+            registration_id: activeReg.id,
+            utr_number: clean,
+            ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
+          };
       await callEdgeFunction('submit-utr', {
         method: 'POST',
         body: payload,
@@ -396,6 +557,7 @@ const Dashboard = () => {
       if (!mountedRef.current) return;
       setActiveReg(null);
       setUtrInput('');
+      setUtrScreenshot(null);
       await loadDashboard();
     } catch (err) {
       if (mountedRef.current) {
@@ -473,51 +635,19 @@ const Dashboard = () => {
     }
     const code = joinCodeInput.trim().toUpperCase();
     if (!code) return;
-    setJoinError('');
-    setDashboardNotice('');
-    setJoiningTeam(true);
-    try {
-      const res = await callEdgeFunction('join-registration', {
-        method: 'POST',
-        body: { pass_code: code },
-      });
-      if (!mountedRef.current) return;
-      const membership = res?.membership;
-      setJoinCodeInput('');
-      setDashboardNotice(
-        membership?.already_joined
-          ? `You are already part of team ${membership.pass_code}.`
-          : membership?.fee_inr > 0 && membership?.payment_status !== 'VERIFIED'
-            ? `Joined team ${membership?.pass_code || code}! Please complete the ₹${membership.fee_inr} pass fee via UPI below.`
-            : `Joined team ${membership?.pass_code || code} successfully.`,
-      );
-      if (
-        membership &&
-        membership.role === 'member' &&
-        membership.member_id &&
-        Number(membership.fee_inr) > 0 &&
-        membership.payment_status !== 'VERIFIED'
-      ) {
-        setUtrError('');
-        setUtrInput('');
-        setActiveReg({
-          id: membership.registration_id,
-          member_id: membership.member_id,
-          pass_code: membership.pass_code,
-          computed_total_inr: Number(membership.fee_inr),
-          is_member_payment: true,
-        });
-      }
-      await loadDashboard();
-    } catch (err) {
-      if (mountedRef.current) {
-        setJoinError(err.message || 'Unable to join with that team code.');
-      }
-    } finally {
-      if (mountedRef.current) {
-        setJoiningTeam(false);
-      }
+
+    const missingForm = getMissingProfileFields(profileForm);
+    const missingSaved = getMissingProfileFields(profile || {});
+    if (missingForm.length > 0 || missingSaved.length > 0) {
+      const missingToShow = missingForm.length > 0 ? missingForm : missingSaved;
+      const msg = missingForm.length > 0
+        ? `Complete ${missingForm.map((f) => f.label).join(', ')} before joining team ${code}.`
+        : `Save your profile details to join team ${code}.`;
+      openProfileForJoin(code, msg, missingToShow);
+      return;
     }
+
+    await executeJoinByCode(code);
   };
 
   const editPrimaryComp = useMemo(
@@ -700,6 +830,14 @@ const Dashboard = () => {
   const canEditTargetReg = Boolean(
     editTargetReg && (editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'REJECTED'),
   );
+  const canUploadProofOnEdit = Boolean(
+    editTargetReg &&
+    (editTargetReg.status === 'PENDING_PAYMENT' ||
+      editTargetReg.status === 'PENDING_VERIFICATION' ||
+      editTargetReg.status === 'REJECTED'),
+  );
+  const editLatestPay = sortPaymentsNewestFirst(editTargetReg?.payments)[0] || null;
+  const editExistingProofUrl = editLatestPay?.screenshot_url || editTargetReg?.pending_screenshot_url || null;
 
   return (
     <div className="register-page-wrapper">
@@ -776,22 +914,65 @@ const Dashboard = () => {
                   </div>
                 </Card>
               ) : !canEditTargetReg ? (
-                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
-                  <h4 className="text-white fw-bold mb-2">Editing Locked</h4>
-                  <p className="text-white-50 small mb-4">
-                    Registrations that are already verified or pending bank verification cannot be edited online.
-                  </p>
-                  <div>
-                    <Button
-                      type="button"
-                      variant="purple"
-                      className="rounded-pill px-4"
-                      onClick={() => navigate('/dashboard')}
-                    >
-                      Back to Dashboard
-                    </Button>
-                  </div>
-                </Card>
+                <div className="d-flex flex-column gap-3">
+                  <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                    <h4 className="text-white fw-bold mb-2">
+                      {editTargetReg.status === 'VERIFIED'
+                        ? 'Registration Verified — Editing Locked'
+                        : 'Registration Details Locked During Verification'}
+                    </h4>
+                    <p className="text-white-50 small mb-4">
+                      {editTargetReg.status === 'VERIFIED'
+                        ? 'This registration is verified. Event selections and team details can no longer be modified.'
+                        : 'Event & team details cannot be altered while accounts verification is underway. If an admin contacted you about your payment proof, you can still upload or update your payment screenshot below.'}
+                    </p>
+                    <div>
+                      <Button
+                        type="button"
+                        variant="purple"
+                        className="rounded-pill px-4"
+                        onClick={() => navigate('/dashboard')}
+                      >
+                        Back to Dashboard
+                      </Button>
+                    </div>
+                  </Card>
+
+                  {canUploadProofOnEdit && (
+                    <Card className="registration-card p-3 p-sm-4 rounded-4">
+                      <h5 className="text-white fw-bold mb-1">Upload / Update Payment Screenshot</h5>
+                      <p className="text-white-50 small mb-3">
+                        Pass <code className="text-purple">{editTargetReg.pass_code}</code> • Amount ₹{editTargetReg.computed_total_inr}
+                        {editLatestPay?.utr_number ? ` • UTR ${editLatestPay.utr_number}` : ''}
+                      </p>
+                      {screenshotStatusMsg && (
+                        <div role="status" className="alert alert-success py-2 px-3 small mb-3">
+                          {screenshotStatusMsg}
+                        </div>
+                      )}
+                      {screenshotErrMsg && (
+                        <div role="alert" className="alert alert-danger py-2 px-3 small mb-3">
+                          {screenshotErrMsg}
+                        </div>
+                      )}
+                      <PaymentScreenshotField
+                        id="edit-locked-payment-screenshot"
+                        value={standaloneScreenshot}
+                        onChange={setStandaloneScreenshot}
+                        existingUrl={editExistingProofUrl}
+                        existingLabel="Current Payment Proof"
+                        savingStandalone={uploadingScreenshot}
+                        onSaveStandalone={(compressed) =>
+                          handleSaveStandaloneScreenshot({
+                            targetType: 'registration',
+                            targetId: editTargetReg.id,
+                            compressed,
+                          })
+                        }
+                      />
+                    </Card>
+                  )}
+                </div>
               ) : (
                 <Card className="registration-card p-3 p-sm-4 p-md-5 rounded-4">
                   <div className="mb-4">
@@ -1077,6 +1258,42 @@ const Dashboard = () => {
                       </Row>
                     </div>
 
+                    {/* Optional Payment Screenshot / Late Proof Upload */}
+                    <div className="edit-section-card p-3 p-sm-4 mb-4">
+                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                        <h6 className="edit-section-heading mb-0">Payment Screenshot</h6>
+                        <span className="text-white-50 small">₹{editTargetReg.computed_total_inr}</span>
+                      </div>
+                      <p className="text-white-50 small mb-3">
+                        Attach or update your UPI payment screenshot anytime.
+                      </p>
+                      {screenshotStatusMsg && (
+                        <div role="status" className="alert alert-success py-2 px-3 small mb-3">
+                          {screenshotStatusMsg}
+                        </div>
+                      )}
+                      {screenshotErrMsg && (
+                        <div role="alert" className="alert alert-danger py-2 px-3 small mb-3">
+                          {screenshotErrMsg}
+                        </div>
+                      )}
+                      <PaymentScreenshotField
+                        id="edit-reg-payment-screenshot"
+                        value={standaloneScreenshot}
+                        onChange={setStandaloneScreenshot}
+                        existingUrl={editExistingProofUrl}
+                        existingLabel="Uploaded Proof"
+                        savingStandalone={uploadingScreenshot}
+                        onSaveStandalone={(compressed) =>
+                          handleSaveStandaloneScreenshot({
+                            targetType: 'registration',
+                            targetId: editTargetReg.id,
+                            compressed,
+                          })
+                        }
+                      />
+                    </div>
+
                     {/* Footer Summary & Actions */}
                     <div className="fee-summary-strip p-3 p-sm-4 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3">
                       <div>
@@ -1195,9 +1412,9 @@ const Dashboard = () => {
                 )}
               </Card>
 
-              {/* Expandable Account Profile Panel (hidden until Profile icon is clicked) */}
+              {/* Expandable Account Profile Panel (hidden until Profile icon is clicked or incomplete profile attempts to join) */}
               {showProfile && (
-                <Card className="registration-card p-3 p-sm-4 rounded-4 mb-4">
+                <Card ref={profileCardRef} className="registration-card p-3 p-sm-4 rounded-4 mb-4">
                   <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
                     <div className="d-flex align-items-center gap-2">
                       <User size={16} className="text-purple" aria-hidden="true" />
@@ -1206,13 +1423,22 @@ const Dashboard = () => {
                     <button
                       type="button"
                       aria-label="Close Account Profile"
-                      onClick={() => setShowProfile(false)}
+                      onClick={() => {
+                        setShowProfile(false);
+                        setPendingJoinCode('');
+                        setProfileMissingKeys([]);
+                      }}
                       className="college-select-icon-btn position-static"
                     >
                       <X size={16} aria-hidden="true" />
                     </button>
                   </div>
 
+                  {pendingJoinCode && (
+                    <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
+                      Complete your details below to join team <strong>{pendingJoinCode}</strong>.
+                    </div>
+                  )}
                   {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
                   {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
 
@@ -1220,66 +1446,90 @@ const Dashboard = () => {
                     <Row className="gy-3">
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-full-name">
-                          <Form.Label className="text-white-50 small">Full Name</Form.Label>
+                          <Form.Label className="text-white-50 small">Full Name *</Form.Label>
                           <Form.Control
-                            className="dark-input"
+                            required={Boolean(pendingJoinCode)}
+                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' border-warning' : ''}`}
                             value={profileForm.full_name}
-                            onChange={(e) => setProfileForm((p) => ({ ...p, full_name: e.target.value }))}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
+                              setProfileForm((p) => ({ ...p, full_name: e.target.value }));
+                            }}
                           />
                         </Form.Group>
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-roll-number">
-                          <Form.Label className="text-white-50 small">Registration Number</Form.Label>
+                          <Form.Label className="text-white-50 small">Registration Number *</Form.Label>
                           <Form.Control
-                            className="dark-input"
+                            required={Boolean(pendingJoinCode)}
+                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' border-warning' : ''}`}
                             value={profileForm.roll_number}
-                            onChange={(e) => setProfileForm((p) => ({ ...p, roll_number: e.target.value }))}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
+                              setProfileForm((p) => ({ ...p, roll_number: e.target.value }));
+                            }}
                           />
                         </Form.Group>
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-phone">
-                          <Form.Label className="text-white-50 small">Phone (10 digits)</Form.Label>
+                          <Form.Label className="text-white-50 small">Phone (10 digits) *</Form.Label>
                           <Form.Control
-                            className="dark-input"
+                            required={Boolean(pendingJoinCode)}
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={10}
+                            className={`dark-input${profileMissingKeys.includes('phone') ? ' border-warning' : ''}`}
                             value={profileForm.phone}
-                            onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
+                              setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }));
+                            }}
                           />
                         </Form.Group>
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-branch">
-                          <Form.Label className="text-white-50 small">Branch</Form.Label>
+                          <Form.Label className="text-white-50 small">Branch *</Form.Label>
                           <Form.Control
-                            className="dark-input"
+                            required={Boolean(pendingJoinCode)}
+                            className={`dark-input${profileMissingKeys.includes('branch') ? ' border-warning' : ''}`}
                             value={profileForm.branch}
-                            onChange={(e) => setProfileForm((p) => ({ ...p, branch: e.target.value }))}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
+                              setProfileForm((p) => ({ ...p, branch: e.target.value }));
+                            }}
                           />
                         </Form.Group>
                       </Col>
                       <Col xs={12}>
                         <Form.Group controlId="dash-college">
-                          <Form.Label className="text-white-50 small">College</Form.Label>
+                          <Form.Label className="text-white-50 small">College *</Form.Label>
                           <CollegeSelect
                             id="dash-college"
                             otherInputId="dash-college-other"
                             ariaLabel="College"
                             value={profileForm.college}
                             isOther={isOtherCollege}
-                            required={false}
+                            required={Boolean(pendingJoinCode)}
                             placeholder="Search or select college..."
                             otherLabel="Enter college name"
                             otherPlaceholder="Enter college name"
                             onSelectCollege={(collegeName) => {
                               setIsOtherCollege(false);
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: collegeName }));
                             }}
                             onSelectOther={(prefill) => {
                               setIsOtherCollege(true);
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: prefill || '' }));
                             }}
-                            onCustomChange={(nextVal) => setProfileForm((p) => ({ ...p, college: nextVal }))}
+                            onCustomChange={(nextVal) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                              setProfileForm((p) => ({ ...p, college: nextVal }));
+                            }}
                           />
                         </Form.Group>
                       </Col>
@@ -1290,12 +1540,24 @@ const Dashboard = () => {
                         variant="outline-light"
                         size="sm"
                         className="rounded-pill px-3"
-                        onClick={() => setShowProfile(false)}
+                        onClick={() => {
+                          setShowProfile(false);
+                          setPendingJoinCode('');
+                          setProfileMissingKeys([]);
+                        }}
                       >
                         Close
                       </Button>
-                      <Button type="submit" variant="purple" size="sm" className="rounded-pill px-4" disabled={savingProfile}>
-                        {savingProfile ? 'Saving...' : 'Update Profile'}
+                      <Button
+                        type="submit"
+                        variant="purple"
+                        size="sm"
+                        className="rounded-pill px-4"
+                        disabled={savingProfile || joiningTeam}
+                      >
+                        {pendingJoinCode
+                          ? (savingProfile || joiningTeam ? 'Saving & Joining...' : 'Save & Join Team')
+                          : (savingProfile ? 'Saving...' : 'Update Profile')}
                       </Button>
                     </div>
                   </Form>
@@ -1333,8 +1595,8 @@ const Dashboard = () => {
                             Join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
                             {' '}
                             {hasPaidFirstPass
-                              ? `(First pass verified ✓ · ₹${pricingSettings.repeat_team_fee_inr} repeat rate unlocked)`
-                              : `(1st pass ₹${pricingSettings.first_team_fee_inr} · once verified, next teams are ₹${pricingSettings.repeat_team_fee_inr})`}
+                              ? `(Repeat rate unlocked ✓)`
+                              : `(1st pass · ₹${pricingSettings.repeat_team_fee_inr} after verified)`}
                           </>
                         ) : (
                           'Registrations open soon. Team join and payment are currently paused.'
@@ -1470,11 +1732,37 @@ const Dashboard = () => {
                           {latestPay && (
                             <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
                               Latest UTR: <code className="text-white">{latestPay.utr_number}</code> • {latestPay.status}
+                              {latestPay.screenshot_url && (
+                                <>
+                                  {' • '}
+                                  <a
+                                    href={latestPay.screenshot_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-info text-decoration-underline"
+                                  >
+                                    View Screenshot
+                                  </a>
+                                </>
+                              )}
                               {latestPay.rejection_reason && (
                                 <div className="text-danger mt-1">
                                   Rejection Reason: {latestPay.rejection_reason}
                                 </div>
                               )}
+                            </div>
+                          )}
+                          {!latestPay && reg.pending_screenshot_url && (
+                            <div className="small text-success border-top border-secondary pt-2 mt-3">
+                              Payment proof attached ✓{' '}
+                              <a
+                                href={reg.pending_screenshot_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-info text-decoration-underline ms-2"
+                              >
+                                View Screenshot
+                              </a>
                             </div>
                           )}
 
@@ -1497,10 +1785,11 @@ const Dashboard = () => {
                                 onClick={() => {
                                   setUtrError('');
                                   setUtrInput('');
+                                  setUtrScreenshot(null);
                                   setActiveReg(reg);
                                 }}
                               >
-                                {reg.status === 'REJECTED' ? 'Retry with New UTR' : 'Pay via UPI / Submit UTR'}
+                                {reg.status === 'REJECTED' ? 'Retry with New UTR' : 'Pay / Submit UTR'}
                               </Button>
                             )}
                             {canSubmitUtr && (
@@ -1512,6 +1801,29 @@ const Dashboard = () => {
                               >
                                 <Pencil size={13} aria-hidden="true" />
                                 <span>Edit Registration</span>
+                              </Button>
+                            )}
+                            {reg.status !== 'VERIFIED' && (
+                              <Button
+                                size="sm"
+                                variant="outline-light"
+                                className="rounded-pill px-3"
+                                onClick={() => {
+                                  setStandaloneScreenshot(null);
+                                  setScreenshotErrMsg('');
+                                  setScreenshotStatusMsg('');
+                                  setProofModalTarget({
+                                    targetType: 'registration',
+                                    targetId: reg.id,
+                                    passCode: reg.pass_code,
+                                    amountInr: reg.computed_total_inr,
+                                    existingUrl: latestPay?.screenshot_url || reg.pending_screenshot_url || null,
+                                  });
+                                }}
+                              >
+                                {latestPay?.screenshot_url || reg.pending_screenshot_url
+                                  ? 'Update Screenshot'
+                                  : 'Upload Screenshot'}
                               </Button>
                             )}
                             <Button
@@ -1614,6 +1926,19 @@ const Dashboard = () => {
                           {reg.member_utr_number && (
                             <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
                               Your UTR: <code className="text-white">{reg.member_utr_number}</code> • {joinPayStatus.replace(/_/g, ' ')}
+                              {reg.member_screenshot_url && (
+                                <>
+                                  {' • '}
+                                  <a
+                                    href={reg.member_screenshot_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="text-info text-decoration-underline"
+                                  >
+                                    View Screenshot
+                                  </a>
+                                </>
+                              )}
                               {reg.member_rejection_reason && (
                                 <div className="text-danger mt-1">
                                   Rejection Reason: {reg.member_rejection_reason}
@@ -1621,27 +1946,55 @@ const Dashboard = () => {
                               )}
                             </div>
                           )}
-                          {canPayJoinFee && (
-                            <div className="mt-3 pt-2 border-top border-secondary">
-                              <Button
-                                size="sm"
-                                variant="purple"
-                                className="rounded-pill px-3"
-                                disabled={!isRegistrationOpen()}
-                                onClick={() => {
-                                  setUtrError('');
-                                  setUtrInput('');
-                                  setActiveReg({
-                                    id: reg.id,
-                                    member_id: reg.member_id,
-                                    pass_code: reg.pass_code,
-                                    computed_total_inr: joinFee,
-                                    is_member_payment: true,
-                                  });
-                                }}
-                              >
-                                {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
-                              </Button>
+                          {(canPayJoinFee || (joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED')) && (
+                            <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                              {canPayJoinFee && (
+                                <Button
+                                  size="sm"
+                                  variant="purple"
+                                  className="rounded-pill px-3"
+                                  disabled={!isRegistrationOpen()}
+                                  onClick={() => {
+                                    setUtrError('');
+                                    setUtrInput('');
+                                    setUtrScreenshot(null);
+                                    setActiveReg({
+                                      id: reg.id,
+                                      member_id: reg.member_id,
+                                      pass_code: reg.pass_code,
+                                      team_name: reg.team_name,
+                                      primary_competition: reg.primary_competition,
+                                      primary_arena_id: reg.primary_arena_id,
+                                      accommodation_id: reg.accommodation_id,
+                                      computed_total_inr: joinFee,
+                                      is_member_payment: true,
+                                    });
+                                  }}
+                                >
+                                  {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
+                                </Button>
+                              )}
+                              {joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED' && (
+                                <Button
+                                  size="sm"
+                                  variant="outline-light"
+                                  className="rounded-pill px-3"
+                                  onClick={() => {
+                                    setStandaloneScreenshot(null);
+                                    setScreenshotErrMsg('');
+                                    setScreenshotStatusMsg('');
+                                    setProofModalTarget({
+                                      targetType: 'member',
+                                      targetId: reg.member_id,
+                                      passCode: reg.pass_code,
+                                      amountInr: joinFee,
+                                      existingUrl: reg.member_screenshot_url || null,
+                                    });
+                                  }}
+                                >
+                                  {reg.member_screenshot_url ? 'Update Screenshot' : 'Upload Screenshot'}
+                                </Button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1657,53 +2010,222 @@ const Dashboard = () => {
       </ThemedGravityStars>
 
       {/* Inline UTR Payment / Retry Modal */}
-      <Modal show={Boolean(activeReg)} onHide={() => setActiveReg(null)} centered scrollable className="technoriti-payment-modal">
+      <Modal
+        show={Boolean(activeReg)}
+        onHide={() => {
+          setActiveReg(null);
+          setUtrScreenshot(null);
+        }}
+        centered
+        scrollable
+        className="technoriti-payment-modal"
+      >
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
-            Submit UPI UTR • {activeReg?.pass_code}
+            Submit Payment UTR • {activeReg?.pass_code}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-3 p-sm-4 text-white">
-          {utrError && <div role="alert" className="alert alert-danger small">{utrError}</div>}
-          {!upiConfig.configured && (
+          {utrError && <div role="alert" className="alert alert-danger small mb-3">{utrError}</div>}
+          {!paymentDetails.configured && (
             <div role="alert" className="alert alert-warning text-dark small mb-3">
-              Official institutional UPI VPA is not yet configured on the server. Do not transfer funds until the verified treasury VPA is published.
+              Official institutional bank account details are not configured by the admin yet. Please wait before transferring funds.
             </div>
           )}
-          <div className="text-center mb-3">
-            {qrDataUrl && (
-              <div className="p-2 bg-white rounded-3 d-inline-block mb-2">
-                <img src={qrDataUrl} alt="UPI Payment QR Code" width="170" height="170" />
+
+          {/* Prominent Payable Amount Highlight */}
+          <div className="payment-amount-banner mb-3">
+            <div className="min-w-0">
+              <div className="text-white-75 small fw-semibold">
+                {activeReg?.is_member_payment ? 'Join Pass Fee' : 'Payable Amount'}
               </div>
-            )}
-            <div className="small text-white-75">
-              VPA:{' '}
-              {upiConfig.configured ? (
-                <code className="text-purple">{upiConfig.vpa}</code>
-              ) : (
-                <strong className="text-warning">Pending Institutional Configuration</strong>
-              )}{' '}
-              • Payable: <strong>₹{activeReg?.computed_total_inr}</strong>
+              <div className="small text-white-50 text-truncate">
+                {activeReg?.team_name
+                  ? `Team ${activeReg.team_name}`
+                  : activeReg?.primary_competition?.title || activeReg?.primary_arena_id || activeReg?.pass_code}
+              </div>
+            </div>
+            <div className="text-end flex-shrink-0">
+              <div className="amount-figure">₹{activeReg?.computed_total_inr ?? 0}</div>
             </div>
           </div>
+
+          {/* Order & Official Bank Account Details */}
+          <div className="order-summary-box p-3 rounded-3 mb-3">
+            <div className="summary-row d-flex justify-content-between small py-1">
+              <span className="text-white-75">Pass Code</span>
+              <code className="text-purple fw-bold">{activeReg?.pass_code}</code>
+            </div>
+            {!activeReg?.is_member_payment && activeReg?.accommodation_id && (
+              <div className="summary-row d-flex justify-content-between small py-1">
+                <span className="text-white-75">Stay</span>
+                <span className="text-white">{formatStayLabel(activeReg.accommodation_id)}</span>
+              </div>
+            )}
+
+            {paymentDetails.configured ? (
+              <div className="pt-2 mt-2 border-top border-secondary">
+                <div className="small fw-semibold text-purple mb-2">
+                  Official Bank Account Details
+                </div>
+                <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
+                  <span className="text-white-75">Bank Name</span>
+                  <div className="d-flex align-items-center gap-2">
+                    <span className="text-white fw-semibold">{paymentDetails.bank_name}</span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline-light"
+                      onClick={() => handleCopyBankField(paymentDetails.bank_name, 'bank_name')}
+                      className="py-0 px-2"
+                      style={{ minHeight: '24px', fontSize: '0.72rem' }}
+                    >
+                      {copiedBankField === 'bank_name' ? '✓ Copied' : 'Copy'}
+                    </Button>
+                  </div>
+                </div>
+                <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
+                  <span className="text-white-75">Account Number</span>
+                  <div className="d-flex align-items-center gap-2">
+                    <code className="text-purple fw-bold">{paymentDetails.account_number}</code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline-light"
+                      onClick={() => handleCopyBankField(paymentDetails.account_number, 'account_number')}
+                      className="py-0 px-2"
+                      style={{ minHeight: '24px', fontSize: '0.72rem' }}
+                    >
+                      {copiedBankField === 'account_number' ? '✓ Copied' : 'Copy'}
+                    </Button>
+                  </div>
+                </div>
+                <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
+                  <span className="text-white-75">IFSC Code</span>
+                  <div className="d-flex align-items-center gap-2">
+                    <code className="text-purple fw-bold">{paymentDetails.ifsc_code}</code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline-light"
+                      onClick={() => handleCopyBankField(paymentDetails.ifsc_code, 'ifsc_code')}
+                      className="py-0 px-2"
+                      style={{ minHeight: '24px', fontSize: '0.72rem' }}
+                    >
+                      {copiedBankField === 'ifsc_code' ? '✓ Copied' : 'Copy'}
+                    </Button>
+                  </div>
+                </div>
+                <div className="text-white-50 mt-2" style={{ fontSize: '0.74rem' }}>
+                  Pay via NEFT / IMPS / RTGS / UPI-to-Account, then enter your 12-digit UTR below.
+                </div>
+              </div>
+            ) : (
+              <div className="summary-row d-flex justify-content-between align-items-center small pt-2 border-top border-secondary mt-1 gap-2 flex-wrap">
+                <span className="text-white-75">Bank Details</span>
+                <strong className="text-warning">Pending Admin Configuration</strong>
+              </div>
+            )}
+          </div>
+
           <Form onSubmit={handleSubmitUtr}>
             <Form.Group controlId="dash-utr-number" className="mb-3">
-              <Form.Label className="small text-white">12-Digit Numeric UTR *</Form.Label>
+              <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                <Form.Label className="small text-white fw-semibold mb-0">
+                  12-Digit UTR *
+                </Form.Label>
+                <span className={`utr-digit-badge ${utrInput.length === 12 ? 'is-complete' : ''}`}>
+                  {utrInput.length} / 12
+                </span>
+              </div>
               <Form.Control
+                type="text"
                 className="dark-input"
-                disabled={!upiConfig.configured}
+                inputMode="numeric"
                 value={utrInput}
                 onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
                 maxLength={12}
                 pattern="\d{12}"
                 required
-                placeholder="e.g. 432109876543"
+                placeholder="Enter 12-digit UTR (e.g. 432109876543)"
               />
             </Form.Group>
-            <Button type="submit" variant="purple" className="w-100" disabled={submittingUtr || !upiConfig.configured}>
-              {submittingUtr ? 'Submitting...' : 'Submit UTR for Verification'}
+
+            <div className="mb-3">
+              <PaymentScreenshotField
+                id="dash-payment-screenshot"
+                compact
+                value={utrScreenshot}
+                onChange={setUtrScreenshot}
+                existingUrl={
+                  activeReg?.is_member_payment
+                    ? activeReg?.member_screenshot_url
+                    : sortPaymentsNewestFirst(activeReg?.payments)[0]?.screenshot_url || activeReg?.pending_screenshot_url || null
+                }
+                disabled={submittingUtr}
+              />
+            </div>
+
+            <Button
+              type="submit"
+              variant="purple"
+              className="w-100 rounded-pill"
+              aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
+              disabled={submittingUtr || !paymentDetails.configured}
+            >
+              {submittingUtr ? 'Submitting...' : 'Submit UTR'}
             </Button>
           </Form>
+        </Modal.Body>
+      </Modal>
+
+      {/* Late / Standalone Payment Screenshot Upload Modal */}
+      <Modal
+        show={Boolean(proofModalTarget)}
+        onHide={() => {
+          if (!uploadingScreenshot) {
+            setProofModalTarget(null);
+            setStandaloneScreenshot(null);
+            setScreenshotErrMsg('');
+          }
+        }}
+        centered
+        className="technoriti-payment-modal"
+      >
+        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+          <Modal.Title className="text-white fs-5 fw-bold">
+            Payment Screenshot • {proofModalTarget?.passCode}
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-3 p-sm-4 text-white">
+          <div className="payment-amount-banner mb-3">
+            <div>
+              <div className="text-white-75 small fw-semibold">Upload / Replace Proof</div>
+              <div className="small text-white-50">Pass <code className="text-purple">{proofModalTarget?.passCode}</code></div>
+            </div>
+            <div className="text-end">
+              <div className="amount-figure">₹{proofModalTarget?.amountInr ?? 0}</div>
+            </div>
+          </div>
+
+          {screenshotErrMsg && (
+            <div role="alert" className="alert alert-danger small mb-3">{screenshotErrMsg}</div>
+          )}
+
+          <PaymentScreenshotField
+            id="modal-standalone-screenshot"
+            value={standaloneScreenshot}
+            onChange={setStandaloneScreenshot}
+            existingUrl={proofModalTarget?.existingUrl || null}
+            savingStandalone={uploadingScreenshot}
+            onSaveStandalone={(compressed) =>
+              handleSaveStandaloneScreenshot({
+                targetType: proofModalTarget?.targetType,
+                targetId: proofModalTarget?.targetId,
+                compressed,
+              })
+            }
+          />
         </Modal.Body>
       </Modal>
     </div>

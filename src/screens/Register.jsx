@@ -3,13 +3,13 @@ import { Container, Row, Col, Card, Form, Button, Modal, Badge } from 'react-boo
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ChevronLeft, ChevronRight, Check, Loader2, LogIn, Plus, X, Printer } from 'lucide-react';
-import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
 import { biharEngineeringColleges } from '../content/colleges';
 import CollegeSelect from '../components/ui/CollegeSelect';
 import ThemedSelect from '../components/ui/ThemedSelect';
+import PaymentScreenshotField, { uploadPaymentScreenshot } from '../components/ui/PaymentScreenshotField';
 import { cn } from '../lib/utils';
 import {
   Questionnaire,
@@ -31,7 +31,6 @@ import {
   isRegistrationOpen,
   isSupabaseConfigured,
   supabase,
-  UPI_CONFIG,
 } from '../lib/supabaseClient';
 import './Register.scss';
 
@@ -104,7 +103,8 @@ const Register = () => {
   const [isOtherCollege, setIsOtherCollege] = useState(false);
   const [showCheckoutModal, setShowCheckoutModal] = useState(false);
   const [utrNumber, setUtrNumber] = useState('');
-  const [copiedUpi, setCopiedUpi] = useState(false);
+  const [utrScreenshot, setUtrScreenshot] = useState(null);
+  const [copiedField, setCopiedField] = useState('');
   const [clipboardError, setClipboardError] = useState('');
 
   // Server integration state
@@ -113,9 +113,8 @@ const Register = () => {
   const [formError, setFormError] = useState('');
   const [modalError, setModalError] = useState('');
   const [serverRegistration, setServerRegistration] = useState(null);
-  const [upiPaymentInfo, setUpiPaymentInfo] = useState(null);
+  const [paymentDetails, setPaymentDetails] = useState(null);
   const [submittedPayment, setSubmittedPayment] = useState(null);
-  const [qrDataUrl, setQrDataUrl] = useState('');
   const copyTimeoutRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
 
@@ -239,32 +238,11 @@ const Register = () => {
   const previewTotal = passFee + additionalCost + accomCost;
 
   const authoritativeTotal = serverRegistration ? Number(serverRegistration.computed_total_inr) : previewTotal;
-  const isUpiConfigured = Boolean(upiPaymentInfo?.configured && upiPaymentInfo?.vpa);
-  const officialVpa = isUpiConfigured ? upiPaymentInfo.vpa : '';
-  const officialPayeeName = upiPaymentInfo?.payee_name || UPI_CONFIG.payeeName;
+  const bankName = String(paymentDetails?.bank_name || '').trim();
+  const accountNumber = String(paymentDetails?.account_number || '').trim();
+  const ifscCode = String(paymentDetails?.ifsc_code || '').trim();
+  const isBankConfigured = Boolean(paymentDetails?.configured && bankName && accountNumber && ifscCode);
   const passRef = serverRegistration?.pass_code || 'TR27-PREVIEW';
-  const upiUrl = isUpiConfigured
-    ? `upi://pay?pa=${encodeURIComponent(officialVpa)}&pn=${encodeURIComponent(officialPayeeName)}&am=${authoritativeTotal}&cu=INR&tn=${encodeURIComponent(passRef)}`
-    : '';
-
-  // Generate QR locally in-browser only when an authoritative server VPA is configured
-  useEffect(() => {
-    if (!showCheckoutModal || !upiUrl) {
-      setQrDataUrl('');
-      return;
-    }
-    let active = true;
-    QRCode.toDataURL(upiUrl, { width: 200, margin: 2 })
-      .then((url) => {
-        if (active) setQrDataUrl(url);
-      })
-      .catch(() => {
-        if (active) setQrDataUrl('');
-      });
-    return () => {
-      active = false;
-    };
-  }, [showCheckoutModal, upiUrl]);
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -487,9 +465,10 @@ const Register = () => {
       });
 
       setServerRegistration(result.registration);
-      setUpiPaymentInfo(result.upi_payment || null);
+      setPaymentDetails(result.payment_details || result.upi_payment || null);
       setSubmittedPayment(null);
       setUtrNumber('');
+      setUtrScreenshot(null);
       setShowCheckoutModal(true);
       refreshProfile().catch(() => {});
     } catch (err) {
@@ -499,19 +478,19 @@ const Register = () => {
     }
   };
 
-  const handleCopyUpi = async () => {
-    if (!officialVpa) return;
+  const handleCopyBankField = async (value, fieldKey) => {
+    if (!value) return;
     setClipboardError('');
     try {
       if (!navigator.clipboard?.writeText) {
         throw new Error('Clipboard API unavailable');
       }
-      await navigator.clipboard.writeText(officialVpa);
-      setCopiedUpi(true);
+      await navigator.clipboard.writeText(value);
+      setCopiedField(fieldKey);
       if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
-      copyTimeoutRef.current = setTimeout(() => setCopiedUpi(false), 2000);
+      copyTimeoutRef.current = setTimeout(() => setCopiedField(''), 2000);
     } catch {
-      setClipboardError(`Copy failed — please enter UPI VPA manually: ${officialVpa}`);
+      setClipboardError(`Copy failed — please enter manually: ${value}`);
     }
   };
 
@@ -534,14 +513,24 @@ const Register = () => {
 
     setSubmittingUtr(true);
     try {
+      let screenshotPath = null;
+      if (utrScreenshot) {
+        screenshotPath = await uploadPaymentScreenshot({
+          targetType: 'registration',
+          targetId: serverRegistration.id,
+          compressed: utrScreenshot,
+        });
+      }
       const res = await callEdgeFunction('submit-utr', {
         method: 'POST',
         body: {
           registration_id: serverRegistration.id,
           utr_number: cleanUtr,
+          ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
         },
       });
       setSubmittedPayment(res.payment);
+      setUtrScreenshot(null);
     } catch (err) {
       setModalError(err.message || 'UTR submission failed. Please verify the number and try again.');
     } finally {
@@ -1185,7 +1174,7 @@ const Register = () => {
       >
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
-            UPI Payment · Technoriti &apos;27
+            Bank Transfer Payment · Technoriti &apos;27
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-3 p-sm-4 text-white">
@@ -1197,16 +1186,32 @@ const Register = () => {
                 </div>
               )}
 
-              {upiPaymentInfo?.configured === false && (
+              {!isBankConfigured && (
                 <div role="alert" className="alert alert-warning small mb-3">
-                  Official institutional UPI VPA is not yet configured on the server. Do not send funds until the verified treasury VPA is published.
+                  Official institutional bank account details are not configured by the admin yet. Please wait before transferring funds.
                 </div>
               )}
 
+              {/* Prominent Payable Amount Highlight */}
+              <div className="payment-amount-banner mb-3">
+                <div>
+                  <div className="text-white-75 small fw-semibold">Payable via Bank Transfer</div>
+                  <div className="small text-white-50">
+                    {catalog.find((c) => c.id === serverRegistration?.primary_arena_id)?.title || primaryComp?.title || 'Selected Arena'}
+                    {' • '}
+                    {serverRegistration?.team_size ?? parsedTeamSize}{' '}
+                    {(serverRegistration?.team_size ?? parsedTeamSize) > 1 ? 'Members' : 'Delegate'}
+                  </div>
+                </div>
+                <div className="text-end">
+                  <div className="amount-figure">₹{authoritativeTotal}</div>
+                </div>
+              </div>
+
               {/* Order Summary */}
-              <div className="order-summary-box p-3 rounded-3 mb-4">
+              <div className="order-summary-box p-3 rounded-3 mb-3">
                 <div className="d-flex justify-content-between align-items-center mb-2">
-                  <span className="text-white-75 small">Server Pass Reference</span>
+                  <span className="text-white-75 small">Pass Code</span>
                   <span className="badge bg-purple-glow">{passRef}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between small py-1">
@@ -1239,64 +1244,103 @@ const Register = () => {
                 </div>
               </div>
 
-              {/* Local Offline QR & UPI Intent (rendered only when official server VPA is configured) */}
-              {isUpiConfigured && (
-                <div className="text-center mb-4">
-                  {qrDataUrl && (
-                    <div className="qr-box p-3 bg-white rounded-3 d-inline-block mb-3">
-                      <img src={qrDataUrl} alt="UPI Payment QR Code" width="180" height="180" />
+              {/* Official Institutional Bank Account Details */}
+              {isBankConfigured && (
+                <div className="order-summary-box p-3 rounded-3 mb-4">
+                  <div className="small fw-semibold text-purple mb-2">
+                    Official Bank Account Details
+                  </div>
+                  <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
+                    <span className="text-white-75">Bank Name</span>
+                    <div className="d-flex align-items-center gap-2">
+                      <span className="text-white fw-semibold">{bankName}</span>
+                      <Button
+                        variant="outline-light"
+                        size="sm"
+                        type="button"
+                        onClick={() => handleCopyBankField(bankName, 'bank_name')}
+                        className="py-0 px-2"
+                        style={{ minHeight: '24px', fontSize: '0.72rem' }}
+                      >
+                        {copiedField === 'bank_name' ? '✓ Copied' : 'Copy'}
+                      </Button>
                     </div>
-                  )}
-                  <div className="upi-id-box d-flex align-items-center justify-content-center gap-2 mb-2 flex-wrap">
-                    <span className="text-white-75 small">Official UPI VPA:</span>
-                    <code className="text-purple fw-bold bg-dark px-2 py-1 rounded">{officialVpa}</code>
-                    <Button
-                      variant="outline-light"
-                      size="sm"
-                      type="button"
-                      onClick={handleCopyUpi}
-                      className="py-0 px-2"
-                    >
-                      {copiedUpi ? '✓ Copied' : 'Copy'}
-                    </Button>
+                  </div>
+                  <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
+                    <span className="text-white-75">Account Number</span>
+                    <div className="d-flex align-items-center gap-2">
+                      <code className="text-purple fw-bold">{accountNumber}</code>
+                      <Button
+                        variant="outline-light"
+                        size="sm"
+                        type="button"
+                        onClick={() => handleCopyBankField(accountNumber, 'account_number')}
+                        className="py-0 px-2"
+                        style={{ minHeight: '24px', fontSize: '0.72rem' }}
+                      >
+                        {copiedField === 'account_number' ? '✓ Copied' : 'Copy'}
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
+                    <span className="text-white-75">IFSC Code</span>
+                    <div className="d-flex align-items-center gap-2">
+                      <code className="text-purple fw-bold">{ifscCode}</code>
+                      <Button
+                        variant="outline-light"
+                        size="sm"
+                        type="button"
+                        onClick={() => handleCopyBankField(ifscCode, 'ifsc_code')}
+                        className="py-0 px-2"
+                        style={{ minHeight: '24px', fontSize: '0.72rem' }}
+                      >
+                        {copiedField === 'ifsc_code' ? '✓ Copied' : 'Copy'}
+                      </Button>
+                    </div>
                   </div>
                   {clipboardError && (
-                    <div role="alert" className="alert alert-warning text-dark small py-1 px-2 mb-2">
+                    <div role="alert" className="alert alert-warning text-dark small py-1 px-2 mt-2 mb-0">
                       {clipboardError}
                     </div>
                   )}
-                  <div className="small text-white-75 mb-3">Payee: {officialPayeeName}</div>
-                  <a
-                    href={upiUrl}
-                    className="btn btn-purple btn-sm px-4 py-2 w-100"
-                  >
-                    Pay via Any UPI App (GPay / PhonePe / Paytm / BHIM)
-                  </a>
+                  <div className="text-white-50 mt-2 pt-2 border-top border-secondary" style={{ fontSize: '0.75rem' }}>
+                    Transfer exact ₹{authoritativeTotal} via NEFT / IMPS / RTGS / UPI-to-Account, then submit your 12-digit UTR / reference number below.
+                  </div>
                 </div>
               )}
 
               {/* UTR Input Form */}
               <Form onSubmit={handleFinalVerify}>
                 <Form.Group controlId="reg-utr-number" className="mb-3">
-                  <Form.Label className="small text-white fw-semibold">
-                    12-Digit UTR Number *
-                  </Form.Label>
+                  <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                    <Form.Label className="small text-white fw-semibold mb-0">
+                      12-Digit UTR *
+                    </Form.Label>
+                    <span className={`utr-digit-badge ${utrNumber.length === 12 ? 'is-complete' : ''}`}>
+                      {utrNumber.length} / 12
+                    </span>
+                  </div>
                   <Form.Control
                     type="text"
                     required
-                    disabled={!isUpiConfigured}
                     inputMode="numeric"
                     pattern="\d{12}"
                     maxLength={12}
-                    placeholder="432109876543"
+                    placeholder="Enter 12-digit UTR (e.g. 432109876543)"
                     value={utrNumber}
                     onChange={(e) => setUtrNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
                     className="dark-input"
                   />
-                  <Form.Text className="text-white-75 small">
-                    Verified by the accounts desk after submission.
-                  </Form.Text>
                 </Form.Group>
+
+                <div className="mb-3">
+                  <PaymentScreenshotField
+                    id="reg-payment-screenshot"
+                    value={utrScreenshot}
+                    onChange={setUtrScreenshot}
+                    disabled={submittingUtr}
+                  />
+                </div>
 
                 <div className="d-flex flex-column flex-sm-row justify-content-between gap-2">
                   <Button
@@ -1310,7 +1354,7 @@ const Register = () => {
                   <Button
                     variant="purple"
                     type="submit"
-                    disabled={submittingUtr || !isUpiConfigured}
+                    disabled={submittingUtr || !isBankConfigured}
                     aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
                     className="flex-fill rounded-pill"
                   >
@@ -1325,8 +1369,7 @@ const Register = () => {
               <div className="success-icon mb-3">⏳</div>
               <h4 className="text-white fw-bold mb-2">UTR Submitted — Pending Verification</h4>
               <p className="text-white-50 small mb-4">
-                Thank you, <strong>{serverRegistration?.full_name}</strong>. Your UTR for{' '}
-                <strong>{primaryComp?.title || 'your competition'}</strong> has been recorded and queued for bank reconciliation:
+                UTR recorded for <strong>{serverRegistration?.full_name}</strong> ({primaryComp?.title || 'competition'}).
               </p>
               <div className="p-3 bg-dark rounded-3 border border-purple mb-4">
                 <div className="small text-white-50">REGISTRATION REFERENCE ID:</div>

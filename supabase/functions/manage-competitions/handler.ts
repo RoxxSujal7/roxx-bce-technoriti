@@ -11,6 +11,7 @@ export interface ManageCompetitionsDeps {
     competitions: Record<string, unknown>[];
     accommodationPlans: Record<string, unknown>[];
     pricingSettings?: Record<string, unknown> | null;
+    paymentSettings?: Record<string, unknown> | null;
     error: string | null;
   }>;
   updateCompetition(
@@ -26,6 +27,12 @@ export interface ManageCompetitionsDeps {
   updatePricingSettings?(
     firstTeamFeeInr: number,
     repeatTeamFeeInr: number,
+    actorId: string,
+  ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
+  updatePaymentSettings?(
+    bankName: string,
+    accountNumber: string,
+    ifscCode: string,
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   writeAuditLog(entry: { actor_id: string; actor_role: string; action: string; target_table: string; target_id: string; details: Record<string, unknown> }): Promise<void>;
@@ -78,12 +85,55 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
       if (cat.pricingSettings !== undefined) {
         payload.pricing_settings = cat.pricingSettings;
       }
+      if (cat.paymentSettings !== undefined) {
+        payload.payment_settings = cat.paymentSettings;
+      }
       return jsonResponse(payload, 200, corsHeaders);
     }
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
     if (!parsed.ok) return errorResponse(parsed.status, "INVALID_JSON", parsed.message, corsHeaders);
     const body = parsed.data;
+
+    if (body.target === "payment_settings") {
+      if (actor.role !== "super_admin") {
+        return errorResponse(403, "FORBIDDEN", "Only super_admin can update institutional bank account details.", corsHeaders);
+      }
+      if (!deps.updatePaymentSettings) {
+        return errorResponse(500, "UNCONFIGURED", "Payment settings updater is not configured.", corsHeaders);
+      }
+      const bankName = cleanText(body.bank_name, 2, 120);
+      const rawAccount = typeof body.account_number === "string"
+        ? body.account_number.trim().replace(/\s+/g, "")
+        : "";
+      const rawIfsc = typeof body.ifsc_code === "string"
+        ? body.ifsc_code.trim().replace(/\s+/g, "").toUpperCase()
+        : "";
+
+      if (!bankName) {
+        return errorResponse(400, "VALIDATION_ERROR", "Bank Name must be 2 to 120 characters.", corsHeaders);
+      }
+      if (!/^\d{6,24}$/.test(rawAccount)) {
+        return errorResponse(400, "VALIDATION_ERROR", "Account Number must be 6 to 24 numeric digits.", corsHeaders);
+      }
+      if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(rawIfsc)) {
+        return errorResponse(400, "VALIDATION_ERROR", "IFSC Code must be a valid 11-character code (e.g. SBIN0001234).", corsHeaders);
+      }
+
+      const res = await deps.updatePaymentSettings(bankName, rawAccount, rawIfsc, actor.id);
+      if (res.error) return errorResponse(400, "UPDATE_FAILED", res.error || "Could not update bank details.", corsHeaders);
+      if (!res.audited) {
+        await deps.writeAuditLog({
+          actor_id: actor.id,
+          actor_role: actor.role,
+          action: "BANK_DETAILS_UPDATED",
+          target_table: "payment_settings",
+          target_id: "default",
+          details: { bank_name: bankName, ifsc_code: rawIfsc, account_last4: rawAccount.slice(-4) },
+        });
+      }
+      return jsonResponse({ payment_settings: res.data }, 200, corsHeaders);
+    }
 
     if (body.target === "pricing_settings") {
       if (actor.role !== "super_admin") {
