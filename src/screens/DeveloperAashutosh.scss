@@ -101,6 +101,7 @@
   .dev2-actions {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 0.75rem;
   }
 
@@ -167,6 +168,61 @@
     background: var(--site-surface, #121115);
     border: 1px solid rgba(0, 229, 255, 0.25);
     box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+  }
+
+  .dev2-portrait-row {
+    display: flex;
+    align-items: center;
+    gap: 0.95rem;
+    padding-bottom: 1rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
+  }
+
+  .dev2-portrait-frame {
+    flex-shrink: 0;
+    width: 68px;
+    height: 68px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: rgba(0, 229, 255, 0.08);
+    border: 1.5px solid rgba(0, 229, 255, 0.34);
+  }
+
+  .dev2-portrait-img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    display: block;
+  }
+
+  .dev2-portrait-placeholder {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    color: var(--site-cyan, #00ffff);
+    font-family: 'Poppins', sans-serif;
+    font-size: 1.05rem;
+    font-weight: 800;
+  }
+
+  .dev2-portrait-name {
+    font-family: 'Poppins', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--site-fg, #ffffff);
+    line-height: 1.25;
+  }
+
+  .dev2-portrait-sub {
+    font-size: 0.8rem;
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.68));
+    margin-top: 2px;
   }
 
   .dev2-snapshot-header {
@@ -500,6 +556,7 @@ html.site-theme-light .dev-aashutosh-page {
   .dev2-snapshot-icon,
   .dev2-check-icon,
   .dev2-module-meta,
+  .dev2-portrait-placeholder,
   .dev2-name .dot_color {
     color: #0e7490;
   }

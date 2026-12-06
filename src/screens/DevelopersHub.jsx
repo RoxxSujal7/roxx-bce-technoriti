@@ -1,8 +1,8 @@
 import React from "react";
-import { Link } from "react-router-dom";
-import { ArrowUpRight, Code2, Cpu, Layers } from "lucide-react";
+import { Layers, UserRound } from "lucide-react";
 import { Container } from "react-bootstrap";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
+import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { DEVELOPERS_LIST } from "../content/developers";
 import { prefetchRoute } from "../lib/routePrefetch";
 import "./DevelopersHub.scss";
@@ -27,9 +27,6 @@ const DevelopersHub = () => {
 
           <section className="developers-hub-grid" aria-label="Developer Profiles">
             {DEVELOPERS_LIST.map((dev) => {
-              const isBackendUi = dev.id === "aashutosh";
-              const RoleIcon = isBackendUi ? Cpu : Code2;
-
               return (
                 <article
                   key={dev.id}
@@ -42,8 +39,20 @@ const DevelopersHub = () => {
                     </div>
 
                     <div className="dev-choice-identity">
-                      <div className="dev-choice-avatar" aria-hidden="true">
-                        <RoleIcon size={22} />
+                      <div className="dev-choice-photo-wrap">
+                        {dev.photo ? (
+                          <img
+                            src={dev.photo}
+                            alt={dev.photoAlt || dev.name}
+                            className="dev-choice-photo"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="dev-choice-photo-placeholder" aria-label={`${dev.name} portrait placeholder`}>
+                            <span className="dev-choice-initials">{dev.initials}</span>
+                            <UserRound size={14} className="dev-choice-placeholder-icon" aria-hidden="true" />
+                          </div>
+                        )}
                       </div>
                       <div className="dev-choice-heading-wrap">
                         <h2 className="dev-choice-name">{dev.name}</h2>
@@ -71,16 +80,14 @@ const DevelopersHub = () => {
                   </div>
 
                   <div className="dev-choice-footer">
-                    <Link
+                    <ButtonWithIcon
                       to={dev.route}
                       onMouseEnter={() => prefetchRoute(dev.route)}
                       onFocus={() => prefetchRoute(dev.route)}
                       aria-label={`Open ${dev.slotLabel}: ${dev.name} ${dev.bracketRole}`}
-                      className="dev-choice-cta"
                     >
-                      <span>View {dev.slotLabel} Profile</span>
-                      <ArrowUpRight size={17} aria-hidden="true" />
-                    </Link>
+                      View {dev.slotLabel} Profile
+                    </ButtonWithIcon>
                   </div>
                 </article>
               );

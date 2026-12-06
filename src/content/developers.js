@@ -1,3 +1,5 @@
+import sujalPortrait from '../assets/developers/portrait.webp';
+
 export const DEVELOPER_DIRECTORY_URL = '/developers';
 
 export const DEVELOPERS_LIST = [
@@ -6,6 +8,9 @@ export const DEVELOPERS_LIST = [
     slotLabel: 'Developer 1',
     name: 'Sujal Kumar',
     shortName: 'Sujal Kumar',
+    initials: 'SK',
+    photo: sujalPortrait,
+    photoAlt: 'Portrait of Sujal Kumar',
     bracketRole: '(Full-Stack Developer)',
     roleTitle: 'Full-Stack Developer',
     department: 'ECE • BCE Bhagalpur',
@@ -27,6 +32,9 @@ export const DEVELOPERS_LIST = [
     slotLabel: 'Developer 2',
     name: 'Aashutosh Kumar Mishra',
     shortName: 'Aashutosh Kumar Mishra',
+    initials: 'AK',
+    photo: null, // Drop Aashutosh's photo asset import here once provided
+    photoAlt: 'Portrait of Aashutosh Kumar Mishra',
     bracketRole: '(Backend & UI • Backend Architect)',
     roleTitle: 'Backend Architect • Backend & UI Systems Engineer',
     department: 'M&C • BCE Bhagalpur',

@@ -1,7 +1,6 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import {
-  ArrowRight,
   ArrowUpRight,
   CheckCircle2,
   Cpu,
@@ -11,10 +10,12 @@ import {
   Server,
   ShieldCheck,
   Terminal,
+  UserRound,
   Workflow,
 } from "lucide-react";
 import { Container } from "react-bootstrap";
 import DeveloperSwitcher from "../components/DeveloperSwitcher";
+import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import {
   AASHUTOSH_ARCHITECT_MODULES,
@@ -114,14 +115,9 @@ const DeveloperAashutosh = () => {
               <p className="dev2-bio">{developer?.summary}</p>
 
               <div className="dev2-actions">
-                <button
-                  type="button"
-                  onClick={scrollToModules}
-                  className="dev2-btn dev2-btn--primary"
-                >
-                  <span>Explore Architecture</span>
-                  <ArrowRight size={16} aria-hidden="true" />
-                </button>
+                <ButtonWithIcon onClick={scrollToModules}>
+                  Explore Architecture
+                </ButtonWithIcon>
                 <Link
                   to="/developers/sujal"
                   onMouseEnter={() => prefetchRoute("/developers/sujal")}
@@ -142,7 +138,28 @@ const DeveloperAashutosh = () => {
               </div>
             </div>
 
-            <aside className="dev2-snapshot-card" aria-label="Technical Snapshot">
+            <aside className="dev2-snapshot-card" aria-label="Profile and Technical Snapshot">
+              <div className="dev2-portrait-row">
+                <div className="dev2-portrait-frame">
+                  {developer?.photo ? (
+                    <img
+                      src={developer.photo}
+                      alt={developer.photoAlt || developer.name}
+                      className="dev2-portrait-img"
+                    />
+                  ) : (
+                    <div className="dev2-portrait-placeholder" aria-label={`${developer?.name} portrait placeholder`}>
+                      <span>{developer?.initials || "AK"}</span>
+                      <UserRound size={15} aria-hidden="true" />
+                    </div>
+                  )}
+                </div>
+                <div className="dev2-portrait-meta">
+                  <div className="dev2-portrait-name">{developer?.name}</div>
+                  <div className="dev2-portrait-sub">{developer?.department}</div>
+                </div>
+              </div>
+
               <div className="dev2-snapshot-header">
                 <span className="dev2-snapshot-badge">
                   <Cpu size={13} aria-hidden="true" />
