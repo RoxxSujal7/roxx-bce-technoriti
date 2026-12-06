@@ -14,6 +14,7 @@ import PaymentScreenshotField, {
   attachPaymentScreenshot,
   uploadPaymentScreenshot,
 } from '../components/ui/PaymentScreenshotField';
+import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS } from '../lib/profileRequirements';
 import {
   callEdgeFunction,
   checkTeamNameAvailability,
@@ -57,19 +58,6 @@ function sortPaymentsNewestFirst(payments) {
   return [...payments].sort(
     (a, b) => new Date(b?.submitted_at || 0).getTime() - new Date(a?.submitted_at || 0).getTime(),
   );
-}
-
-const PROFILE_REQUIRED_FIELDS = [
-  { key: 'full_name', inputId: 'dash-full-name', label: 'Full Name', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'roll_number', inputId: 'dash-roll-number', label: 'College Registration Number', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'phone', inputId: 'dash-phone', label: 'Phone (10 digits)', check: (v) => /^\d{10}$/.test(String(v || '').replace(/\D/g, '')) },
-  { key: 'branch', inputId: 'dash-branch', label: 'Branch', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'college', inputId: 'dash-college', label: 'College', check: (v) => String(v || '').trim().length >= 2 },
-];
-
-function getMissingProfileFields(source) {
-  const data = source || {};
-  return PROFILE_REQUIRED_FIELDS.filter((field) => !field.check(data[field.key]));
 }
 
 const Dashboard = () => {
@@ -164,6 +152,8 @@ const Dashboard = () => {
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
   const [pendingJoinCode, setPendingJoinCode] = useState('');
+  const [pendingRegisterRedirect, setPendingRegisterRedirect] = useState(false);
+  const [serverProfile, setServerProfile] = useState(null);
   const [profileMissingKeys, setProfileMissingKeys] = useState([]);
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
@@ -267,6 +257,9 @@ const Dashboard = () => {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setRegistrations(Array.isArray(res.registrations) ? res.registrations : []);
       setJoinedRegistrations(Array.isArray(res.joined_registrations) ? res.joined_registrations : []);
+      if (res.profile) {
+        setServerProfile(res.profile);
+      }
       if (res.pricing_settings) {
         setPricingSettings({
           first_team_fee_inr: Number(res.pricing_settings.first_team_fee_inr ?? 250),
@@ -346,13 +339,16 @@ const Dashboard = () => {
     }
   };
 
-  const openProfileForJoin = useCallback((code, message, missingList = []) => {
-    setPendingJoinCode(code);
+  const openProfileForAction = useCallback((message, missingList = [], { joinCode = '', redirectAfterSave = false } = {}) => {
+    setPendingJoinCode(joinCode);
+    setPendingRegisterRedirect(redirectAfterSave);
     setShowProfile(true);
     setProfileMsg('');
     setProfileError(message);
     setProfileMissingKeys(missingList.map((f) => f.key));
-    setJoinError(`Complete your profile details above to join team ${code}.`);
+    if (joinCode) {
+      setJoinError(`Complete your profile details above to join team ${code}.`);
+    }
     window.setTimeout(() => {
       profileCardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       const firstInputId = missingList[0]?.inputId;
@@ -361,6 +357,24 @@ const Dashboard = () => {
       }
     }, 60);
   }, []);
+
+  const openProfileForJoin = useCallback((code, message, missingList = []) => {
+    openProfileForAction(message, missingList, { joinCode: code, redirectAfterSave: false });
+  }, [openProfileForAction]);
+
+  const handleStartNewRegistration = () => {
+    const missingForm = getMissingProfileFields(profileForm);
+    const missingSaved = getMissingProfileFields(serverProfile || profile || {});
+    if (missingForm.length > 0 || missingSaved.length > 0) {
+      const missingToShow = missingForm.length > 0 ? missingForm : missingSaved;
+      const msg = missingForm.length > 0
+        ? `Complete ${missingForm.map((f) => f.label).join(', ')} and save your profile before creating a new registration.`
+        : 'Save your complete Account Profile details before creating a new registration.';
+      openProfileForAction(msg, missingToShow, { joinCode: '', redirectAfterSave: true });
+      return;
+    }
+    navigate('/register');
+  };
 
   const executeJoinByCode = async (code) => {
     setJoinError('');
@@ -441,15 +455,17 @@ const Dashboard = () => {
       branch: profileForm.branch.trim(),
     };
 
-    if (pendingJoinCode) {
-      const missing = getMissingProfileFields(normalizedValues);
-      if (missing.length > 0) {
-        setProfileMissingKeys(missing.map((f) => f.key));
-        setProfileError(`Please fill in ${missing.map((f) => f.label).join(', ')} to join team ${pendingJoinCode}.`);
-        setProfileMsg('');
-        document.getElementById(missing[0].inputId)?.focus?.();
-        return;
-      }
+    const missing = getMissingProfileFields(normalizedValues);
+    if (missing.length > 0) {
+      setProfileMissingKeys(missing.map((f) => f.key));
+      setProfileError(
+        pendingJoinCode
+          ? `Please fill in ${missing.map((f) => f.label).join(', ')} to join team ${pendingJoinCode}.`
+          : `Please fill in ${missing.map((f) => f.label).join(', ')} to complete your Account Profile.`,
+      );
+      setProfileMsg('');
+      document.getElementById(missing[0].inputId)?.focus?.();
+      return;
     }
 
     setSavingProfile(true);
@@ -476,15 +492,24 @@ const Dashboard = () => {
       }
       const updated = await refreshProfile();
       if (!mountedRef.current) return;
+      setServerProfile((prev) => ({ ...(prev || {}), ...(updated || {}), ...normalizedValues }));
       setProfileMissingKeys([]);
       if (pendingJoinCode) {
         const codeToJoin = pendingJoinCode;
+        setPendingRegisterRedirect(false);
         setShowProfile(false);
         await executeJoinByCode(codeToJoin);
         return;
       }
+      if (pendingRegisterRedirect) {
+        setPendingRegisterRedirect(false);
+        setShowProfile(false);
+        navigate('/register');
+        return;
+      }
       if (updated) {
         setProfileMsg('Profile saved.');
+        setShowProfile(false);
       } else {
         setProfileError('Profile saved, but could not refresh the latest server view. Reload to verify.');
       }
@@ -844,6 +869,27 @@ const Dashboard = () => {
     ['super_admin', 'admin', 'coordinator'].includes(profile.role),
   );
   const registrationOpen = isRegistrationOpen();
+  const effectiveSavedProfile = useMemo(
+    () => serverProfile || profile || null,
+    [profile, serverProfile],
+  );
+  const missingSavedProfileFields = useMemo(
+    () => (effectiveSavedProfile ? getMissingProfileFields(effectiveSavedProfile) : []),
+    [effectiveSavedProfile],
+  );
+  const isProfileIncomplete = Boolean(
+    userId && !isStaff && !isProfileLocked && effectiveSavedProfile && missingSavedProfileFields.length > 0,
+  );
+
+  // Immediately prompt user to complete Account Profile right after login if any required field is missing
+  useEffect(() => {
+    if (!isEditPage && !isProfileLocked && isProfileIncomplete) {
+      setShowProfile(true);
+      setProfileMissingKeys((prev) =>
+        prev.length > 0 ? prev : missingSavedProfileFields.map((f) => f.key),
+      );
+    }
+  }, [isEditPage, isProfileLocked, isProfileIncomplete, missingSavedProfileFields]);
 
   const editTargetReg = editingReg || (
     editRouteId
@@ -1363,7 +1409,7 @@ const Dashboard = () => {
                   <div className="d-flex align-items-center gap-3 min-w-0">
                     <button
                       type="button"
-                      onClick={() => setShowProfile((v) => !v)}
+                      onClick={() => setShowProfile((v) => (isProfileIncomplete ? true : !v))}
                       aria-expanded={showProfile}
                       aria-label="Open Account Profile"
                       title="Account Profile"
@@ -1400,7 +1446,7 @@ const Dashboard = () => {
                       variant={showProfile ? 'purple' : 'outline-light'}
                       className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
                       aria-expanded={showProfile}
-                      onClick={() => setShowProfile((v) => !v)}
+                      onClick={() => setShowProfile((v) => (isProfileIncomplete ? true : !v))}
                     >
                       <User size={14} aria-hidden="true" />
                       <span>Profile</span>
@@ -1460,20 +1506,28 @@ const Dashboard = () => {
                       <User size={16} className="text-purple" aria-hidden="true" />
                       <h5 className="text-white fw-bold mb-0">Account Profile</h5>
                     </div>
-                    <button
-                      type="button"
-                      aria-label="Close Account Profile"
-                      onClick={() => {
-                        setShowProfile(false);
-                        setPendingJoinCode('');
-                        setProfileMissingKeys([]);
-                      }}
-                      className="college-select-icon-btn position-static"
-                    >
-                      <X size={16} aria-hidden="true" />
-                    </button>
+                    {!isProfileIncomplete && (
+                      <button
+                        type="button"
+                        aria-label="Close Account Profile"
+                        onClick={() => {
+                          setShowProfile(false);
+                          setPendingJoinCode('');
+                          setPendingRegisterRedirect(false);
+                          setProfileMissingKeys([]);
+                        }}
+                        className="college-select-icon-btn position-static"
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
 
+                  {isProfileIncomplete && !pendingJoinCode && !profileError && (
+                    <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
+                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, and College before creating a new registration or joining any team.
+                    </div>
+                  )}
                   {pendingJoinCode && !profileError && (
                     <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
                       Complete your details below to join team <strong>{pendingJoinCode}</strong>.
@@ -1580,19 +1634,22 @@ const Dashboard = () => {
                       </Col>
                     </Row>
                     <div className="d-flex justify-content-end gap-2 mt-4">
-                      <Button
-                        type="button"
-                        variant="outline-light"
-                        size="sm"
-                        className="rounded-pill px-3"
-                        onClick={() => {
-                          setShowProfile(false);
-                          setPendingJoinCode('');
-                          setProfileMissingKeys([]);
-                        }}
-                      >
-                        Close
-                      </Button>
+                      {!isProfileIncomplete && (
+                        <Button
+                          type="button"
+                          variant="outline-light"
+                          size="sm"
+                          className="rounded-pill px-3"
+                          onClick={() => {
+                            setShowProfile(false);
+                            setPendingJoinCode('');
+                            setPendingRegisterRedirect(false);
+                            setProfileMissingKeys([]);
+                          }}
+                        >
+                          Close
+                        </Button>
+                      )}
                       <Button
                         type="submit"
                         variant="purple"
@@ -1602,7 +1659,11 @@ const Dashboard = () => {
                       >
                         {pendingJoinCode
                           ? (savingProfile || joiningTeam ? 'Saving & Joining...' : 'Save & Join Team')
-                          : (savingProfile ? 'Saving...' : 'Update Profile')}
+                          : pendingRegisterRedirect
+                            ? (savingProfile ? 'Saving...' : 'Save & Continue to Registration')
+                            : isProfileIncomplete
+                              ? (savingProfile ? 'Saving...' : 'Save Account Profile')
+                              : (savingProfile ? 'Saving...' : 'Update Profile')}
                       </Button>
                     </div>
                   </Form>
@@ -1619,9 +1680,15 @@ const Dashboard = () => {
                     </p>
                   </div>
                   {!isProfileLocked && registrationOpen && (
-                    <Link to="/register" className="btn btn-purple btn-sm px-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="purple"
+                      className="rounded-pill px-3"
+                      onClick={handleStartNewRegistration}
+                    >
                       ＋ New Registration
-                    </Link>
+                    </Button>
                   )}
                 </div>
 
@@ -1693,9 +1760,15 @@ const Dashboard = () => {
                   <div className="text-center py-5 dashboard-reg-card">
                     <p className="text-white-50 mb-3">You have not registered for any arenas yet.</p>
                     {registrationOpen ? (
-                      <Link to="/register" className="btn btn-purple btn-sm px-4">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="purple"
+                        className="rounded-pill px-4"
+                        onClick={handleStartNewRegistration}
+                      >
                         Register Now
-                      </Link>
+                      </Button>
                     ) : (
                       <p className="text-white-50 small mb-0">Registrations open soon.</p>
                     )}

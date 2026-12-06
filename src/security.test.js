@@ -4,7 +4,6 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
-import QRCode from 'qrcode';
 import Register from './screens/Register';
 import Dashboard from './screens/Dashboard';
 import Admin from './screens/Admin';
@@ -197,14 +196,22 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com' },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Test User',
+        roll_number: '24103123001',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn().mockResolvedValue(null),
       signOut: jest.fn(),
     });
-
-    jest.spyOn(QRCode, 'toDataURL').mockResolvedValue('data:image/png;base64,OFFLINE_QR');
 
     const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName) => {
       if (fnName === 'create-registration') {
@@ -352,7 +359,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', is_active: true },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Deep Link Delegate',
+        roll_number: '24103123999',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn(),
@@ -1556,7 +1573,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', is_active: true },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Deep Link Delegate',
+        roll_number: '24103123999',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn().mockResolvedValue({ id: 'u1' }),
@@ -3689,5 +3716,60 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
     expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
+  });
+
+  test('Incomplete profile auto-prompts on Dashboard login and blocks new team/registration on Dashboard & /register', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-inc-reg', email: 'inc@bce.ac.in' } },
+      user: { id: 'u-inc-reg', email: 'inc@bce.ac.in' },
+      profile: {
+        id: 'u-inc-reg',
+        role: 'participant',
+        email: 'inc@bce.ac.in',
+        full_name: 'Technoriti BCE',
+        roll_number: '',
+        phone: '',
+        college: '',
+        branch: '',
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      payment_details: { configured: false, bank_name: null, account_number: null, ifsc_code: null },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    // Account Profile auto-opens right after login when required fields are missing
+    expect(await screen.findByText(/Profile Setup Required:/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Account Profile/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /New Registration/i }));
+    expect(screen.getByText(/save your profile before creating a new registration/i)).toBeInTheDocument();
+    unmount();
+
+    // Direct navigation to /register also blocks step 1..4 behind mandatory profile setup
+    render(
+      <MemoryRouter initialEntries={['/register']}>
+        <Register />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/Complete Your Account Profile First:/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Profile & Continue/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).not.toBeInTheDocument();
   });
 });
