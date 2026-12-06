@@ -7,7 +7,9 @@ import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
-import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
+import { biharEngineeringColleges } from '../content/colleges';
+import CollegeSelect from '../components/ui/CollegeSelect';
+import ThemedSelect from '../components/ui/ThemedSelect';
 import { cn } from '../lib/utils';
 import {
   Questionnaire,
@@ -74,6 +76,12 @@ const Register = () => {
   const requestedArena = initialQuery.get('arena') || '';
   const requestedPlan = initialQuery.get('plan') || '';
 
+  const hasRequestedArena = competitionsList.some((c) => c.id === requestedArena);
+  const initialPrimaryComp = hasRequestedArena
+    ? competitionsList.find((c) => c.id === requestedArena)
+    : null;
+  const initialTeamRange = initialPrimaryComp ? parseTeamRange(initialPrimaryComp) : null;
+
   const [formData, setFormData] = useState({
     fullName: '',
     rollNumber: '',
@@ -81,10 +89,8 @@ const Register = () => {
     college: '',
     branch: '',
     teamName: '',
-    primaryArena: competitionsList.some((c) => c.id === requestedArena)
-      ? requestedArena
-      : (competitionsList[0]?.id || 'hackathon'),
-    teamSize: '1',
+    primaryArena: hasRequestedArena ? requestedArena : '',
+    teamSize: initialTeamRange ? String(initialTeamRange.min) : '',
     additionalArenas: [],
     accommodation: VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none',
   });
@@ -159,7 +165,9 @@ const Register = () => {
         setCatalog(nextCatalog);
         const activeIds = new Set(nextCatalog.map((c) => c.id));
         setFormData((prev) => {
-          const nextPrimary = activeIds.has(prev.primaryArena) ? prev.primaryArena : (nextCatalog[0]?.id || prev.primaryArena);
+          const nextPrimary = prev.primaryArena
+            ? (activeIds.has(prev.primaryArena) ? prev.primaryArena : '')
+            : '';
           return {
             ...prev,
             primaryArena: nextPrimary,
@@ -209,7 +217,7 @@ const Register = () => {
   }, [session?.user?.id, profile?.has_paid_first_pass]);
 
   const primaryComp = useMemo(
-    () => catalog.find((c) => c.id === formData.primaryArena) || catalog[0] || competitionsList[0],
+    () => (formData.primaryArena ? catalog.find((c) => c.id === formData.primaryArena) || null : null),
     [catalog, formData.primaryArena],
   );
 
@@ -217,11 +225,12 @@ const Register = () => {
 
   // Keep teamSize inside allowed bounds when switching competitions
   useEffect(() => {
+    if (!formData.primaryArena || !primaryComp) return;
     const numeric = parseInt(formData.teamSize, 10) || teamRange.min;
     if (numeric < teamRange.min || numeric > teamRange.max) {
       setFormData((prev) => ({ ...prev, teamSize: String(teamRange.min) }));
     }
-  }, [teamRange.min, teamRange.max, formData.teamSize]);
+  }, [formData.primaryArena, primaryComp, teamRange.min, teamRange.max, formData.teamSize]);
 
   const parsedTeamSize = Math.min(teamRange.max, Math.max(teamRange.min, parseInt(formData.teamSize, 10) || teamRange.min));
   const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
@@ -264,6 +273,9 @@ const Register = () => {
         return { ...prev, phone: value.replace(/\D/g, '').slice(0, 10) };
       }
       if (name === 'primaryArena') {
+        if (!value) {
+          return { ...prev, primaryArena: '', teamSize: '' };
+        }
         const nextComp = catalog.find((c) => c.id === value) || catalog[0];
         const nextRange = parseTeamRange(nextComp);
         const curTeam = parseInt(prev.teamSize, 10) || nextRange.min;
@@ -538,12 +550,48 @@ const Register = () => {
   };
 
   const teamOptions = useMemo(() => {
+    if (!formData.primaryArena || !primaryComp) return [];
     const opts = [];
     for (let i = teamRange.min; i <= teamRange.max; i += 1) {
       opts.push(i);
     }
     return opts;
-  }, [teamRange.min, teamRange.max]);
+  }, [formData.primaryArena, primaryComp, teamRange.min, teamRange.max]);
+
+  const primaryCompGroups = useMemo(
+    () =>
+      groupCompetitionsByCategory(catalog).map((group) => ({
+        label: `${group.code} — ${group.label.toUpperCase()}`,
+        options: group.items.map((comp) => ({
+          value: comp.id,
+          label: `${comp.title} (${comp.team_size})`,
+        })),
+      })),
+    [catalog],
+  );
+
+  const teamSizeSelectOptions = useMemo(
+    () =>
+      teamOptions.map((n) => ({
+        value: String(n),
+        label: n === 1 ? '1 (Solo)' : `${n} Members`,
+      })),
+    [teamOptions],
+  );
+
+  const additionalCompGroups = useMemo(
+    () =>
+      groupCompetitionsByCategory(
+        catalog.filter((c) => c.id !== formData.primaryArena && !formData.additionalArenas.includes(c.id)),
+      ).map((group) => ({
+        label: `${group.code} — ${group.label.toUpperCase()}`,
+        options: group.items.map((c) => ({
+          value: c.id,
+          label: `${c.title} (+₹${pricingSettings.repeat_team_fee_inr})`,
+        })),
+      })),
+    [catalog, formData.primaryArena, formData.additionalArenas, pricingSettings.repeat_team_fee_inr],
+  );
 
   return (
     <div className="register-page-wrapper">
@@ -723,44 +771,27 @@ const Register = () => {
                           <Col md={6}>
                             <QuestionnaireItem name="college" hidden={false} inert={false}>
                               <QuestionnaireTitle className="register-field-label text-white">College / University Name *</QuestionnaireTitle>
-                              <Form.Select
+                              <CollegeSelect
                                 id="reg-college"
-                                aria-label="College / University Name *"
-                                className="dark-input"
+                                otherInputId="reg-college-other"
+                                ariaLabel="College / University Name *"
+                                value={formData.college}
+                                isOther={isOtherCollege}
                                 required
-                                value={isOtherCollege ? OTHER_COLLEGE : formData.college}
-                                onChange={(e) => {
-                                  const other = e.target.value === OTHER_COLLEGE;
-                                  setIsOtherCollege(other);
-                                  setFormData((prev) => ({ ...prev, college: other ? '' : e.target.value }));
+                                placeholder="Search or select college..."
+                                otherPlaceholder="Enter your college / university name"
+                                onSelectCollege={(collegeName) => {
+                                  setIsOtherCollege(false);
+                                  setFormData((prev) => ({ ...prev, college: collegeName }));
                                   idempotencyKeyRef.current = null;
                                 }}
-                              >
-                                <option value="" disabled>Select college</option>
-                                {biharEngineeringColleges.map((name) => (
-                                  <option key={name} value={name}>{name}</option>
-                                ))}
-                                <option value={OTHER_COLLEGE}>Other (enter manually)</option>
-                              </Form.Select>
-                              {isOtherCollege && (
-                                <div className="mt-2">
-                                  <label htmlFor="reg-college-other" className="visually-hidden">
-                                    College name
-                                  </label>
-                                  <QuestionnaireInput
-                                    id="reg-college-other"
-                                    type="text"
-                                    value={formData.college}
-                                    onChange={(e) => handleFieldChange('college', e.target.value)}
-                                    required
-                                    minLength={2}
-                                    maxLength={160}
-                                    placeholder="Enter college name"
-                                    className="dark-input"
-                                    autoFocus
-                                  />
-                                </div>
-                              )}
+                                onSelectOther={(prefill) => {
+                                  setIsOtherCollege(true);
+                                  setFormData((prev) => ({ ...prev, college: prefill || '' }));
+                                  idempotencyKeyRef.current = null;
+                                }}
+                                onCustomChange={(nextVal) => handleFieldChange('college', nextVal)}
+                              />
                               <QuestionnaireError>Select or enter your college.</QuestionnaireError>
                             </QuestionnaireItem>
                           </Col>
@@ -833,27 +864,29 @@ const Register = () => {
                           <Col md={8}>
                             <Form.Group controlId="reg-primary-arena">
                               <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
-                              <Form.Select
+                              <ThemedSelect
+                                id="reg-primary-arena"
                                 name="primaryArena"
+                                ariaLabel="Primary Competition *"
+                                searchable
+                                required
+                                placeholder="Select primary competition..."
+                                searchPlaceholder="Search competition, robotics, coding..."
                                 value={formData.primaryArena}
-                                onChange={handleChange}
-                                className="dark-input"
-                              >
-                                {groupCompetitionsByCategory(catalog).map((group) => (
-                                  <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
-                                    {group.items.map((comp) => (
-                                      <option key={comp.id} value={comp.id}>
-                                        {comp.title} ({comp.team_size})
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                ))}
-                              </Form.Select>
+                                groups={primaryCompGroups}
+                                onChange={(nextVal) => handleFieldChange('primaryArena', nextVal)}
+                              />
                               <Form.Text className="text-white-50 small d-block mt-1">
-                                Prize: {primaryComp.prize_pool} · Venue: {primaryComp.venue} ·{' '}
-                                {!hasPaidFirstPass
-                                  ? `First pass: ₹${pricingSettings.first_team_fee_inr} (₹${pricingSettings.repeat_team_fee_inr} once 1st payment is verified)`
-                                  : `First pass verified ✓ · Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
+                                {primaryComp ? (
+                                  <>
+                                    Prize: {primaryComp.prize_pool} · Venue: {primaryComp.venue} ·{' '}
+                                    {!hasPaidFirstPass
+                                      ? `First pass: ₹${pricingSettings.first_team_fee_inr} (₹${pricingSettings.repeat_team_fee_inr} once 1st payment is verified)`
+                                      : `First pass verified ✓ · Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
+                                  </>
+                                ) : (
+                                  'Choose your primary competition to see prize pool, venue, and team size options.'
+                                )}
                               </Form.Text>
                             </Form.Group>
                           </Col>
@@ -861,18 +894,17 @@ const Register = () => {
                           <Col md={4}>
                             <Form.Group controlId="reg-team-size">
                               <Form.Label className="register-field-label text-white">Team Size *</Form.Label>
-                              <Form.Select
+                              <ThemedSelect
+                                id="reg-team-size"
                                 name="teamSize"
-                                value={String(parsedTeamSize)}
-                                onChange={handleChange}
-                                className="dark-input"
-                              >
-                                {teamOptions.map((n) => (
-                                  <option key={n} value={String(n)}>
-                                    {n === 1 ? '1 (Solo)' : `${n} Members`}
-                                  </option>
-                                ))}
-                              </Form.Select>
+                                ariaLabel="Team Size *"
+                                required
+                                disabled={!formData.primaryArena}
+                                placeholder={!formData.primaryArena ? 'Select competition first...' : 'Select team size...'}
+                                value={formData.primaryArena ? String(parsedTeamSize) : ''}
+                                options={teamSizeSelectOptions}
+                                onChange={(nextVal) => handleFieldChange('teamSize', nextVal)}
+                              />
                             </Form.Group>
                           </Col>
 
@@ -882,25 +914,17 @@ const Register = () => {
                               Additional Competitions <span className="register-label-hint">(Optional)</span>
                             </Form.Label>
                             <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
-                              <Form.Select
+                              <ThemedSelect
                                 id="reg-additional-arena"
+                                ariaLabel="Additional Competitions (Optional)"
+                                searchable
+                                className="flex-grow-1 min-w-0"
+                                placeholder="Add another competition..."
+                                searchPlaceholder="Search extra competition..."
                                 value={additionalSelection}
-                                onChange={(e) => setAdditionalSelection(e.target.value)}
-                                className="dark-input flex-grow-1 min-w-0"
-                              >
-                                <option value="">Add another competition...</option>
-                                {groupCompetitionsByCategory(
-                                  catalog.filter((c) => c.id !== formData.primaryArena && !formData.additionalArenas.includes(c.id))
-                                ).map((group) => (
-                                  <optgroup key={group.id} label={`${group.code} — ${group.label.toUpperCase()}`}>
-                                    {group.items.map((c) => (
-                                      <option key={c.id} value={c.id}>
-                                        {c.title} (+₹{pricingSettings.repeat_team_fee_inr})
-                                      </option>
-                                    ))}
-                                  </optgroup>
-                                ))}
-                              </Form.Select>
+                                groups={additionalCompGroups}
+                                onChange={(nextVal) => setAdditionalSelection(nextVal)}
+                              />
                               <Button
                                 variant="purple"
                                 type="button"
@@ -1192,7 +1216,7 @@ const Register = () => {
                 <div className="summary-row d-flex justify-content-between small py-1">
                   <span className="text-white-75">Primary Arena:</span>
                   <span className="text-white">
-                    {catalog.find((c) => c.id === serverRegistration?.primary_arena_id)?.title || primaryComp.title}
+                    {catalog.find((c) => c.id === serverRegistration?.primary_arena_id)?.title || primaryComp?.title || 'Selected Arena'}
                   </span>
                 </div>
                 {formData.additionalArenas.length > 0 && (
@@ -1302,7 +1326,7 @@ const Register = () => {
               <h4 className="text-white fw-bold mb-2">UTR Submitted — Pending Verification</h4>
               <p className="text-white-50 small mb-4">
                 Thank you, <strong>{serverRegistration?.full_name}</strong>. Your UTR for{' '}
-                <strong>{primaryComp.title}</strong> has been recorded and queued for bank reconciliation:
+                <strong>{primaryComp?.title || 'your competition'}</strong> has been recorded and queued for bank reconciliation:
               </p>
               <div className="p-3 bg-dark rounded-3 border border-purple mb-4">
                 <div className="small text-white-50">REGISTRATION REFERENCE ID:</div>

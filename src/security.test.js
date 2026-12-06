@@ -178,6 +178,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
 
     await fillDelegateStepAndAdvance();
+    fireEvent.change(screen.getByLabelText(/Primary Competition \*/i), { target: { value: 'hackathon' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
@@ -244,12 +245,12 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     await fillDelegateStepAndAdvance();
 
     // Dynamic team size range respects Nukkad Natak (6-20) rules
-    fireEvent.change(screen.getByDisplayValue(/The Limited-AI Hackathon/i), { target: { value: 'nukkad' } });
+    fireEvent.change(screen.getByLabelText(/Primary Competition \*/i), { target: { value: 'nukkad' } });
     const teamSelect = screen.getByDisplayValue(/6 Members/i);
     expect(teamSelect).toBeInTheDocument();
 
     // Switch back to Hackathon & advance to Step 3 -> Step 4
-    fireEvent.change(screen.getByDisplayValue(/Nukkad Natak/i), { target: { value: 'hackathon' } });
+    fireEvent.change(screen.getByLabelText(/Primary Competition \*/i), { target: { value: 'hackathon' } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
