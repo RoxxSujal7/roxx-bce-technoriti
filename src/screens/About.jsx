@@ -87,7 +87,6 @@ const About = () => {
                     : registrationOpen
                       ? 'Register for Festival'
                       : 'Participant Sign In'}
->>>>>>> Stashed changes
                 </Link>
               </div>
             </div>
