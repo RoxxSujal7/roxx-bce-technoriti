@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, PanelLeft } from "lucide-react";
 import {
   AnimatePresence,
   type HTMLMotionProps,
@@ -17,12 +17,14 @@ import React, {
   useContext,
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "../../lib/utils";
+import { useSharedLayoutBgItem } from "./animated-sidebar-utils/shared-layout-bg";
 import {
   EASE_DRAWER,
   EASE_OUT,
@@ -111,7 +113,7 @@ const REDUCED_TRANSITION = {
 } as const;
 
 const FOCUSABLE_SELECTOR = [
-  "a[href]",
+  "a[href]:not([tabindex='-1']):not([aria-disabled='true'])",
   "button:not([disabled])",
   "input:not([disabled])",
   "select:not([disabled])",
@@ -124,6 +126,7 @@ function subscribeToMobileQuery(callback: () => void) {
     return () => {};
   }
   const query = window.matchMedia(MOBILE_QUERY);
+  if (!query) return () => {};
   if (typeof query.addEventListener === "function") {
     query.addEventListener("change", callback);
     return () => query.removeEventListener("change", callback);
@@ -157,6 +160,7 @@ function useIsMobile() {
 interface AnimatedSidebarContextValue {
   isMobile: boolean;
   layoutId: string;
+  sidebarId: string;
   open: boolean;
   openMobile: boolean;
   reduce: boolean;
@@ -237,6 +241,11 @@ export function AnimatedSidebarProvider({
   const desktopOpen = open ?? internalOpen;
   const mobileOpen = openMobile ?? internalOpenMobile;
 
+  const desktopOpenRef = useRef(desktopOpen);
+  const mobileOpenRef = useRef(mobileOpen);
+  desktopOpenRef.current = desktopOpen;
+  mobileOpenRef.current = mobileOpen;
+
   const setOpen = useCallback(
     (nextOpen: boolean) => {
       if (open === undefined) setInternalOpen(nextOpen);
@@ -254,9 +263,9 @@ export function AnimatedSidebarProvider({
   );
 
   const toggleSidebar = useCallback(() => {
-    if (isMobile) setOpenMobile(!mobileOpen);
-    else setOpen(!desktopOpen);
-  }, [desktopOpen, isMobile, mobileOpen, setOpen, setOpenMobile]);
+    if (isMobile) setOpenMobile(!mobileOpenRef.current);
+    else setOpen(!desktopOpenRef.current);
+  }, [isMobile, setOpen, setOpenMobile]);
 
   useEffect(() => {
     const handleShortcut = (event: KeyboardEvent) => {
@@ -271,7 +280,7 @@ export function AnimatedSidebarProvider({
         return;
       }
       if (
-        event.key.toLowerCase() === SIDEBAR_KEYBOARD_SHORTCUT &&
+        event.key?.toLowerCase() === SIDEBAR_KEYBOARD_SHORTCUT &&
         (event.metaKey || event.ctrlKey)
       ) {
         event.preventDefault();
@@ -283,21 +292,25 @@ export function AnimatedSidebarProvider({
     return () => window.removeEventListener("keydown", handleShortcut);
   }, [toggleSidebar]);
 
+  const contextValue = useMemo<AnimatedSidebarContextValue>(
+    () => ({
+      isMobile,
+      layoutId: `${generatedId}-active`,
+      sidebarId: `${generatedId}-sidebar`,
+      open: desktopOpen,
+      openMobile: mobileOpen,
+      reduce,
+      setOpen,
+      setOpenMobile,
+      state: desktopOpen ? "expanded" : "collapsed",
+      toggleSidebar,
+      triggerRef,
+    }),
+    [desktopOpen, generatedId, isMobile, mobileOpen, reduce, setOpen, setOpenMobile, toggleSidebar],
+  );
+
   return (
-    <AnimatedSidebarContext.Provider
-      value={{
-        isMobile,
-        layoutId: `${generatedId}-active`,
-        open: desktopOpen,
-        openMobile: mobileOpen,
-        reduce,
-        setOpen,
-        setOpenMobile,
-        state: desktopOpen ? "expanded" : "collapsed",
-        toggleSidebar,
-        triggerRef,
-      }}
-    >
+    <AnimatedSidebarContext.Provider value={contextValue}>
       <div
         {...props}
         data-slot="sidebar-wrapper"
@@ -309,7 +322,7 @@ export function AnimatedSidebarProvider({
           ...style,
         } as CSSProperties}
         className={cn(
-          "animated-sidebar-wrapper group flex min-h-screen w-full min-w-0",
+          "animated-sidebar-wrapper group flex w-full min-w-0",
           className,
         )}
       >
@@ -347,10 +360,19 @@ function MobileSidebar({
     }
   }, [context.openMobile, mounted]);
 
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!context.openMobile) return;
 
     const body = document.body;
+    const rootEl = document.getElementById("root") as (HTMLElement & { inert: boolean }) | null;
     const scrollY = window.scrollY;
     const previousBodyStyles = {
       left: body.style.left,
@@ -360,6 +382,7 @@ function MobileSidebar({
       top: body.style.top,
     };
 
+    if (rootEl) rootEl.inert = true;
     body.style.position = "fixed";
     body.style.top = `-${scrollY}px`;
     body.style.left = "0";
@@ -374,15 +397,18 @@ function MobileSidebar({
 
     return () => {
       cancelAnimationFrame(focusFrame);
+      if (rootEl) rootEl.inert = false;
       body.style.position = previousBodyStyles.position;
       body.style.top = previousBodyStyles.top;
       body.style.left = previousBodyStyles.left;
       body.style.right = previousBodyStyles.right;
       body.style.overflow = previousBodyStyles.overflow;
-      if (typeof window.scrollTo === "function") {
-        window.scrollTo(0, scrollY);
+      if (mountedRef.current) {
+        if (typeof window.scrollTo === "function") {
+          window.scrollTo({ top: scrollY, behavior: "instant" as ScrollBehavior });
+        }
+        context.triggerRef.current?.focus({ preventScroll: true });
       }
-      context.triggerRef.current?.focus({ preventScroll: true });
     };
   }, [context.openMobile, context.triggerRef]);
 
@@ -390,6 +416,7 @@ function MobileSidebar({
 
   return createPortal(
     <div
+      style={{ "--sidebar-width-mobile": "18rem" } as CSSProperties}
       className={cn(
         "animated-sidebar-wrapper pointer-events-none fixed left-0 top-0 z-[1060] w-0 h-0 md:hidden",
         hidden && !context.openMobile ? "invisible" : "visible",
@@ -398,7 +425,8 @@ function MobileSidebar({
       <motion.button
         type="button"
         aria-label="Close sidebar"
-        tabIndex={context.openMobile ? 0 : -1}
+        aria-hidden="true"
+        tabIndex={-1}
         initial={false}
         animate={{ opacity: context.openMobile ? 1 : 0 }}
         transition={context.reduce ? REDUCED_TRANSITION : PANEL_TRANSITION}
@@ -411,6 +439,7 @@ function MobileSidebar({
 
       <motion.div
         ref={panelRef}
+        id={context.sidebarId}
         role="dialog"
         aria-modal="true"
         aria-label={ariaLabel}
@@ -458,7 +487,10 @@ function MobileSidebar({
 
           const first = focusable[0];
           const last = focusable[focusable.length - 1];
-          if (event.shiftKey && document.activeElement === first) {
+          if (
+            event.shiftKey &&
+            (document.activeElement === first || document.activeElement === panelRef.current)
+          ) {
             event.preventDefault();
             last.focus();
           } else if (!event.shiftKey && document.activeElement === last) {
@@ -477,7 +509,9 @@ function MobileSidebar({
         <AnimatedSidebarPanelContext.Provider
           value={{ collapsed: false, collapsible: "none", side }}
         >
-          {children}
+          <nav aria-label={ariaLabel} className="flex min-h-0 flex-1 flex-col">
+            {children}
+          </nav>
         </AnimatedSidebarPanelContext.Provider>
       </motion.div>
     </div>,
@@ -508,11 +542,14 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
       className,
       panelClassName,
       style,
+      "aria-label": ariaLabelProp,
       ...props
     },
     forwardedRef,
   ) {
     const context = useAnimatedSidebar();
+    const resolvedLabel = ariaLabelProp ?? ariaLabel;
+    const asideRef = useRef<HTMLElement | null>(null);
     const collapsed = collapsible !== "none" && !context.open;
     const offcanvas = collapsed && collapsible === "offcanvas";
     const width = offcanvas
@@ -521,9 +558,15 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
         ? "var(--sidebar-width-icon)"
         : "var(--sidebar-width)";
 
+    useEffect(() => {
+      if (asideRef.current) {
+        (asideRef.current as HTMLElement & { inert: boolean }).inert = offcanvas;
+      }
+    }, [offcanvas]);
+
     if (context.isMobile) {
       return (
-        <MobileSidebar ariaLabel={ariaLabel} className={className} side={side}>
+        <MobileSidebar ariaLabel={resolvedLabel} className={className} side={side}>
           {children}
         </MobileSidebar>
       );
@@ -532,9 +575,15 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
     return (
       <motion.aside
         {...props}
-        ref={forwardedRef}
+        ref={(node) => {
+          asideRef.current = node;
+          if (typeof forwardedRef === "function") forwardedRef(node);
+          else if (forwardedRef) forwardedRef.current = node;
+        }}
+        id={context.sidebarId}
         initial={false}
-        aria-label={ariaLabel}
+        aria-label={resolvedLabel}
+        aria-hidden={offcanvas || undefined}
         data-slot="sidebar"
         data-state={collapsed ? "collapsed" : "expanded"}
         data-collapsible={collapsible}
@@ -553,23 +602,24 @@ export const AnimatedSidebar = forwardRef<HTMLElement, AnimatedSidebarProps>(
           initial={false}
           animate={{
             opacity: offcanvas ? 0 : 1,
-            x: offcanvas ? (side === "left" ? "-100%" : "100%") : "0%",
+            x: context.reduce ? "0%" : offcanvas ? (side === "left" ? "-100%" : "100%") : "0%",
           }}
           transition={context.reduce ? REDUCED_TRANSITION : PANEL_TRANSITION}
           className={cn(
-            "animated-sidebar-panel sticky top-0 flex w-full flex-col overflow-hidden",
+            "animated-sidebar-panel sticky top-20 flex w-full flex-col overflow-hidden",
             collapsible === "offcanvas" && "w-[var(--sidebar-width)]",
             variant === "sidebar" && (side === "left" ? "border-r" : "border-l"),
             variant === "floating" && "m-2 rounded-2xl border shadow-sm",
             variant === "inset" && "m-2 rounded-2xl",
             panelClassName,
           )}
-          style={{ minHeight: "calc(100vh - 72px)" }}
         >
           <AnimatedSidebarPanelContext.Provider
             value={{ collapsed, collapsible, side }}
           >
-            {children}
+            <nav aria-label={resolvedLabel} className="flex min-h-0 flex-1 flex-col">
+              {children}
+            </nav>
           </AnimatedSidebarPanelContext.Provider>
         </motion.div>
       </motion.aside>
@@ -584,7 +634,7 @@ export const AnimatedSidebarTrigger = forwardRef<
   HTMLButtonElement,
   AnimatedSidebarTriggerProps
 >(function AnimatedSidebarTrigger(
-  { className, onClick, type = "button", ...props },
+  { className, onClick, type = "button", children, ...props },
   forwardedRef,
 ) {
   const context = useAnimatedSidebar();
@@ -601,6 +651,7 @@ export const AnimatedSidebarTrigger = forwardRef<
       type={type}
       aria-label={props["aria-label"] ?? "Toggle sidebar"}
       aria-expanded={expanded}
+      aria-controls={context.sidebarId}
       data-slot="sidebar-trigger"
       data-state={expanded ? "expanded" : "collapsed"}
       onClick={(event) => {
@@ -611,7 +662,9 @@ export const AnimatedSidebarTrigger = forwardRef<
         "animated-sidebar-btn inline-flex w-11 h-11 shrink-0 items-center justify-center rounded-xl",
         className,
       )}
-    />
+    >
+      {children ?? <PanelLeft className="w-4 h-4" aria-hidden="true" />}
+    </button>
   );
 });
 
@@ -678,18 +731,18 @@ export const AnimatedSidebarRail = forwardRef<
   );
 });
 
-export interface AnimatedSidebarInsetProps extends HTMLMotionProps<"main"> {}
+export interface AnimatedSidebarInsetProps extends HTMLMotionProps<"div"> {}
 
 export const AnimatedSidebarInset = forwardRef<
-  HTMLElement,
+  HTMLDivElement,
   AnimatedSidebarInsetProps
 >(function AnimatedSidebarInset({ className, ...props }, forwardedRef) {
   return (
-    <motion.main
+    <motion.div
       {...props}
       ref={forwardedRef}
       data-slot="sidebar-inset"
-      className={cn("relative flex min-h-screen min-w-0 flex-1 flex-col", className)}
+      className={cn("relative flex min-w-0 flex-1 flex-col", className)}
     />
   );
 });
@@ -825,16 +878,26 @@ export const AnimatedSidebarMenu = forwardRef<
 export const AnimatedSidebarMenuItem = forwardRef<
   HTMLLIElement,
   HTMLMotionProps<"li">
->(function AnimatedSidebarMenuItem({ className, ...props }, forwardedRef) {
+>(function AnimatedSidebarMenuItem({ className, children, onMouseEnter, ...props }, forwardedRef) {
+  const context = useAnimatedSidebar();
+  const itemId = useId();
+  const hover = useSharedLayoutBgItem(itemId);
   return (
     <motion.li
       {...props}
       ref={forwardedRef}
-      layout="position"
-      transition={SPRING_LAYOUT}
+      layout={context.reduce ? false : "position"}
+      transition={context.reduce ? { duration: 0 } : SPRING_LAYOUT}
       data-slot="sidebar-menu-item"
+      onMouseEnter={(event) => {
+        hover?.onMouseEnter();
+        onMouseEnter?.(event);
+      }}
       className={cn("relative", className)}
-    />
+    >
+      {hover?.pill}
+      {children}
+    </motion.li>
   );
 });
 
@@ -904,11 +967,12 @@ export const AnimatedSidebarMenuSubItem = forwardRef<
   HTMLLIElement,
   HTMLMotionProps<"li">
 >(function AnimatedSidebarMenuSubItem({ className, ...props }, forwardedRef) {
+  const context = useAnimatedSidebar();
   return (
     <motion.li
       {...props}
       ref={forwardedRef}
-      variants={SUBMENU_ITEM_VARIANTS}
+      variants={context.reduce ? undefined : SUBMENU_ITEM_VARIANTS}
       data-slot="sidebar-menu-sub-item"
       className={cn("relative min-w-0", className)}
     />
@@ -1020,6 +1084,8 @@ export interface AnimatedSidebarMenuButtonProps {
   type?: "button" | "submit" | "reset";
   tooltip?: string;
   title?: string;
+  ariaLabel?: string;
+  "aria-disabled"?: boolean | "true" | "false";
   className?: string;
 }
 
@@ -1039,11 +1105,14 @@ export function AnimatedSidebarMenuButton({
   type = "button",
   tooltip,
   title,
+  ariaLabel,
+  "aria-disabled": ariaDisabled,
   className,
 }: AnimatedSidebarMenuButtonProps) {
   const context = useAnimatedSidebar();
   const panel = useAnimatedSidebarPanel();
-  const textLabel = typeof children === "string" ? children : undefined;
+  const textLabel =
+    ariaLabel ?? (typeof children === "string" ? children : tooltip ?? title);
 
   const select = (
     event: React.MouseEvent<HTMLAnchorElement | HTMLButtonElement>,
@@ -1084,7 +1153,7 @@ export function AnimatedSidebarMenuButton({
         initial={false}
         animate={{
           opacity: panel.collapsed ? 0 : 1,
-          x: panel.collapsed ? -4 : 0,
+          x: context.reduce ? 0 : panel.collapsed ? -4 : 0,
         }}
         transition={
           context.reduce

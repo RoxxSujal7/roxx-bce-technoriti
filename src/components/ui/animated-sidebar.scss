@@ -1,11 +1,12 @@
 /* Scoped theme tokens & responsive helpers for AnimatedSidebar (CRA + Tailwind 3.1.8) */
 .animated-sidebar-wrapper {
+  --sidebar-width-mobile: 18rem;
   --sb-bg: var(--site-surface, #121115);
   --sb-fg: var(--site-fg, #ffffff);
-  --sb-fg-muted: var(--site-fg-muted, rgba(255, 255, 255, 0.7));
-  --sb-border: var(--site-border, rgba(255, 255, 255, 0.14));
-  --sb-muted: rgba(255, 255, 255, 0.08);
-  --sb-hover: rgba(255, 255, 255, 0.06);
+  --sb-fg-muted: var(--site-fg-muted, rgba(255, 255, 255, 0.78));
+  --sb-border: var(--site-border, rgba(255, 255, 255, 0.24));
+  --sb-muted: rgba(232, 121, 249, 0.16);
+  --sb-hover: rgba(255, 255, 255, 0.08);
   --sb-accent: var(--site-accent-bright, #e879f9);
   --sb-ring: var(--site-accent-bright, #e879f9);
   color: var(--sb-fg);
@@ -14,10 +15,10 @@
 html.site-theme-light .animated-sidebar-wrapper {
   --sb-bg: var(--site-surface, #ffffff);
   --sb-fg: var(--site-fg, #14111a);
-  --sb-fg-muted: var(--site-fg-muted, #5c546b);
-  --sb-border: var(--site-border, rgba(20, 17, 26, 0.14));
-  --sb-muted: rgba(139, 0, 160, 0.09);
-  --sb-hover: rgba(20, 17, 26, 0.05);
+  --sb-fg-muted: var(--site-fg-muted, #4a4357);
+  --sb-border: var(--site-border, rgba(139, 0, 160, 0.35));
+  --sb-muted: rgba(139, 0, 160, 0.12);
+  --sb-hover: rgba(20, 17, 26, 0.06);
   --sb-accent: var(--site-accent-bright, #8b00a0);
   --sb-ring: var(--site-accent-bright, #8b00a0);
 }
@@ -48,11 +49,13 @@ html.site-theme-light .animated-sidebar-wrapper {
 
 .animated-sidebar-btn[data-active="true"] {
   color: var(--sb-fg);
+  font-weight: 600;
 }
 
 .animated-sidebar-active-pill {
   background-color: var(--sb-muted);
   border: 1px solid var(--sb-border);
+  border-left: 3px solid var(--sb-accent);
 }
 
 .animated-sidebar-hover-pill {
@@ -64,20 +67,18 @@ html.site-theme-light .animated-sidebar-wrapper {
   top: 0;
   bottom: 0;
   z-index: 20;
-  width: 16px;
-  transform: translateX(-50%);
+  width: 12px;
   background: transparent;
   border: 0;
   cursor: ew-resize;
 }
 
 .animated-sidebar-rail[data-side="left"] {
-  left: 100%;
+  right: 0;
 }
 
 .animated-sidebar-rail[data-side="right"] {
-  right: 0;
-  transform: translateX(50%);
+  left: 0;
 }
 
 [data-slot="sidebar"][data-state="collapsed"] .animated-sidebar-hide-collapsed {

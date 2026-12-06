@@ -24,6 +24,7 @@ import {
 } from '../lib/supabaseClient';
 import {
   AnimatedSidebar,
+  AnimatedSidebarClose,
   AnimatedSidebarContent,
   AnimatedSidebarFooter,
   AnimatedSidebarGroup,
@@ -499,6 +500,7 @@ const Dashboard = () => {
       if (pendingJoinCode) {
         const codeToJoin = pendingJoinCode;
         setShowProfile(false);
+        setActiveSection('joined');
         await executeJoinByCode(codeToJoin);
         return;
       }
@@ -857,7 +859,7 @@ const Dashboard = () => {
 
   const isAccountDisabled = Boolean(profile && profile.is_active === false);
   const isProfileLocked = Boolean(isAccountDisabled || profileLoadError || (session && !authLoading && !profile));
-  const isSidebarLocked = Boolean(isProfileLocked || profileMissingKeys.length > 0);
+  const isSidebarLocked = Boolean(isProfileLocked || pendingJoinCode || profileMissingKeys.length > 0);
   const isStaff = Boolean(
     profile?.is_active === true &&
     profile?.role &&
@@ -894,7 +896,11 @@ const Dashboard = () => {
   const pendingPaymentCount =
     registrations.filter((r) => r.status === 'PENDING_PAYMENT' || r.status === 'REJECTED').length +
     joinedRegistrations.filter(
-      (r) => Number(r.member_fee_inr ?? 0) > 0 && r.member_payment_status !== 'VERIFIED',
+      (r) =>
+        Number(r.member_fee_inr ?? 0) > 0 &&
+        (r.member_payment_status === 'PENDING_PAYMENT' ||
+          r.member_payment_status === 'REJECTED' ||
+          !r.member_payment_status),
     ).length;
 
   const sectionLabels = {
@@ -1428,16 +1434,15 @@ const Dashboard = () => {
             </Col>
           </Row>
         ) : (
-          <AnimatedSidebarProvider className="rounded-4 overflow-hidden">
+          <AnimatedSidebarProvider className="rounded-4">
             <AnimatedSidebar
               variant="inset"
               collapsible="icon"
               aria-label="Dashboard navigation"
-              className="border-end border-secondary border-opacity-25"
             >
               <AnimatedSidebarHeader className="px-3 pt-3 pb-2">
                 <div className="d-flex align-items-center justify-content-between gap-2 px-1">
-                  <div className="min-w-0">
+                  <div className="min-w-0 animated-sidebar-hide-collapsed">
                     <div
                       className="text-uppercase fw-semibold"
                       style={{ color: 'var(--sb-fg-muted)', fontSize: '0.68rem', letterSpacing: '0.08em' }}
@@ -1445,9 +1450,10 @@ const Dashboard = () => {
                       Technoriti &apos;27
                     </div>
                     <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)' }}>
-                      {profile?.full_name || session.user.email}
+                      {profile?.full_name || session?.user?.email}
                     </div>
                   </div>
+                  <AnimatedSidebarClose aria-label="Close dashboard navigation" className="md:hidden" />
                 </div>
               </AnimatedSidebarHeader>
 
@@ -1610,7 +1616,7 @@ const Dashboard = () => {
                 </div>
                 {isSidebarLocked && (
                   <span role="status" className="badge bg-warning text-dark">
-                    Complete Profile to Unlock
+                    {isProfileLocked ? 'Account Locked' : 'Complete Profile to Unlock'}
                   </span>
                 )}
               </div>
@@ -1729,6 +1735,7 @@ const Dashboard = () => {
                         setShowProfile(false);
                         setPendingJoinCode('');
                         setProfileMissingKeys([]);
+                        setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
                       }}
                       className="college-select-icon-btn position-static"
                     >
@@ -1847,6 +1854,7 @@ const Dashboard = () => {
                           setShowProfile(false);
                           setPendingJoinCode('');
                           setProfileMissingKeys([]);
+                          setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
                         }}
                       >
                         Close
