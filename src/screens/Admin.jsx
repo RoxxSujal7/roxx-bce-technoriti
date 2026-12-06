@@ -197,16 +197,24 @@ const Admin = () => {
   const [staffMsg, setStaffMsg] = useState('');
   const [staffError, setStaffError] = useState('');
 
-  // Catalog tariffs state
+  // Catalog tariffs & bank settings state
   const [catalog, setCatalog] = useState({
     competitions: [],
     accommodation_plans: [],
     pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+    payment_settings: null,
   });
   const [pricingForm, setPricingForm] = useState({
     first_team_fee_inr: '250',
     repeat_team_fee_inr: '100',
   });
+  const [bankForm, setBankForm] = useState({
+    bank_name: '',
+    account_number: '',
+    ifsc_code: '',
+  });
+  const [bankMsg, setBankMsg] = useState('');
+  const [bankError, setBankError] = useState('');
   const [tariffMsg, setTariffMsg] = useState('');
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
@@ -392,14 +400,21 @@ const Admin = () => {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
       if (!mountedRef.current) return;
       const nextPricing = res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 };
+      const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
         competitions: res.competitions || [],
         accommodation_plans: res.accommodation_plans || [],
         pricing_settings: nextPricing,
+        payment_settings: nextPayment,
       });
       setPricingForm({
         first_team_fee_inr: String(nextPricing.first_team_fee_inr ?? 250),
         repeat_team_fee_inr: String(nextPricing.repeat_team_fee_inr ?? 100),
+      });
+      setBankForm({
+        bank_name: String(nextPayment.bank_name || ''),
+        account_number: String(nextPayment.account_number || ''),
+        ifsc_code: String(nextPayment.ifsc_code || ''),
       });
     } catch (err) {
       if (mountedRef.current) {
@@ -929,6 +944,50 @@ const Admin = () => {
     }
   };
 
+  const handleSaveBankSettings = async (e) => {
+    e.preventDefault();
+    setBankError('');
+    setBankMsg('');
+
+    const bankName = String(bankForm.bank_name || '').trim().replace(/\s+/g, ' ');
+    const accountNumber = String(bankForm.account_number || '').trim().replace(/\s+/g, '');
+    const ifscCode = String(bankForm.ifsc_code || '').trim().replace(/\s+/g, '').toUpperCase();
+
+    if (bankName.length < 2 || bankName.length > 120) {
+      setBankError('Bank Name must be between 2 and 120 characters.');
+      return;
+    }
+    if (!/^\d{6,24}$/.test(accountNumber)) {
+      setBankError('Account Number must be 6 to 24 numeric digits.');
+      return;
+    }
+    if (!/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifscCode)) {
+      setBankError('IFSC Code must be valid 11 characters (e.g. SBIN0001234).');
+      return;
+    }
+
+    const key = 'save_bank_settings';
+    startBusy(key);
+    try {
+      await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'payment_settings',
+          bank_name: bankName,
+          account_number: accountNumber,
+          ifsc_code: ifscCode,
+        },
+      });
+      await loadCatalog();
+      if (!mountedRef.current) return;
+      setBankMsg(`Saved institutional bank details (${bankName} • ${ifscCode}). Participants can now pay and submit UTRs.`);
+    } catch (err) {
+      if (mountedRef.current) setBankError(err.message || 'Unable to save bank account details.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
   const handlePublishDocument = async (e) => {
     e.preventDefault();
     if (isBusy('publish_doc')) return;
@@ -1437,6 +1496,31 @@ const Admin = () => {
         onSignOut={handleSignOut}
       >
         <h2 className="sr-only">Admin Operations Workspace</h2>
+        {catalog.payment_settings &&
+          (!catalog.payment_settings.bank_name ||
+            !catalog.payment_settings.account_number ||
+            !catalog.payment_settings.ifsc_code) &&
+          activeSection === 'overview' &&
+          (role === 'super_admin' || role === 'admin') && (
+            <AdminNotice variant="warning">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <span>
+                  <strong>Bank Account Details Pending:</strong> Set the official Bank Name, Account Number &amp; IFSC Code so participants can transfer fees and submit UTRs.
+                </span>
+                {role === 'super_admin' && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="self-start sm:self-auto shrink-0"
+                    onClick={() => handleSelectSection('competitions')}
+                  >
+                    Configure Bank Account →
+                  </Button>
+                )}
+              </div>
+            </AdminNotice>
+          )}
         {requireRecommendedMfa && !mfaEnrolled && activeSection === 'overview' && (
           <AdminNotice variant="warning">
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -1800,6 +1884,105 @@ const Admin = () => {
 
             {activeSection === 'competitions' && (
               <div className="space-y-6">
+                <Card className="min-w-0">
+                  <CardHeader>
+                    <CardTitle className="text-lg">Institutional Bank Account Details</CardTitle>
+                    <CardDescription>
+                      Official bank account displayed to participants at checkout &amp; dashboard for NEFT / IMPS / RTGS / UPI-to-Bank transfers. UTR submissions unlock as soon as all three fields are configured.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-4">
+                    {bankError && <AdminNotice variant="error">{bankError}</AdminNotice>}
+                    {bankMsg && <AdminNotice variant="success">{bankMsg}</AdminNotice>}
+
+                    {role === 'super_admin' ? (
+                      <form onSubmit={handleSaveBankSettings} className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 md:grid-cols-12 items-end">
+                        <div className="space-y-1.5 md:col-span-4">
+                          <Label htmlFor="admin-bank-name">Bank Name *</Label>
+                          <Input
+                            id="admin-bank-name"
+                            type="text"
+                            required
+                            minLength={2}
+                            maxLength={120}
+                            placeholder="e.g. State Bank of India"
+                            value={bankForm.bank_name}
+                            onChange={(e) => setBankForm((b) => ({ ...b, bank_name: e.target.value }))}
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-4">
+                          <Label htmlFor="admin-account-number">Account Number *</Label>
+                          <Input
+                            id="admin-account-number"
+                            type="text"
+                            inputMode="numeric"
+                            required
+                            minLength={6}
+                            maxLength={24}
+                            placeholder="Digits only (6–24 digits)"
+                            value={bankForm.account_number}
+                            onChange={(e) =>
+                              setBankForm((b) => ({
+                                ...b,
+                                account_number: e.target.value.replace(/\D/g, '').slice(0, 24),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="space-y-1.5 md:col-span-2">
+                          <Label htmlFor="admin-ifsc-code">IFSC Code *</Label>
+                          <Input
+                            id="admin-ifsc-code"
+                            type="text"
+                            required
+                            maxLength={11}
+                            placeholder="e.g. SBIN0001234"
+                            className="font-mono uppercase"
+                            value={bankForm.ifsc_code}
+                            onChange={(e) =>
+                              setBankForm((b) => ({
+                                ...b,
+                                ifsc_code: e.target.value.replace(/[^a-zA-Z0-9]/g, '').toUpperCase().slice(0, 11),
+                              }))
+                            }
+                          />
+                        </div>
+                        <div className="md:col-span-2 flex flex-wrap gap-2">
+                          <Button type="submit" disabled={isBusy('save_bank_settings')} className="w-full">
+                            {isBusy('save_bank_settings') ? 'Saving...' : 'Save Bank Details'}
+                          </Button>
+                        </div>
+                      </form>
+                    ) : (
+                      <AdminNotice variant="info">
+                        {catalog.payment_settings?.bank_name && catalog.payment_settings?.account_number && catalog.payment_settings?.ifsc_code
+                          ? `Active Bank: ${catalog.payment_settings.bank_name} · A/C ${catalog.payment_settings.account_number} · IFSC ${catalog.payment_settings.ifsc_code}. Only Super Admin can update bank details.`
+                          : 'Institutional bank details are not yet configured. Only Super Admin can set bank details.'}
+                      </AdminNotice>
+                    )}
+
+                    {catalog.payment_settings?.bank_name &&
+                      catalog.payment_settings?.account_number &&
+                      catalog.payment_settings?.ifsc_code && (
+                        <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-card px-4 py-3 text-xs">
+                          <Badge variant="success">Live for Participants</Badge>
+                          <span>
+                            <span className="text-muted-foreground">Bank:</span>{' '}
+                            <strong className="text-foreground">{catalog.payment_settings.bank_name}</strong>
+                          </span>
+                          <span>
+                            <span className="text-muted-foreground">A/C No:</span>{' '}
+                            <code className="font-mono font-semibold text-foreground">{catalog.payment_settings.account_number}</code>
+                          </span>
+                          <span>
+                            <span className="text-muted-foreground">IFSC:</span>{' '}
+                            <code className="font-mono font-semibold text-foreground">{catalog.payment_settings.ifsc_code}</code>
+                          </span>
+                        </div>
+                      )}
+                  </CardContent>
+                </Card>
+
                 <Card className="min-w-0">
                   <CardHeader>
                     <CardTitle className="text-lg">Global Registration &amp; Team Pass Pricing</CardTitle>
@@ -2785,6 +2968,36 @@ const Admin = () => {
                   </div>
                 </div>
 
+                {selectedMemberPay.screenshot_url && (
+                  <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Payment Screenshot
+                      </span>
+                      <a
+                        href={selectedMemberPay.screenshot_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-primary underline"
+                      >
+                        Open Full Screenshot ↗
+                      </a>
+                    </div>
+                    <a
+                      href={selectedMemberPay.screenshot_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block overflow-hidden rounded-md border border-border bg-muted/30"
+                    >
+                      <img
+                        src={selectedMemberPay.screenshot_url}
+                        alt="Member payment proof"
+                        className="max-h-72 w-full object-contain"
+                      />
+                    </a>
+                  </div>
+                )}
+
                 {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
                   <div className="border-t border-border pt-4 space-y-4">
                     <div className="space-y-2">
@@ -2856,13 +3069,43 @@ const Admin = () => {
                   </div>
                 </div>
 
+                {selectedReg.pending_screenshot_url && (
+                  <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Uploaded Payment Proof (Pre-UTR / Updated)
+                      </span>
+                      <a
+                        href={selectedReg.pending_screenshot_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-primary underline"
+                      >
+                        Open Full Screenshot ↗
+                      </a>
+                    </div>
+                    <a
+                      href={selectedReg.pending_screenshot_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block overflow-hidden rounded-md border border-border bg-muted/30"
+                    >
+                      <img
+                        src={selectedReg.pending_screenshot_url}
+                        alt="Uploaded payment proof"
+                        className="max-h-72 w-full object-contain"
+                      />
+                    </a>
+                  </div>
+                )}
+
                 {sortPaymentsNewestFirst(selectedReg.payments).length > 0 && (
                   <div className="space-y-2.5">
                     <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                       Payment Attempts
                     </div>
                     {sortPaymentsNewestFirst(selectedReg.payments).map((p) => (
-                      <div key={p.id} className="rounded-lg border border-border bg-card p-3 space-y-1">
+                      <div key={p.id} className="rounded-lg border border-border bg-card p-3 space-y-2">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span>
                             UTR: <code className="font-mono text-xs font-semibold">{p.utr_number}</code> •{' '}
@@ -2873,6 +3116,33 @@ const Admin = () => {
                         {p.rejection_reason && (
                           <div className="text-xs text-[hsl(var(--status-danger-fg))]">
                             Reason: {p.rejection_reason}
+                          </div>
+                        )}
+                        {p.screenshot_url && (
+                          <div className="pt-1 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-medium text-muted-foreground">Payment Proof</span>
+                              <a
+                                href={p.screenshot_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-medium text-primary underline"
+                              >
+                                Open Full Screenshot ↗
+                              </a>
+                            </div>
+                            <a
+                              href={p.screenshot_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="block overflow-hidden rounded-md border border-border bg-muted/30"
+                            >
+                              <img
+                                src={p.screenshot_url}
+                                alt={`Payment proof for UTR ${p.utr_number}`}
+                                className="max-h-72 w-full object-contain"
+                              />
+                            </a>
                           </div>
                         )}
                       </div>

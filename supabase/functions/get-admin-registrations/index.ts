@@ -4,6 +4,7 @@ import { createServiceClient } from "../_shared/supabaseAdmin.ts";
 import { makeGetAdminRegistrationsHandler, sanitizeAuditLogRow } from "./handler.ts";
 
 const POSTGREST_BATCH_MAX = 1000;
+const SCREENSHOT_BUCKET = "payment-screenshots";
 
 Deno.serve((req) => {
   const admin = createServiceClient();
@@ -20,7 +21,7 @@ Deno.serve((req) => {
           profile:profiles!registrations_user_id_fkey(email, has_paid_first_pass),
           primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category),
           arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, competition:competitions(id, title)),
-          payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, verified_by)
+          payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, verified_by, screenshot_path)
         `,
             { count: "exact" },
           )
@@ -89,7 +90,7 @@ Deno.serve((req) => {
         .from("registration_members")
         .select(
           `
-          id, registration_id, user_id, full_name, roll_number, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at,
+          id, registration_id, user_id, full_name, roll_number, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
           profile:profiles!registration_members_user_id_fkey(email, phone, college, has_paid_first_pass),
           registration:registrations(id, pass_code, team_name, primary_arena_id, full_name)
         `,
@@ -116,6 +117,69 @@ Deno.serve((req) => {
         return { rows: [], total: 0, summary: {}, analytics: null, memberPayments: [], auditLogs: [], auditTotal: 0, error: auditRes.error.message };
       }
 
+      const rawRows = (rowsRes.data ?? []) as Record<string, unknown>[];
+      const rawMembers = memberPayRes.error ? [] : ((memberPayRes.data ?? []) as Record<string, unknown>[]);
+
+      const shotPaths = new Set<string>();
+      for (const r of rawRows) {
+        if (typeof r.pending_screenshot_path === "string" && r.pending_screenshot_path) {
+          shotPaths.add(r.pending_screenshot_path);
+        }
+        const pays = Array.isArray(r.payments) ? (r.payments as Record<string, unknown>[]) : [];
+        for (const p of pays) {
+          if (typeof p.screenshot_path === "string" && p.screenshot_path) {
+            shotPaths.add(p.screenshot_path);
+          }
+        }
+      }
+      for (const m of rawMembers) {
+        if (typeof m.screenshot_path === "string" && m.screenshot_path) {
+          shotPaths.add(m.screenshot_path);
+        }
+      }
+
+      const signedUrlMap = new Map<string, string>();
+      if (shotPaths.size > 0) {
+        try {
+          const { data: signedList } = await admin.storage
+            .from(SCREENSHOT_BUCKET)
+            .createSignedUrls(Array.from(shotPaths), 3600);
+          for (const item of signedList ?? []) {
+            if (item?.path && item?.signedUrl) {
+              signedUrlMap.set(item.path, item.signedUrl);
+            }
+          }
+        } catch {
+          // Non-fatal
+        }
+      }
+
+      const rows = rawRows.map((r) => {
+        const pendingPath = typeof r.pending_screenshot_path === "string" ? r.pending_screenshot_path : null;
+        const pays = Array.isArray(r.payments)
+          ? (r.payments as Record<string, unknown>[]).map((p) => {
+              const sPath = typeof p.screenshot_path === "string" ? p.screenshot_path : null;
+              return {
+                ...p,
+                screenshot_url: sPath ? (signedUrlMap.get(sPath) ?? null) : null,
+              };
+            })
+          : [];
+        return {
+          ...r,
+          pending_screenshot_url: pendingPath ? (signedUrlMap.get(pendingPath) ?? null) : null,
+          payments: pays,
+        };
+      });
+
+      const memberPayments = rawMembers.map((m) => {
+        const sPath = typeof m.screenshot_path === "string" ? m.screenshot_path : null;
+        return {
+          ...m,
+          screenshot_url: sPath ? (signedUrlMap.get(sPath) ?? null) : null,
+        };
+      });
+
       // deno-lint-ignore no-explicit-any
       const summaryRow = Array.isArray(summaryRes.data) ? summaryRes.data[0] : (summaryRes.data as any);
       const summary = {
@@ -130,11 +194,11 @@ Deno.serve((req) => {
       const sanitizedAuditLogs = (auditRes.data ?? []).map(sanitizeAuditLogRow);
 
       return {
-        rows: rowsRes.data ?? [],
+        rows,
         total: rowsRes.count ?? 0,
         summary,
         analytics: analyticsRes?.error ? null : (analyticsRes?.data ?? null),
-        memberPayments: memberPayRes.error ? [] : (memberPayRes.data ?? []),
+        memberPayments,
         auditLogs: sanitizedAuditLogs,
         auditTotal: auditRes.count ?? sanitizedAuditLogs.length,
         error: null,

@@ -10,6 +10,7 @@ export interface RegistrationDeps {
   rateLimiter: RateLimiter;
   isRegistrationOpen?(): boolean;
   createRegistrationRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
+  getPaymentSettings?(): Promise<Record<string, unknown> | null>;
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
   upiConfig?: { vpa: string; payeeName: string };
 }
@@ -135,29 +136,42 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       return errorResponse(500, "REGISTRATION_FAILED", "Could not create registration.", corsHeaders);
     }
 
-    const upiVpa = (deps.upiConfig?.vpa ?? Deno.env.get("UPI_VPA") ?? "").trim();
-    const upiPayeeName = (deps.upiConfig?.payeeName ?? Deno.env.get("UPI_PAYEE_NAME") ?? "Technoriti '27, BCE Bhagalpur").trim() || "Technoriti '27, BCE Bhagalpur";
+    const paymentRow = deps.getPaymentSettings ? await deps.getPaymentSettings().catch(() => null) : null;
+    const bankName = String(paymentRow?.bank_name ?? "").trim();
+    const accountNumber = String(paymentRow?.account_number ?? "").trim();
+    const ifscCode = String(paymentRow?.ifsc_code ?? "").trim().toUpperCase();
+    const bankConfigured = Boolean(bankName && accountNumber && ifscCode);
+
     const totalInr = Number(data.computed_total_inr ?? 0);
     const passCode = String(data.pass_code ?? "");
+
+    const paymentDetails = {
+      configured: bankConfigured,
+      method: "bank_transfer",
+      bank_name: bankName || null,
+      account_number: accountNumber || null,
+      ifsc_code: ifscCode || null,
+      amount_inr: totalInr,
+      transaction_note: passCode,
+    };
 
     const emailOutcome = await deps.sendEmail({
       registrationId: String(data.id),
       eventType: "REGISTRATION_CREATED",
       recipientEmail: actor.email,
       subject: `TECHNORITI '27 Registration Created (${passCode})`,
-      html: `<p>Hello ${escapeHtml(fullName)},</p><p>Your registration <strong>${escapeHtml(passCode)}</strong> was created with an authoritative payable amount of <strong>Rs. ${totalInr}</strong>.</p><p>Status: <strong>PENDING PAYMENT</strong>. Complete UPI payment and submit your 12-digit UTR in the portal.</p>`,
+      html: `<p>Hello ${escapeHtml(fullName)},</p><p>Your registration <strong>${escapeHtml(passCode)}</strong> was created with an authoritative payable amount of <strong>Rs. ${totalInr}</strong>.</p><p>Status: <strong>PENDING PAYMENT</strong>. Complete your bank transfer using the official bank details in your dashboard and submit your 12-digit UTR / reference number.</p>`,
       idempotencyKey: `reg_created:${String(data.id)}`,
     });
 
     return jsonResponse(
       {
         registration: data,
+        payment_details: paymentDetails,
         upi_payment: {
-          configured: Boolean(upiVpa),
-          vpa: upiVpa || null,
-          payee_name: upiPayeeName,
-          amount_inr: totalInr,
-          transaction_note: passCode,
+          ...paymentDetails,
+          vpa: null,
+          payee_name: bankName || "Technoriti '27, BCE Bhagalpur",
         },
         notification: emailOutcome,
       },

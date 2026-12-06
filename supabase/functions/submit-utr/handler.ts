@@ -3,7 +3,7 @@ import { createEdgeHandler, requireRegistrationOpen } from "../_shared/edge.ts";
 import { sendTransactionalEmail, escapeHtml, type EmailOutcome } from "../_shared/email.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanUtr12, isValidUuid } from "../_shared/validation.ts";
+import { cleanUtr12, isValidUuid, parseStrictInt } from "../_shared/validation.ts";
 
 export interface SubmitUtrDeps {
   authLookup: AuthLookup;
@@ -11,10 +11,39 @@ export interface SubmitUtrDeps {
   isRegistrationOpen?(): boolean;
   submitUtrRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   submitMemberUtrRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
+  prepareScreenshotUpload?(params: {
+    userId: string;
+    targetType: "registration" | "member";
+    targetId: string;
+    ext: string;
+  }): Promise<
+    | { ok: true; path: string; token: string; signedUrl: string }
+    | { ok: false; status: number; code: string; message: string }
+  >;
+  attachScreenshotRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
+  createScreenshotSignedUrl?(path: string): Promise<string | null>;
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
 }
 
 const FORBIDDEN_FIELDS = ["status", "payment_status", "amount_inr", "fee_inr", "verified_by", "verified_at", "user_id"];
+const MAX_SCREENSHOT_BYTES = 2_097_152; // 2 MB
+const MIME_TO_EXT: Record<string, string> = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "image/jpg": "jpg",
+  "image/png": "png",
+};
+
+function cleanScreenshotPath(value: unknown, userId: string): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes("..") || !trimmed.startsWith(`${userId}/`)) {
+    return null;
+  }
+  return /^[0-9a-fA-F-]+\/(reg|member)\/[0-9a-fA-F-]+\/[0-9a-zA-Z._-]+\.(webp|jpg|jpeg|png)$/.test(trimmed)
+    ? trimmed
+    : null;
+}
 
 export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: string[]) {
   return createEdgeHandler(["POST"], async (req, corsHeaders) => {
@@ -25,7 +54,7 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
     const rateLimited = await enforceRateLimit(
       deps.rateLimiter,
       `submit_utr:${actor.id}`,
-      10,
+      20,
       300,
       corsHeaders,
     );
@@ -46,12 +75,113 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
       }
     }
 
+    const action = typeof body.action === "string" ? body.action.trim() : "";
+
+    if (action === "prepare_upload") {
+      if (!deps.prepareScreenshotUpload) {
+        return errorResponse(500, "UNCONFIGURED", "Screenshot upload is not configured.", corsHeaders);
+      }
+      const targetType = body.target_type === "member" ? "member" : body.target_type === "registration" ? "registration" : null;
+      const targetId = isValidUuid(body.target_id) ? body.target_id.trim() : null;
+      const mimeType = typeof body.mime_type === "string" ? body.mime_type.trim().toLowerCase() : "";
+      const ext = MIME_TO_EXT[mimeType] ?? null;
+      const sizeBytes = parseStrictInt(body.size_bytes, 1, MAX_SCREENSHOT_BYTES);
+
+      if (!targetType || !targetId) {
+        return errorResponse(400, "VALIDATION_ERROR", "Valid target_type ('registration' or 'member') and target_id UUID are required.", corsHeaders);
+      }
+      if (!ext) {
+        return errorResponse(400, "VALIDATION_ERROR", "Unsupported image format. Upload WebP, JPEG, or PNG screenshot.", corsHeaders);
+      }
+      if (sizeBytes === null) {
+        return errorResponse(400, "VALIDATION_ERROR", "Compressed screenshot must be under 2 MB.", corsHeaders);
+      }
+
+      const prep = await deps.prepareScreenshotUpload({
+        userId: actor.id,
+        targetType,
+        targetId,
+        ext,
+      });
+      if (!prep.ok) {
+        return errorResponse(prep.status, prep.code, prep.message, corsHeaders);
+      }
+
+      return jsonResponse(
+        {
+          bucket: "payment-screenshots",
+          path: prep.path,
+          token: prep.token,
+          signed_url: prep.signedUrl,
+        },
+        200,
+        corsHeaders,
+      );
+    }
+
+    if (action === "attach_screenshot") {
+      if (!deps.attachScreenshotRpc) {
+        return errorResponse(500, "UNCONFIGURED", "Screenshot attachment is not configured.", corsHeaders);
+      }
+      const targetType = body.target_type === "member" ? "member" : body.target_type === "registration" ? "registration" : null;
+      const targetId = isValidUuid(body.target_id) ? body.target_id.trim() : null;
+      const screenshotPath = cleanScreenshotPath(body.screenshot_path, actor.id);
+
+      if (!targetType || !targetId || !screenshotPath) {
+        return errorResponse(400, "VALIDATION_ERROR", "Valid target_type, target_id, and screenshot_path are required.", corsHeaders);
+      }
+
+      const { data, error } = await deps.attachScreenshotRpc({
+        p_user_id: actor.id,
+        p_target_type: targetType,
+        p_target_id: targetId,
+        p_screenshot_path: screenshotPath,
+      });
+
+      if (error || !data) {
+        const code = error?.code ?? "";
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", "You can only upload screenshots for your own registrations.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", "Target registration or membership not found.", corsHeaders);
+        }
+        if (code === "22023") {
+          return errorResponse(400, "VALIDATION_ERROR", error?.message ?? "Invalid screenshot attachment request.", corsHeaders);
+        }
+        logSecurityEvent("attach_screenshot_rpc_failed", { userId: actor.id, code });
+        return errorResponse(500, "UPLOAD_SAVE_FAILED", "Could not save payment screenshot.", corsHeaders);
+      }
+
+      const signedUrl = deps.createScreenshotSignedUrl
+        ? await deps.createScreenshotSignedUrl(screenshotPath).catch(() => null)
+        : null;
+
+      return jsonResponse(
+        {
+          attached: data,
+          screenshot_path: screenshotPath,
+          screenshot_url: signedUrl,
+        },
+        200,
+        corsHeaders,
+      );
+    }
+
     const registrationId = body.registration_id;
     const memberId = body.member_id;
     const utrNumber = cleanUtr12(body.utr_number);
 
     if (!utrNumber) {
       return errorResponse(400, "INVALID_UTR", "UTR must be exactly 12 numeric digits with no spaces or letters.", corsHeaders);
+    }
+
+    let screenshotPath: string | null = null;
+    if (body.screenshot_path !== undefined && body.screenshot_path !== null && body.screenshot_path !== "") {
+      screenshotPath = cleanScreenshotPath(body.screenshot_path, actor.id);
+      if (!screenshotPath) {
+        return errorResponse(400, "VALIDATION_ERROR", "Invalid payment screenshot path.", corsHeaders);
+      }
     }
 
     if (isValidUuid(memberId)) {
@@ -63,6 +193,7 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
         p_user_id: actor.id,
         p_member_id: memberId.trim(),
         p_utr_number: utrNumber,
+        ...(screenshotPath ? { p_screenshot_path: screenshotPath } : {}),
       });
 
       if (error || !data) {
@@ -113,6 +244,7 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
       p_user_id: actor.id,
       p_registration_id: registrationId.trim(),
       p_utr_number: utrNumber,
+      ...(screenshotPath ? { p_screenshot_path: screenshotPath } : {}),
     });
 
     if (error || !data) {

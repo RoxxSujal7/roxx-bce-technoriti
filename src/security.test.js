@@ -216,12 +216,12 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
             computed_total_inr: 225,
             status: 'PENDING_PAYMENT',
           },
-          upi_payment: {
+          payment_details: {
             configured: true,
-            vpa: 'bcebhagalpur@upi',
-            payee_name: 'Technoriti 2026 BCE',
-            amount_inr: 225,
-            transaction_note: 'TR26-SERVER99',
+            bank_name: 'State Bank of India',
+            account_number: '123456789012',
+            ifsc_code: 'SBIN0000037',
+            account_holder: 'Technoriti BCE',
           },
         };
       }
@@ -272,11 +272,12 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(regCall[1].body).not.toHaveProperty('role');
     expect(regCall[1].body).not.toHaveProperty('status');
 
-    // Local offline QR generated — zero third-party api.qrserver.com call or phone leak
-    const qrImg = await screen.findByAltText('UPI Payment QR Code');
-    expect(qrImg.getAttribute('src')).toMatch(/^data:image\/png;base64,/);
-    expect(qrImg.getAttribute('src')).not.toContain('qrserver.com');
-    expect(qrImg.getAttribute('src')).not.toContain('9876543210');
+    // Official bank-transfer details and PaymentScreenshotField render cleanly
+    expect(await screen.findByText('State Bank of India')).toBeInTheDocument();
+    expect(screen.getByText('123456789012')).toBeInTheDocument();
+    expect(screen.getByText('SBIN0000037')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Upload Screenshot/i })).toBeInTheDocument();
+    expect(screen.queryByAltText('UPI Payment QR Code')).not.toBeInTheDocument();
 
     // Invalid short UTR rejected locally before network call
     const utrInput = screen.getByPlaceholderText(/432109876543/i);
@@ -293,6 +294,56 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(screen.getByText(/UTR Submitted — Pending Verification/i)).toBeInTheDocument();
     });
     expect(screen.getByText(/Status: PENDING VERIFICATION/i)).toBeInTheDocument();
+  });
+
+  test('Register shows clear unavailable alert without crashing when payment_details is missing', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
+      user: { id: 'u1', email: 'u1@example.com' },
+      profile: { id: 'u1', role: 'participant', email: 'u1@example.com' },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(null),
+      signOut: jest.fn(),
+    });
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName) => {
+      if (fnName === 'create-registration') {
+        return {
+          registration: {
+            id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+            pass_code: 'TR26-NOPAY1',
+            full_name: 'Test User',
+            computed_total_inr: 250,
+            status: 'PENDING_PAYMENT',
+          },
+          payment_details: null,
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Register />
+      </MemoryRouter>
+    );
+
+    await fillDelegateStepAndAdvance();
+    fireEvent.change(screen.getByLabelText(/Primary Competition \*/i), { target: { value: 'hackathon' } });
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('TR26-NOPAY1')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /Official institutional bank account details are not configured by the admin yet/i,
+    );
+    expect(screen.getByRole('button', { name: /Submit UTR for Verification/i })).toBeDisabled();
   });
 
   test('Admin route denies participant accounts in UI', () => {
@@ -3589,5 +3640,54 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       sessionStorage.removeItem(origSignIn);
       sessionStorage.removeItem(origRedir);
     }
+  });
+
+  test('Dashboard blocks Join Team when profile details are missing and expands Account Profile fields immediately', async () => {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-incomplete', email: 'newuser@gmail.com' } },
+      user: { id: 'u-incomplete', email: 'newuser@gmail.com' },
+      profile: {
+        id: 'u-incomplete',
+        role: 'participant',
+        email: 'newuser@gmail.com',
+        full_name: 'Technoriti BCE',
+        roll_number: '',
+        phone: '',
+        college: '',
+        branch: '',
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      upi_config: { configured: false, vpa: null, payee_name: 'Technoriti' },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    const codeInput = await screen.findByLabelText(/Team invite code/i);
+    fireEvent.change(codeInput, { target: { value: 'TR27-A7C822BBD2' } });
+    fireEvent.click(screen.getByRole('button', { name: /Join Team/i }));
+
+    expect(await screen.findByLabelText(/Registration Number \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Phone \(10 digits\) \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
+    expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
   });
 });

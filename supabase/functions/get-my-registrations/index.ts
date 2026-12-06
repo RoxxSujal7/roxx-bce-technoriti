@@ -3,13 +3,15 @@ import { createDbRateLimiter } from "../_shared/rateLimit.ts";
 import { createServiceClient } from "../_shared/supabaseAdmin.ts";
 import { makeGetMyRegistrationsHandler } from "./handler.ts";
 
+const SCREENSHOT_BUCKET = "payment-screenshots";
+
 Deno.serve((req) => {
   const admin = createServiceClient();
   const handler = makeGetMyRegistrationsHandler({
     authLookup: createSupabaseAuthLookup(admin),
     rateLimiter: createDbRateLimiter(admin),
     async fetchUserDashboard(userId: string) {
-      const [profileRes, regRes, memberRes, coordRes, pricingRes] = await Promise.all([
+      const [profileRes, regRes, memberRes, coordRes, pricingRes, paymentRes] = await Promise.all([
         admin
           .from("profiles")
           .select("id, email, full_name, roll_number, phone, college, branch, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at")
@@ -23,7 +25,7 @@ Deno.serve((req) => {
             accommodation_plan:accommodation_plans(id, name, price_per_person_inr),
             arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, competition:competitions(id, title, fee_type, fee_inr)),
             members:registration_members(id, user_id, full_name, roll_number, fee_inr, payment_status, joined_at),
-            payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at)
+            payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, screenshot_path)
           `)
           .eq("user_id", userId)
           .order("created_at", { ascending: false })
@@ -31,7 +33,7 @@ Deno.serve((req) => {
         admin
           .from("registration_members")
           .select(`
-            id, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at,
+            id, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
             registration:registrations(
               id, pass_code, team_name, full_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
               primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category, venue, event_date, event_time, fee_type, fee_inr),
@@ -48,6 +50,11 @@ Deno.serve((req) => {
         admin
           .from("pricing_settings")
           .select("id, first_team_fee_inr, repeat_team_fee_inr, updated_at")
+          .eq("id", "default")
+          .maybeSingle(),
+        admin
+          .from("payment_settings")
+          .select("id, bank_name, account_number, ifsc_code, updated_at")
           .eq("id", "default")
           .maybeSingle(),
       ]);
@@ -68,9 +75,66 @@ Deno.serve((req) => {
         };
       }
 
-      const joinedRegistrations = (memberRes.data ?? [])
+      const rawRegs = (regRes.data ?? []) as Record<string, unknown>[];
+      const rawMembers = (memberRes.data ?? []) as Record<string, unknown>[];
+
+      // Batch sign private screenshot URLs for owner preview
+      const shotPaths = new Set<string>();
+      for (const r of rawRegs) {
+        if (typeof r.pending_screenshot_path === "string" && r.pending_screenshot_path) {
+          shotPaths.add(r.pending_screenshot_path);
+        }
+        const pays = Array.isArray(r.payments) ? (r.payments as Record<string, unknown>[]) : [];
+        for (const p of pays) {
+          if (typeof p.screenshot_path === "string" && p.screenshot_path) {
+            shotPaths.add(p.screenshot_path);
+          }
+        }
+      }
+      for (const m of rawMembers) {
+        if (typeof m.screenshot_path === "string" && m.screenshot_path) {
+          shotPaths.add(m.screenshot_path);
+        }
+      }
+
+      const signedUrlMap = new Map<string, string>();
+      if (shotPaths.size > 0) {
+        try {
+          const { data: signedList } = await admin.storage
+            .from(SCREENSHOT_BUCKET)
+            .createSignedUrls(Array.from(shotPaths), 3600);
+          for (const item of signedList ?? []) {
+            if (item?.path && item?.signedUrl) {
+              signedUrlMap.set(item.path, item.signedUrl);
+            }
+          }
+        } catch {
+          // Ignore signing hiccups without blocking dashboard load
+        }
+      }
+
+      const registrations = rawRegs.map((r) => {
+        const pendingPath = typeof r.pending_screenshot_path === "string" ? r.pending_screenshot_path : null;
+        const pays = Array.isArray(r.payments)
+          ? (r.payments as Record<string, unknown>[]).map((p) => {
+              const sPath = typeof p.screenshot_path === "string" ? p.screenshot_path : null;
+              return {
+                ...p,
+                screenshot_url: sPath ? (signedUrlMap.get(sPath) ?? null) : null,
+              };
+            })
+          : [];
+        return {
+          ...r,
+          pending_screenshot_url: pendingPath ? (signedUrlMap.get(pendingPath) ?? null) : null,
+          payments: pays,
+        };
+      });
+
+      const joinedRegistrations = rawMembers
         .map((row: Record<string, unknown>) => {
           const reg = row.registration as Record<string, unknown> | null;
+          const mPath = typeof row.screenshot_path === "string" ? row.screenshot_path : null;
           return reg
             ? {
                 ...reg,
@@ -81,6 +145,8 @@ Deno.serve((req) => {
                 member_rejection_reason: row.rejection_reason,
                 member_submitted_at: row.submitted_at,
                 member_verified_at: row.verified_at,
+                member_screenshot_path: mPath,
+                member_screenshot_url: mPath ? (signedUrlMap.get(mPath) ?? null) : null,
                 joined_at: row.joined_at,
               }
             : null;
@@ -89,10 +155,11 @@ Deno.serve((req) => {
 
       return {
         profile: profileRes.data,
-        registrations: regRes.data ?? [],
+        registrations,
         joinedRegistrations,
         coordinatorAssignments: coordRes.data ?? [],
         pricingSettings: pricingRes.data ?? { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        paymentSettings: paymentRes.data ?? { id: "default", bank_name: "", account_number: "", ifsc_code: "" },
         error: null,
       };
     },

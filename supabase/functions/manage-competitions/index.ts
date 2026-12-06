@@ -9,16 +9,18 @@ Deno.serve((req) => {
     authLookup: createSupabaseAuthLookup(admin),
     rateLimiter: createDbRateLimiter(admin),
     async listCatalog() {
-      const [cRes, aRes, pRes] = await Promise.all([
+      const [cRes, aRes, pRes, bRes] = await Promise.all([
         admin.from("competitions").select("*").order("num_id", { ascending: true }),
         admin.from("accommodation_plans").select("*"),
         admin.from("pricing_settings").select("*").eq("id", "default").maybeSingle(),
+        admin.from("payment_settings").select("id, bank_name, account_number, ifsc_code, updated_at").eq("id", "default").maybeSingle(),
       ]);
       if (cRes.error || aRes.error) {
         return {
           competitions: [],
           accommodationPlans: [],
           pricingSettings: null,
+          paymentSettings: null,
           error: cRes.error?.message ?? aRes.error?.message ?? "Failed",
         };
       }
@@ -26,8 +28,18 @@ Deno.serve((req) => {
         competitions: cRes.data ?? [],
         accommodationPlans: aRes.data ?? [],
         pricingSettings: pRes.data ?? { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        paymentSettings: bRes.data ?? { id: "default", bank_name: "", account_number: "", ifsc_code: "" },
         error: null,
       };
+    },
+    async updatePaymentSettings(bankName, accountNumber, ifscCode, actorId) {
+      const { data, error } = await admin.rpc("admin_update_payment_settings_tx", {
+        p_actor_id: actorId,
+        p_bank_name: bankName,
+        p_account_number: accountNumber,
+        p_ifsc_code: ifscCode,
+      });
+      return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },
     async updatePricingSettings(firstTeamFeeInr, repeatTeamFeeInr, actorId) {
       const { data, error } = await admin.rpc("admin_update_pricing_settings_tx", {

@@ -1211,6 +1211,134 @@ html.site-theme-light .technoriti-payment-modal {
       background-color: rgba(15, 23, 42, 0.08) !important;
     }
   }
+
+  .payment-amount-banner {
+    background: linear-gradient(135deg, rgba(162, 50, 179, 0.09) 0%, rgba(114, 15, 130, 0.04) 100%);
+    border-color: rgba(162, 50, 179, 0.28);
+  }
+
+  .payment-screenshot-box {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.14);
+
+    label {
+      color: #14111a !important;
+    }
+  }
+
+  .payment-screenshot-preview {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.12);
+
+    .screenshot-meta .text-white {
+      color: #14111a !important;
+    }
+  }
+
+  .utr-digit-badge {
+    background: rgba(15, 23, 42, 0.06);
+    color: #334155;
+    border-color: rgba(15, 23, 42, 0.14);
+
+    &.is-complete {
+      background: rgba(16, 185, 129, 0.14);
+      color: #047857;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+  }
+}
+
+.payment-amount-banner {
+  background: linear-gradient(135deg, rgba(162, 50, 179, 0.2) 0%, rgba(79, 10, 92, 0.16) 100%);
+  border: 1px solid rgba(192, 132, 252, 0.35);
+  border-radius: 14px;
+  padding: 0.9rem 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+
+  .amount-figure {
+    font-size: 1.55rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    color: #ffffff;
+    line-height: 1.1;
+  }
+}
+
+html.site-theme-light .payment-amount-banner .amount-figure {
+  color: #6b21a8;
+}
+
+.utr-digit-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.16rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(244, 244, 248, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+
+  &.is-complete {
+    background: rgba(34, 197, 94, 0.18);
+    color: #86efac;
+    border-color: rgba(34, 197, 94, 0.42);
+  }
+}
+
+.payment-screenshot-box {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  padding: 0.85rem;
+
+  &.is-compact {
+    padding: 0.75rem;
+  }
+
+  .screenshot-format-badge {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 0.14rem 0.5rem;
+    border-radius: 999px;
+    background: rgba(162, 50, 179, 0.16);
+    color: #e9d5ff;
+    border: 1px solid rgba(192, 132, 252, 0.28);
+  }
+}
+
+html.site-theme-light .payment-screenshot-box .screenshot-format-badge {
+  background: rgba(147, 38, 168, 0.1);
+  color: #7e1d91;
+  border-color: rgba(147, 38, 168, 0.22);
+}
+
+.payment-screenshot-preview {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.65rem;
+  border-radius: 10px;
+  background: rgba(10, 8, 16, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+
+  .screenshot-thumb {
+    width: 68px;
+    height: 68px;
+    object-fit: cover;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    flex-shrink: 0;
+  }
+
+  .screenshot-meta {
+    flex: 1;
+    min-width: 0;
+  }
 }
 
 @keyframes register-spin {
