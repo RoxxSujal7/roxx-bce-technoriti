@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Container, Row, Col } from 'react-bootstrap';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
+import { isRegistrationOpen } from '../lib/supabaseClient';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import LeaderMorphCard from '../components/LeaderMorphCard';
 import { leadershipSections, noticeAttribution } from '../content/teams';
@@ -10,6 +12,8 @@ import './About.scss';
 const FEATURED_SECTION_IDS = new Set(['patron', 'co-patrons', 'convenors']);
 
 const About = () => {
+  const { session } = useAuth();
+  const registrationOpen = isRegistrationOpen();
   const [openMorphId, setOpenMorphId] = useState(null);
   const patronSections = (leadershipSections || []).filter((sec) =>
     FEATURED_SECTION_IDS.has(sec?.id),
@@ -63,8 +67,27 @@ const About = () => {
                 <Link to="/events" className="btn btn-purple px-4 py-2">
                   Explore 26 Arenas <span aria-hidden="true">➔</span>
                 </Link>
-                <Link to="/register" className="btn btn-outline-light px-4 py-2 d-inline-flex align-items-center" style={{ minHeight: '44px' }}>
-                  Register for Festival
+                <Link
+                  to={
+                    session
+                      ? registrationOpen
+                        ? '/register'
+                        : '/dashboard'
+                      : registrationOpen
+                        ? '/register'
+                        : '/signin'
+                  }
+                  className="btn btn-outline-light px-4 py-2 d-inline-flex align-items-center"
+                  style={{ minHeight: '44px' }}
+                >
+                  {session
+                    ? registrationOpen
+                      ? 'Participate Now'
+                      : 'Open Dashboard'
+                    : registrationOpen
+                      ? 'Register for Festival'
+                      : 'Participant Sign In'}
+>>>>>>> Stashed changes
                 </Link>
               </div>
             </div>

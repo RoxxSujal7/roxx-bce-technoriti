@@ -4,9 +4,13 @@ import { Link } from 'react-router-dom';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import CinematicList from '../components/CinematicList';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
+import { useAuth } from '../context/AuthContext';
+import { isRegistrationOpen } from '../lib/supabaseClient';
 import faqs from '../content/faq';
 
 const FaqPage = () => {
+  const { session } = useAuth();
+  const registrationOpen = isRegistrationOpen();
   const faqItems = useMemo(
     () =>
       faqs.map((faq, idx) => ({
@@ -36,7 +40,7 @@ const FaqPage = () => {
       />
 
       <ThemedGravityStars count={180}>
-        <Container className="py-5" style={{ maxWidth: '1000px' }}>
+        <Container className="py-4 py-md-5 px-3" style={{ maxWidth: '1000px' }}>
           <div className="mb-4 text-center">
             <span
               style={{
@@ -64,8 +68,26 @@ const FaqPage = () => {
               <Link to="/contact" className="btn btn-outline-light rounded-pill px-4">
                 Contact Helpline
               </Link>
-              <Link to="/register" className="btn btn-purple rounded-pill px-4" style={{ backgroundColor: 'var(--site-accent, #BE00D7)', color: '#fff', border: 'none' }}>
-                Register Now
+              <Link
+                to={
+                  session
+                    ? registrationOpen
+                      ? '/register'
+                      : '/dashboard'
+                    : registrationOpen
+                      ? '/register'
+                      : '/signin'
+                }
+                className="btn btn-purple rounded-pill px-4"
+                style={{ backgroundColor: 'var(--site-accent, #BE00D7)', color: '#fff', border: 'none' }}
+              >
+                {session
+                  ? registrationOpen
+                    ? 'Participate Now'
+                    : 'Open Dashboard'
+                  : registrationOpen
+                    ? 'Register Now'
+                    : 'Participant Sign In'}
               </Link>
             </div>
           </div>

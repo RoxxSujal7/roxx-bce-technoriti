@@ -694,8 +694,11 @@ const Register = () => {
                 </h2>
                 <p className="register-form-subtitle text-white-50 mb-0">
                   Enter your details and choose your events to generate your festival pass.{' '}
-                  <Link to="/dashboard" className="text-purple text-decoration-none fw-semibold">
-                    Joining an existing team?
+                  <Link
+                    to={session ? '/dashboard' : '/signin?redirect=/dashboard'}
+                    className="text-purple text-decoration-none fw-semibold"
+                  >
+                    {session ? 'Joining an existing team?' : 'Sign in to join an existing team'}
                   </Link>
                 </p>
               </div>
@@ -716,9 +719,16 @@ const Register = () => {
                       Sign in to save your registration and track payment status.
                     </span>
                   </div>
-                  <Link to="/signin?redirect=/register" className="btn btn-purple btn-sm rounded-pill px-3 py-2 flex-shrink-0">
-                    Sign In
-                  </Link>
+                  <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                    {isRegistrationOpen() && (
+                      <Link to="/signup?redirect=/register" className="btn btn-outline-light btn-sm rounded-pill px-3 py-2 flex-shrink-0">
+                        Create Account
+                      </Link>
+                    )}
+                    <Link to="/signin?redirect=/register" className="btn btn-purple btn-sm rounded-pill px-3 py-2 flex-shrink-0">
+                      Sign In
+                    </Link>
+                  </div>
                 </div>
               )}
 
@@ -1575,7 +1585,7 @@ const Register = () => {
                   <Button
                     variant="purple"
                     type="submit"
-                    disabled={submittingUtr || !isBankConfigured}
+                    disabled={submittingUtr || !isBankConfigured || !isRegistrationOpen()}
                     aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
                     className="flex-fill rounded-pill"
                   >

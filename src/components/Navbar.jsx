@@ -40,7 +40,7 @@ const NavigationBar = () => {
 
     useEffect(() => {
         const changeNavbarColor = () => {
-            const shouldBeSolid = window.scrollY >= 48;
+            const shouldBeSolid = window.scrollY >= 16;
             setColorchange((prev) => (prev === shouldBeSolid ? prev : shouldBeSolid));
         };
 
