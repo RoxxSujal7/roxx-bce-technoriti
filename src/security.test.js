@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
@@ -2050,7 +2050,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   });
 
-  test('Hero renders only active theme video, campus-stay-video stays compressed, 236653.mp4 & IntroOverlay restored to 8ece105', () => {
+  test('Hero renders only active theme video, campus-stay-video stays compressed, 236653.mp4 & IntroOverlay video overlay', () => {
     const { container } = render(
       <TitleJumbotron bigHeader="TEST" bigHeaderCaps="HERO" subtitle="Sub" />,
     );
@@ -2062,9 +2062,67 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(lightHeroBytes).toBe(4847845);
 
     const introSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'IntroOverlay.jsx'), 'utf8');
-    const match = introSrc.match(/const INTRO_DURATION_MS\s*=\s*(\d+)/);
-    expect(match).not.toBeNull();
-    expect(Number(match[1])).toBeGreaterThanOrEqual(3950);
+    const clipEndMatch = introSrc.match(/const CLIP_END_SECONDS\s*=\s*([0-9.]+)/);
+    const fallbackMatch = introSrc.match(/const FALLBACK_TIMEOUT_MS\s*=\s*(\d+)/);
+    const videoSrcMatch = introSrc.match(/const INTRO_VIDEO_SRC\s*=\s*([^\r\n;]+)/);
+    expect(clipEndMatch).not.toBeNull();
+    expect(Number(clipEndMatch[1])).toBeGreaterThanOrEqual(3.95);
+    expect(fallbackMatch).not.toBeNull();
+    expect(Number(fallbackMatch[1])).toBeGreaterThanOrEqual(3950);
+    expect(Number(fallbackMatch[1])).toBeLessThanOrEqual(10000);
+    expect(videoSrcMatch).not.toBeNull();
+    expect(videoSrcMatch[1]).toContain('/intro-video.mp4');
+
+    const introVideoPath = path.join(process.cwd(), 'public', 'intro-video.mp4');
+    expect(fs.existsSync(introVideoPath)).toBe(true);
+    expect(fs.statSync(introVideoPath).size).toBeLessThan(8 * 1024 * 1024);
+  });
+
+  test('IntroOverlay renders nothing when disabled and restores body overflow on Escape or fallback timer', () => {
+    const { IntroOverlay } = require('./components/IntroOverlay');
+    const { MotionProvider } = require('./context/MotionContext');
+
+    jest.useFakeTimers();
+    try {
+      const { unmount: uDisabled } = render(
+        <MotionProvider>
+          <IntroOverlay disabled />
+        </MotionProvider>,
+      );
+      expect(screen.queryByRole('button', { name: /Skip intro/i })).not.toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('');
+      uDisabled();
+
+      const { unmount: uEsc } = render(
+        <MotionProvider>
+          <IntroOverlay />
+        </MotionProvider>,
+      );
+      expect(document.body.style.overflow).toBe('hidden');
+      fireEvent.keyDown(window, { key: 'Escape' });
+      act(() => {
+        jest.advanceTimersByTime(700);
+      });
+      expect(document.body.style.overflow).toBe('');
+      expect(screen.queryByRole('button', { name: /Skip intro/i })).not.toBeInTheDocument();
+      uEsc();
+
+      const { unmount: uTimer } = render(
+        <MotionProvider>
+          <IntroOverlay />
+        </MotionProvider>,
+      );
+      expect(document.body.style.overflow).toBe('hidden');
+      act(() => {
+        jest.advanceTimersByTime(8600);
+      });
+      expect(document.body.style.overflow).toBe('');
+      expect(screen.queryByRole('button', { name: /Skip intro/i })).not.toBeInTheDocument();
+      uTimer();
+    } finally {
+      jest.useRealTimers();
+      document.body.style.overflow = '';
+    }
   });
 
   test('TitleJumbotron switches active video node and plays on repeated theme toggles while respecting reduced-motion & save-data', () => {
