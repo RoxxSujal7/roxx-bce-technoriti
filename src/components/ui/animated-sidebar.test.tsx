@@ -729,4 +729,71 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       expect(panel.className).toContain('w-[calc(100%-1rem)]');
     }
   });
+
+  test('(f) saving profile keeps role="status" confirmation visible after panel closes and closeProfilePanel clears stale errors', async () => {
+    const completeProfile = {
+      id: 'u-1',
+      role: 'participant',
+      email: 'u1@bce.ac.in',
+      full_name: 'Sujal Kumar',
+      roll_number: '24103',
+      phone: '9876543210',
+      college: 'BCE Bhagalpur',
+      branch: 'CSE',
+      is_active: true,
+      has_paid_first_pass: false,
+    };
+    setupDashboard({
+      profileOverrides: { phone: '' },
+      refreshResult: completeProfile,
+      updateRow: completeProfile,
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const phoneInput = await screen.findByLabelText(/Phone/i);
+    fireEvent.change(phoneInput, { target: { value: '9876543210' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Account Profile|Update Profile/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /^Overview/i })).toHaveAttribute('aria-current', 'page');
+    });
+    expect(screen.getByRole('status')).toHaveTextContent(/Profile saved\./i);
+
+    // Trigger validation error, close panel via Account Details, reopen, and ensure stale error is gone
+    fireEvent.click(screen.getByRole('button', { name: /Account Details/i }));
+    fireEvent.change(screen.getByLabelText(/Phone/i), { target: { value: '12345' } });
+    fireEvent.click(screen.getByRole('button', { name: /Update Profile/i }));
+    expect(await screen.findByText(/Phone number must be exactly 10 digits\./i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Account Details/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Account Details/i }));
+    expect(screen.queryByText(/Phone number must be exactly 10 digits\./i)).not.toBeInTheDocument();
+  });
+
+  test('(g) collapsed inset sidebar omits px-3 and centers icon without clipping', () => {
+    mockViewport(false, true);
+    render(
+      <AnimatedSidebarProvider defaultOpen={false}>
+        <AnimatedSidebar variant="inset" collapsible="icon" ariaLabel="Collapsed nav">
+          <AnimatedSidebarContent className="px-2">
+            <AnimatedSidebarMenu>
+              <AnimatedSidebarMenuItem>
+                <AnimatedSidebarMenuButton icon={<span>I</span>}>Overview</AnimatedSidebarMenuButton>
+              </AnimatedSidebarMenuItem>
+            </AnimatedSidebarMenu>
+          </AnimatedSidebarContent>
+        </AnimatedSidebar>
+      </AnimatedSidebarProvider>,
+    );
+
+    const btn = screen.getByRole('button', { name: 'Overview' });
+    expect(btn.className).not.toContain('px-3');
+    expect(btn.className).toContain('justify-center');
+    expect(btn.className).toContain('px-0');
+  });
 });

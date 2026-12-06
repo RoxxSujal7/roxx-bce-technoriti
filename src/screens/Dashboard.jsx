@@ -531,7 +531,8 @@ const Dashboard = () => {
         return;
       }
       if (updated) {
-        setProfileMsg('Profile saved.');
+        setProfileMsg('');
+        setDashboardNotice('Profile saved.');
         setShowProfile(false);
         setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
       } else {
@@ -917,6 +918,8 @@ const Dashboard = () => {
     setPendingJoinCode('');
     setPendingRegisterRedirect(false);
     setProfileMissingKeys([]);
+    setProfileMsg('');
+    setProfileError('');
     setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
   }, []);
 

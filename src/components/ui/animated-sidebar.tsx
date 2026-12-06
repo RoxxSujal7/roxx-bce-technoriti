@@ -1202,7 +1202,8 @@ export function AnimatedSidebarMenuButton({
   );
 
   const interactiveClassName = cn(
-    "animated-sidebar-btn relative flex min-h-[44px] w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-xl px-3 text-left text-sm font-medium",
+    "animated-sidebar-btn relative flex min-h-[44px] w-full min-w-0 items-center overflow-hidden rounded-xl text-left text-sm font-medium",
+    panel.collapsed ? "justify-center gap-0 px-0" : "gap-2.5 px-3",
     disabled && "cursor-not-allowed opacity-40",
     className,
   );
