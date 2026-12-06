@@ -189,6 +189,56 @@ describe('ReadingMorphCard component interactions', () => {
       'aria-current',
       'true',
     );
+    fireEvent.click(screen.getByRole('button', { name: /Previous scene/i }));
+    expect(screen.getByRole('button', { name: /Show scene 1 of 2/i })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Next scene/i }));
+    expect(screen.getByRole('button', { name: /Show scene 2 of 2/i })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    fireEvent.keyDown(card, { key: 'ArrowLeft' });
+    expect(screen.getByRole('button', { name: /Show scene 1 of 2/i })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+  });
+
+  test('supports controlled open/onOpenChange, outside pointerdown close, fontHref allowlist, and empty scenes initials fallback', () => {
+    const onOpenChange = jest.fn();
+    render(
+      <div data-testid="card-host">
+        <button type="button">Outside</button>
+        <ReadingMorphCard
+          title="Dr. Sample Leader"
+          author="Role"
+          synopsis="Msg"
+          scenes={[]}
+          open={true}
+          onOpenChange={onOpenChange}
+          fontHref="http://insecure.example.com/font.css"
+          resumeLabel="Read Message"
+        />
+      </div>,
+    );
+
+    const card = screen.getByRole('group', { name: /Dr\. Sample Leader/i });
+    expect(card).toHaveAttribute('data-open', 'true');
+    expect(screen.getByText('SL')).toBeInTheDocument();
+    expect(screen.getByTestId('card-host')).not.toContainHTML(
+      '<link rel="stylesheet" href="http://insecure.example.com/font.css" />',
+    );
+
+    // Touch tap on controlled open card requests close
+    fireEvent.pointerDown(card, { pointerType: 'touch', clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(card, { pointerType: 'touch', clientX: 50, clientY: 50 });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+
+    // Outside pointerdown requests close
+    fireEvent.pointerDown(screen.getByRole('button', { name: 'Outside' }), { pointerType: 'touch' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
   test('respects prefers-reduced-motion: reduce without crashing', () => {

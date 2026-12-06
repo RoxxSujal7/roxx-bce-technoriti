@@ -18,10 +18,20 @@ jest.mock('./Title_Jumbotron', () => () => <div data-testid="jumbotron" />);
 describe('LeaderMorphCard & Team/About integration', () => {
   const origMatchMedia = window.matchMedia;
   const origRO = window.ResizeObserver;
+  const origPE = window.PointerEvent;
   let errorSpy;
   let warnSpy;
 
   beforeEach(() => {
+    if (!window.PointerEvent) {
+      class TestPointerEvent extends MouseEvent {
+        constructor(type, params = {}) {
+          super(type, params);
+          this.pointerType = params.pointerType || 'mouse';
+        }
+      }
+      window.PointerEvent = TestPointerEvent;
+    }
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
     warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     window.matchMedia = jest.fn().mockImplementation((query) => ({
@@ -48,6 +58,7 @@ describe('LeaderMorphCard & Team/About integration', () => {
       value: origMatchMedia,
     });
     window.ResizeObserver = origRO;
+    window.PointerEvent = origPE;
   });
 
   test('Team renders every member from teams.jsx and keeps committee grids intact', () => {
@@ -80,9 +91,18 @@ describe('LeaderMorphCard & Team/About integration', () => {
       .forEach((sec) => {
         expect(screen.getByText(sec.title)).toBeInTheDocument();
       });
+
+    // Only one morph card stays open at a time on Team
+    const patronCard = screen.getByRole('group', { name: /Dr\. Bimlesh Kumar/i });
+    const coPatronCard = screen.getByRole('group', { name: /Prof\. Shashank Shekhar/i });
+    fireEvent.pointerEnter(patronCard, { pointerType: 'mouse' });
+    expect(patronCard).toHaveAttribute('data-open', 'true');
+    fireEvent.pointerEnter(coPatronCard, { pointerType: 'mouse' });
+    expect(coPatronCard).toHaveAttribute('data-open', 'true');
+    expect(patronCard).toHaveAttribute('data-open', 'false');
   });
 
-  test('About renders the same leadership people from teams.jsx', () => {
+  test('About renders the same leadership people from teams.jsx and enforces single open card', () => {
     render(
       <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <About />
@@ -97,6 +117,14 @@ describe('LeaderMorphCard & Team/About integration', () => {
         expect(screen.getByRole('group', { name: new RegExp(m.name, 'i') })).toBeInTheDocument();
       });
     });
+
+    const patronCard = screen.getByRole('group', { name: /Dr\. Bimlesh Kumar/i });
+    const convenorCard = screen.getByRole('group', { name: /Dr\. Abhinav Kumar/i });
+    fireEvent.pointerEnter(patronCard, { pointerType: 'mouse' });
+    expect(patronCard).toHaveAttribute('data-open', 'true');
+    fireEvent.pointerEnter(convenorCard, { pointerType: 'mouse' });
+    expect(convenorCard).toHaveAttribute('data-open', 'true');
+    expect(patronCard).toHaveAttribute('data-open', 'false');
   });
 
   test('hides Read Message button for members without caption and opens accessible dialog with focus trap for members with caption', async () => {
@@ -136,20 +164,31 @@ describe('LeaderMorphCard & Team/About integration', () => {
     expect(dialog).toHaveTextContent(patron.caption);
     expect(rootEl.inert).toBe(true);
     expect(rootEl).toHaveAttribute('aria-hidden', 'true');
+    expect(document.body.style.overflow).toBe('hidden');
     const closeBtn = screen.getByRole('button', { name: /Close message/i });
     await waitFor(() => expect(closeBtn).toHaveFocus());
 
-    // Shift+Tab from dialog panel stays trapped on closeBtn
+    // Tab and Shift+Tab stay trapped inside dialog
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(closeBtn).toHaveFocus();
     act(() => {
       dialog.focus();
     });
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
     expect(closeBtn).toHaveFocus();
 
-    fireEvent.keyDown(dialog, { key: 'Escape' });
+    // Clicking close button closes dialog and restores body overflow + focus
+    fireEvent.click(closeBtn);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).toBe('');
     expect(rootEl.inert).toBe(false);
     expect(rootEl).not.toHaveAttribute('aria-hidden');
     expect(readBtn).toHaveFocus();
+
+    // Re-open and close via Escape
+    fireEvent.click(readBtn);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
