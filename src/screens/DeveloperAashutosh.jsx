@@ -4,7 +4,6 @@ import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
   CheckCircle2,
-  Cpu,
   Database,
   LayoutDashboard,
   Lock,
@@ -28,26 +27,28 @@ import {
 import { prefetchRoute } from "../lib/routePrefetch";
 import "./DeveloperAashutosh.scss";
 
+const REVEAL_EASE = [0.22, 1, 0.36, 1];
+
 const ARCHITECTURE_SNAPSHOT = [
   {
     icon: Database,
-    label: "Database Core",
-    value: "Supabase PostgreSQL + Transactional RPCs",
+    label: "Database",
+    value: "PostgreSQL + RLS & RPCs",
   },
   {
     icon: Server,
-    label: "API Runtime",
-    value: "Deno Edge Functions & Server Pricing Authority",
+    label: "Edge APIs",
+    value: "Deno Functions & Zero-Trust Pricing",
   },
   {
     icon: Lock,
-    label: "Security Model",
-    value: "Row-Level Security (RLS) + AAL2 TOTP MFA",
+    label: "Security",
+    value: "RBAC + AAL2 TOTP MFA",
   },
   {
     icon: LayoutDashboard,
-    label: "Application UI",
-    value: "Registration Wizard, Delegate & Admin Consoles",
+    label: "Portal UI",
+    value: "Registration, Dashboard & Admin",
   },
 ];
 
@@ -61,7 +62,7 @@ const STACK_GROUPS = [
       "Supabase Edge Functions (Deno)",
       "Role-Based Access Control (RBAC)",
       "TOTP MFA (AAL2 Enforcement)",
-      "Unique Per-Event Index Engine",
+      "Per-Event Unique Index Engine",
       "Audit Trail & UTR Validation",
     ],
   },
@@ -73,9 +74,9 @@ const STACK_GROUPS = [
       "React Router & Route Prefetch",
       "Multi-Step Forms & Deep Linking",
       "Dashboard & Team Invite Flows",
-      "Admin CMS & Recharts Analytics",
+      "Admin CMS & Analytics Charts",
       "Dark / Light Design Tokens",
-      "Jest Security Regression Tests",
+      "Jest Security Regression Suite",
     ],
   },
 ];
@@ -94,39 +95,68 @@ const DeveloperAashutosh = () => {
     <div className="dev-aashutosh-page">
       <DeveloperSwitcher activeSlug="aashutosh" />
 
-      <ThemedGravityStars count={120} className="dev-aashutosh-stars">
+      <ThemedGravityStars count={100} className="dev-aashutosh-stars">
         <Container className="dev-aashutosh-container">
-          {/* Executive Engineering Hero */}
+          {/* Executive Hero Section */}
           <section className="dev2-hero" aria-label="Developer 2 Overview">
-            <motion.div
-              className="dev2-hero-copy"
-              initial={{ opacity: 0, y: 18 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-            >
-              <div className="dev2-eyebrow">
-                <Terminal size={14} aria-hidden="true" />
-                <span>
-                  {developer?.slotLabel?.toUpperCase()} {'//'} BACKEND ARCHITECT &amp; UI SYSTEMS
-                </span>
+            <div className="dev2-hero-copy">
+              <motion.div
+                className="dev2-eyebrow"
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.4, ease: REVEAL_EASE }}
+              >
+                <Terminal size={13} aria-hidden="true" />
+                <span>DEVELOPER 2 // BACKEND ARCHITECT &amp; UI SYSTEMS</span>
+              </motion.div>
+
+              <div className="dev2-name-mask">
+                <motion.h1
+                  className="dev2-name"
+                  initial={{ opacity: 0, y: "100%" }}
+                  animate={{ opacity: 1, y: "0%" }}
+                  transition={{ duration: 0.52, delay: 0.08, ease: REVEAL_EASE }}
+                >
+                  {developer?.name}
+                  <span className="dot_color">.</span>
+                </motion.h1>
               </div>
 
-              <h1 className="dev2-name">
-                {developer?.name}
-                <span className="dot_color">.</span>
-              </h1>
+              <motion.div
+                className="dev2-role-stack"
+                initial={{ opacity: 0, x: 14 }}
+                animate={{ opacity: 1, x: 0 }}
+                transition={{ duration: 0.42, delay: 0.16, ease: REVEAL_EASE }}
+              >
+                <div className="dev2-bracket-role">{developer?.bracketRole}</div>
+                <div className="dev2-dept-text">
+                  Mathematics &amp; Computing (M&amp;C) • {developer?.institution}
+                </div>
+              </motion.div>
 
-              <div className="dev2-role-line">
-                <span className="dev2-bracket-role">{developer?.bracketRole}</span>
-                <span className="dev2-dept-separator" aria-hidden="true">•</span>
-                <span className="dev2-dept-text">
-                  {developer?.institution} ({developer?.department?.split(' • ')[0]})
-                </span>
-              </div>
+              <motion.div
+                className="dev2-hero-rule"
+                initial={{ scaleX: 0, opacity: 0 }}
+                animate={{ scaleX: 1, opacity: 1 }}
+                transition={{ duration: 0.45, delay: 0.2, ease: REVEAL_EASE }}
+                aria-hidden="true"
+              />
 
-              <p className="dev2-bio">{developer?.summary}</p>
+              <motion.p
+                className="dev2-bio"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.44, delay: 0.24, ease: REVEAL_EASE }}
+              >
+                {developer?.summary}
+              </motion.p>
 
-              <div className="dev2-actions">
+              <motion.div
+                className="dev2-actions"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.44, delay: 0.3, ease: REVEAL_EASE }}
+              >
                 <ButtonWithIcon onClick={scrollToModules}>
                   Explore Architecture
                 </ButtonWithIcon>
@@ -134,87 +164,80 @@ const DeveloperAashutosh = () => {
                   to="/developers/sujal"
                   onMouseEnter={() => prefetchRoute("/developers/sujal")}
                   onFocus={() => prefetchRoute("/developers/sujal")}
-                  className="dev2-btn dev2-btn--secondary"
+                  className="dev2-pill-link"
                 >
                   <span>Developer 1: Sujal Kumar</span>
-                  <ArrowUpRight size={16} aria-hidden="true" />
+                  <ArrowUpRight size={15} aria-hidden="true" />
                 </Link>
-                <Link
-                  to="/contact"
-                  onMouseEnter={() => prefetchRoute("/contact")}
-                  onFocus={() => prefetchRoute("/contact")}
-                  className="dev2-btn dev2-btn--ghost"
-                >
-                  <span>Helpdesk</span>
-                </Link>
-              </div>
-            </motion.div>
+              </motion.div>
+            </div>
 
             <motion.aside
-              className="dev2-snapshot-card"
-              aria-label="Profile and Technical Snapshot"
-              initial={{ opacity: 0, y: 22, scale: 0.985 }}
+              className="dev2-profile-panel"
+              aria-label="Portrait and System Architecture Snapshot"
+              initial={{ opacity: 0, y: 20, scale: 0.985 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               whileHover={{ y: -4 }}
-              transition={{ duration: 0.52, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+              transition={{ duration: 0.5, delay: 0.12, ease: REVEAL_EASE }}
             >
-              <div className="dev2-portrait-row">
-                <div className="dev2-portrait-frame">
-                  {developer?.photo && !photoFailed ? (
-                    <button
-                      type="button"
-                      className="dev2-portrait-btn"
-                      onClick={() => setLightboxOpen(true)}
-                      aria-label={`View full-screen photo of ${developer.name}`}
-                      title="Click to view full-screen photo"
-                    >
-                      <img
-                        src={developer.photo}
-                        alt={developer.photoAlt || developer.name}
-                        className="dev2-portrait-img"
-                        style={{ objectPosition: developer.photoPosition || "42% 32%" }}
-                        onError={() => setPhotoFailed(true)}
-                      />
-                      <span className="dev2-portrait-zoom" aria-hidden="true">
-                        <Maximize2 size={12} />
-                      </span>
-                    </button>
-                  ) : (
-                    <div className="dev2-portrait-placeholder" aria-label={`${developer?.name} portrait placeholder`}>
-                      <span>{developer?.initials || "AK"}</span>
-                      <UserRound size={15} aria-hidden="true" />
-                    </div>
-                  )}
-                </div>
-                <div className="dev2-portrait-meta">
-                  <div className="dev2-portrait-name">{developer?.name}</div>
-                  <div className="dev2-portrait-sub">{developer?.department}</div>
-                </div>
-              </div>
+              <motion.div
+                className="dev2-portrait-wrap"
+                initial={{ opacity: 0, x: 24, scale: 0.94 }}
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                transition={{ duration: 0.52, delay: 0.18, ease: REVEAL_EASE }}
+              >
+                {developer?.photo && !photoFailed ? (
+                  <button
+                    type="button"
+                    className="dev2-portrait-btn"
+                    onClick={() => setLightboxOpen(true)}
+                    aria-label={`View full-screen photo of ${developer.name}`}
+                    title="Click to view full-screen photo"
+                  >
+                    <img
+                      src={developer.photo}
+                      alt={developer.photoAlt || developer.name}
+                      className="dev2-portrait-img"
+                      style={{ objectPosition: developer.photoPosition || "42% 32%" }}
+                      onError={() => setPhotoFailed(true)}
+                    />
+                    <span className="dev2-portrait-zoom" aria-hidden="true">
+                      <Maximize2 size={14} />
+                    </span>
+                  </button>
+                ) : (
+                  <div
+                    className="dev2-portrait-placeholder"
+                    aria-label={`${developer?.name} portrait placeholder`}
+                  >
+                    <span>{developer?.initials || "AK"}</span>
+                    <UserRound size={22} aria-hidden="true" />
+                  </div>
+                )}
+              </motion.div>
 
-              <div className="dev2-snapshot-header">
-                <span className="dev2-snapshot-badge">
-                  <Cpu size={13} aria-hidden="true" />
-                  <span>TECHNORITI &apos;27 CORE</span>
-                </span>
-                <span className="dev2-snapshot-status">ACTIVE PRODUCTION STACK</span>
-              </div>
+              <div className="dev2-spec-column">
+                <div className="dev2-spec-header">
+                  <span className="dev2-spec-tag">PRODUCTION STACK</span>
+                  <span className="dev2-spec-dot" aria-hidden="true" />
+                </div>
 
-              <div className="dev2-snapshot-list">
-                {ARCHITECTURE_SNAPSHOT.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <div key={item.label} className="dev2-snapshot-row">
-                      <div className="dev2-snapshot-icon" aria-hidden="true">
-                        <Icon size={17} />
+                <div className="dev2-spec-list">
+                  {ARCHITECTURE_SNAPSHOT.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <div key={item.label} className="dev2-spec-row">
+                        <div className="dev2-spec-icon" aria-hidden="true">
+                          <Icon size={15} />
+                        </div>
+                        <div className="dev2-spec-copy">
+                          <div className="dev2-spec-label">{item.label}</div>
+                          <div className="dev2-spec-value">{item.value}</div>
+                        </div>
                       </div>
-                      <div>
-                        <div className="dev2-snapshot-label">{item.label}</div>
-                        <div className="dev2-snapshot-value">{item.value}</div>
-                      </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             </motion.aside>
           </section>
@@ -231,10 +254,10 @@ const DeveloperAashutosh = () => {
             <div className="dev2-pillars-grid">
               <motion.article
                 className="dev2-pillar-card"
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -4 }}
-                transition={{ duration: 0.48, delay: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.46, delay: 0.14, ease: REVEAL_EASE }}
               >
                 <div className="dev2-pillar-top">
                   <div className="dev2-pillar-icon" aria-hidden="true">
@@ -257,13 +280,13 @@ const DeveloperAashutosh = () => {
 
               <motion.article
                 className="dev2-pillar-card"
-                initial={{ opacity: 0, y: 20 }}
+                initial={{ opacity: 0, y: 18 }}
                 animate={{ opacity: 1, y: 0 }}
                 whileHover={{ y: -4 }}
-                transition={{ duration: 0.48, delay: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                transition={{ duration: 0.46, delay: 0.22, ease: REVEAL_EASE }}
               >
                 <div className="dev2-pillar-top">
-                  <div className="dev2-pillar-icon dev2-pillar-icon--violet" aria-hidden="true">
+                  <div className="dev2-pillar-icon" aria-hidden="true">
                     <Workflow size={20} />
                   </div>
                   <div>
@@ -301,10 +324,10 @@ const DeveloperAashutosh = () => {
                 <motion.article
                   key={mod.id}
                   className="dev2-module-card"
-                  initial={{ opacity: 0, y: 20 }}
+                  initial={{ opacity: 0, y: 18 }}
                   animate={{ opacity: 1, y: 0 }}
                   whileHover={{ y: -4 }}
-                  transition={{ duration: 0.46, delay: 0.1 + idx * 0.08, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.44, delay: 0.08 + idx * 0.07, ease: REVEAL_EASE }}
                 >
                   <div className="dev2-module-meta">{mod.category}</div>
                   <h3 className="dev2-module-title">{mod.title}</h3>
@@ -342,10 +365,10 @@ const DeveloperAashutosh = () => {
                 <motion.div
                   key={group.title}
                   className="dev2-stack-card"
-                  initial={{ opacity: 0, y: 18 }}
+                  initial={{ opacity: 0, y: 16 }}
                   animate={{ opacity: 1, y: 0 }}
                   whileHover={{ y: -3 }}
-                  transition={{ duration: 0.44, delay: 0.1 + idx * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                  transition={{ duration: 0.42, delay: 0.08 + idx * 0.09, ease: REVEAL_EASE }}
                 >
                   <h3 className="dev2-stack-card-title">{group.title}</h3>
                   <div className="dev2-stack-pills">

@@ -103,6 +103,16 @@ const Footer = () => {
                 </button>
                 {devMenuOpen && (
                   <ul id="footer-developers-menu" className="footer-dev-submenu">
+                    <li>
+                      <Link
+                        to="/developers"
+                        {...prefetchProps("/developers")}
+                        onClick={() => handleFooterNavClick("/developers")}
+                        className="footer-dev-all-link"
+                      >
+                        Developers Hub →
+                      </Link>
+                    </li>
                     {DEVELOPERS_LIST.map((dev) => (
                       <li key={dev.id}>
                         <Link
@@ -119,16 +129,6 @@ const Footer = () => {
                         </Link>
                       </li>
                     ))}
-                    <li>
-                      <Link
-                        to="/developers"
-                        {...prefetchProps("/developers")}
-                        onClick={() => handleFooterNavClick("/developers")}
-                        className="footer-dev-all-link"
-                      >
-                        Developer Hub →
-                      </Link>
-                    </li>
                   </ul>
                 )}
               </li>
