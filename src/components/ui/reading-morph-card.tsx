@@ -565,6 +565,9 @@ export default function ReadingMorphCard({
           }
           return;
         }
+        if (e.key === "Enter" || e.key === " ") {
+          lastPointerTypeRef.current = "";
+        }
         if (!isOpen || !hasMultipleScenes) return;
         if (e.key === "ArrowRight") {
           e.preventDefault();
@@ -587,10 +590,12 @@ export default function ReadingMorphCard({
             wasSwipeRef.current = false;
             return;
           }
-          if (lastPointerTypeRef.current === "mouse" && e.detail > 0) return;
+          const pointerType = lastPointerTypeRef.current;
           lastPointerTypeRef.current = "";
+          if (pointerType === "mouse" && e.detail > 0) return;
           const next = !isOpen;
-          setFocusOpen(next);
+          const isKeyboard = e.detail === 0 && pointerType === "";
+          setFocusOpen(isKeyboard ? next : false);
           if (isControlled) {
             setOpenState(next);
           } else {
