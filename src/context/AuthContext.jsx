@@ -100,6 +100,7 @@ export function AuthProvider({ children }) {
           : Promise.resolve({ data: null, error: null }),
       ]);
       if (aalRes?.error || factorsRes?.error) {
+        console.error('[AuthContext] MFA lookup failed:', aalRes?.error?.message || factorsRes?.error?.message || 'unknown error');
         return { currentLevel: null, nextLevel: null, factors: [], mfaError: true };
       }
       const nextAal = {
@@ -108,7 +109,8 @@ export function AuthProvider({ children }) {
       };
       const verifiedTotp = (factorsRes?.data?.totp || []).filter((f) => f.status === 'verified');
       return { ...nextAal, factors: verifiedTotp, mfaError: false };
-    } catch {
+    } catch (err) {
+      console.error('[AuthContext] MFA lookup threw:', err?.message || err);
       return { currentLevel: null, nextLevel: null, factors: [], mfaError: true };
     }
   }, []);
@@ -142,10 +144,14 @@ export function AuthProvider({ children }) {
       }
 
       if (error || !data) {
+        if (error) {
+          console.error('[AuthContext] Profile lookup failed:', error.message || error.code || 'unknown error');
+        }
         return { stale: false, profile: null, profileLoadError: true };
       }
       return { stale: false, profile: data, profileLoadError: false };
-    } catch {
+    } catch (err) {
+      console.error('[AuthContext] Profile lookup threw:', err?.message || err);
       if (!mountedRef.current || profileReqRef.current !== reqId) {
         return { stale: true, profile: null, profileLoadError: false };
       }
@@ -199,7 +205,7 @@ export function AuthProvider({ children }) {
       };
     }
 
-    const { hadOAuthCode, urlError, urlErrorCode, errOrigin, isRecoveryLink } = urlCallbackRef.current;
+    const { urlError, urlErrorCode, errOrigin, isRecoveryLink } = urlCallbackRef.current;
 
     if (urlError) {
       const errText = `${urlErrorCode || ''} ${urlError}`.toLowerCase();
@@ -293,7 +299,8 @@ export function AuthProvider({ children }) {
           setMfaFactors([]);
           shouldResolveLoading = true;
         }
-      } catch {
+      } catch (err) {
+        console.error('[AuthContext] Auth state change error:', err?.message || err);
         if (!active || !mountedRef.current || authEventSeqRef.current !== eventSeq) return;
         setProfile(null);
         setProfileLoadError(true);
@@ -319,13 +326,16 @@ export function AuthProvider({ children }) {
         navigateRef.current(recoveryTarget, { replace: true });
       }
 
-      if (event === 'SIGNED_IN' && hadOAuthCode && !isRecoveryLink) {
+      const pendingOAuthCode = Boolean(urlCallbackRef.current?.hadOAuthCode);
+      if ((event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && nextSession)) && pendingOAuthCode && !isRecoveryLink) {
         urlCallbackRef.current.hadOAuthCode = false;
         let storedTarget = null;
         let storedOrigin = null;
         try {
           storedTarget = sessionStorage.getItem(POST_AUTH_REDIRECT_KEY);
           storedOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
+          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
         } catch (_) {}
 
         if (mfaState.mfaError || (mfaState.nextLevel === 'aal2' && mfaState.currentLevel !== 'aal2')) {
@@ -333,10 +343,6 @@ export function AuthProvider({ children }) {
           navigateRef.current(isAdminOrigin ? '/admin-login' : '/signin', { replace: true });
           return;
         }
-        try {
-          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
-          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-        } catch (_) {}
         if (storedTarget) {
           navigateRef.current(sanitizeInternalRedirect(storedTarget), { replace: true });
         }
@@ -374,6 +380,7 @@ export function AuthProvider({ children }) {
         const activeSession = data?.session ?? null;
         const pendingPkce = Boolean(urlCallbackRef.current?.hadOAuthCode);
         if (!activeSession && (pendingPkce || error)) {
+          if (error) console.error('[AuthContext] getSession error:', error.message || error);
           handleFailedPkceOrSessionError(pendingPkce);
         }
         if (listenerStarted || initialResolved) return;
@@ -404,7 +411,8 @@ export function AuthProvider({ children }) {
           setLoading(false);
         }
       })
-      .catch(() => {
+      .catch((err) => {
+        console.error('[AuthContext] getSession rejected:', err?.message || err);
         if (!active || !mountedRef.current) return;
         handleFailedPkceOrSessionError(Boolean(urlCallbackRef.current?.hadOAuthCode));
         if (!initialResolved) {
@@ -448,13 +456,19 @@ export function AuthProvider({ children }) {
         const res = await supabase.auth.signOut();
         if (res?.error) {
           signOutErr = res.error;
-          await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          const localRes = await supabase.auth.signOut({ scope: 'local' }).catch((e) => ({ error: e }));
+          if (localRes?.error) {
+            console.error('[AuthContext] Local signOut fallback failed:', localRes.error?.message || localRes.error);
+          }
         }
       }
     } catch (err) {
       signOutErr = err;
       if (supabase?.auth?.signOut) {
-        await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+        const localRes = await supabase.auth.signOut({ scope: 'local' }).catch((e) => ({ error: e }));
+        if (localRes?.error) {
+          console.error('[AuthContext] Local signOut fallback failed:', localRes.error?.message || localRes.error);
+        }
       }
     } finally {
       if (mountedRef.current) {

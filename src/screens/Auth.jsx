@@ -9,17 +9,17 @@ const DemoOne = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { isLight, toggleTheme } = useTheme();
-  const { session, isPasswordRecovery, needsMfaChallenge, loading } = useAuth();
+  const { session, isPasswordRecovery, needsMfaChallenge, mfaLoadError, loading } = useAuth();
   const isSignInRoute = location.pathname !== "/signup";
 
   const params = new URLSearchParams(location.search);
   const safeRedirect = sanitizeInternalRedirect(params.get("redirect") || "/dashboard");
 
   useEffect(() => {
-    if (!loading && session && !isPasswordRecovery && !needsMfaChallenge) {
+    if (!loading && session && !isPasswordRecovery && !needsMfaChallenge && !mfaLoadError) {
       navigate(safeRedirect, { replace: true });
     }
-  }, [loading, session, isPasswordRecovery, needsMfaChallenge, navigate, safeRedirect]);
+  }, [loading, session, isPasswordRecovery, needsMfaChallenge, mfaLoadError, navigate, safeRedirect]);
 
   const handleToggleMode = () => {
     const targetPath = isSignInRoute ? "/signup" : "/signin";

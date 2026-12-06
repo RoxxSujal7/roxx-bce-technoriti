@@ -44,11 +44,20 @@ export async function callEdgeFunction(
 
   const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
   if (sessionErr || !sessionData?.session?.access_token) {
-    markSessionExpiredNotice();
-    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    if (sessionErr) {
+      console.error('[supabaseClient] getSession error before edge call:', sessionErr.message || sessionErr);
+    }
+    if (sessionData?.session || sessionErr) {
+      markSessionExpiredNotice();
+    }
+    const localRes = await supabase.auth.signOut({ scope: 'local' }).catch((e) => ({ error: e }));
+    if (localRes?.error) {
+      console.error('[supabaseClient] Local signOut failed:', localRes.error?.message || localRes.error);
+    }
     const authErr = new Error('Your session has expired. Please sign in again.');
     authErr.code = 'UNAUTHORIZED';
     authErr.status = 401;
+    if (sessionErr) authErr.cause = sessionErr;
     throw authErr;
   }
 
@@ -93,7 +102,10 @@ export async function callEdgeFunction(
   if (response.status === 401) {
     // Clear stale client session cleanly on expired/revoked token
     markSessionExpiredNotice();
-    await supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+    const localRes = await supabase.auth.signOut({ scope: 'local' }).catch((e) => ({ error: e }));
+    if (localRes?.error) {
+      console.error('[supabaseClient] Local signOut on 401 failed:', localRes.error?.message || localRes.error);
+    }
   }
 
   if (isCsv && response.ok) {
