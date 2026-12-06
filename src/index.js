@@ -19,7 +19,9 @@ import { getRouteLoader, scheduleIdleRoutePrefetch } from './lib/routePrefetch';
 const Events = lazy(getRouteLoader('/events'));
 const EventTimeline = lazy(getRouteLoader('/events/timeline'));
 const Team = lazy(getRouteLoader('/team'));
-const Developers = lazy(getRouteLoader('/developers'));
+const DevelopersHub = lazy(getRouteLoader('/developers'));
+const DeveloperSujal = lazy(getRouteLoader('/developers/sujal'));
+const DeveloperAashutosh = lazy(getRouteLoader('/developers/aashutosh'));
 const Auth = lazy(getRouteLoader('/signin'));
 const About = lazy(getRouteLoader('/about'));
 const Accommodation = lazy(getRouteLoader('/accommodation'));
@@ -80,7 +82,7 @@ function AppLayout() {
     !loading &&
     Boolean(session && profile?.is_active && ADMIN_STAFF_ROLES.has(profile?.role));
   const [disableIntro] = React.useState(
-    () => isAuthPage || location.pathname === '/admin' || location.pathname === '/developers'
+    () => isAuthPage || location.pathname === '/admin' || location.pathname.startsWith('/developers')
   );
 
   return (
@@ -111,7 +113,10 @@ function AppLayout() {
                 <Route path="/accommodation" element={<Accommodation />} />
                 <Route path="/sponsors" element={<Sponsors />} />
                 <Route path="/team" element={<Team />} />
-                <Route path="/developers" element={<Developers />} />
+                <Route path="/developers" element={<DevelopersHub />} />
+                <Route path="/developers/sujal" element={<DeveloperSujal />} />
+                <Route path="/developers/aashutosh" element={<DeveloperAashutosh />} />
+                <Route path="/developers/*" element={<DevelopersHub />} />
                 <Route path="/faq" element={<FaqPage />} />
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/policies" element={<Legal />} />

@@ -347,7 +347,7 @@ const Dashboard = () => {
     setProfileError(message);
     setProfileMissingKeys(missingList.map((f) => f.key));
     if (joinCode) {
-      setJoinError(`Complete your profile details above to join team ${code}.`);
+      setJoinError(`Complete your profile details above to join team ${joinCode}.`);
     }
     window.setTimeout(() => {
       profileCardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });

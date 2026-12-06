@@ -1,0 +1,293 @@
+import React from "react";
+import { Link } from "react-router-dom";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  CheckCircle2,
+  Cpu,
+  Database,
+  LayoutDashboard,
+  Lock,
+  Server,
+  ShieldCheck,
+  Terminal,
+  Workflow,
+} from "lucide-react";
+import { Container } from "react-bootstrap";
+import DeveloperSwitcher from "../components/DeveloperSwitcher";
+import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
+import {
+  AASHUTOSH_ARCHITECT_MODULES,
+  AASHUTOSH_PILLARS,
+  getDeveloperBySlug,
+} from "../content/developers";
+import { prefetchRoute } from "../lib/routePrefetch";
+import "./DeveloperAashutosh.scss";
+
+const ARCHITECTURE_SNAPSHOT = [
+  {
+    icon: Database,
+    label: "Database Core",
+    value: "Supabase PostgreSQL + Transactional RPCs",
+  },
+  {
+    icon: Server,
+    label: "API Runtime",
+    value: "Deno Edge Functions & Server Pricing Authority",
+  },
+  {
+    icon: Lock,
+    label: "Security Model",
+    value: "Row-Level Security (RLS) + AAL2 TOTP MFA",
+  },
+  {
+    icon: LayoutDashboard,
+    label: "Application UI",
+    value: "Registration Wizard, Delegate & Admin Consoles",
+  },
+];
+
+const STACK_GROUPS = [
+  {
+    title: "Backend, Database & Security",
+    items: [
+      "PostgreSQL Schema & Migrations",
+      "PL/pgSQL Transactional RPCs",
+      "Row-Level Security (RLS)",
+      "Supabase Edge Functions (Deno)",
+      "Role-Based Access Control (RBAC)",
+      "TOTP MFA (AAL2 Enforcement)",
+      "Unique Per-Event Index Engine",
+      "Audit Trail & UTR Validation",
+    ],
+  },
+  {
+    title: "Frontend UI & Portal Systems",
+    items: [
+      "React 18",
+      "TypeScript & JSX",
+      "React Router & Route Prefetch",
+      "Multi-Step Forms & Deep Linking",
+      "Dashboard & Team Invite Flows",
+      "Admin CMS & Recharts Analytics",
+      "Dark / Light Design Tokens",
+      "Jest Security Regression Tests",
+    ],
+  },
+];
+
+const DeveloperAashutosh = () => {
+  const developer = getDeveloperBySlug("aashutosh");
+
+  const scrollToModules = () => {
+    const el = document.getElementById("aashutosh-modules");
+    el?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  return (
+    <div className="dev-aashutosh-page">
+      <DeveloperSwitcher activeSlug="aashutosh" />
+
+      <ThemedGravityStars count={120} className="dev-aashutosh-stars">
+        <Container className="dev-aashutosh-container">
+          {/* Executive Engineering Hero */}
+          <section className="dev2-hero" aria-label="Developer 2 Overview">
+            <div className="dev2-hero-copy">
+              <div className="dev2-eyebrow">
+                <Terminal size={14} aria-hidden="true" />
+                <span>{developer?.slotLabel?.toUpperCase()} // BACKEND ARCHITECT &amp; UI SYSTEMS</span>
+              </div>
+
+              <h1 className="dev2-name">
+                {developer?.name}
+                <span className="dot_color">.</span>
+              </h1>
+
+              <div className="dev2-role-line">
+                <span className="dev2-bracket-role">{developer?.bracketRole}</span>
+                <span className="dev2-dept-separator" aria-hidden="true">•</span>
+                <span className="dev2-dept-text">
+                  {developer?.institution} ({developer?.department?.split(' • ')[0]})
+                </span>
+              </div>
+
+              <p className="dev2-bio">{developer?.summary}</p>
+
+              <div className="dev2-actions">
+                <button
+                  type="button"
+                  onClick={scrollToModules}
+                  className="dev2-btn dev2-btn--primary"
+                >
+                  <span>Explore Architecture</span>
+                  <ArrowRight size={16} aria-hidden="true" />
+                </button>
+                <Link
+                  to="/developers/sujal"
+                  onMouseEnter={() => prefetchRoute("/developers/sujal")}
+                  onFocus={() => prefetchRoute("/developers/sujal")}
+                  className="dev2-btn dev2-btn--secondary"
+                >
+                  <span>Developer 1: Sujal Kumar</span>
+                  <ArrowUpRight size={16} aria-hidden="true" />
+                </Link>
+                <Link
+                  to="/contact"
+                  onMouseEnter={() => prefetchRoute("/contact")}
+                  onFocus={() => prefetchRoute("/contact")}
+                  className="dev2-btn dev2-btn--ghost"
+                >
+                  <span>Helpdesk</span>
+                </Link>
+              </div>
+            </div>
+
+            <aside className="dev2-snapshot-card" aria-label="Technical Snapshot">
+              <div className="dev2-snapshot-header">
+                <span className="dev2-snapshot-badge">
+                  <Cpu size={13} aria-hidden="true" />
+                  <span>TECHNORITI &apos;27 CORE</span>
+                </span>
+                <span className="dev2-snapshot-status">ACTIVE PRODUCTION STACK</span>
+              </div>
+
+              <div className="dev2-snapshot-list">
+                {ARCHITECTURE_SNAPSHOT.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.label} className="dev2-snapshot-row">
+                      <div className="dev2-snapshot-icon" aria-hidden="true">
+                        <Icon size={17} />
+                      </div>
+                      <div>
+                        <div className="dev2-snapshot-label">{item.label}</div>
+                        <div className="dev2-snapshot-value">{item.value}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+          </section>
+
+          {/* Two Core Engineering Pillars */}
+          <section className="dev2-pillars-section" aria-labelledby="dev2-pillars-heading">
+            <div className="dev2-section-head">
+              <span className="dev2-section-kicker">ROLE &amp; OWNERSHIP</span>
+              <h2 id="dev2-pillars-heading" className="dev2-section-title">
+                Backend Architecture &amp; UI Systems Engineering
+              </h2>
+            </div>
+
+            <div className="dev2-pillars-grid">
+              <article className="dev2-pillar-card">
+                <div className="dev2-pillar-top">
+                  <div className="dev2-pillar-icon" aria-hidden="true">
+                    <ShieldCheck size={20} />
+                  </div>
+                  <div>
+                    <div className="dev2-pillar-eyebrow">{AASHUTOSH_PILLARS.backend.eyebrow}</div>
+                    <h3 className="dev2-pillar-title">{AASHUTOSH_PILLARS.backend.title}</h3>
+                  </div>
+                </div>
+                <ul className="dev2-pillar-list">
+                  {AASHUTOSH_PILLARS.backend.points.map((point) => (
+                    <li key={point}>
+                      <CheckCircle2 size={15} aria-hidden="true" className="dev2-check-icon" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+
+              <article className="dev2-pillar-card">
+                <div className="dev2-pillar-top">
+                  <div className="dev2-pillar-icon dev2-pillar-icon--violet" aria-hidden="true">
+                    <Workflow size={20} />
+                  </div>
+                  <div>
+                    <div className="dev2-pillar-eyebrow">{AASHUTOSH_PILLARS.frontend.eyebrow}</div>
+                    <h3 className="dev2-pillar-title">{AASHUTOSH_PILLARS.frontend.title}</h3>
+                  </div>
+                </div>
+                <ul className="dev2-pillar-list">
+                  {AASHUTOSH_PILLARS.frontend.points.map((point) => (
+                    <li key={point}>
+                      <CheckCircle2 size={15} aria-hidden="true" className="dev2-check-icon" />
+                      <span>{point}</span>
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            </div>
+          </section>
+
+          {/* Shipped Modules */}
+          <section
+            id="aashutosh-modules"
+            className="dev2-modules-section"
+            aria-labelledby="dev2-modules-heading"
+          >
+            <div className="dev2-section-head">
+              <span className="dev2-section-kicker">SHIPPED PORTAL SYSTEMS</span>
+              <h2 id="dev2-modules-heading" className="dev2-section-title">
+                Live Modules Built for Technoriti &apos;27
+              </h2>
+            </div>
+
+            <div className="dev2-modules-grid">
+              {AASHUTOSH_ARCHITECT_MODULES.map((mod) => (
+                <article key={mod.id} className="dev2-module-card">
+                  <div className="dev2-module-meta">{mod.category}</div>
+                  <h3 className="dev2-module-title">{mod.title}</h3>
+                  <p className="dev2-module-desc">{mod.description}</p>
+                  <ul className="dev2-module-highlights">
+                    {mod.highlights.map((hl) => (
+                      <li key={hl}>{hl}</li>
+                    ))}
+                  </ul>
+                  <Link
+                    to={mod.route}
+                    onMouseEnter={() => prefetchRoute(mod.route)}
+                    onFocus={() => prefetchRoute(mod.route)}
+                    className="dev2-module-link"
+                  >
+                    <span>{mod.ctaLabel}</span>
+                    <ArrowUpRight size={15} aria-hidden="true" />
+                  </Link>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Tech Stack Matrix */}
+          <section className="dev2-stack-section" aria-labelledby="dev2-stack-heading">
+            <div className="dev2-section-head">
+              <span className="dev2-section-kicker">TECHNOLOGY STACK</span>
+              <h2 id="dev2-stack-heading" className="dev2-section-title">
+                Tools &amp; Runtime Architecture
+              </h2>
+            </div>
+
+            <div className="dev2-stack-grid">
+              {STACK_GROUPS.map((group) => (
+                <div key={group.title} className="dev2-stack-card">
+                  <h3 className="dev2-stack-card-title">{group.title}</h3>
+                  <div className="dev2-stack-pills">
+                    {group.items.map((tech) => (
+                      <span key={tech} className="dev2-stack-pill">
+                        {tech}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        </Container>
+      </ThemedGravityStars>
+    </div>
+  );
+};
+
+export default DeveloperAashutosh;

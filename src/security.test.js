@@ -16,6 +16,8 @@ import OneFaqQuestionHome from './components/One_faq_question_home';
 import OneFaqQuestion from './components/One_faq_question';
 import Downloads from './screens/Downloads';
 import Events from './screens/Events';
+import DevelopersHub from './screens/DevelopersHub';
+import DeveloperAashutosh from './screens/DeveloperAashutosh';
 import { AuthUI } from './components/ui/auth-fuse';
 import { HaloReel } from './components/HaloReel';
 import * as AuthContext from './context/AuthContext';
@@ -3771,5 +3773,44 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(await screen.findByText(/Complete Your Account Profile First:/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Profile & Continue/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).not.toBeInTheDocument();
+  });
+
+  test('Footer Developers menu expands Developer 1 (Sujal) and Developer 2 (Aashutosh) with bracketed roles and DevelopersHub/Aashutosh pages render cleanly', () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <Footer />
+      </MemoryRouter>
+    );
+
+    const devToggle = screen.getByRole('button', { name: /Developers/i });
+    expect(devToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(devToggle);
+
+    expect(devToggle).toHaveAttribute('aria-expanded', 'true');
+    const dev1Link = screen.getByRole('link', { name: /Developer 1:\s*Sujal Kumar\s*\(Full-Stack Developer\)/i });
+    const dev2Link = screen.getByRole('link', { name: /Developer 2:\s*Aashutosh Kumar Mishra\s*\(Backend & UI • Backend Architect\)/i });
+    expect(dev1Link).toHaveAttribute('href', '/developers/sujal');
+    expect(dev2Link).toHaveAttribute('href', '/developers/aashutosh');
+    unmount();
+
+    const { unmount: unmountHub } = render(
+      <MemoryRouter>
+        <DevelopersHub />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('heading', { name: /Select a Developer/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Open Developer 1: Sujal Kumar \(Full-Stack Developer\)/i })).toHaveAttribute('href', '/developers/sujal');
+    expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
+    unmountHub();
+
+    render(
+      <MemoryRouter>
+        <DeveloperAashutosh />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('heading', { name: /Aashutosh Kumar Mishra/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/\(Backend & UI • Backend Architect\)/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
+    expect(screen.getByText(/Interactive Application UI & State Architecture/i)).toBeInTheDocument();
   });
 });

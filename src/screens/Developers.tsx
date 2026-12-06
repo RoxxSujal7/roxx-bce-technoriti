@@ -5,6 +5,7 @@ import "@fontsource/inter-tight/500.css";
 import "@fontsource/inter-tight/600.css";
 import "@fontsource/inter-tight/700.css";
 import HelixRibbonHero, { type HelixProject } from "../components/ui/helix-ribbon-hero";
+import DeveloperSwitcher from "../components/DeveloperSwitcher";
 import portraitImg from "../assets/developers/portrait.webp";
 import work1Img from "../assets/developers/work-1.webp";
 import work2Img from "../assets/developers/work-2.webp";
@@ -41,7 +42,7 @@ const DEVELOPER_LINKS = [
 ];
 
 const DEVELOPER_BIO =
-  "ECE student at Bhagalpur College of Engineering. I build websites for clubs and libraries, like UDAAN, Sargam and the BR Ambedkar Digital Library, and I shoot photography on the side.";
+  "Full-Stack Developer & ECE student at Bhagalpur College of Engineering. I build websites and platforms for campus clubs and libraries, like UDAAN, Sargam and the BR Ambedkar Digital Library, and I shoot photography on the side.";
 
 function isLowPowerDevice(): boolean {
   if (typeof navigator === "undefined") return false;
@@ -156,12 +157,13 @@ const Developers = () => {
 
   return (
     <div ref={wrapperRef} className="developers-page">
+      <DeveloperSwitcher activeSlug="sujal" />
       <HelixRibbonHero
         greeting="Hey, I'm"
-        name="Sujal"
-        brand="Sujal"
+        name="Sujal Kumar"
+        brand="Sujal Kumar"
         portrait={portraitImg}
-        portraitAlt="Portrait of Sujal"
+        portraitAlt="Portrait of Sujal Kumar"
         projects={DEVELOPER_PROJECTS}
         links={DEVELOPER_LINKS}
         cta={{ label: "Contact", href: "#/contact" }}
