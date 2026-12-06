@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { useDropdownPlacement } from '../../lib/useDropdownPlacement';
+import './CollegeSelect.scss';
 
 /**
  * Custom dark/light theme-aware select dropdown with optional search filtering.
@@ -25,29 +27,8 @@ const ThemedSelect = ({
   const rootRef = useRef(null);
   const inputRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [dropUp, setDropUp] = useState(false);
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    if (!open || typeof window === 'undefined' || !rootRef.current) {
-      setDropUp(false);
-      return;
-    }
-    const updatePlacement = () => {
-      if (!rootRef.current) return;
-      const rect = rootRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      setDropUp(spaceBelow < 240 && spaceAbove > spaceBelow + 40);
-    };
-    updatePlacement();
-    window.addEventListener('resize', updatePlacement, { passive: true });
-    window.addEventListener('scroll', updatePlacement, { passive: true });
-    return () => {
-      window.removeEventListener('resize', updatePlacement);
-      window.removeEventListener('scroll', updatePlacement);
-    };
-  }, [open]);
+  const { dropUp, maxHeight } = useDropdownPlacement(rootRef, open, 280);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -234,7 +215,12 @@ const ThemedSelect = ({
       </div>
 
       {open && !disabled && (
-        <div id={id ? `${id}-listbox` : undefined} role="listbox" className={`college-select-menu${dropUp ? ' is-dropup' : ''}`}>
+        <div
+          id={id ? `${id}-listbox` : undefined}
+          role="listbox"
+          className={`college-select-menu${dropUp ? ' is-dropup' : ''}`}
+          style={{ '--cs-menu-max-h': `${maxHeight}px` }}
+        >
           <div className="college-select-scroll">
             {filteredGroups.length > 0 ? (
               filteredGroups.map((group) => (

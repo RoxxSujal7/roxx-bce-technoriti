@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Form } from 'react-bootstrap';
 import { Check, ChevronDown, PenLine, Plus, Search, X } from 'lucide-react';
 import { biharCollegeGroups, biharEngineeringColleges, OTHER_COLLEGE } from '../../content/colleges';
+import { useDropdownPlacement } from '../../lib/useDropdownPlacement';
+import './CollegeSelect.scss';
 
 /**
  * Searchable college selector with category grouping and manual "Other" entry.
@@ -27,29 +29,8 @@ const CollegeSelect = ({
   const searchInputRef = useRef(null);
   const otherInputRef = useRef(null);
   const [open, setOpen] = useState(false);
-  const [dropUp, setDropUp] = useState(false);
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    if (!open || typeof window === 'undefined' || !rootRef.current) {
-      setDropUp(false);
-      return;
-    }
-    const updatePlacement = () => {
-      if (!rootRef.current) return;
-      const rect = rootRef.current.getBoundingClientRect();
-      const spaceBelow = window.innerHeight - rect.bottom;
-      const spaceAbove = rect.top;
-      setDropUp(spaceBelow < 260 && spaceAbove > spaceBelow + 40);
-    };
-    updatePlacement();
-    window.addEventListener('resize', updatePlacement, { passive: true });
-    window.addEventListener('scroll', updatePlacement, { passive: true });
-    return () => {
-      window.removeEventListener('resize', updatePlacement);
-      window.removeEventListener('scroll', updatePlacement);
-    };
-  }, [open]);
+  const { dropUp, maxHeight } = useDropdownPlacement(rootRef, open, 320);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -214,7 +195,12 @@ const CollegeSelect = ({
       </div>
 
       {open && (
-        <div id={`${id}-listbox`} role="listbox" className={`college-select-menu${dropUp ? ' is-dropup' : ''}`}>
+        <div
+          id={`${id}-listbox`}
+          role="listbox"
+          className={`college-select-menu${dropUp ? ' is-dropup' : ''}`}
+          style={{ '--cs-menu-max-h': `${maxHeight}px` }}
+        >
           <div className="college-select-scroll">
             {filteredGroups.length > 0 ? (
               filteredGroups.map((group) => (
