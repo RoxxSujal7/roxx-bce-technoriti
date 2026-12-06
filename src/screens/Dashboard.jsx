@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Check, Copy, Pencil, Plus, Share2, Trophy, Users, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Copy, LogOut, Pencil, Plus, Share2, Trophy, User, Users, X } from 'lucide-react';
 import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
@@ -104,6 +104,7 @@ const Dashboard = () => {
     branch: '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
+  const [showProfile, setShowProfile] = useState(false);
   const [isOtherCollege, setIsOtherCollege] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [profileError, setProfileError] = useState('');
@@ -1109,113 +1110,199 @@ const Dashboard = () => {
             </Col>
           </Row>
         ) : (
-          <Row className="gy-4">
-            {/* Profile Column */}
-            <Col lg={4}>
-              <Card className="registration-card p-3 p-sm-4 rounded-4">
-                <div className="d-flex justify-content-between align-items-center mb-3">
-                  <h5 className="text-white fw-bold mb-0">Account Profile</h5>
-                  <Badge bg="secondary" className="text-uppercase">
-                    {profile?.role || 'participant'}
-                  </Badge>
-                </div>
-                <p className="text-white-50 small mb-2">{profile?.email || session?.user?.email}</p>
-                <div className="mb-3">
-                  <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
-                    {hasPaidFirstPass
-                      ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
-                      : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
-                  </Badge>
+          <Row className="justify-content-center gy-4">
+            <Col lg={10} xl={9}>
+              {/* Compact Account Bar with Profile Icon Trigger */}
+              <Card className="registration-card p-3 p-sm-4 rounded-4 mb-4">
+                <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+                  <div className="d-flex align-items-center gap-3 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setShowProfile((v) => !v)}
+                      aria-expanded={showProfile}
+                      aria-label="Open Account Profile"
+                      title="Account Profile"
+                      className={`dash-avatar-btn ${showProfile ? 'is-active' : ''}`}
+                    >
+                      <User size={20} aria-hidden="true" />
+                    </button>
+                    <div className="min-w-0">
+                      <div className="d-flex align-items-center flex-wrap gap-2">
+                        <h5 className="text-white fw-bold mb-0 text-truncate">
+                          {profileForm.full_name || profile?.full_name || 'Participant Account'}
+                        </h5>
+                        <Badge bg="secondary" className="text-uppercase">
+                          {profile?.role || 'participant'}
+                        </Badge>
+                      </div>
+                      <div className="d-flex align-items-center flex-wrap gap-2 mt-1">
+                        <span className="text-white-50 small text-break">
+                          {profile?.email || session?.user?.email}
+                        </span>
+                        <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
+                          {hasPaidFirstPass
+                            ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
+                            : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="d-flex align-items-center flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant={showProfile ? 'purple' : 'outline-light'}
+                      className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                      aria-expanded={showProfile}
+                      onClick={() => setShowProfile((v) => !v)}
+                    >
+                      <User size={14} aria-hidden="true" />
+                      <span>Profile</span>
+                      <ChevronDown
+                        size={14}
+                        aria-hidden="true"
+                        className={`dash-profile-chevron ${showProfile ? 'is-open' : ''}`}
+                      />
+                    </Button>
+                    {isStaff && (
+                      <Link to="/admin" className="btn btn-outline-light btn-sm rounded-pill px-3">
+                        Admin Desk →
+                      </Link>
+                    )}
+                    <Button
+                      type="button"
+                      variant="outline-light"
+                      size="sm"
+                      className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                      onClick={handleSignOut}
+                    >
+                      <LogOut size={13} aria-hidden="true" />
+                      <span>Sign Out</span>
+                    </Button>
+                  </div>
                 </div>
 
                 {profileLoadError && (
-                  <div role="alert" className="alert alert-danger py-2 px-3 small">
+                  <div role="alert" className="alert alert-danger py-2 px-3 small mt-3 mb-0">
                     Unable to load your profile record from the server. Some fields may be out of sync.
                   </div>
                 )}
                 {mfaLoadError && (
-                  <div role="alert" className="alert alert-warning text-dark py-2 px-3 small">
+                  <div role="alert" className="alert alert-warning text-dark py-2 px-3 small mt-3 mb-0">
                     Multi-factor status could not be verified. Sign out and back in if staff actions are restricted.
                   </div>
                 )}
-                {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
-                {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
-
-                <Form onSubmit={handleSaveProfile}>
-                  <Form.Group controlId="dash-full-name" className="mb-2">
-                    <Form.Label className="text-white-50 small">Full Name</Form.Label>
-                    <Form.Control
-                      className="dark-input"
-                      value={profileForm.full_name}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, full_name: e.target.value }))}
-                    />
-                  </Form.Group>
-                  <Form.Group controlId="dash-roll-number" className="mb-2">
-                    <Form.Label className="text-white-50 small">Registration Number</Form.Label>
-                    <Form.Control
-                      className="dark-input"
-                      value={profileForm.roll_number}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, roll_number: e.target.value }))}
-                    />
-                  </Form.Group>
-                  <Form.Group controlId="dash-phone" className="mb-2">
-                    <Form.Label className="text-white-50 small">Phone (10 digits)</Form.Label>
-                    <Form.Control
-                      className="dark-input"
-                      value={profileForm.phone}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
-                    />
-                  </Form.Group>
-                  <Form.Group controlId="dash-college" className="mb-2">
-                    <Form.Label className="text-white-50 small">College</Form.Label>
-                    <CollegeSelect
-                      id="dash-college"
-                      otherInputId="dash-college-other"
-                      ariaLabel="College"
-                      value={profileForm.college}
-                      isOther={isOtherCollege}
-                      required={false}
-                      placeholder="Search or select college..."
-                      otherLabel="Enter college name"
-                      otherPlaceholder="Enter college name"
-                      onSelectCollege={(collegeName) => {
-                        setIsOtherCollege(false);
-                        setProfileForm((p) => ({ ...p, college: collegeName }));
-                      }}
-                      onSelectOther={(prefill) => {
-                        setIsOtherCollege(true);
-                        setProfileForm((p) => ({ ...p, college: prefill || '' }));
-                      }}
-                      onCustomChange={(nextVal) => setProfileForm((p) => ({ ...p, college: nextVal }))}
-                    />
-                  </Form.Group>
-                  <Form.Group controlId="dash-branch" className="mb-3">
-                    <Form.Label className="text-white-50 small">Branch</Form.Label>
-                    <Form.Control
-                      className="dark-input"
-                      value={profileForm.branch}
-                      onChange={(e) => setProfileForm((p) => ({ ...p, branch: e.target.value }))}
-                    />
-                  </Form.Group>
-                  <div className="d-grid gap-2">
-                    <Button type="submit" variant="purple" disabled={savingProfile}>
-                      {savingProfile ? 'Saving...' : 'Update Profile'}
-                    </Button>
-                    {isStaff && (
-                      <Link to="/admin" className="btn btn-outline-light btn-sm">
-                        Open Staff / Admin Desk →
-                      </Link>
-                    )}
-                    <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
-                      Sign Out
-                    </Button>
-                  </div>
-                </Form>
               </Card>
-            </Col>
 
-            {/* Registrations Column */}
-            <Col lg={8}>
+              {/* Expandable Account Profile Panel (hidden until Profile icon is clicked) */}
+              {showProfile && (
+                <Card className="registration-card p-3 p-sm-4 rounded-4 mb-4">
+                  <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
+                    <div className="d-flex align-items-center gap-2">
+                      <User size={16} className="text-purple" aria-hidden="true" />
+                      <h5 className="text-white fw-bold mb-0">Account Profile</h5>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Close Account Profile"
+                      onClick={() => setShowProfile(false)}
+                      className="college-select-icon-btn position-static"
+                    >
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
+                  {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
+
+                  <Form onSubmit={handleSaveProfile}>
+                    <Row className="gy-3">
+                      <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-full-name">
+                          <Form.Label className="text-white-50 small">Full Name</Form.Label>
+                          <Form.Control
+                            className="dark-input"
+                            value={profileForm.full_name}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, full_name: e.target.value }))}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-roll-number">
+                          <Form.Label className="text-white-50 small">Registration Number</Form.Label>
+                          <Form.Control
+                            className="dark-input"
+                            value={profileForm.roll_number}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, roll_number: e.target.value }))}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-phone">
+                          <Form.Label className="text-white-50 small">Phone (10 digits)</Form.Label>
+                          <Form.Control
+                            className="dark-input"
+                            value={profileForm.phone}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-branch">
+                          <Form.Label className="text-white-50 small">Branch</Form.Label>
+                          <Form.Control
+                            className="dark-input"
+                            value={profileForm.branch}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, branch: e.target.value }))}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12}>
+                        <Form.Group controlId="dash-college">
+                          <Form.Label className="text-white-50 small">College</Form.Label>
+                          <CollegeSelect
+                            id="dash-college"
+                            otherInputId="dash-college-other"
+                            ariaLabel="College"
+                            value={profileForm.college}
+                            isOther={isOtherCollege}
+                            required={false}
+                            placeholder="Search or select college..."
+                            otherLabel="Enter college name"
+                            otherPlaceholder="Enter college name"
+                            onSelectCollege={(collegeName) => {
+                              setIsOtherCollege(false);
+                              setProfileForm((p) => ({ ...p, college: collegeName }));
+                            }}
+                            onSelectOther={(prefill) => {
+                              setIsOtherCollege(true);
+                              setProfileForm((p) => ({ ...p, college: prefill || '' }));
+                            }}
+                            onCustomChange={(nextVal) => setProfileForm((p) => ({ ...p, college: nextVal }))}
+                          />
+                        </Form.Group>
+                      </Col>
+                    </Row>
+                    <div className="d-flex justify-content-end gap-2 mt-4">
+                      <Button
+                        type="button"
+                        variant="outline-light"
+                        size="sm"
+                        className="rounded-pill px-3"
+                        onClick={() => setShowProfile(false)}
+                      >
+                        Close
+                      </Button>
+                      <Button type="submit" variant="purple" size="sm" className="rounded-pill px-4" disabled={savingProfile}>
+                        {savingProfile ? 'Saving...' : 'Update Profile'}
+                      </Button>
+                    </div>
+                  </Form>
+                </Card>
+              )}
+
+              {/* Registrations Main Section */}
               <Card className="registration-card p-3 p-sm-4 rounded-4">
                 <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
                   <div>

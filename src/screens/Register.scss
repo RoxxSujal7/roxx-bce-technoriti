@@ -630,6 +630,37 @@
     animation: register-spin 1s linear infinite;
   }
 
+  .dash-avatar-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 9999px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(168, 56, 189, 0.16);
+    border: 1px solid rgba(217, 156, 230, 0.34);
+    color: #f3d7fa;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+
+    &:hover,
+    &.is-active {
+      background: rgba(168, 56, 189, 0.28);
+      border-color: rgba(217, 156, 230, 0.6);
+      color: #ffffff;
+      transform: translateY(-1px);
+    }
+  }
+
+  .dash-profile-chevron {
+    transition: transform 180ms ease;
+
+    &.is-open {
+      transform: rotate(180deg);
+    }
+  }
+
   .btn-purple,
   .btn-purple:focus,
   .btn-purple:active {
@@ -835,6 +866,19 @@ html.site-theme-light .register-page-wrapper {
 
     &:hover:not(:disabled) {
       background-color: rgba(15, 23, 42, 0.08) !important;
+    }
+  }
+
+  .dash-avatar-btn {
+    background: rgba(147, 38, 168, 0.1);
+    border-color: rgba(147, 38, 168, 0.28);
+    color: #6f1880;
+
+    &:hover,
+    &.is-active {
+      background: rgba(147, 38, 168, 0.18);
+      border-color: rgba(147, 38, 168, 0.5);
+      color: #4c1059;
     }
   }
 
