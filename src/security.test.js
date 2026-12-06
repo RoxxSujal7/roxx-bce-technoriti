@@ -3818,7 +3818,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     fireEvent.click(devToggle);
 
     expect(devToggle).toHaveAttribute('aria-expanded', 'true');
-    const dev1Link = screen.getByRole('link', { name: /Developer 1:\s*Sujal Kumar\s*\(Full-Stack Developer\)/i });
+    const dev1Link = screen.getByRole('link', { name: /Developer 1:\s*Sujal Kumar\s*\(Technical Lead • Full-Stack & Security\)/i });
     const dev2Link = screen.getByRole('link', { name: /Developer 2:\s*Aashutosh Kumar Mishra\s*\(Backend & UI • Backend Architect\)/i });
     expect(dev1Link).toHaveAttribute('href', '/developers/sujal');
     expect(dev2Link).toHaveAttribute('href', '/developers/aashutosh');
@@ -3831,7 +3831,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     expect(screen.getByRole('heading', { name: /Select a Developer/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Both Profiles/i })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('link', { name: /Open Developer 1: Sujal Kumar \(Full-Stack Developer\)/i })).toHaveAttribute('href', '/developers/sujal');
+    expect(screen.getByRole('link', { name: /Open Developer 1: Sujal Kumar \(Technical Lead • Full-Stack & Security\)/i })).toHaveAttribute('href', '/developers/sujal');
     expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
     fireEvent.click(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra/i }).closest('article'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
@@ -3850,6 +3850,23 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getAllByText(/\(Backend & UI • Backend Architect\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
     expect(screen.getByText(/Frontend UI & Portal Systems/i)).toBeInTheDocument();
+
+    jest.doMock('@fontsource/anton/400.css', () => ({}));
+    jest.doMock('@fontsource/inter-tight/500.css', () => ({}));
+    jest.doMock('@fontsource/inter-tight/600.css', () => ({}));
+    jest.doMock('@fontsource/inter-tight/700.css', () => ({}));
+    const Developers = require('./screens/Developers').default;
+    const { container: sujalContainer } = render(
+      <MemoryRouter>
+        <Developers />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('link', { name: /Sign-in & Google OAuth \(PKCE\)/i })).toHaveAttribute('href', '/signin');
+    expect(screen.getByRole('link', { name: /Admin Portal & Two-Factor Login/i })).toHaveAttribute('href', '/admin-login');
+    expect(screen.getByRole('link', { name: /Participant Dashboard/i })).toHaveAttribute('href', '/dashboard');
+    expect(screen.getByRole('link', { name: /Events & Registration Flow/i })).toHaveAttribute('href', '/events');
+    expect(screen.getByRole('link', { name: /Leadership & Team/i })).toHaveAttribute('href', '/team');
+    expect(sujalContainer.textContent).not.toMatch(/\b(frontend|UI developer|CTO|Principal|Chief)\b/i);
   });
 
   test('Footer and public CTAs condition Sign In, Create Account, Admin Login, and Participate/Dashboard links on auth & registration state', () => {
