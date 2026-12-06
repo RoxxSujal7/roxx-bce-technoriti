@@ -1673,3 +1673,47 @@ Deno.test("create-registration, join-registration, submit-utr, and update-regist
     restoreEnv();
   }
 });
+
+Deno.test("submit-utr attach_screenshot maps SQLSTATE 22023 to HTTP 400 VALIDATION_ERROR", async () => {
+  const prevEnv = Deno.env.get("REGISTRATION_OPEN");
+  try {
+    Deno.env.set("REGISTRATION_OPEN", "true");
+    const handler = makeSubmitUtrHandler(
+      {
+        authLookup,
+        rateLimiter: allowLimiter,
+        submitUtrRpc: async () => ({ data: null, error: null }),
+        attachScreenshotRpc: async () => ({
+          data: null,
+          error: {
+            code: "22023",
+            message: "Verified payment screenshots cannot be modified",
+          },
+        }),
+        sendEmail: async () => ({ sent: false, status: "SKIPPED_UNCONFIGURED" }),
+      },
+      ["http://localhost:3000"],
+    );
+
+    const res = await handler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+        action: "attach_screenshot",
+        target_type: "registration",
+        target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+        screenshot_path:
+          "11111111-1111-4111-8111-111111111111/reg/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/proof.webp",
+      }),
+    );
+
+    assertEquals(res.status, 400);
+    const json = await res.json();
+    assertEquals(json.error.code, "VALIDATION_ERROR");
+    assertEquals(json.error.message, "Verified payment screenshots cannot be modified");
+  } finally {
+    if (prevEnv === undefined) {
+      Deno.env.delete("REGISTRATION_OPEN");
+    } else {
+      Deno.env.set("REGISTRATION_OPEN", prevEnv);
+    }
+  }
+});
