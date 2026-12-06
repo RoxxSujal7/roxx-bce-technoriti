@@ -109,51 +109,82 @@ describe('AnimatedSidebar & Dashboard integration', () => {
     });
     document.body.style.overflow = '';
     document.body.style.position = '';
+    document.body.style.top = '';
+    document.body.style.left = '';
+    document.body.style.right = '';
+    (supabaseClientModule as unknown as { __setMockSupabase: (v: unknown) => void }).__setMockSupabase(null);
   });
 
-  test('Mobile drawer opens, traps/supports Escape, closes on selection, restores focus & body overflow without inert warnings, and ignores Ctrl+B in inputs', () => {
+  test('Mobile drawer opens, traps Tab/Shift+Tab, closes on Escape and selection, toggles via Ctrl+B outside inputs, and restores focus & body overflow without inert warnings', async () => {
     mockViewport(true, true);
 
     render(
-      <AnimatedSidebarProvider>
-        <AnimatedSidebar ariaLabel="Mobile nav">
-          <AnimatedSidebarHeader>
-            <AnimatedSidebarClose>Close</AnimatedSidebarClose>
-          </AnimatedSidebarHeader>
-          <AnimatedSidebarContent>
-            <AnimatedSidebarMenu>
-              <AnimatedSidebarMenuItem>
-                <AnimatedSidebarMenuButton onSelect={() => {}}>Overview</AnimatedSidebarMenuButton>
-              </AnimatedSidebarMenuItem>
-            </AnimatedSidebarMenu>
-          </AnimatedSidebarContent>
-        </AnimatedSidebar>
-        <AnimatedSidebarInset>
-          <AnimatedSidebarTrigger aria-label="Menu">Menu</AnimatedSidebarTrigger>
-          <input aria-label="Test input" />
-        </AnimatedSidebarInset>
-      </AnimatedSidebarProvider>,
+      <div id="root" data-testid="app-root">
+        <AnimatedSidebarProvider>
+          <AnimatedSidebar ariaLabel="Mobile nav">
+            <AnimatedSidebarHeader>
+              <AnimatedSidebarClose />
+            </AnimatedSidebarHeader>
+            <AnimatedSidebarContent>
+              <AnimatedSidebarMenu>
+                <AnimatedSidebarMenuItem>
+                  <AnimatedSidebarMenuButton onSelect={() => {}}>Overview</AnimatedSidebarMenuButton>
+                </AnimatedSidebarMenuItem>
+              </AnimatedSidebarMenu>
+            </AnimatedSidebarContent>
+          </AnimatedSidebar>
+          <AnimatedSidebarInset>
+            <AnimatedSidebarTrigger aria-label="Menu" />
+            <input aria-label="Test input" />
+          </AnimatedSidebarInset>
+        </AnimatedSidebarProvider>
+      </div>,
     );
 
+    const rootEl = screen.getByTestId('app-root') as HTMLElement & { inert: boolean };
     const trigger = screen.getByRole('button', { name: 'Menu' });
     const input = screen.getByLabelText('Test input');
+    expect(trigger).not.toBeEmptyDOMElement();
 
     // Ctrl+B inside input must NOT open sidebar
     input.focus();
     fireEvent.keyDown(input, { key: 'b', ctrlKey: true });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
 
-    // Open mobile drawer
+    // Ctrl+B outside input opens mobile drawer & sets #root inert
     trigger.focus();
-    fireEvent.click(trigger);
+    fireEvent.keyDown(trigger, { key: 'b', ctrlKey: true });
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
     expect(document.body.style.overflow).toBe('hidden');
-    expect(screen.getByRole('dialog', { name: 'Mobile nav' })).toBeInTheDocument();
+    expect(rootEl.inert).toBe(true);
 
-    // Escape closes drawer, restores body overflow & returns focus to trigger
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Mobile nav' }), { key: 'Escape' });
+    const dialog = screen.getByRole('dialog', { name: 'Mobile nav' }) as HTMLElement & { inert: boolean };
+    const closeBtn = screen.getByRole('button', { name: 'Close sidebar' });
+    const overviewBtn = screen.getByRole('button', { name: 'Overview' });
+    expect(closeBtn).not.toBeEmptyDOMElement();
+
+    // Wait for rAF initial focus on first focusable inside drawer
+    await waitFor(() => expect(closeBtn).toHaveFocus());
+
+    // Shift+Tab on first focusable wraps to last focusable (Overview); Tab wraps back
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(overviewBtn).toHaveFocus();
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(closeBtn).toHaveFocus();
+
+    // Escape closes drawer, restores #root.inert, body overflow & returns focus to trigger
+    fireEvent.keyDown(dialog, { key: 'Escape' });
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(document.body.style.overflow).toBe('');
+    expect(rootEl.inert).toBe(false);
+    expect(dialog.inert).toBe(true);
+    expect(trigger).toHaveFocus();
+
+    // Re-open and click Overview -> closeOnSelect closes mobile drawer
+    fireEvent.click(trigger);
+    await waitFor(() => expect(closeBtn).toHaveFocus());
+    fireEvent.click(screen.getByRole('button', { name: 'Overview' }));
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
     expect(trigger).toHaveFocus();
 
     // Zero React 18 non-boolean inert warnings
@@ -332,5 +363,92 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       expect(screen.getByRole('button', { name: /^Overview/i })).not.toBeDisabled();
     });
     expect(screen.getByRole('button', { name: /^My Registrations/i })).not.toBeDisabled();
+  });
+
+  test('Dashboard mobile drawer renders visible close icon and disabled account shows Account Locked state', async () => {
+    mockViewport(true, true);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt', user: { id: 'u-mob', email: 'mob@bce.ac.in' } },
+      user: { id: 'u-mob', email: 'mob@bce.ac.in' },
+      profile: {
+        id: 'u-mob',
+        role: 'participant',
+        email: 'mob@bce.ac.in',
+        full_name: 'Mobile User',
+        roll_number: '24103',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    } as never);
+
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      payment_details: { configured: false },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const trigger = await screen.findByRole('button', { name: 'Toggle dashboard sidebar' });
+    expect(trigger).not.toBeEmptyDOMElement();
+    fireEvent.click(trigger);
+
+    const closeNavBtn = screen.getByRole('button', { name: 'Close dashboard navigation' });
+    expect(closeNavBtn).not.toBeEmptyDOMElement();
+    fireEvent.click(closeNavBtn);
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+    unmount();
+
+    // Disabled account locks sidebar with "Account Locked" and keeps Profile card hidden
+    mockViewport(false);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt', user: { id: 'u-dis', email: 'dis@bce.ac.in' } },
+      user: { id: 'u-dis', email: 'dis@bce.ac.in' },
+      profile: {
+        id: 'u-dis',
+        role: 'participant',
+        email: 'dis@bce.ac.in',
+        full_name: 'Disabled User',
+        roll_number: '24103',
+        phone: '9876543210',
+        college: 'BCE',
+        branch: 'CSE',
+        is_active: false,
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    } as never);
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('Account Locked')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Overview/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^My Registrations/i })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: /^Profile$/i }));
+    expect(screen.queryByRole('button', { name: /Update Profile/i })).not.toBeInTheDocument();
   });
 });

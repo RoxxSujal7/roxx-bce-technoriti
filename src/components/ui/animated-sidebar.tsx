@@ -1,4 +1,4 @@
-import { ChevronRight, PanelLeft } from "lucide-react";
+import { ChevronRight, PanelLeft, X } from "lucide-react";
 import {
   AnimatePresence,
   type HTMLMotionProps,
@@ -675,7 +675,7 @@ export const AnimatedSidebarClose = forwardRef<
   HTMLButtonElement,
   AnimatedSidebarCloseProps
 >(function AnimatedSidebarClose(
-  { className, onClick, type = "button", ...props },
+  { className, onClick, type = "button", children, ...props },
   forwardedRef,
 ) {
   const context = useAnimatedSidebar();
@@ -696,7 +696,9 @@ export const AnimatedSidebarClose = forwardRef<
         "animated-sidebar-btn inline-flex w-11 h-11 shrink-0 items-center justify-center rounded-xl",
         className,
       )}
-    />
+    >
+      {children ?? <X className="w-4 h-4" aria-hidden="true" />}
+    </button>
   );
 });
 

@@ -1631,8 +1631,15 @@ const Dashboard = () => {
                   <div className="d-flex align-items-center gap-3 min-w-0">
                     <button
                       type="button"
-                      onClick={() => setShowProfile((v) => !v)}
-                      aria-expanded={showProfile}
+                      onClick={() => {
+                        if (activeSection === 'profile') {
+                          setShowProfile(false);
+                          setActiveSection('overview');
+                        } else {
+                          setShowProfile((v) => !v);
+                        }
+                      }}
+                      aria-expanded={showProfileCard}
                       aria-label="Open Account Profile"
                       title="Account Profile"
                       className={`dash-avatar-btn ${showProfile ? 'is-active' : ''}`}
@@ -1665,10 +1672,17 @@ const Dashboard = () => {
                     <Button
                       type="button"
                       size="sm"
-                      variant={showProfile ? 'purple' : 'outline-light'}
+                      variant={showProfileCard ? 'purple' : 'outline-light'}
                       className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                      aria-expanded={showProfile}
-                      onClick={() => setShowProfile((v) => !v)}
+                      aria-expanded={showProfileCard}
+                      onClick={() => {
+                        if (activeSection === 'profile') {
+                          setShowProfile(false);
+                          setActiveSection('overview');
+                        } else {
+                          setShowProfile((v) => !v);
+                        }
+                      }}
                     >
                       <User size={14} aria-hidden="true" />
                       <span>Account Details</span>
