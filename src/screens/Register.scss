@@ -182,9 +182,14 @@
     }
 
     &::placeholder {
-      color: var(--site-placeholder, rgba(255, 255, 255, 0.28)) !important;
+      color: var(--site-placeholder, rgba(255, 255, 255, 0.46)) !important;
       opacity: 1 !important;
       font-weight: 400;
+    }
+
+    &.is-missing-field {
+      border-color: #f59e0b !important;
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.2) !important;
     }
 
     option,
@@ -823,8 +828,13 @@ html.site-theme-light .register-page-wrapper {
     }
 
     &::placeholder {
-      color: var(--site-placeholder, rgba(17, 14, 24, 0.34)) !important;
+      color: var(--site-placeholder, rgba(17, 14, 24, 0.48)) !important;
       opacity: 1 !important;
+    }
+
+    &.is-missing-field {
+      border-color: #d97706 !important;
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18) !important;
     }
 
     option,
@@ -1236,8 +1246,13 @@ html.site-theme-light .technoriti-payment-modal {
     color: #110e18 !important;
 
     &::placeholder {
-      color: var(--site-placeholder, rgba(17, 14, 24, 0.34)) !important;
+      color: var(--site-placeholder, rgba(17, 14, 24, 0.48)) !important;
       opacity: 1 !important;
+    }
+
+    &.is-missing-field {
+      border-color: #d97706 !important;
+      box-shadow: 0 0 0 2px rgba(217, 119, 6, 0.18) !important;
     }
 
     option {

@@ -1474,7 +1474,7 @@ const Dashboard = () => {
                     </button>
                   </div>
 
-                  {pendingJoinCode && (
+                  {pendingJoinCode && !profileError && (
                     <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
                       Complete your details below to join team <strong>{pendingJoinCode}</strong>.
                     </div>
@@ -1489,7 +1489,8 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
-                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' border-warning' : ''}`}
+                            placeholder="Enter your full name"
+                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' is-missing-field' : ''}`}
                             value={profileForm.full_name}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
@@ -1504,7 +1505,7 @@ const Dashboard = () => {
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             placeholder="Enter your college registration number (e.g. 24103123001)"
-                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' border-warning' : ''}`}
+                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' is-missing-field' : ''}`}
                             value={profileForm.roll_number}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
@@ -1521,7 +1522,8 @@ const Dashboard = () => {
                             type="tel"
                             inputMode="numeric"
                             maxLength={10}
-                            className={`dark-input${profileMissingKeys.includes('phone') ? ' border-warning' : ''}`}
+                            placeholder="10-digit mobile number"
+                            className={`dark-input${profileMissingKeys.includes('phone') ? ' is-missing-field' : ''}`}
                             value={profileForm.phone}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
@@ -1535,7 +1537,8 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">Branch *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
-                            className={`dark-input${profileMissingKeys.includes('branch') ? ' border-warning' : ''}`}
+                            placeholder="e.g. CSE, ECE, ME, CE"
+                            className={`dark-input${profileMissingKeys.includes('branch') ? ' is-missing-field' : ''}`}
                             value={profileForm.branch}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
@@ -1554,6 +1557,7 @@ const Dashboard = () => {
                             value={profileForm.college}
                             isOther={isOtherCollege}
                             required={Boolean(pendingJoinCode)}
+                            inputClassName={profileMissingKeys.includes('college') ? 'is-missing-field' : ''}
                             placeholder="Search or select college..."
                             otherLabel="Enter college name"
                             otherPlaceholder="Enter college name"

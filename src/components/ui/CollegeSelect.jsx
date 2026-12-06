@@ -15,6 +15,7 @@ const CollegeSelect = ({
   value = '',
   isOther = false,
   required = true,
+  inputClassName = '',
   placeholder = 'Search or select your college...',
   otherLabel = 'Enter Your College / University Name *',
   otherPlaceholder = 'e.g. Birsa Institute of Technology, Sindri',
@@ -140,7 +141,7 @@ const CollegeSelect = ({
           aria-autocomplete="list"
           autoComplete="off"
           required={required && !isOther && !value}
-          className="dark-input college-select-input"
+          className={`dark-input college-select-input${inputClassName ? ` ${inputClassName}` : ''}`}
           placeholder={open ? 'Type name, city, NIT, IIIT, GEC...' : placeholder}
           value={displayValue}
           onFocus={() => {
