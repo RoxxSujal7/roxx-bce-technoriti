@@ -38,7 +38,7 @@ const AdminLogin = () => {
         }
       }}
       onPasswordUpdated={() => {
-        if (isActiveStaff && !needsMfaChallenge) {
+        if (isActiveStaff && !needsMfaChallenge && !mfaLoadError) {
           navigate('/admin', { replace: true });
         }
       }}

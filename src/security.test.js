@@ -3398,6 +3398,132 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(sessionStorage.getItem(origSignIn)).toBeNull();
       expect(sessionStorage.getItem(origRedir)).toBeNull();
       u6();
+
+      // 6. AuthUI renders mfaLoadError alert + functional Sign out button
+      const signOutMock = jest.fn().mockResolvedValue({ error: null });
+      const authSpy2 = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'jwt', user: { id: 'u-mfa-alert', email: 'u@bce.ac.in' } },
+        isPasswordRecovery: false,
+        needsMfaChallenge: false,
+        mfaLoadError: true,
+        authError: null,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: signOutMock,
+      });
+      const { unmount: u7 } = render(
+        <MemoryRouter initialEntries={['/signin']}>
+          <Auth />
+        </MemoryRouter>,
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent(/Unable to verify your multi-factor authentication status/i);
+      fireEvent.click(screen.getByRole('button', { name: /Sign out/i }));
+      expect(signOutMock).toHaveBeenCalled();
+      u7();
+
+      // 7. AdminLogin blocks /admin redirect and renders Unable to Verify Account when isActiveStaff && mfaLoadError
+      authSpy2.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'jwt', user: { id: 'staff-1', email: 'staff@bce.ac.in' } },
+        profile: { id: 'staff-1', role: 'admin', is_active: true },
+        isPasswordRecovery: false,
+        needsMfaChallenge: false,
+        mfaLoadError: true,
+        profileLoadError: false,
+        authError: null,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: jest.fn(),
+      });
+      const { unmount: u8 } = render(
+        <MemoryRouter initialEntries={['/admin-login']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN_TARGET</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(screen.queryByText('ADMIN_TARGET')).not.toBeInTheDocument();
+      expect(screen.getByText(/Unable to Verify Account/i)).toBeInTheDocument();
+      u8();
+
+      // 8. Admin makes zero background Edge calls when mfaLoadError or profileLoadError is true
+      const adminEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({});
+      authSpy2.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'jwt', user: { id: 'staff-1', email: 'staff@bce.ac.in' } },
+        profile: { id: 'staff-1', role: 'super_admin', is_active: true },
+        aal: { currentLevel: 'aal2', nextLevel: 'aal2' },
+        mfaFactors: [{ id: 'f1', status: 'verified' }],
+        isPasswordRecovery: false,
+        needsMfaChallenge: false,
+        mfaLoadError: true,
+        profileLoadError: false,
+        authError: null,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshProfile: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: jest.fn(),
+      });
+      const { unmount: u9 } = render(
+        <MemoryRouter initialEntries={['/admin']}>
+          <Admin />
+        </MemoryRouter>,
+      );
+      expect(adminEdgeSpy).not.toHaveBeenCalled();
+      u9();
+      authSpy2.mockRestore();
+      adminEdgeSpy.mockRestore();
+
+      // 9. PASSWORD_RECOVERY with ?code= followed immediately by INITIAL_SESSION clears hadOAuthCode and stays on recovery
+      window.history.replaceState({}, '', '/?code=pkce-recovery-code#/');
+      sessionStorage.setItem(origRedir, '/dashboard');
+      let recCb = null;
+      supabaseClientModule.__setMockSupabase({
+        from: jest.fn(() => ({
+          select: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          maybeSingle: jest.fn().mockResolvedValue({ data: { id: 'u-rec', is_active: true, role: 'participant' }, error: null }),
+        })),
+        auth: {
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+          onAuthStateChange: jest.fn((cb) => {
+            recCb = cb;
+            return { data: { subscription: { unsubscribe: jest.fn() } } };
+          }),
+          mfa: {
+            getAuthenticatorAssuranceLevel: jest.fn().mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
+            listFactors: jest.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
+          },
+        },
+      });
+      const { unmount: u10 } = render(
+        <MemoryRouter initialEntries={['/']}>
+          <AuthContext.AuthProvider>
+            <Routes>
+              <Route path="/" element={<div>ROOT_PAGE</div>} />
+              <Route path="/signin" element={<div>RECOVERY_SIGNIN_TARGET</div>} />
+              <Route path="/dashboard" element={<div>WRONG_DASHBOARD_TARGET</div>} />
+            </Routes>
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(typeof recCb).toBe('function'));
+      await act(async () => {
+        const p1 = recCb('PASSWORD_RECOVERY', { access_token: 'jwt', user: { id: 'u-rec', email: 'rec@bce.ac.in' } });
+        const p2 = recCb('INITIAL_SESSION', { access_token: 'jwt', user: { id: 'u-rec', email: 'rec@bce.ac.in' } });
+        await Promise.all([p1, p2]);
+      });
+      expect(await screen.findByText('RECOVERY_SIGNIN_TARGET')).toBeInTheDocument();
+      expect(screen.queryByText('WRONG_DASHBOARD_TARGET')).not.toBeInTheDocument();
+      u10();
     } finally {
       window.history.replaceState({}, '', origUrl || '/');
       sessionStorage.removeItem(origSignIn);

@@ -264,6 +264,21 @@ export function AuthProvider({ children }) {
       }
 
       const isRecoveryEvent = event === 'PASSWORD_RECOVERY';
+      if (isRecoveryEvent) {
+        if (urlCallbackRef.current) {
+          urlCallbackRef.current.hadOAuthCode = false;
+        }
+        setIsPasswordRecovery(true);
+        let recoveryTarget = '/signin';
+        try {
+          const storedRecoveryOrigin = sessionStorage.getItem(PASSWORD_RECOVERY_ORIGIN_KEY);
+          sessionStorage.removeItem(PASSWORD_RECOVERY_ORIGIN_KEY);
+          if (storedRecoveryOrigin === '/admin-login' || window.location.hash.includes('/admin-login')) {
+            recoveryTarget = '/admin-login';
+          }
+        } catch (_) {}
+        navigateRef.current(recoveryTarget, { replace: true });
+      }
       let mfaState = { currentLevel: null, nextLevel: null, factors: [], mfaError: false };
       let shouldResolveLoading = false;
 
@@ -313,22 +328,6 @@ export function AuthProvider({ children }) {
         }
       }
 
-      if (isRecoveryEvent) {
-        if (urlCallbackRef.current) {
-          urlCallbackRef.current.hadOAuthCode = false;
-        }
-        setIsPasswordRecovery(true);
-        let recoveryTarget = '/signin';
-        try {
-          const storedRecoveryOrigin = sessionStorage.getItem(PASSWORD_RECOVERY_ORIGIN_KEY);
-          sessionStorage.removeItem(PASSWORD_RECOVERY_ORIGIN_KEY);
-          if (storedRecoveryOrigin === '/admin-login' || window.location.hash.includes('/admin-login')) {
-            recoveryTarget = '/admin-login';
-          }
-        } catch (_) {}
-        navigateRef.current(recoveryTarget, { replace: true });
-      }
-
       const pendingOAuthCode = Boolean(urlCallbackRef.current?.hadOAuthCode);
       if ((event === 'SIGNED_IN' || (event === 'INITIAL_SESSION' && nextSession)) && pendingOAuthCode && !isRecoveryLink && !isRecoveryEvent) {
         urlCallbackRef.current.hadOAuthCode = false;
@@ -355,6 +354,7 @@ export function AuthProvider({ children }) {
     const handleFailedPkceOrSessionError = (isPkceFailure) => {
       if (isPkceFailure && !urlError && !urlCallbackRef.current?.urlErrorNavigated) {
         urlCallbackRef.current.urlErrorNavigated = true;
+        urlCallbackRef.current.hadOAuthCode = false;
         let failedOrigin = null;
         try {
           failedOrigin = sessionStorage.getItem(POST_AUTH_ORIGIN_KEY);
