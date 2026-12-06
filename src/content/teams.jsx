@@ -5,6 +5,7 @@ import bimleshImg from '../assets/patrons/dr_bimlesh_kumar.webp';
 import abhinavImg from '../assets/patrons/dr_abhinav_kumar.webp';
 import shashankImg from '../assets/patrons/prof_shashank_shekhar.webp';
 import pushpalataImg from '../assets/patrons/dr_pushpalata.webp';
+import sujalPortrait from '../assets/developers/portrait.webp';
 
 export const noticeAttribution = 'As per Notice No. 2363 dated 28 September 2026';
 
@@ -145,6 +146,29 @@ export const leadershipSections = [
             {
                 name: 'Mr. Janmejay Kumar',
                 designation: 'Assistant Professor, Mechanical Engineering',
+            },
+        ],
+    },
+    {
+        id: 'developers',
+        title: 'Developers',
+        tier: 'grid',
+        members: [
+            {
+                id: 'developer-sujal',
+                name: 'Sujal Kumar',
+                designation: 'Full-Stack Developer • Electronics & Communication Engineering (ECE), BCE Bhagalpur',
+                img: sujalPortrait,
+                photoPosition: '50% 18%',
+                route: '/developers/sujal',
+            },
+            {
+                id: 'developer-aashutosh',
+                name: 'Aashutosh Kumar Mishra',
+                designation: 'Backend Architect & UI Systems Engineer • Mathematics & Computing (M&C), BCE Bhagalpur',
+                img: `${process.env.PUBLIC_URL || ''}/developers/aashutosh.jpeg`,
+                photoPosition: '42% 32%',
+                route: '/developers/aashutosh',
             },
         ],
     },

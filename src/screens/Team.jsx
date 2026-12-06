@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import TitleJumbotron from "../components/Title_Jumbotron";
 import { team_page_subtitle } from '../content/subtitle_texts';
 import "./Team.scss";
@@ -15,6 +16,7 @@ import {
 const MORPH_TIERS = new Set(["featured", "prominent", "secondary"]);
 
 const Teams = () => {
+    const navigate = useNavigate();
     const [expandedLeaderId, setExpandedLeaderId] = useState(null);
     const [openMorphId, setOpenMorphId] = useState(null);
 
@@ -68,13 +70,23 @@ const Teams = () => {
                                 }
 
                                 const photoSrc = member?.img || member?.photo || "";
+                                const routeTarget = member?.route || "";
                                 const rawPhotos = Array.isArray(member?.photos) && member.photos.length
                                     ? member.photos
                                     : photoSrc
                                     ? [photoSrc]
                                     : [];
-                                const isInteractive = rawPhotos.length > 0;
-                                const isExpanded = isInteractive && expandedLeaderId === leaderId;
+                                const isInteractive = Boolean(routeTarget) || rawPhotos.length > 0;
+                                const isExpanded = !routeTarget && isInteractive && expandedLeaderId === leaderId;
+                                const handleCardActivate = () => {
+                                    if (routeTarget) {
+                                        navigate(routeTarget);
+                                        return;
+                                    }
+                                    if (isInteractive) {
+                                        toggleLeaderCard(leaderId);
+                                    }
+                                };
 
                                 if (isExpanded) {
                                     const memberItems = rawPhotos.map((src, photoIdx) => ({
@@ -115,14 +127,14 @@ const Teams = () => {
                                         key={`${section.id}-${name || "member"}-${idx}`}
                                         role={isInteractive ? "button" : undefined}
                                         tabIndex={isInteractive ? 0 : undefined}
-                                        aria-expanded={isInteractive ? false : undefined}
-                                        onClick={isInteractive ? () => toggleLeaderCard(leaderId) : undefined}
+                                        aria-expanded={!routeTarget && isInteractive ? false : undefined}
+                                        onClick={isInteractive ? handleCardActivate : undefined}
                                         onKeyDown={
                                             isInteractive
                                                 ? (e) => {
                                                     if (e.key === "Enter" || e.key === " ") {
                                                         e.preventDefault();
-                                                        toggleLeaderCard(leaderId);
+                                                        handleCardActivate();
                                                     }
                                                 }
                                                 : undefined
@@ -135,6 +147,7 @@ const Teams = () => {
                                                     src={photoSrc}
                                                     alt={name || "Committee member"}
                                                     className="team-leader-portrait"
+                                                    style={member?.photoPosition ? { objectPosition: member.photoPosition } : undefined}
                                                     loading="lazy"
                                                 />
                                             ) : (
