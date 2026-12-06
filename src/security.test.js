@@ -4,7 +4,6 @@ import { act, render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import fs from 'fs';
 import path from 'path';
-import QRCode from 'qrcode';
 import Register from './screens/Register';
 import Dashboard from './screens/Dashboard';
 import Admin from './screens/Admin';
@@ -17,6 +16,8 @@ import OneFaqQuestionHome from './components/One_faq_question_home';
 import OneFaqQuestion from './components/One_faq_question';
 import Downloads from './screens/Downloads';
 import Events from './screens/Events';
+import DevelopersHub from './screens/DevelopersHub';
+import DeveloperAashutosh from './screens/DeveloperAashutosh';
 import { AuthUI } from './components/ui/auth-fuse';
 import { HaloReel } from './components/HaloReel';
 import * as AuthContext from './context/AuthContext';
@@ -197,14 +198,22 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com' },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Test User',
+        roll_number: '24103123001',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn().mockResolvedValue(null),
       signOut: jest.fn(),
     });
-
-    jest.spyOn(QRCode, 'toDataURL').mockResolvedValue('data:image/png;base64,OFFLINE_QR');
 
     const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName) => {
       if (fnName === 'create-registration') {
@@ -302,7 +311,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com' },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Test User',
+        roll_number: '24103123999',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn().mockResolvedValue(null),
@@ -352,7 +371,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', is_active: true },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Deep Link Delegate',
+        roll_number: '24103123999',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn(),
@@ -1556,7 +1585,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'fake-jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', is_active: true },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'Deep Link Delegate',
+        roll_number: '24103123999',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn().mockResolvedValue({ id: 'u1' }),
@@ -1908,7 +1947,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'tok-user', user: { id: 'u-closed', email: 'u@bce.edu' } },
       user: { id: 'u-closed', email: 'u@bce.edu' },
-      profile: { id: 'u-closed', role: 'participant', email: 'u@bce.edu', full_name: 'Closed Tester', is_active: true },
+      profile: {
+        id: 'u-closed',
+        role: 'participant',
+        email: 'u@bce.edu',
+        full_name: 'Closed Tester',
+        roll_number: '24103123998',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
       refreshProfile: jest.fn(),
@@ -2394,7 +2443,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       loading: false,
       session: { access_token: 'jwt', user: { id: 'u1', email: 'u1@example.com' } },
       user: { id: 'u1', email: 'u1@example.com' },
-      profile: { id: 'u1', role: 'participant', email: 'u1@example.com', full_name: 'User One', phone: '9876543210', is_active: true },
+      profile: {
+        id: 'u1',
+        role: 'participant',
+        email: 'u1@example.com',
+        full_name: 'User One',
+        roll_number: '24103123997',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        is_active: true,
+      },
       profileLoadError: false,
       mfaLoadError: false,
       authError: null,
@@ -3689,5 +3748,106 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
     expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
+  });
+
+  test('Incomplete profile auto-prompts on Dashboard login and blocks new team/registration on Dashboard & /register', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-inc-reg', email: 'inc@bce.ac.in' } },
+      user: { id: 'u-inc-reg', email: 'inc@bce.ac.in' },
+      profile: {
+        id: 'u-inc-reg',
+        role: 'participant',
+        email: 'inc@bce.ac.in',
+        full_name: 'Technoriti BCE',
+        roll_number: '',
+        phone: '',
+        college: '',
+        branch: '',
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      payment_details: { configured: false, bank_name: null, account_number: null, ifsc_code: null },
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    // Account Profile auto-opens right after login when required fields are missing
+    expect(await screen.findByText(/Profile Setup Required:/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Account Profile/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /New Registration/i }));
+    expect(screen.getByText(/save your profile before creating a new registration/i)).toBeInTheDocument();
+    unmount();
+
+    // Direct navigation to /register also blocks step 1..4 behind mandatory profile setup
+    render(
+      <MemoryRouter initialEntries={['/register']}>
+        <Register />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/Complete Your Account Profile First:/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Save Profile & Continue/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).not.toBeInTheDocument();
+  });
+
+  test('Footer Developers menu expands Developer 1 (Sujal) and Developer 2 (Aashutosh) with bracketed roles and DevelopersHub/Aashutosh pages render cleanly', () => {
+    const { unmount } = render(
+      <MemoryRouter>
+        <Footer />
+      </MemoryRouter>
+    );
+
+    const devToggle = screen.getByRole('button', { name: /Developers/i });
+    expect(devToggle).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(devToggle);
+
+    expect(devToggle).toHaveAttribute('aria-expanded', 'true');
+    const dev1Link = screen.getByRole('link', { name: /Developer 1:\s*Sujal Kumar\s*\(Full-Stack Developer\)/i });
+    const dev2Link = screen.getByRole('link', { name: /Developer 2:\s*Aashutosh Kumar Mishra\s*\(Backend & UI • Backend Architect\)/i });
+    expect(dev1Link).toHaveAttribute('href', '/developers/sujal');
+    expect(dev2Link).toHaveAttribute('href', '/developers/aashutosh');
+    unmount();
+
+    const { unmount: unmountHub } = render(
+      <MemoryRouter>
+        <DevelopersHub />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('heading', { name: /Select a Developer/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Both Profiles/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('link', { name: /Open Developer 1: Sujal Kumar \(Full-Stack Developer\)/i })).toHaveAttribute('href', '/developers/sujal');
+    expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
+    fireEvent.click(screen.getByText(/Aashutosh Kumar Mishra/i).closest('article'));
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Close full-screen photo/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Developer 2:\s*Aashutosh Kumar Mishra/i }));
+    expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
+    unmountHub();
+
+    render(
+      <MemoryRouter>
+        <DeveloperAashutosh />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('heading', { name: /Aashutosh Kumar Mishra/i })).toBeInTheDocument();
+    expect(screen.getAllByText(/\(Backend & UI • Backend Architect\)/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
+    expect(screen.getByText(/Interactive Application UI & State Architecture/i)).toBeInTheDocument();
   });
 });

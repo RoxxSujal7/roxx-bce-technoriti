@@ -10,6 +10,7 @@ import { biharEngineeringColleges } from '../content/colleges';
 import CollegeSelect from '../components/ui/CollegeSelect';
 import ThemedSelect from '../components/ui/ThemedSelect';
 import PaymentScreenshotField, { uploadPaymentScreenshot } from '../components/ui/PaymentScreenshotField';
+import { getMissingProfileFields } from '../lib/profileRequirements';
 import { cn } from '../lib/utils';
 import {
   Questionnaire,
@@ -115,6 +116,17 @@ const Register = () => {
   const [serverRegistration, setServerRegistration] = useState(null);
   const [paymentDetails, setPaymentDetails] = useState(null);
   const [submittedPayment, setSubmittedPayment] = useState(null);
+  const [profileSetupForm, setProfileSetupForm] = useState({
+    full_name: '',
+    roll_number: '',
+    phone: '',
+    college: '',
+    branch: '',
+  });
+  const [isProfileOtherCollege, setIsProfileOtherCollege] = useState(false);
+  const [savingProfileSetup, setSavingProfileSetup] = useState(false);
+  const [profileSetupError, setProfileSetupError] = useState('');
+  const [profileMissingKeys, setProfileMissingKeys] = useState([]);
   const copyTimeoutRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
 
@@ -129,7 +141,15 @@ const Register = () => {
     if (!profile) return;
     if (profile.college && !biharEngineeringColleges.includes(profile.college)) {
       setIsOtherCollege(true);
+      setIsProfileOtherCollege(true);
     }
+    setProfileSetupForm({
+      full_name: profile.full_name || '',
+      roll_number: profile.roll_number || '',
+      phone: profile.phone || '',
+      college: profile.college || '',
+      branch: profile.branch || '',
+    });
     setFormData((prev) => ({
       ...prev,
       fullName: prev.fullName || profile.full_name || '',
@@ -139,6 +159,69 @@ const Register = () => {
       branch: prev.branch || profile.branch || '',
     }));
   }, [profile]);
+
+  const isStaffUser = Boolean(profile?.role && ['super_admin', 'admin', 'coordinator'].includes(profile.role));
+  const missingSavedProfileFields = useMemo(
+    () => (configured && session && profile && !isStaffUser ? getMissingProfileFields(profile) : []),
+    [configured, session, profile, isStaffUser],
+  );
+  const requiresProfileSetup = Boolean(
+    isRegistrationOpen() && configured && session && profile && !isStaffUser && missingSavedProfileFields.length > 0,
+  );
+
+  useEffect(() => {
+    if (requiresProfileSetup) {
+      setProfileMissingKeys(missingSavedProfileFields.map((f) => f.key));
+    } else {
+      setProfileMissingKeys([]);
+    }
+  }, [requiresProfileSetup, missingSavedProfileFields]);
+
+  const handleSaveProfileSetup = async (e) => {
+    e.preventDefault();
+    if (!supabase || !session?.user?.id) return;
+    const cleanPhone = profileSetupForm.phone.replace(/\D/g, '').slice(0, 10);
+    const normalized = {
+      full_name: profileSetupForm.full_name.trim(),
+      roll_number: profileSetupForm.roll_number.trim(),
+      phone: cleanPhone,
+      college: profileSetupForm.college.trim(),
+      branch: profileSetupForm.branch.trim(),
+    };
+    const missing = getMissingProfileFields(normalized);
+    if (missing.length > 0) {
+      setProfileMissingKeys(missing.map((f) => f.key));
+      setProfileSetupError(`Please complete ${missing.map((f) => f.label).join(', ')} to continue.`);
+      return;
+    }
+
+    setSavingProfileSetup(true);
+    setProfileSetupError('');
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update(normalized)
+        .eq('id', session.user.id);
+      if (error) {
+        setProfileSetupError(error.message || 'Could not save your profile.');
+        return;
+      }
+      await refreshProfile();
+      setFormData((prev) => ({
+        ...prev,
+        fullName: normalized.full_name,
+        rollNumber: normalized.roll_number,
+        phone: normalized.phone,
+        college: normalized.college,
+        branch: normalized.branch,
+      }));
+      setIsOtherCollege(Boolean(normalized.college) && !biharEngineeringColleges.includes(normalized.college));
+    } catch (err) {
+      setProfileSetupError(err?.message || 'Unable to save Account Profile right now.');
+    } finally {
+      setSavingProfileSetup(false);
+    }
+  };
 
   // Sync authoritative active tariffs & limits from Supabase if configured
   useEffect(() => {
@@ -439,6 +522,11 @@ const Register = () => {
       return;
     }
 
+    if (requiresProfileSetup) {
+      setFormError('Complete and save your Account Profile before creating a new registration.');
+      return;
+    }
+
     setCreatingReg(true);
     try {
       if (!idempotencyKeyRef.current) {
@@ -640,8 +728,138 @@ const Register = () => {
                 </div>
               )}
 
-              {/* Multistep Progress Indicator */}
-              <div className="multistep-progress mb-4" aria-label="Registration steps">
+              {requiresProfileSetup ? (
+                <div className="edit-section-card p-3 p-sm-4">
+                  <div role="status" className="alert alert-warning text-dark small mb-3">
+                    <strong>Complete Your Account Profile First:</strong> Before creating a new team or event registration, please save your student details (Full Name, College Registration Number, 10-digit Phone, Branch, and College).
+                  </div>
+                  {profileSetupError && (
+                    <div role="alert" className="alert alert-danger small mb-3">
+                      {profileSetupError}
+                    </div>
+                  )}
+                  <Form onSubmit={handleSaveProfileSetup}>
+                    <Row className="gy-3">
+                      <Col md={6}>
+                        <Form.Group controlId="reg-profile-full-name">
+                          <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
+                          <Form.Control
+                            required
+                            minLength={2}
+                            maxLength={120}
+                            placeholder="e.g. Sujal Kumar"
+                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' border-warning' : ''}`}
+                            value={profileSetupForm.full_name}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
+                              setProfileSetupForm((p) => ({ ...p, full_name: e.target.value }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col md={6}>
+                        <Form.Group controlId="reg-profile-roll-number">
+                          <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
+                          <Form.Control
+                            required
+                            minLength={2}
+                            maxLength={40}
+                            placeholder="Enter your college registration number (e.g. 24103123001)"
+                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' border-warning' : ''}`}
+                            value={profileSetupForm.roll_number}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
+                              setProfileSetupForm((p) => ({ ...p, roll_number: e.target.value }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col md={6}>
+                        <Form.Group controlId="reg-profile-phone">
+                          <Form.Label className="register-field-label text-white">Phone (10 digits) *</Form.Label>
+                          <Form.Control
+                            required
+                            type="tel"
+                            inputMode="numeric"
+                            pattern="\d{10}"
+                            maxLength={10}
+                            placeholder="e.g. 9876543210"
+                            className={`dark-input${profileMissingKeys.includes('phone') ? ' border-warning' : ''}`}
+                            value={profileSetupForm.phone}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
+                              setProfileSetupForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col md={6}>
+                        <Form.Group controlId="reg-profile-branch">
+                          <Form.Label className="register-field-label text-white">Branch *</Form.Label>
+                          <Form.Control
+                            required
+                            minLength={2}
+                            maxLength={120}
+                            placeholder="e.g. Electronics & Communication Engineering (ECE)"
+                            className={`dark-input${profileMissingKeys.includes('branch') ? ' border-warning' : ''}`}
+                            value={profileSetupForm.branch}
+                            onChange={(e) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
+                              setProfileSetupForm((p) => ({ ...p, branch: e.target.value }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12}>
+                        <Form.Group controlId="reg-profile-college">
+                          <Form.Label className="register-field-label text-white">College *</Form.Label>
+                          <CollegeSelect
+                            id="reg-profile-college"
+                            otherInputId="reg-profile-college-other"
+                            ariaLabel="College *"
+                            value={profileSetupForm.college}
+                            isOther={isProfileOtherCollege}
+                            required
+                            inputClassName={profileMissingKeys.includes('college') ? 'is-missing-field' : ''}
+                            placeholder="Search or select college..."
+                            otherPlaceholder="Enter your college / university name"
+                            onSelectCollege={(collegeName) => {
+                              setIsProfileOtherCollege(false);
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                              setProfileSetupForm((p) => ({ ...p, college: collegeName }));
+                            }}
+                            onSelectOther={(prefill) => {
+                              setIsProfileOtherCollege(true);
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                              setProfileSetupForm((p) => ({ ...p, college: prefill || '' }));
+                            }}
+                            onCustomChange={(nextVal) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                              setProfileSetupForm((p) => ({ ...p, college: nextVal }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                    </Row>
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-4">
+                      <Link to="/dashboard" className="btn btn-outline-light btn-sm rounded-pill px-3">
+                        Open Dashboard Profile
+                      </Link>
+                      <Button
+                        type="submit"
+                        variant="purple"
+                        className="rounded-pill px-4"
+                        disabled={savingProfileSetup}
+                      >
+                        {savingProfileSetup ? 'Saving Profile...' : 'Save Profile & Continue'}
+                      </Button>
+                    </div>
+                  </Form>
+                </div>
+              ) : (
+                <>
+                  {/* Multistep Progress Indicator */}
+                  <div className="multistep-progress mb-4" aria-label="Registration steps">
                 <div className="multistep-track" aria-hidden="true">
                   <motion.div
                     className="multistep-fill"
@@ -1160,6 +1378,8 @@ const Register = () => {
               <div className="d-sm-none mt-3 text-center text-white-75 small">
                 Step {currentStep + 1} of {STEPS.length}: {STEPS[currentStep].title}
               </div>
+                </>
+              )}
             </Card>
           </Col>
         </Row>

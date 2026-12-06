@@ -1,15 +1,18 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Container } from "react-bootstrap";
+import { ChevronDown } from "lucide-react";
 import { InstagramIcon, LinkedinIcon, TwitterIcon, YoutubeIcon } from "./ui/SocialIcons";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
 import { useTheme } from "../context/ThemeContext";
 import { prefetchRoute } from "../lib/routePrefetch";
+import { DEVELOPERS_LIST } from "../content/developers";
 import "./Footer.scss";
 
 const Footer = () => {
   const { isLight } = useTheme();
   const { pathname } = useLocation();
+  const [devMenuOpen, setDevMenuOpen] = useState(false);
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -83,7 +86,52 @@ const Footer = () => {
               <li><Link to="/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleFooterNavClick("/accommodation")}>Campus Accommodation</Link></li>
               <li><Link to="/sponsors" {...prefetchProps("/sponsors")} onClick={() => handleFooterNavClick("/sponsors")}>Sponsors & Partners</Link></li>
               <li><Link to="/team" {...prefetchProps("/team")} onClick={() => handleFooterNavClick("/team")}>Steering Committee</Link></li>
-              <li><Link to="/developers" {...prefetchProps("/developers")} onClick={() => handleFooterNavClick("/developers")}>Developers</Link></li>
+              <li className="footer-dev-item">
+                <button
+                  type="button"
+                  className="footer-dev-toggle"
+                  aria-expanded={devMenuOpen}
+                  aria-controls="footer-developers-menu"
+                  onClick={() => setDevMenuOpen((prev) => !prev)}
+                >
+                  <span>Developers</span>
+                  <ChevronDown
+                    size={15}
+                    aria-hidden="true"
+                    className={`footer-dev-chevron${devMenuOpen ? " is-open" : ""}`}
+                  />
+                </button>
+                {devMenuOpen && (
+                  <ul id="footer-developers-menu" className="footer-dev-submenu">
+                    <li>
+                      <Link
+                        to="/developers"
+                        {...prefetchProps("/developers")}
+                        onClick={() => handleFooterNavClick("/developers")}
+                        className="footer-dev-all-link"
+                      >
+                        Developers Hub →
+                      </Link>
+                    </li>
+                    {DEVELOPERS_LIST.map((dev) => (
+                      <li key={dev.id}>
+                        <Link
+                          to={dev.route}
+                          {...prefetchProps(dev.route)}
+                          onClick={() => handleFooterNavClick(dev.route)}
+                          className="footer-dev-sublink"
+                        >
+                          <span className="footer-dev-title-line">
+                            <span className="footer-dev-slot">{dev.slotLabel}:</span>{" "}
+                            <span className="footer-dev-name">{dev.name}</span>
+                          </span>
+                          <span className="footer-dev-role">{dev.bracketRole}</span>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
             </ul>
           </div>
 

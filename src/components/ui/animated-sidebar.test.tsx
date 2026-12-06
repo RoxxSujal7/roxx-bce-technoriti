@@ -328,7 +328,20 @@ describe('AnimatedSidebar & Dashboard integration', () => {
         update: jest.fn().mockReturnThis(),
         eq: jest.fn().mockReturnThis(),
         select: jest.fn().mockReturnThis(),
-        maybeSingle: jest.fn().mockResolvedValue({ data: { id: 'u-lock' }, error: null }),
+        maybeSingle: jest.fn().mockResolvedValue({
+          data: {
+            id: 'u-lock',
+            role: 'participant',
+            email: 'lock@bce.ac.in',
+            full_name: 'Lock User',
+            roll_number: '24103',
+            phone: '9876543210',
+            college: 'Bhagalpur College of Engineering, Bhagalpur',
+            branch: 'CSE',
+            is_active: true,
+          },
+          error: null,
+        }),
       })),
     });
 

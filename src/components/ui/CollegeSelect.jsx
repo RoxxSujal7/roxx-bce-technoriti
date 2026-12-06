@@ -15,6 +15,7 @@ const CollegeSelect = ({
   value = '',
   isOther = false,
   required = true,
+  inputClassName = '',
   placeholder = 'Search or select your college...',
   otherLabel = 'Enter Your College / University Name *',
   otherPlaceholder = 'e.g. Birsa Institute of Technology, Sindri',
@@ -26,7 +27,29 @@ const CollegeSelect = ({
   const searchInputRef = useRef(null);
   const otherInputRef = useRef(null);
   const [open, setOpen] = useState(false);
+  const [dropUp, setDropUp] = useState(false);
   const [query, setQuery] = useState('');
+
+  useEffect(() => {
+    if (!open || typeof window === 'undefined' || !rootRef.current) {
+      setDropUp(false);
+      return;
+    }
+    const updatePlacement = () => {
+      if (!rootRef.current) return;
+      const rect = rootRef.current.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom;
+      const spaceAbove = rect.top;
+      setDropUp(spaceBelow < 260 && spaceAbove > spaceBelow + 40);
+    };
+    updatePlacement();
+    window.addEventListener('resize', updatePlacement, { passive: true });
+    window.addEventListener('scroll', updatePlacement, { passive: true });
+    return () => {
+      window.removeEventListener('resize', updatePlacement);
+      window.removeEventListener('scroll', updatePlacement);
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -140,7 +163,7 @@ const CollegeSelect = ({
           aria-autocomplete="list"
           autoComplete="off"
           required={required && !isOther && !value}
-          className="dark-input college-select-input"
+          className={`dark-input college-select-input${inputClassName ? ` ${inputClassName}` : ''}`}
           placeholder={open ? 'Type name, city, NIT, IIIT, GEC...' : placeholder}
           value={displayValue}
           onFocus={() => {
@@ -191,7 +214,7 @@ const CollegeSelect = ({
       </div>
 
       {open && (
-        <div id={`${id}-listbox`} role="listbox" className="college-select-menu">
+        <div id={`${id}-listbox`} role="listbox" className={`college-select-menu${dropUp ? ' is-dropup' : ''}`}>
           <div className="college-select-scroll">
             {filteredGroups.length > 0 ? (
               filteredGroups.map((group) => (

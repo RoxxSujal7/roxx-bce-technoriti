@@ -1326,13 +1326,13 @@ const GravityStars = ({
 
   return (
     <div
-      className={cn("relative isolate overflow-hidden", className)}
+      className={cn("relative overflow-x-clip", className)}
       ref={hostRef}
     >
       {isSupported ? (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
+          className="pointer-events-none absolute inset-0 overflow-hidden"
           style={{
             transform: "translate3d(0, 0, 0)",
             willChange: "transform",
@@ -1351,7 +1351,7 @@ const GravityStars = ({
       ) : (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 opacity-60"
+          className="pointer-events-none absolute inset-0 overflow-hidden opacity-60"
           style={{
             backgroundImage: [
               `radial-gradient(circle at 30% 30%, ${fallbackColor} 0px, transparent 1.5px)`,
@@ -1361,7 +1361,7 @@ const GravityStars = ({
           }}
         />
       )}
-      <div className="relative z-10 h-full">{children}</div>
+      <div className="relative z-20 h-full">{children}</div>
     </div>
   );
 };

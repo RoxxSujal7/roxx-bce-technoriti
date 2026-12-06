@@ -14,6 +14,7 @@ import PaymentScreenshotField, {
   attachPaymentScreenshot,
   uploadPaymentScreenshot,
 } from '../components/ui/PaymentScreenshotField';
+import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS } from '../lib/profileRequirements';
 import {
   callEdgeFunction,
   checkTeamNameAvailability,
@@ -75,19 +76,6 @@ function sortPaymentsNewestFirst(payments) {
   return [...payments].sort(
     (a, b) => new Date(b?.submitted_at || 0).getTime() - new Date(a?.submitted_at || 0).getTime(),
   );
-}
-
-const PROFILE_REQUIRED_FIELDS = [
-  { key: 'full_name', inputId: 'dash-full-name', label: 'Full Name', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'roll_number', inputId: 'dash-roll-number', label: 'College Registration Number', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'phone', inputId: 'dash-phone', label: 'Phone (10 digits)', check: (v) => /^\d{10}$/.test(String(v || '').replace(/\D/g, '')) },
-  { key: 'branch', inputId: 'dash-branch', label: 'Branch', check: (v) => String(v || '').trim().length >= 2 },
-  { key: 'college', inputId: 'dash-college', label: 'College', check: (v) => String(v || '').trim().length >= 2 },
-];
-
-function getMissingProfileFields(source) {
-  const data = source || {};
-  return PROFILE_REQUIRED_FIELDS.filter((field) => !field.check(data[field.key]));
 }
 
 const Dashboard = () => {
@@ -183,6 +171,8 @@ const Dashboard = () => {
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
   const [pendingJoinCode, setPendingJoinCode] = useState('');
+  const [pendingRegisterRedirect, setPendingRegisterRedirect] = useState(false);
+  const [serverProfile, setServerProfile] = useState(null);
   const [profileMissingKeys, setProfileMissingKeys] = useState([]);
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
@@ -287,6 +277,9 @@ const Dashboard = () => {
       if (!mountedRef.current || seq !== loadSeqRef.current) return;
       setRegistrations(Array.isArray(res.registrations) ? res.registrations : []);
       setJoinedRegistrations(Array.isArray(res.joined_registrations) ? res.joined_registrations : []);
+      if (res.profile) {
+        setServerProfile(res.profile);
+      }
       if (res.pricing_settings) {
         setPricingSettings({
           first_team_fee_inr: Number(res.pricing_settings.first_team_fee_inr ?? 250),
@@ -366,13 +359,16 @@ const Dashboard = () => {
     }
   };
 
-  const openProfileForJoin = useCallback((code, message, missingList = []) => {
-    setPendingJoinCode(code);
+  const openProfileForAction = useCallback((message, missingList = [], { joinCode = '', redirectAfterSave = false } = {}) => {
+    setPendingJoinCode(joinCode);
+    setPendingRegisterRedirect(redirectAfterSave);
     setShowProfile(true);
     setProfileMsg('');
     setProfileError(message);
     setProfileMissingKeys(missingList.map((f) => f.key));
-    setJoinError(`Complete your profile details above to join team ${code}.`);
+    if (joinCode) {
+      setJoinError(`Complete your profile details above to join team ${joinCode}.`);
+    }
     window.setTimeout(() => {
       profileCardRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
       const firstInputId = missingList[0]?.inputId;
@@ -381,6 +377,24 @@ const Dashboard = () => {
       }
     }, 60);
   }, []);
+
+  const openProfileForJoin = useCallback((code, message, missingList = []) => {
+    openProfileForAction(message, missingList, { joinCode: code, redirectAfterSave: false });
+  }, [openProfileForAction]);
+
+  const handleStartNewRegistration = () => {
+    const missingForm = getMissingProfileFields(profileForm);
+    const missingSaved = getMissingProfileFields(serverProfile || profile || {});
+    if (missingForm.length > 0 || missingSaved.length > 0) {
+      const missingToShow = missingForm.length > 0 ? missingForm : missingSaved;
+      const msg = missingForm.length > 0
+        ? `Complete ${missingForm.map((f) => f.label).join(', ')} and save your profile before creating a new registration.`
+        : 'Save your complete Account Profile details before creating a new registration.';
+      openProfileForAction(msg, missingToShow, { joinCode: '', redirectAfterSave: true });
+      return;
+    }
+    navigate('/register');
+  };
 
   const executeJoinByCode = async (code) => {
     setJoinError('');
@@ -461,15 +475,17 @@ const Dashboard = () => {
       branch: profileForm.branch.trim(),
     };
 
-    if (pendingJoinCode) {
-      const missing = getMissingProfileFields(normalizedValues);
-      if (missing.length > 0) {
-        setProfileMissingKeys(missing.map((f) => f.key));
-        setProfileError(`Please fill in ${missing.map((f) => f.label).join(', ')} to join team ${pendingJoinCode}.`);
-        setProfileMsg('');
-        document.getElementById(missing[0].inputId)?.focus?.();
-        return;
-      }
+    const missing = getMissingProfileFields(normalizedValues);
+    if (missing.length > 0) {
+      setProfileMissingKeys(missing.map((f) => f.key));
+      setProfileError(
+        pendingJoinCode
+          ? `Please fill in ${missing.map((f) => f.label).join(', ')} to join team ${pendingJoinCode}.`
+          : `Please fill in ${missing.map((f) => f.label).join(', ')} to complete your Account Profile.`,
+      );
+      setProfileMsg('');
+      document.getElementById(missing[0].inputId)?.focus?.();
+      return;
     }
 
     setSavingProfile(true);
@@ -496,16 +512,25 @@ const Dashboard = () => {
       }
       const updated = await refreshProfile();
       if (!mountedRef.current) return;
+      setServerProfile((prev) => ({ ...(prev || {}), ...(updated || {}), ...normalizedValues }));
       setProfileMissingKeys([]);
       if (pendingJoinCode) {
         const codeToJoin = pendingJoinCode;
+        setPendingRegisterRedirect(false);
         setShowProfile(false);
         setActiveSection('joined');
         await executeJoinByCode(codeToJoin);
         return;
       }
+      if (pendingRegisterRedirect) {
+        setPendingRegisterRedirect(false);
+        setShowProfile(false);
+        navigate('/register');
+        return;
+      }
       if (updated) {
         setProfileMsg('Profile saved.');
+        setShowProfile(false);
       } else {
         setProfileError('Profile saved, but could not refresh the latest server view. Reload to verify.');
       }
@@ -859,13 +884,36 @@ const Dashboard = () => {
 
   const isAccountDisabled = Boolean(profile && profile.is_active === false);
   const isProfileLocked = Boolean(isAccountDisabled || profileLoadError || (session && !authLoading && !profile));
-  const isSidebarLocked = Boolean(isProfileLocked || pendingJoinCode || profileMissingKeys.length > 0);
   const isStaff = Boolean(
     profile?.is_active === true &&
     profile?.role &&
     ['super_admin', 'admin', 'coordinator'].includes(profile.role),
   );
   const registrationOpen = isRegistrationOpen();
+  const effectiveSavedProfile = useMemo(
+    () => serverProfile || profile || null,
+    [profile, serverProfile],
+  );
+  const missingSavedProfileFields = useMemo(
+    () => (effectiveSavedProfile ? getMissingProfileFields(effectiveSavedProfile) : []),
+    [effectiveSavedProfile],
+  );
+  const isProfileIncomplete = Boolean(
+    userId && !isStaff && !isProfileLocked && effectiveSavedProfile && missingSavedProfileFields.length > 0,
+  );
+  const isSidebarLocked = Boolean(
+    isProfileLocked || isProfileIncomplete || pendingJoinCode || profileMissingKeys.length > 0,
+  );
+
+  // Immediately prompt user to complete Account Profile right after login if any required field is missing
+  useEffect(() => {
+    if (!isEditPage && !isProfileLocked && isProfileIncomplete) {
+      setShowProfile(true);
+      setProfileMissingKeys((prev) =>
+        prev.length > 0 ? prev : missingSavedProfileFields.map((f) => f.key),
+      );
+    }
+  }, [isEditPage, isProfileLocked, isProfileIncomplete, missingSavedProfileFields]);
 
   useEffect(() => {
     if (isSidebarLocked) {
@@ -912,17 +960,19 @@ const Dashboard = () => {
   };
 
   const showProfileCard = !isProfileLocked && (showProfile || activeSection === 'profile');
+  const showOverviewFallback = isProfileIncomplete && activeSection === 'profile';
   const showMainWorkspace =
     isProfileLocked ||
+    isProfileIncomplete ||
     activeSection === 'overview' ||
     activeSection === 'registrations' ||
     activeSection === 'joined' ||
     activeSection === 'payments';
-  const showJoinTeamBox = activeSection === 'overview' || activeSection === 'joined';
+  const showJoinTeamBox = activeSection === 'overview' || activeSection === 'joined' || showOverviewFallback;
   const showOwnedRegistrations =
-    activeSection === 'overview' || activeSection === 'registrations' || activeSection === 'payments';
+    activeSection === 'overview' || activeSection === 'registrations' || activeSection === 'payments' || showOverviewFallback;
   const showJoinedRegistrations =
-    activeSection === 'overview' || activeSection === 'joined' || activeSection === 'payments';
+    activeSection === 'overview' || activeSection === 'joined' || activeSection === 'payments' || showOverviewFallback;
 
   const editTargetReg = editingReg || (
     editRouteId
@@ -1632,7 +1682,10 @@ const Dashboard = () => {
                     <button
                       type="button"
                       onClick={() => {
-                        if (activeSection === 'profile') {
+                        if (isProfileIncomplete) {
+                          setShowProfile(true);
+                          setActiveSection('profile');
+                        } else if (activeSection === 'profile') {
                           setShowProfile(false);
                           setActiveSection('overview');
                         } else {
@@ -1676,7 +1729,10 @@ const Dashboard = () => {
                       className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
                       aria-expanded={showProfileCard}
                       onClick={() => {
-                        if (activeSection === 'profile') {
+                        if (isProfileIncomplete) {
+                          setShowProfile(true);
+                          setActiveSection('profile');
+                        } else if (activeSection === 'profile') {
                           setShowProfile(false);
                           setActiveSection('overview');
                         } else {
@@ -1742,22 +1798,30 @@ const Dashboard = () => {
                       <User size={16} className="text-purple" aria-hidden="true" />
                       <h5 className="text-white fw-bold mb-0">Account Profile</h5>
                     </div>
-                    <button
-                      type="button"
-                      aria-label="Close Account Profile"
-                      onClick={() => {
-                        setShowProfile(false);
-                        setPendingJoinCode('');
-                        setProfileMissingKeys([]);
-                        setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
-                      }}
-                      className="college-select-icon-btn position-static"
-                    >
-                      <X size={16} aria-hidden="true" />
-                    </button>
+                    {!isProfileIncomplete && (
+                      <button
+                        type="button"
+                        aria-label="Close Account Profile"
+                        onClick={() => {
+                          setShowProfile(false);
+                          setPendingJoinCode('');
+                          setPendingRegisterRedirect(false);
+                          setProfileMissingKeys([]);
+                          setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
+                        }}
+                        className="college-select-icon-btn position-static"
+                      >
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
 
-                  {pendingJoinCode && (
+                  {isProfileIncomplete && !pendingJoinCode && !profileError && (
+                    <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
+                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, and College before creating a new registration or joining any team.
+                    </div>
+                  )}
+                  {pendingJoinCode && !profileError && (
                     <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
                       Complete your details below to join team <strong>{pendingJoinCode}</strong>.
                     </div>
@@ -1769,10 +1833,11 @@ const Dashboard = () => {
                     <Row className="gy-3">
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-full-name">
-                          <Form.Label className="text-white-50 small">Full Name *</Form.Label>
+                          <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
-                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' border-warning' : ''}`}
+                            placeholder="Enter your full name"
+                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' is-missing-field' : ''}`}
                             value={profileForm.full_name}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
@@ -1783,11 +1848,11 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-roll-number">
-                          <Form.Label className="text-white-50 small">College Registration Number *</Form.Label>
+                          <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             placeholder="Enter your college registration number (e.g. 24103123001)"
-                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' border-warning' : ''}`}
+                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' is-missing-field' : ''}`}
                             value={profileForm.roll_number}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
@@ -1798,13 +1863,14 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-phone">
-                          <Form.Label className="text-white-50 small">Phone (10 digits) *</Form.Label>
+                          <Form.Label className="register-field-label text-white">Phone (10 digits) *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             type="tel"
                             inputMode="numeric"
                             maxLength={10}
-                            className={`dark-input${profileMissingKeys.includes('phone') ? ' border-warning' : ''}`}
+                            placeholder="10-digit mobile number"
+                            className={`dark-input${profileMissingKeys.includes('phone') ? ' is-missing-field' : ''}`}
                             value={profileForm.phone}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
@@ -1815,10 +1881,11 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-branch">
-                          <Form.Label className="text-white-50 small">Branch *</Form.Label>
+                          <Form.Label className="register-field-label text-white">Branch *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
-                            className={`dark-input${profileMissingKeys.includes('branch') ? ' border-warning' : ''}`}
+                            placeholder="e.g. CSE, ECE, ME, CE"
+                            className={`dark-input${profileMissingKeys.includes('branch') ? ' is-missing-field' : ''}`}
                             value={profileForm.branch}
                             onChange={(e) => {
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
@@ -1829,7 +1896,7 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12}>
                         <Form.Group controlId="dash-college">
-                          <Form.Label className="text-white-50 small">College *</Form.Label>
+                          <Form.Label className="register-field-label text-white">College *</Form.Label>
                           <CollegeSelect
                             id="dash-college"
                             otherInputId="dash-college-other"
@@ -1837,6 +1904,7 @@ const Dashboard = () => {
                             value={profileForm.college}
                             isOther={isOtherCollege}
                             required={Boolean(pendingJoinCode)}
+                            inputClassName={profileMissingKeys.includes('college') ? 'is-missing-field' : ''}
                             placeholder="Search or select college..."
                             otherLabel="Enter college name"
                             otherPlaceholder="Enter college name"
@@ -1859,20 +1927,23 @@ const Dashboard = () => {
                       </Col>
                     </Row>
                     <div className="d-flex justify-content-end gap-2 mt-4">
-                      <Button
-                        type="button"
-                        variant="outline-light"
-                        size="sm"
-                        className="rounded-pill px-3"
-                        onClick={() => {
-                          setShowProfile(false);
-                          setPendingJoinCode('');
-                          setProfileMissingKeys([]);
-                          setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
-                        }}
-                      >
-                        Close
-                      </Button>
+                      {!isProfileIncomplete && (
+                        <Button
+                          type="button"
+                          variant="outline-light"
+                          size="sm"
+                          className="rounded-pill px-3"
+                          onClick={() => {
+                            setShowProfile(false);
+                            setPendingJoinCode('');
+                            setPendingRegisterRedirect(false);
+                            setProfileMissingKeys([]);
+                            setActiveSection((prev) => (prev === 'profile' ? 'overview' : prev));
+                          }}
+                        >
+                          Close
+                        </Button>
+                      )}
                       <Button
                         type="submit"
                         variant="purple"
@@ -1882,7 +1953,11 @@ const Dashboard = () => {
                       >
                         {pendingJoinCode
                           ? (savingProfile || joiningTeam ? 'Saving & Joining...' : 'Save & Join Team')
-                          : (savingProfile ? 'Saving...' : 'Update Profile')}
+                          : pendingRegisterRedirect
+                            ? (savingProfile ? 'Saving...' : 'Save & Continue to Registration')
+                            : isProfileIncomplete
+                              ? (savingProfile ? 'Saving...' : 'Save Account Profile')
+                              : (savingProfile ? 'Saving...' : 'Update Profile')}
                       </Button>
                     </div>
                   </Form>
@@ -1912,9 +1987,15 @@ const Dashboard = () => {
                     </p>
                   </div>
                   {!isProfileLocked && registrationOpen && (
-                    <Link to="/register" className="btn btn-purple btn-sm px-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="purple"
+                      className="rounded-pill px-3"
+                      onClick={handleStartNewRegistration}
+                    >
                       ＋ New Registration
-                    </Link>
+                    </Button>
                   )}
                 </div>
 
@@ -1994,9 +2075,15 @@ const Dashboard = () => {
                         : 'You have not registered for any arenas yet.'}
                     </p>
                     {registrationOpen ? (
-                      <Link to="/register" className="btn btn-purple btn-sm px-4">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="purple"
+                        className="rounded-pill px-4"
+                        onClick={handleStartNewRegistration}
+                      >
                         Register Now
-                      </Link>
+                      </Button>
                     ) : (
                       <p className="text-white-50 small mb-0">Registrations open soon.</p>
                     )}
