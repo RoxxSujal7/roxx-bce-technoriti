@@ -75,7 +75,11 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
       configurable: true,
       value: origMatchMedia,
     });
-    Element.prototype.scrollIntoView = origScrollIntoView;
+    if (origScrollIntoView === undefined) {
+      delete (Element.prototype as unknown as Record<string, unknown>).scrollIntoView;
+    } else {
+      Element.prototype.scrollIntoView = origScrollIntoView;
+    }
   });
 
   afterAll(() => {
@@ -130,18 +134,23 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(firstTrigger).not.toHaveFocus();
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
 
-    // Second-tap close on same row
-    fireEvent.click(secondTrigger);
+    // Cross-category single-row open while secondTrigger is STILL expanded (and inline detail focused)
+    expect(secondTrigger).toHaveAttribute('aria-expanded', 'true');
+    const secondCloseBtn = screen.getByRole('button', { name: /Close Details/i });
+    secondCloseBtn.focus();
+    fireEvent.click(roboticsTrigger);
     expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
-    expect(secondTrigger).not.toHaveAttribute('aria-controls');
+    expect(secondTrigger).not.toHaveFocus();
+    expect(roboticsTrigger).toHaveAttribute('aria-expanded', 'true');
+
+    // Second-tap close on same row
+    fireEvent.click(roboticsTrigger);
+    expect(roboticsTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(roboticsTrigger).not.toHaveAttribute('aria-controls');
     expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
 
-    // Cross-category single-row open
-    fireEvent.click(roboticsTrigger);
-    expect(roboticsTrigger).toHaveAttribute('aria-expanded', 'true');
-    expect(secondTrigger).toHaveAttribute('aria-expanded', 'false');
-
     // Close Details restores focus to active trigger
+    fireEvent.click(roboticsTrigger);
     const roboticsCloseBtn = screen.getByRole('button', { name: /Close Details/i });
     roboticsCloseBtn.focus();
     fireEvent.click(roboticsCloseBtn);
@@ -149,15 +158,16 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(roboticsTrigger).not.toHaveAttribute('aria-controls');
     expect(roboticsTrigger).toHaveFocus();
 
-    // Moving focus out of inline detail to search input clears focus restoration
+    // Moving focus out of inline detail to search input clears focus restoration (even if blurred to body before collapse)
     fireEvent.click(firstTrigger);
     const closeAgain = screen.getByRole('button', { name: /Close Details/i });
     closeAgain.focus();
     const searchInput = screen.getByRole('textbox');
     searchInput.focus();
-    fireEvent.click(screen.getByRole('button', { name: /02 · ROBOTICS/i }));
+    searchInput.blur();
+    fireEvent.click(firstTrigger);
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(firstTrigger).not.toHaveFocus();
-    expect(searchInput).toHaveFocus();
 
     // Live matchMedia resize to 768px+ switches cleanly to desktop drawer mode
     act(() => {
@@ -206,6 +216,13 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(scrollIntoViewMock).not.toHaveBeenCalled();
     expect(screen.getAllByText(/Select row to view full rules & registration/i).length).toBeGreaterThanOrEqual(1);
 
+    // Desktop second-tap close
+    fireEvent.click(firstTrigger);
+    expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('button', { name: /Close Details/i })).not.toBeInTheDocument();
+
+    // Desktop Close Details button
+    fireEvent.click(firstTrigger);
     const closeBtn = screen.getByRole('button', { name: /Close Details/i });
     expect(closeBtn).toBeInTheDocument();
     fireEvent.click(closeBtn);
