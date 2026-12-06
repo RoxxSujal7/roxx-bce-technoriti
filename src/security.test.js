@@ -3832,7 +3832,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('tab', { name: /Both Profiles/i })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('link', { name: /Open Developer 1: Sujal Kumar \(Full-Stack Developer\)/i })).toHaveAttribute('href', '/developers/sujal');
     expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
-    fireEvent.click(screen.getByText(/Aashutosh Kumar Mishra/i).closest('article'));
+    fireEvent.click(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra/i }).closest('article'));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Close full-screen photo/i }));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
