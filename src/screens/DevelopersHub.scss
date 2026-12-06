@@ -406,6 +406,10 @@ html.site-theme-light .developers-hub-page {
     color: #0e7490;
   }
 
+  .dev-choice-card--cyan .dev-choice-role-rule {
+    background: linear-gradient(90deg, #0e7490, transparent);
+  }
+
   .dev-choice-tech-pill {
     background: #f5f2fa;
     border-color: rgba(24, 16, 40, 0.09);
