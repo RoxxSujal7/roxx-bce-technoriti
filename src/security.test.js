@@ -3841,7 +3841,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('link', { name: /Open Developer 2: Aashutosh Kumar Mishra \(Backend & UI • Backend Architect\)/i })).toHaveAttribute('href', '/developers/aashutosh');
     unmountHub();
 
-    render(
+    const { unmount: unmountAashutosh } = render(
       <MemoryRouter>
         <DeveloperAashutosh />
       </MemoryRouter>
@@ -3850,13 +3850,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getAllByText(/\(Backend & UI • Backend Architect\)/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
     expect(screen.getByText(/Frontend UI & Portal Systems/i)).toBeInTheDocument();
+    unmountAashutosh();
 
     jest.doMock('@fontsource/anton/400.css', () => ({}));
     jest.doMock('@fontsource/inter-tight/500.css', () => ({}));
     jest.doMock('@fontsource/inter-tight/600.css', () => ({}));
     jest.doMock('@fontsource/inter-tight/700.css', () => ({}));
     const Developers = require('./screens/Developers').default;
-    const { container: sujalContainer } = render(
+    const { container: sujalContainer, unmount: unmountSujal } = render(
       <MemoryRouter>
         <Developers />
       </MemoryRouter>
@@ -3867,6 +3868,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('link', { name: /Events & Registration Flow/i })).toHaveAttribute('href', '/events');
     expect(screen.getByRole('link', { name: /Leadership & Team/i })).toHaveAttribute('href', '/team');
     expect(sujalContainer.textContent).not.toMatch(/\b(frontend|UI developer|CTO|Principal|Chief)\b/i);
+    unmountSujal();
   });
 
   test('Footer and public CTAs condition Sign In, Create Account, Admin Login, and Participate/Dashboard links on auth & registration state', () => {
