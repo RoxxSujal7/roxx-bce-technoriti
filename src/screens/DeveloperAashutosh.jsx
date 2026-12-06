@@ -389,6 +389,7 @@ const DeveloperAashutosh = () => {
         open={lightboxOpen && !photoFailed}
         src={developer?.photo || ""}
         alt={developer?.photoAlt || developer?.name || ""}
+        photoPosition={developer?.photoPosition || "50% 20%"}
         badge={developer?.slotLabel || ""}
         department={developer?.department || ""}
         title={developer?.name || ""}
