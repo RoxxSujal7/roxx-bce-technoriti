@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import ReadingMorphCard, {
   clamp01,
   inkCut,
@@ -129,18 +129,23 @@ describe('ReadingMorphCard component interactions', () => {
     );
 
     const card = screen.getByRole('group', { name: /Dr\. Abhinav Kumar/i });
+    const toggle = screen.getByRole('button', { name: /Dr\. Abhinav Kumar/i });
     expect(card).toHaveAttribute('data-open', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     // Mouse hover opens & leaves closes
     fireEvent.pointerEnter(card, { pointerType: 'mouse' });
     expect(card).toHaveAttribute('data-open', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.pointerLeave(card, { pointerType: 'mouse' });
     expect(card).toHaveAttribute('data-open', 'false');
 
-    // Tap opens, button click calls onResume without closing card, Escape closes
-    fireEvent.pointerDown(card, { pointerType: 'touch', clientX: 100, clientY: 100 });
-    fireEvent.pointerUp(card, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    // Touch tap (or synthesized click) opens, button click calls onResume without closing card, Escape closes
+    fireEvent.pointerDown(toggle, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(toggle, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.click(toggle);
     expect(card).toHaveAttribute('data-open', 'true');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     const btn = screen.getByRole('button', { name: /Read Message/i });
     fireEvent.click(btn);
@@ -148,17 +153,24 @@ describe('ReadingMorphCard component interactions', () => {
     expect(card).toHaveAttribute('data-open', 'true');
 
     // Vertical scroll gesture (>10px) must not toggle
-    fireEvent.pointerDown(card, { pointerType: 'touch', clientX: 100, clientY: 100 });
-    fireEvent.pointerUp(card, { pointerType: 'touch', clientX: 100, clientY: 140 });
+    fireEvent.pointerDown(toggle, { pointerType: 'touch', clientX: 100, clientY: 100 });
+    fireEvent.pointerUp(toggle, { pointerType: 'touch', clientX: 100, clientY: 140 });
+    fireEvent.click(toggle);
     expect(card).toHaveAttribute('data-open', 'true');
 
-    fireEvent.keyDown(card, { key: 'Escape' });
+    // Escape from descendant button returns focus to toggle without re-opening
+    act(() => {
+      btn.focus();
+    });
+    fireEvent.keyDown(btn, { key: 'Escape' });
     expect(card).toHaveAttribute('data-open', 'false');
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
 
-    // Enter / Space toggles card on keyboard focus
-    fireEvent.keyDown(card, { key: 'Enter' });
+    // Synthesized / keyboard click toggles card
+    fireEvent.click(toggle);
     expect(card).toHaveAttribute('data-open', 'true');
-    fireEvent.keyDown(card, { key: ' ' });
+    fireEvent.click(toggle);
     expect(card).toHaveAttribute('data-open', 'false');
   });
 
@@ -177,12 +189,15 @@ describe('ReadingMorphCard component interactions', () => {
     );
 
     const card = screen.getByRole('group', { name: /Multi Scene/i });
+    const toggle = screen.getByRole('button', { name: /Multi Scene/i });
     const prevBtn = screen.getByLabelText(/Previous scene/i);
     expect(prevBtn).toHaveAttribute('tabindex', '-1');
 
-    fireEvent.keyDown(card, { key: 'Enter' });
+    fireEvent.click(toggle);
     expect(card).toHaveAttribute('data-open', 'true');
-    expect(screen.getByRole('button', { name: /Previous scene/i })).toHaveAttribute('tabindex', '0');
+    const openPrevBtn = screen.getByRole('button', { name: /Previous scene/i });
+    expect(openPrevBtn).toHaveAttribute('tabindex', '0');
+    expect(openPrevBtn).toBeEnabled();
 
     fireEvent.keyDown(card, { key: 'ArrowRight' });
     expect(screen.getByRole('button', { name: /Show scene 2 of 2/i })).toHaveAttribute(
@@ -225,15 +240,17 @@ describe('ReadingMorphCard component interactions', () => {
     );
 
     const card = screen.getByRole('group', { name: /Dr\. Sample Leader/i });
+    const toggle = screen.getByRole('button', { name: /Dr\. Sample Leader/i });
     expect(card).toHaveAttribute('data-open', 'true');
     expect(screen.getByText('SL')).toBeInTheDocument();
     expect(screen.getByTestId('card-host')).not.toContainHTML(
       '<link rel="stylesheet" href="http://insecure.example.com/font.css" />',
     );
 
-    // Touch tap on controlled open card requests close
-    fireEvent.pointerDown(card, { pointerType: 'touch', clientX: 50, clientY: 50 });
-    fireEvent.pointerUp(card, { pointerType: 'touch', clientX: 50, clientY: 50 });
+    // Touch tap / click on controlled open card requests close
+    fireEvent.pointerDown(toggle, { pointerType: 'touch', clientX: 50, clientY: 50 });
+    fireEvent.pointerUp(toggle, { pointerType: 'touch', clientX: 50, clientY: 50 });
+    fireEvent.click(toggle);
     expect(onOpenChange).toHaveBeenCalledWith(false);
 
     // Outside pointerdown requests close

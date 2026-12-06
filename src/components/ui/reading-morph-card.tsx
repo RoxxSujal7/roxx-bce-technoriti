@@ -144,6 +144,7 @@ export default function ReadingMorphCard({
   className,
 }: ReadingMorphCardProps) {
   const cardRef = React.useRef<HTMLDivElement>(null);
+  const toggleRef = React.useRef<HTMLButtonElement>(null);
   const ghostA = React.useRef<HTMLDivElement>(null);
   const ghostB = React.useRef<HTMLDivElement>(null);
   const live = React.useRef<Live>({
@@ -167,6 +168,9 @@ export default function ReadingMorphCard({
   const anim = React.useRef({ m: 0, mv: 0, s: 0, sv: 0, raf: 0, last: 0, reduced: false });
   const target = React.useRef({ m: 0, s: 0 });
   const touchStartRef = React.useRef<{ x: number; y: number } | null>(null);
+  const wasSwipeRef = React.useRef(false);
+  const lastPointerTypeRef = React.useRef("");
+  const suppressFocusOpenRef = React.useRef(false);
 
   const [hovered, setHovered] = React.useState(false);
   const [focusOpen, setFocusOpen] = React.useState(false);
@@ -175,6 +179,8 @@ export default function ReadingMorphCard({
 
   const isControlled = open !== undefined;
   const isOpen = open ?? (hovered || focusOpen || tapped);
+  const isOpenRef = React.useRef(isOpen);
+  isOpenRef.current = isOpen;
   const n = Math.max(scenes.length, 1);
   const hasMultipleScenes = scenes.length > 1;
   const showButton = Boolean(resumeLabel);
@@ -228,10 +234,12 @@ export default function ReadingMorphCard({
     if (L.scrim) L.scrim.style.opacity = String(1 - seg(m, 0, 0.5));
     const ctl = seg(m, 0.9, 1);
     if (L.ctl) {
+      const active = isOpenRef.current;
       L.ctl.style.opacity = String(ctl);
-      L.ctl.style.pointerEvents = ctl > 0.6 ? "auto" : "none";
-      L.ctl.style.visibility = ctl > 0.01 ? "visible" : "hidden";
-      (L.ctl as HTMLDivElement & { inert: boolean }).inert = ctl <= 0.6;
+      L.ctl.style.pointerEvents = "none";
+      L.ctl.style.visibility = active || ctl > 0.01 ? "visible" : "hidden";
+      L.ctl.dataset.active = active && ctl > 0.6 ? "true" : "false";
+      (L.ctl as HTMLDivElement & { inert: boolean }).inert = !active;
     }
     L.slides.forEach((img, j) => {
       if (!img) return;
@@ -379,6 +387,12 @@ export default function ReadingMorphCard({
   }, [draw]);
 
   React.useEffect(() => {
+    const ctl = live.current.ctl;
+    if (ctl) {
+      (ctl as HTMLDivElement & { inert: boolean }).inert = !isOpen;
+      ctl.style.visibility = isOpen ? "visible" : "hidden";
+      ctl.dataset.active = isOpen ? "true" : "false";
+    }
     target.current.m = isOpen ? 1 : 0;
     if (anim.current.reduced) {
       anim.current.m = target.current.m;
@@ -481,7 +495,6 @@ export default function ReadingMorphCard({
       ref={cardRef}
       className={"rmc-card" + (className ? " " + className : "")}
       style={{ width, height }}
-      tabIndex={0}
       role="group"
       aria-roledescription="leader card"
       aria-label={author ? `${title}, ${author}` : title}
@@ -499,22 +512,27 @@ export default function ReadingMorphCard({
         }
       }}
       onPointerDown={(e) => {
+        lastPointerTypeRef.current = e.pointerType;
         if (e.pointerType === "mouse") return;
+        wasSwipeRef.current = false;
         touchStartRef.current = { x: e.clientX, y: e.clientY };
       }}
       onPointerUp={(e) => {
         if (e.pointerType === "mouse") return;
         const start = touchStartRef.current;
         touchStartRef.current = null;
-        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) return;
-        if ((e.target as Element).closest("button")) return;
-        if (isControlled) {
-          setOpenState(!isOpen);
-        } else {
-          setTapped((v) => !v);
+        if (start && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 10) {
+          wasSwipeRef.current = true;
         }
       }}
+      onPointerCancel={() => {
+        touchStartRef.current = null;
+      }}
       onFocus={(e) => {
+        if (suppressFocusOpenRef.current) {
+          suppressFocusOpenRef.current = false;
+          return;
+        }
         let visible = false;
         try {
           visible = (e.target as Element).matches(":focus-visible");
@@ -535,17 +553,16 @@ export default function ReadingMorphCard({
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          const hadDescendantFocus =
+            Boolean(cardRef.current?.contains(document.activeElement)) &&
+            document.activeElement !== toggleRef.current;
           setFocusOpen(false);
           setTapped(false);
           setOpenState(false);
-          return;
-        }
-        if ((e.key === "Enter" || e.key === " ") && e.target === cardRef.current) {
-          e.preventDefault();
-          const next = !isOpen;
-          setFocusOpen(next);
-          setTapped(next);
-          setOpenState(next);
+          if (hadDescendantFocus) {
+            suppressFocusOpenRef.current = true;
+            toggleRef.current?.focus();
+          }
           return;
         }
         if (!isOpen || !hasMultipleScenes) return;
@@ -559,6 +576,28 @@ export default function ReadingMorphCard({
         }
       }}
     >
+      <button
+        ref={toggleRef}
+        type="button"
+        className="rmc-toggle"
+        aria-expanded={isOpen}
+        aria-label={author ? `${title}, ${author}` : title}
+        onClick={(e) => {
+          if (wasSwipeRef.current) {
+            wasSwipeRef.current = false;
+            return;
+          }
+          if (lastPointerTypeRef.current === "mouse" && e.detail > 0) return;
+          lastPointerTypeRef.current = "";
+          const next = !isOpen;
+          setFocusOpen(next);
+          if (isControlled) {
+            setOpenState(next);
+          } else {
+            setTapped(next);
+          }
+        }}
+      />
       {fontHref && /^(https:\/\/|\/)/.test(fontHref) ? (
         <link rel="stylesheet" href={fontHref} />
       ) : null}

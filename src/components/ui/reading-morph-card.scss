@@ -25,10 +25,24 @@
   max-width: none;
 }
 
-.rmc-card:focus-visible {
+.rmc-card:focus-visible,
+.rmc-card:has(.rmc-toggle:focus-visible) {
   outline: 2px solid #8b00a0;
   outline-offset: 2px;
   box-shadow: 0 28px 60px -24px rgba(0, 0, 0, 0.45), 0 0 0 4px #ffffff;
+}
+
+.rmc-toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
 }
 
 .rmc-ghost {
@@ -245,7 +259,8 @@
   top: 0;
   overflow: hidden;
   background: #1a1c1f;
-  z-index: 0;
+  z-index: 2;
+  pointer-events: none;
 }
 
 .rmc-slide {
@@ -290,6 +305,11 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+}
+
+.rmc-ctl[data-active='true'] .rmc-arrow,
+.rmc-ctl[data-active='true'] .rmc-dots {
+  pointer-events: auto;
 }
 
 .rmc-arrow {
