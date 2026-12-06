@@ -7,7 +7,7 @@ import QRCode from 'qrcode';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
-import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
+import { biharCollegeGroups, biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
 import { cn } from '../lib/utils';
 import {
   Questionnaire,
@@ -737,8 +737,12 @@ const Register = () => {
                                 }}
                               >
                                 <option value="" disabled>Select college</option>
-                                {biharEngineeringColleges.map((name) => (
-                                  <option key={name} value={name}>{name}</option>
+                                {biharCollegeGroups.map((group) => (
+                                  <optgroup key={group.label} label={group.label}>
+                                    {group.items.map((name) => (
+                                      <option key={name} value={name}>{name}</option>
+                                    ))}
+                                  </optgroup>
                                 ))}
                                 <option value={OTHER_COLLEGE}>Other (enter manually)</option>
                               </Form.Select>

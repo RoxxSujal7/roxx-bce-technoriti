@@ -8,7 +8,7 @@ import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { competitionsList, groupCompetitionsByCategory, mergeCompetitionsWithDb } from '../content/events';
-import { biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
+import { biharCollegeGroups, biharEngineeringColleges, OTHER_COLLEGE } from '../content/colleges';
 import {
   callEdgeFunction,
   checkTeamNameAvailability,
@@ -1035,8 +1035,12 @@ const Dashboard = () => {
                               }}
                             >
                               <option value="" disabled>Select college</option>
-                              {biharEngineeringColleges.map((name) => (
-                                <option key={name} value={name}>{name}</option>
+                              {biharCollegeGroups.map((group) => (
+                                <optgroup key={group.label} label={group.label}>
+                                  {group.items.map((name) => (
+                                    <option key={name} value={name}>{name}</option>
+                                  ))}
+                                </optgroup>
                               ))}
                               <option value={OTHER_COLLEGE}>Other (enter manually)</option>
                             </Form.Select>
@@ -1159,8 +1163,12 @@ const Dashboard = () => {
                       }}
                     >
                       <option value="">Select college</option>
-                      {biharEngineeringColleges.map((name) => (
-                        <option key={name} value={name}>{name}</option>
+                      {biharCollegeGroups.map((group) => (
+                        <optgroup key={group.label} label={group.label}>
+                          {group.items.map((name) => (
+                            <option key={name} value={name}>{name}</option>
+                          ))}
+                        </optgroup>
                       ))}
                       <option value={OTHER_COLLEGE}>Other (enter manually)</option>
                     </Form.Select>
