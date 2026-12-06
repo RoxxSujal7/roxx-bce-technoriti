@@ -1486,7 +1486,7 @@ const Dashboard = () => {
                     <Row className="gy-3">
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-full-name">
-                          <Form.Label className="text-white-50 small">Full Name *</Form.Label>
+                          <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             className={`dark-input${profileMissingKeys.includes('full_name') ? ' border-warning' : ''}`}
@@ -1500,7 +1500,7 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-roll-number">
-                          <Form.Label className="text-white-50 small">College Registration Number *</Form.Label>
+                          <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             placeholder="Enter your college registration number (e.g. 24103123001)"
@@ -1515,7 +1515,7 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-phone">
-                          <Form.Label className="text-white-50 small">Phone (10 digits) *</Form.Label>
+                          <Form.Label className="register-field-label text-white">Phone (10 digits) *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             type="tel"
@@ -1532,7 +1532,7 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12} md={6}>
                         <Form.Group controlId="dash-branch">
-                          <Form.Label className="text-white-50 small">Branch *</Form.Label>
+                          <Form.Label className="register-field-label text-white">Branch *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
                             className={`dark-input${profileMissingKeys.includes('branch') ? ' border-warning' : ''}`}
@@ -1546,7 +1546,7 @@ const Dashboard = () => {
                       </Col>
                       <Col xs={12}>
                         <Form.Group controlId="dash-college">
-                          <Form.Label className="text-white-50 small">College *</Form.Label>
+                          <Form.Label className="register-field-label text-white">College *</Form.Label>
                           <CollegeSelect
                             id="dash-college"
                             otherInputId="dash-college-other"

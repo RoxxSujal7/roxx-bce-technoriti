@@ -82,18 +82,32 @@
     color: #e2a9ee;
   }
 
-  .register-field-label {
+  .register-field-label,
+  [data-slot="questionnaire-title"] {
     font-family: 'Space Grotesk', 'Inter', sans-serif;
-    font-size: 0.84rem;
-    font-weight: 600;
-    margin-bottom: 0.42rem;
-    color: var(--site-fg, #f1f1f6);
+    font-size: 0.875rem !important;
+    font-weight: 600 !important;
+    line-height: 1.35 !important;
+    margin-bottom: 0.45rem !important;
+    color: var(--site-fg, #ffffff) !important;
+    display: block;
   }
 
   .register-label-hint {
     font-weight: 400;
     font-size: 0.78rem;
-    color: var(--site-fg-muted, rgba(255, 255, 255, 0.58));
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.62));
+  }
+
+  .section-divider-title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #df9ceb !important;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--site-border, rgba(255, 255, 255, 0.1));
   }
 
   .register-arena-chip {
@@ -168,7 +182,9 @@
     }
 
     &::placeholder {
-      color: var(--site-fg-muted, rgba(255, 255, 255, 0.45)) !important;
+      color: var(--site-placeholder, rgba(255, 255, 255, 0.28)) !important;
+      opacity: 1 !important;
+      font-weight: 400;
     }
 
     option,
@@ -764,9 +780,20 @@ html.site-theme-light .register-page-wrapper {
     border-color: rgba(15, 23, 42, 0.08) !important;
   }
 
-  .edit-section-heading {
+  .edit-section-heading,
+  .section-divider-title {
     color: #7e1d91 !important;
-    border-bottom-color: rgba(15, 23, 42, 0.08);
+    border-bottom-color: rgba(15, 23, 42, 0.1);
+  }
+
+  .register-field-label,
+  [data-slot="questionnaire-title"],
+  label.form-label {
+    color: #110e18 !important;
+  }
+
+  .register-label-hint {
+    color: #524a62 !important;
   }
 
   .text-purple {
@@ -784,9 +811,21 @@ html.site-theme-light .register-page-wrapper {
   }
 
   .dark-input {
-    background-color: rgba(15, 23, 42, 0.03) !important;
-    border-color: rgba(15, 23, 42, 0.12) !important;
+    background-color: #ffffff !important;
+    border-color: rgba(15, 23, 42, 0.16) !important;
+    color: #110e18 !important;
     color-scheme: light;
+
+    &:focus,
+    &:focus-visible {
+      background-color: #ffffff !important;
+      border-color: rgba(147, 38, 168, 0.65) !important;
+    }
+
+    &::placeholder {
+      color: var(--site-placeholder, rgba(17, 14, 24, 0.34)) !important;
+      opacity: 1 !important;
+    }
 
     option,
     optgroup {
@@ -1193,13 +1232,23 @@ html.site-theme-light .technoriti-payment-modal {
 
   .dark-input {
     background-color: #ffffff !important;
-    border-color: rgba(15, 23, 42, 0.14) !important;
-    color: #14111a !important;
+    border-color: rgba(15, 23, 42, 0.16) !important;
+    color: #110e18 !important;
+
+    &::placeholder {
+      color: var(--site-placeholder, rgba(17, 14, 24, 0.34)) !important;
+      opacity: 1 !important;
+    }
 
     option {
       background-color: #ffffff;
       color: #14111a;
     }
+  }
+
+  label.form-label,
+  .register-field-label {
+    color: #110e18 !important;
   }
 
   .btn-outline-light {

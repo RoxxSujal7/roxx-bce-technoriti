@@ -11,9 +11,10 @@
   --site-card-grad: linear-gradient(135deg, rgba(29, 28, 28, 0.95), rgba(45, 20, 60, 0.9));
   --site-input-bg: #0c0c0e;
   --site-fg: #ffffff;
-  --site-fg-secondary: rgba(255, 255, 255, 0.78);
+  --site-fg-secondary: rgba(255, 255, 255, 0.82);
   --site-fg-muted: rgba(255, 255, 255, 0.65);
   --site-fg-subtle: #aaaaaa;
+  --site-placeholder: rgba(255, 255, 255, 0.28);
   --site-border: rgba(255, 255, 255, 0.14);
   --site-border-strong: rgba(255, 255, 255, 0.28);
   --site-accent: #be00d7;
@@ -93,6 +94,7 @@ html:not(.admin-theme-light) .technoriti-admin-sheet {
   --destructive-foreground: 0 0% 98%;
   --border: 240 7% 18%;
   --input: 240 7% 21%;
+  --admin-placeholder: rgba(244, 244, 248, 0.34);
   --ring: 284 62% 58%;
   --chart-1: 284 68% 62%;
   --chart-2: 152 52% 48%;
@@ -140,6 +142,7 @@ html.admin-theme-light .technoriti-admin-sheet {
   --destructive-foreground: 0 0% 100%;
   --border: 240 8% 88%;
   --input: 240 8% 86%;
+  --admin-placeholder: rgba(24, 24, 32, 0.36);
   --ring: 284 62% 46%;
   --chart-1: 284 64% 48%;
   --chart-2: 152 56% 36%;
@@ -341,10 +344,11 @@ html.site-theme-light {
   --site-card-bg: #ffffff;
   --site-card-grad: linear-gradient(135deg, #ffffff 0%, #f5ecfb 100%);
   --site-input-bg: #ffffff;
-  --site-fg: #14111a;
-  --site-fg-secondary: #342e40;
-  --site-fg-muted: #5c546b;
+  --site-fg: #110e18;
+  --site-fg-secondary: #2e283b;
+  --site-fg-muted: #524a62;
   --site-fg-subtle: #665e75;
+  --site-placeholder: rgba(17, 14, 24, 0.34);
   --site-border: rgba(20, 17, 26, 0.12);
   --site-border-strong: rgba(20, 17, 26, 0.24);
   --site-accent: #9300a8;
@@ -417,6 +421,59 @@ html.site-theme-light .technoriti-payment-modal .bg-dark {
 html.site-theme-light .site-public-shell .border-secondary,
 html.site-theme-light .technoriti-payment-modal .border-secondary {
   border-color: var(--site-border) !important;
+}
+
+/* Global subtle field placeholder ("comment") opacity across Dark & Light themes */
+.site-public-shell input::placeholder,
+.site-public-shell textarea::placeholder,
+.site-public-shell .form-control::placeholder,
+.technoriti-payment-modal input::placeholder,
+.technoriti-payment-modal textarea::placeholder,
+.technoriti-payment-modal .form-control::placeholder,
+.auth-fuse-shell input::placeholder,
+.auth-fuse-shell textarea::placeholder {
+  color: var(--site-placeholder, rgba(255, 255, 255, 0.28)) !important;
+  opacity: 1 !important;
+  font-weight: 400;
+}
+
+.technoriti-admin-shell input::placeholder,
+.technoriti-admin-shell textarea::placeholder,
+.technoriti-admin-sheet input::placeholder,
+.technoriti-admin-sheet textarea::placeholder {
+  color: var(--admin-placeholder, rgba(244, 244, 248, 0.34)) !important;
+  opacity: 1 !important;
+  font-weight: 400;
+}
+
+/* Crisp, consistent labels above form controls in both Dark & Light mode */
+.site-public-shell label.form-label,
+.site-public-shell .register-field-label,
+.site-public-shell [data-slot="questionnaire-title"],
+.technoriti-payment-modal label.form-label,
+.technoriti-payment-modal .register-field-label {
+  color: var(--site-fg, #ffffff) !important;
+  opacity: 1 !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.005em;
+}
+
+.site-public-shell .register-label-hint,
+.technoriti-payment-modal .register-label-hint {
+  color: var(--site-fg-muted, rgba(255, 255, 255, 0.62)) !important;
+  font-weight: 400 !important;
+}
+
+html.site-theme-light .auth-fuse-shell label {
+  color: var(--site-fg, #110e18) !important;
+}
+
+/* Ensure Bootstrap .text-muted & .form-text stay legible in both Dark & Light mode */
+.site-public-shell .text-muted,
+.technoriti-payment-modal .text-muted,
+.site-public-shell .form-text,
+.technoriti-payment-modal .form-text {
+  color: var(--site-fg-muted, rgba(255, 255, 255, 0.65)) !important;
 }
 
 html.site-theme-light .site-public-shell .btn-outline-light,
@@ -555,8 +612,10 @@ html.site-theme-light .auth-fuse-shell select {
   border-color: var(--site-border-strong) !important;
 }
 
-html.site-theme-light .auth-fuse-shell input::placeholder {
-  color: var(--site-fg-muted) !important;
+html.site-theme-light .auth-fuse-shell input::placeholder,
+html.site-theme-light .auth-fuse-shell textarea::placeholder {
+  color: var(--site-placeholder, rgba(17, 14, 24, 0.34)) !important;
+  opacity: 1 !important;
 }
 
 html.site-theme-light .auth-fuse-shell .text-white\/75,
