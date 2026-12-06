@@ -231,7 +231,7 @@ export function CinematicList({
               {...item}
               variant={variant}
               isExpanded={isRowExpanded}
-              canRestoreFocus={selectedId === undefined || selectedId == null}
+              canRestoreFocus={selectedId !== undefined ? selectedId == null : expandedId == null}
               expandedDetail={
                 isRowExpanded && renderExpandedDetail ? renderExpandedDetail(item) : undefined
               }
