@@ -1596,12 +1596,22 @@ Deno.test("create-registration, join-registration, submit-utr, and update-regist
     },
     ["http://localhost:3000"],
   );
+  let screenshotPrepCalls = 0;
+  let screenshotAttachCalls = 0;
   const submitUtrHandler = makeSubmitUtrHandler(
     {
       authLookup,
       rateLimiter: allowLimiter,
       async submitUtrRpc() {
         return { data: { id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" }, error: null };
+      },
+      async prepareScreenshotUpload() {
+        screenshotPrepCalls++;
+        return { ok: true, path: "11111111-1111-4111-8111-111111111111/reg/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p.webp", token: "t", signedUrl: "https://example.invalid/u" };
+      },
+      async attachScreenshotRpc() {
+        screenshotAttachCalls++;
+        return { data: { target_type: "registration" }, error: null };
       },
       async sendEmail() {
         return { sent: false, status: "SKIPPED_UNCONFIGURED" };
@@ -1632,6 +1642,8 @@ Deno.test("create-registration, join-registration, submit-utr, and update-regist
         ["create-registration", createHandler, "POST", {}],
         ["join-registration", joinHandler, "POST", { pass_code: "TR27-ABCDE" }],
         ["submit-utr", submitUtrHandler, "POST", { registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", utr_number: "123456789012" }],
+        ["submit-utr:prepare_upload", submitUtrHandler, "POST", { action: "prepare_upload", target_type: "registration", target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", mime_type: "image/webp", size_bytes: 1024 }],
+        ["submit-utr:attach_screenshot", submitUtrHandler, "POST", { action: "attach_screenshot", target_type: "registration", target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", screenshot_path: "11111111-1111-4111-8111-111111111111/reg/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa/p.webp" }],
         ["update-registration", updateHandler, "PATCH", { registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }],
       ] as const) {
         const res = await fn(makeJsonReq("http://localhost/fn", method, "tok-participant", body));
@@ -1639,6 +1651,8 @@ Deno.test("create-registration, join-registration, submit-utr, and update-regist
         const json = await res.json();
         assertEquals(json.error.code, "REGISTRATION_CLOSED");
       }
+      assertEquals(screenshotPrepCalls, 0);
+      assertEquals(screenshotAttachCalls, 0);
     }
 
     Deno.env.set("REGISTRATION_OPEN", "true");
