@@ -260,4 +260,44 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(faqBtn2).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByText('Bhagalpur, Bihar.')).not.toBeVisible();
   });
+
+  test('Uncontrolled CinematicList with renderExpandedDetail guards focus on row switch and restores on collapse', () => {
+    render(
+      <CinematicList
+        items={[
+          { id: '01', title: 'Event One', location: 'Cat A' },
+          { id: '02', title: 'Event Two', location: 'Cat A' },
+        ]}
+        renderExpandedDetail={(item) => (
+          <div>
+            <button type="button">{`Action ${item.id}`}</button>
+            <button type="button">{`Secondary ${item.id}`}</button>
+          </div>
+        )}
+      />,
+    );
+
+    const trigger1 = screen.getByRole('button', { name: /Event One/i });
+    const trigger2 = screen.getByRole('button', { name: /Event Two/i });
+
+    // Open Row 1 and focus inside inline detail
+    fireEvent.click(trigger1);
+    const action1 = screen.getByRole('button', { name: 'Action 01' });
+    action1.focus();
+
+    // Switching to Row 2 while inline detail had focus must NOT steal focus back to Row 1
+    fireEvent.click(trigger2);
+    expect(trigger1).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger1).not.toHaveFocus();
+    expect(trigger2).toHaveAttribute('aria-expanded', 'true');
+
+    // Moving focus between two controls inside Row 2 inline detail preserves focus restoration intent
+    const action2 = screen.getByRole('button', { name: 'Action 02' });
+    const secondary2 = screen.getByRole('button', { name: 'Secondary 02' });
+    action2.focus();
+    secondary2.focus();
+    fireEvent.click(trigger2);
+    expect(trigger2).toHaveAttribute('aria-expanded', 'false');
+    expect(trigger2).toHaveFocus();
+  });
 });
