@@ -3225,4 +3225,183 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/Your account has been deactivated/i)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Save Changes/i })).not.toBeInTheDocument();
   });
+
+  test('Auth.jsx mfaLoadError blocks auto-redirect, /signup persists origin, getSession rejection & OAuth INITIAL_SESSION MFA cleanup work', async () => {
+    const origUrl = window.location.pathname + window.location.search + window.location.hash;
+    const origSignIn = AuthContext.POST_AUTH_ORIGIN_KEY;
+    const origRedir = AuthContext.POST_AUTH_REDIRECT_KEY;
+
+    try {
+      // 1. Auth.jsx blocks auto-redirect when mfaLoadError is true, redirects when false
+      const authSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'jwt', user: { id: 'u-auth-1', email: 'u1@bce.ac.in' } },
+        isPasswordRecovery: false,
+        needsMfaChallenge: false,
+        mfaLoadError: true,
+        authError: null,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: jest.fn(),
+      });
+
+      const { unmount: u1 } = render(
+        <MemoryRouter initialEntries={['/signin?redirect=%2Fdashboard']}>
+          <Routes>
+            <Route path="/signin" element={<Auth />} />
+            <Route path="/dashboard" element={<div>DASHBOARD_TARGET</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(screen.queryByText('DASHBOARD_TARGET')).not.toBeInTheDocument();
+      u1();
+
+      authSpy.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'jwt', user: { id: 'u-auth-1', email: 'u1@bce.ac.in' } },
+        isPasswordRecovery: false,
+        needsMfaChallenge: false,
+        mfaLoadError: false,
+        authError: null,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: jest.fn(),
+      });
+
+      const { unmount: u2 } = render(
+        <MemoryRouter initialEntries={['/signin?redirect=%2Fdashboard']}>
+          <Routes>
+            <Route path="/signin" element={<Auth />} />
+            <Route path="/dashboard" element={<div>DASHBOARD_TARGET</div>} />
+          </Routes>
+        </MemoryRouter>,
+      );
+      expect(await screen.findByText('DASHBOARD_TARGET')).toBeInTheDocument();
+      u2();
+
+      // 2. /signup persists POST_AUTH_ORIGIN_KEY='/signup'
+      const signInWithOAuth = jest.fn().mockResolvedValue({ data: {}, error: null });
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          signInWithOAuth,
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        },
+      });
+      authSpy.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: null,
+        isPasswordRecovery: false,
+        needsMfaChallenge: false,
+        mfaLoadError: false,
+        authError: null,
+        clearAuthError: jest.fn(),
+        clearPasswordRecovery: jest.fn(),
+        refreshMfaStatus: jest.fn(),
+        signOut: jest.fn(),
+      });
+      const { unmount: u3 } = render(
+        <MemoryRouter initialEntries={['/signup']}>
+          <Auth />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+      await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+      expect(sessionStorage.getItem(origSignIn)).toBe('/signup');
+      sessionStorage.removeItem(origSignIn);
+      sessionStorage.removeItem(origRedir);
+      u3();
+
+      // 3. AdminLogin / NeuralAccessLogin OAuth failure cleans up POST_AUTH_* keys
+      const failOAuth = jest.fn().mockResolvedValue({ data: {}, error: { message: 'Admin OAuth failed' } });
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          signInWithOAuth: failOAuth,
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        },
+      });
+      const { unmount: u4 } = render(
+        <MemoryRouter initialEntries={['/admin-login']}>
+          <AdminLogin />
+        </MemoryRouter>,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+      await waitFor(() => expect(failOAuth).toHaveBeenCalled());
+      await waitFor(() => expect(sessionStorage.getItem(origSignIn)).toBeNull());
+      expect(sessionStorage.getItem(origRedir)).toBeNull();
+      u4();
+      authSpy.mockRestore();
+
+      // 4. getSession() promise rejection (.catch) surfaces PKCE failure and resolves loading
+      window.history.replaceState({}, '', '/?code=bad-pkce-reject#/');
+      sessionStorage.setItem(origSignIn, '/signin');
+      sessionStorage.setItem(origRedir, '/dashboard');
+      supabaseClientModule.__setMockSupabase({
+        auth: {
+          getSession: jest.fn().mockRejectedValue(new Error('Network down')),
+          onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+        },
+      });
+      const { unmount: u5 } = render(
+        <MemoryRouter initialEntries={['/']}>
+          <AuthContext.AuthProvider>
+            <Auth />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(sessionStorage.getItem(origSignIn)).toBeNull());
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      u5();
+
+      // 5. INITIAL_SESSION with ?code= and mfaError clears POST_AUTH_* keys and routes to /signin
+      window.history.replaceState({}, '', '/?code=good-pkce-mfa#/');
+      sessionStorage.setItem(origSignIn, '/signin');
+      sessionStorage.setItem(origRedir, '/dashboard');
+      let authCb = null;
+      supabaseClientModule.__setMockSupabase({
+        from: jest.fn(() => ({
+          select: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          maybeSingle: jest.fn().mockResolvedValue({ data: { id: 'u-pkce', is_active: true, role: 'participant' }, error: null }),
+        })),
+        auth: {
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+          onAuthStateChange: jest.fn((cb) => {
+            authCb = cb;
+            return { data: { subscription: { unsubscribe: jest.fn() } } };
+          }),
+          mfa: {
+            getAuthenticatorAssuranceLevel: jest.fn().mockResolvedValue({ data: null, error: { message: 'MFA err' } }),
+            listFactors: jest.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
+          },
+        },
+      });
+      const { unmount: u6 } = render(
+        <MemoryRouter initialEntries={['/']}>
+          <AuthContext.AuthProvider>
+            <Routes>
+              <Route path="/" element={<div>ROOT_PAGE</div>} />
+              <Route path="/signin" element={<div>SIGNIN_MFA_TARGET</div>} />
+            </Routes>
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => expect(typeof authCb).toBe('function'));
+      await act(async () => {
+        await authCb('INITIAL_SESSION', { access_token: 'jwt', user: { id: 'u-pkce', email: 'pkce@bce.ac.in' } });
+      });
+      expect(await screen.findByText('SIGNIN_MFA_TARGET')).toBeInTheDocument();
+      expect(sessionStorage.getItem(origSignIn)).toBeNull();
+      expect(sessionStorage.getItem(origRedir)).toBeNull();
+      u6();
+    } finally {
+      window.history.replaceState({}, '', origUrl || '/');
+      sessionStorage.removeItem(origSignIn);
+      sessionStorage.removeItem(origRedir);
+    }
+  });
 });
