@@ -367,8 +367,13 @@ const DeveloperAashutosh = () => {
         src={developer?.photo || ""}
         alt={developer?.photoAlt || developer?.name || ""}
         badge={developer?.slotLabel || ""}
+        department={developer?.department || ""}
         title={developer?.name || ""}
         subtitle={developer?.bracketRole || ""}
+        summary={developer?.summary || ""}
+        focusAreas={developer?.focusAreas || []}
+        stack={developer?.stack || []}
+        accent={developer?.accent || "cyan"}
         onClose={() => setLightboxOpen(false)}
       />
     </div>

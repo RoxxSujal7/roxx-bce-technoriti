@@ -149,8 +149,15 @@ const DevelopersHub = () => {
         src={lightboxDev?.photo || ""}
         alt={lightboxDev?.photoAlt || lightboxDev?.name || ""}
         badge={lightboxDev?.slotLabel || ""}
+        department={lightboxDev?.department || ""}
         title={lightboxDev?.name || ""}
         subtitle={lightboxDev?.bracketRole || ""}
+        summary={lightboxDev?.summary || ""}
+        focusAreas={lightboxDev?.focusAreas || []}
+        stack={lightboxDev?.stack || []}
+        accent={lightboxDev?.accent || "violet"}
+        ctaTo={lightboxDev?.route || ""}
+        ctaLabel={lightboxDev ? `View ${lightboxDev.slotLabel} Profile` : ""}
         onClose={() => setLightboxDev(null)}
       />
     </div>
