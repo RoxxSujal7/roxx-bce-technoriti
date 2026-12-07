@@ -7,6 +7,12 @@
   z-index: 20;
   overflow-x: clip;
 
+  &.dashboard-no-hero {
+    .dashboard-no-hero-container {
+      padding-top: clamp(78px, 10.5vh, 96px);
+    }
+  }
+
   .title_tex {
     margin-left: 0;
     margin-right: 0;
@@ -1083,12 +1089,204 @@ html.site-theme-light .register-page-wrapper {
       background: rgba(168, 56, 189, 0.1);
     }
   }
+
+  .dash-filled-details {
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    background: rgba(255, 255, 255, 0.025);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 0.85rem;
+  }
+
+  .dash-details-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding-bottom: 0.55rem;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .dash-details-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.42rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--site-fg, #f4f4f8);
+  }
+
+  .dash-details-timestamp {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.72rem;
+    color: var(--site-fg-muted, rgba(244, 244, 248, 0.62));
+  }
+
+  .dash-details-section {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .dash-details-section-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--site-fg-muted, rgba(244, 244, 248, 0.6));
+  }
+
+  .dash-details-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 0.6rem 0.9rem;
+    padding: 0.65rem 0.8rem;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .dash-detail-item {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+  }
+
+  .dash-detail-label {
+    font-size: 0.68rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--site-fg-muted, rgba(244, 244, 248, 0.56));
+  }
+
+  .dash-detail-value {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--site-fg, #f4f4f8);
+    word-break: break-word;
+  }
+
+  .dash-arena-detail-list,
+  .dash-roster-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.45rem;
+  }
+
+  .dash-arena-detail-row,
+  .dash-roster-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.22);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .dash-arena-name,
+  .dash-roster-name {
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: var(--site-fg, #f4f4f8);
+  }
+
+  .dash-arena-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.12rem 0.48rem;
+    border-radius: 9999px;
+    font-size: 0.69rem;
+    font-weight: 600;
+    color: var(--site-fg-secondary, rgba(244, 244, 248, 0.82));
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+  }
+
+  .dash-arena-schedule,
+  .dash-roster-meta {
+    font-size: 0.74rem;
+    color: var(--site-fg-muted, rgba(244, 244, 248, 0.64));
+  }
+
+  .dash-arena-fee {
+    font-size: 0.84rem;
+    font-weight: 700;
+    color: var(--site-accent-bright, #e879f9);
+  }
+
+  .dash-roster-badge {
+    font-size: 0.66rem;
+    letter-spacing: 0.04em;
+    flex-shrink: 0;
+  }
+
+  .dash-remove-member-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.2rem 0.56rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(248, 113, 113, 0.42);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+
+    &:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: rgba(248, 113, 113, 0.75);
+      color: #ffffff;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  .dash-chip-remove-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0.35rem;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    border: 0;
+    padding: 0;
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+
+    &:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.45);
+      color: #ffffff;
+    }
+  }
 }
 
 html.site-theme-light .dashboard-reg-card {
   .dash-role-pill,
   .dash-comp-pill,
-  .dash-member-chip {
+  .dash-member-chip,
+  .dash-arena-tag {
     background: rgba(15, 23, 42, 0.04);
     border-color: rgba(15, 23, 42, 0.1);
     color: #334155;
@@ -1101,9 +1299,47 @@ html.site-theme-light .dashboard-reg-card {
     color: #581c87;
   }
 
-  .dash-meta-grid {
+  .dash-meta-grid,
+  .dash-filled-details {
     background: rgba(15, 23, 42, 0.025);
     border-color: rgba(15, 23, 42, 0.08);
+  }
+
+  .dash-details-header {
+    border-bottom-color: rgba(15, 23, 42, 0.08);
+  }
+
+  .dash-details-grid,
+  .dash-arena-detail-row,
+  .dash-roster-row {
+    background: rgba(255, 255, 255, 0.72);
+    border-color: rgba(15, 23, 42, 0.08);
+  }
+
+  .dash-arena-fee {
+    color: #7e22ce;
+  }
+
+  .dash-remove-member-btn {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.32);
+    color: #b91c1c;
+
+    &:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.16);
+      border-color: rgba(220, 38, 38, 0.6);
+      color: #991b1b;
+    }
+  }
+
+  .dash-chip-remove-btn {
+    background: rgba(220, 38, 38, 0.14);
+    color: #b91c1c;
+
+    &:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.25);
+      color: #7f1d1d;
+    }
   }
 }
 

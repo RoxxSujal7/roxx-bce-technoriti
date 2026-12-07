@@ -1733,3 +1733,258 @@ Deno.test("submit-utr attach_screenshot forwards RPC params and maps SQLSTATE 22
     }
   }
 });
+
+Deno.test("manage-competitions lets admin/super_admin toggle registration_status and DB gate overrides env", async () => {
+  let dbRegOpen = false;
+  let auditCalls = 0;
+
+  const compHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return {
+          competitions: [],
+          accommodationPlans: [],
+          pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: dbRegOpen },
+          error: null,
+        };
+      },
+      async updateCompetition(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updateAccommodationPlan(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updateRegistrationOpen(nextOpen) {
+        dbRegOpen = nextOpen;
+        return { data: { id: "default", registration_open: dbRegOpen }, error: null, audited: false };
+      },
+      async writeAuditLog() {
+        auditCalls += 1;
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Participant rejected
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-participant", { target: "registration_status", registration_open: true }))).status,
+    403,
+  );
+  // Non-boolean rejected
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "registration_status", registration_open: "true" }))).status,
+    400,
+  );
+
+  const createHandler = makeCreateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      checkRegistrationOpen: async () => dbRegOpen,
+      createRegistrationRpc: async () => ({ data: { id: "reg-1" }, error: null }),
+      sendEmail: async () => ({ sent: false, status: "SKIPPED_UNCONFIGURED" }),
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Closed in DB -> blocked even if env is unset
+  const closedRes = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
+  assertEquals(closedRes.status, 403);
+
+  // Admin opens registration -> create-registration advances past gate to validation (400)
+  const openToggle = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "registration_status", registration_open: true }));
+  assertEquals(openToggle.status, 200);
+  const openJson = await openToggle.json();
+  assertEquals(openJson.pricing_settings.registration_open, true);
+  assertEquals(dbRegOpen, true);
+  assertEquals(auditCalls, 1);
+
+  const openRes = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
+  assertEquals(openRes.status, 400);
+
+  // portal_gates supports independent signup_open / signin_open updates
+  let signupOpenState = true;
+  let signinOpenState = true;
+  const portalGatesHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return { competitions: [], accommodationPlans: [], error: null };
+      },
+      async updateCompetition(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updateAccommodationPlan(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updatePortalGates(gates) {
+        if (typeof gates.signup_open === "boolean") signupOpenState = gates.signup_open;
+        if (typeof gates.signin_open === "boolean") signinOpenState = gates.signin_open;
+        return {
+          data: { id: "default", registration_open: dbRegOpen, signup_open: signupOpenState, signin_open: signinOpenState },
+          error: null,
+          audited: false,
+        };
+      },
+      async writeAuditLog() {},
+    },
+    ["http://localhost:3000"],
+  );
+
+  const authToggleRes = await portalGatesHandler(
+    makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "portal_gates", signup_open: false, signin_open: false }),
+  );
+  assertEquals(authToggleRes.status, 200);
+  const authToggleJson = await authToggleRes.json();
+  assertEquals(authToggleJson.pricing_settings.signup_open, false);
+  assertEquals(authToggleJson.pricing_settings.signin_open, false);
+});
+
+Deno.test("join-registration DELETE allows team leader to remove unverified members only and blocks verified removal", async () => {
+  const deletedScreenshots: string[] = [];
+  const regId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const verifiedMemberId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const pendingMemberId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  const leaderId = ACTORS["tok-participant"].id;
+
+  const handler = makeJoinRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async joinByCodeRpc() {
+        return { data: { registration_id: regId }, error: null };
+      },
+      async removeTeamMemberRpc({ p_actor_id, p_registration_id, p_member_id }) {
+        if (p_actor_id !== leaderId) {
+          return {
+            data: null,
+            error: { code: "42501", message: "Forbidden: only the team leader can remove members from this team" },
+          };
+        }
+        if (p_registration_id === regId && p_member_id === verifiedMemberId) {
+          return {
+            data: null,
+            error: { code: "22023", message: "Verified team members cannot be removed by the team leader." },
+          };
+        }
+        if (p_registration_id === regId && p_member_id === pendingMemberId) {
+          return {
+            data: {
+              registration_id: regId,
+              removed_member_id: pendingMemberId,
+              previous_payment_status: "REJECTED",
+              screenshot_path: `${leaderId}/member/${pendingMemberId}/proof.webp`,
+              occupied_slots: 2,
+              team_size: 3,
+            },
+            error: null,
+          };
+        }
+        return { data: null, error: { code: "P0002", message: "Team member not found" } };
+      },
+      async removeScreenshot(path) {
+        deletedScreenshots.push(path);
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Invalid UUIDs fail validation
+  const badRes = await handler(
+    makeJsonReq("http://localhost/fn", "DELETE", "tok-participant", { registration_id: "bad", member_id: pendingMemberId }),
+  );
+  assertEquals(badRes.status, 400);
+
+  // Non-leader cannot remove members
+  const otherRes = await handler(
+    makeJsonReq("http://localhost/fn", "DELETE", "tok-other", { registration_id: regId, member_id: pendingMemberId }),
+  );
+  assertEquals(otherRes.status, 403);
+
+  // Leader cannot remove a VERIFIED member
+  const verifiedRes = await handler(
+    makeJsonReq("http://localhost/fn", "DELETE", "tok-participant", { registration_id: regId, member_id: verifiedMemberId }),
+  );
+  assertEquals(verifiedRes.status, 400);
+
+  // Leader CAN remove an unverified member and cleans up storage path
+  const okRes = await handler(
+    makeJsonReq("http://localhost/fn", "DELETE", "tok-participant", { registration_id: regId, member_id: pendingMemberId }),
+  );
+  assertEquals(okRes.status, 200);
+  const okJson = await okRes.json();
+  assertEquals(okJson.removed.removed_member_id, pendingMemberId);
+  assertEquals(okJson.removed.screenshot_path, undefined);
+  assertEquals(deletedScreenshots.length, 1);
+});
+
+Deno.test("join-registration preview returns safe matching team suggestions and bank payment_details", async () => {
+  const handler = makeJoinRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async previewByCodeRpc({ p_pass_code }) {
+        return {
+          data: [
+            {
+              registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+              pass_code: p_pass_code,
+              team_name: "Rocket Squad",
+              leader_name: "Leader One",
+              competition_title: "The Limited-AI Hackathon",
+              team_size: 4,
+              occupied_slots: 1,
+              remaining_slots: 3,
+              your_fee_inr: 250,
+              already_joined: false,
+              is_leader: false,
+              can_join: true,
+            },
+          ],
+          error: null,
+        };
+      },
+      async joinByCodeRpc() {
+        return {
+          data: {
+            role: "member",
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            member_id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+            pass_code: "TR27-D0FB33424F",
+            fee_inr: 250,
+            payment_status: "PENDING_PAYMENT",
+          },
+          error: null,
+        };
+      },
+      async getPaymentSettings() {
+        return { bank_name: "State Bank of India", account_number: "112233445566", ifsc_code: "SBIN0001234" };
+      },
+      async getRegistrationSummary() {
+        return { id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", team_name: "Rocket Squad", primary_arena_id: "hackathon" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const prevRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", { action: "preview", pass_code: "TR27-D0FB33424F" }),
+  );
+  assertEquals(prevRes.status, 200);
+  const prevJson = await prevRes.json();
+  assertEquals(prevJson.matches.length, 1);
+  assertEquals(prevJson.matches[0].team_name, "Rocket Squad");
+  assertEquals(prevJson.payment_details.bank_name, "State Bank of India");
+
+  const joinRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", { pass_code: "TR27-D0FB33424F" }),
+  );
+  assertEquals(joinRes.status, 200);
+  const joinJson = await joinRes.json();
+  assertEquals(joinJson.membership.team_name, "Rocket Squad");
+  assertEquals(joinJson.payment_details.account_number, "112233445566");
+});

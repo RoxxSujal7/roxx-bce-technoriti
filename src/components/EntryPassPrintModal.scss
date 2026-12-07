@@ -1,0 +1,529 @@
+.entry-pass-print-modal {
+  z-index: 1080 !important;
+
+  .modal-dialog,
+  .modal-dialog.modal-lg {
+    --bs-modal-width: 920px;
+    max-width: 920px;
+  }
+
+  .modal-content {
+    background: #131118 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 18px !important;
+    overflow: hidden;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+}
+
+.entry-pass-modal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1.25rem;
+  background: rgba(16, 14, 22, 0.96);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.entry-pass-modal-body {
+  padding: 1.25rem !important;
+  background: #1a1822;
+}
+
+.entry-pass-sheet {
+  position: relative;
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pass-accent-bar {
+  height: 7px;
+  background: linear-gradient(90deg, #6d28d9 0%, #a21caf 50%, #059669 100%);
+}
+
+.pass-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  padding: 1.15rem 1.35rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.pass-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.pass-bce-seal {
+  width: 54px;
+  height: 54px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pass-festival-eyebrow {
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: #475569;
+  text-transform: uppercase;
+}
+
+.pass-festival-title {
+  margin: 0.1rem 0;
+  font-family: 'Poppins', 'Inter', sans-serif;
+  font-size: 1.2rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #0f172a;
+
+  span {
+    color: #7e22ce;
+    font-weight: 700;
+    font-size: 0.92rem;
+    letter-spacing: 0.04em;
+    margin-left: 0.35rem;
+  }
+}
+
+.pass-festival-sub {
+  font-size: 0.72rem;
+  color: #64748b;
+}
+
+.pass-code-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.22rem;
+  padding: 0.55rem 0.85rem;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+}
+
+.pass-verified-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.14rem 0.52rem;
+  border-radius: 9999px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+}
+
+.pass-code-value {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #581c87;
+}
+
+.pass-role-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #475569;
+}
+
+.pass-hero-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.35rem;
+  border-bottom: 1.5px dashed #cbd5e1;
+  background: linear-gradient(135deg, rgba(126, 34, 206, 0.04), rgba(5, 150, 105, 0.04));
+}
+
+.pass-hero-info {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.pass-hero-label {
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.pass-holder-name {
+  font-family: 'Poppins', 'Inter', sans-serif;
+  font-size: 1.32rem;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.2;
+  margin-top: 0.1rem;
+}
+
+.pass-holder-sub {
+  font-size: 0.82rem;
+  color: #334155;
+  margin-top: 0.18rem;
+}
+
+.pass-hero-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.6rem;
+}
+
+.pass-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.58rem;
+  border-radius: 9999px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  font-size: 0.74rem;
+  color: #1e293b;
+}
+
+.pass-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.45rem;
+  border-radius: 10px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.pass-qr-img {
+  width: 102px;
+  height: 102px;
+  display: block;
+}
+
+.pass-qr-fallback {
+  width: 102px;
+  height: 102px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-align: center;
+  padding: 0.35rem;
+  border: 1px dashed #94a3b8;
+  color: #334155;
+}
+
+.pass-qr-caption {
+  font-size: 0.58rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #475569;
+}
+
+.pass-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.9rem;
+  padding: 1rem 1.35rem 0;
+
+  @media (max-width: 640px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pass-panel {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 0.75rem 0.9rem;
+  background: #ffffff;
+}
+
+.pass-panel-full {
+  margin: 0.85rem 1.35rem 0;
+}
+
+.pass-panel-title {
+  font-size: 0.72rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: #475569;
+  margin: 0 0 0.55rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.pass-dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 0.75rem;
+    font-size: 0.79rem;
+    border-bottom: 1px dotted #f1f5f9;
+    padding-bottom: 0.2rem;
+
+    &:last-child {
+      border-bottom: none;
+      padding-bottom: 0;
+    }
+  }
+
+  dt {
+    font-weight: 600;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    color: #0f172a;
+    text-align: right;
+  }
+}
+
+.pass-dd-break {
+  word-break: break-word;
+}
+
+.pass-status-ok {
+  color: #15803d !important;
+  font-weight: 700 !important;
+}
+
+.pass-fee-strong {
+  color: #6b21a8 !important;
+  font-weight: 800 !important;
+}
+
+.pass-table-scroll {
+  width: 100%;
+  overflow: visible;
+}
+
+.pass-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.72rem;
+
+  th {
+    text-align: left;
+    font-size: 0.62rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #64748b;
+    padding: 0.35rem 0.38rem;
+    border-bottom: 1px solid #cbd5e1;
+    white-space: nowrap;
+  }
+
+  td {
+    padding: 0.4rem 0.38rem;
+    color: #0f172a;
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+}
+
+.pass-col-nowrap,
+.pass-col-schedule {
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .pass-table {
+    font-size: 0.7rem;
+
+    th,
+    td {
+      padding: 0.34rem 0.3rem;
+    }
+
+    th {
+      white-space: normal;
+    }
+  }
+
+  .pass-col-nowrap,
+  .pass-col-schedule {
+    white-space: normal;
+  }
+}
+
+.pass-footer {
+  margin-top: 0.95rem;
+  padding: 0.8rem 1.35rem 1rem;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.pass-instructions {
+  font-size: 0.73rem;
+  color: #334155;
+  line-height: 1.45;
+}
+
+.pass-footer-meta {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.45rem;
+  border-top: 1px dashed #cbd5e1;
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.67rem;
+  color: #64748b;
+}
+
+@media (max-width: 575px) {
+  .pass-header,
+  .pass-hero-band,
+  .pass-footer {
+    padding-left: 0.95rem;
+    padding-right: 0.95rem;
+  }
+
+  .pass-columns {
+    padding-left: 0.95rem;
+    padding-right: 0.95rem;
+  }
+
+  .pass-panel-full {
+    margin-left: 0.95rem;
+    margin-right: 0.95rem;
+  }
+
+  .pass-code-box {
+    width: 100%;
+    align-items: flex-start;
+  }
+
+  .pass-hero-band {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  body.printing-entry-pass {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.printing-entry-pass > *:not(.entry-pass-print-modal) {
+    display: none !important;
+  }
+
+  body.printing-entry-pass .entry-pass-print-modal {
+    position: static !important;
+    display: block !important;
+    overflow: visible !important;
+    height: auto !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    background: #ffffff !important;
+  }
+
+  body.printing-entry-pass .entry-pass-print-modal .modal-dialog {
+    position: static !important;
+    transform: none !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  body.printing-entry-pass .entry-pass-print-modal .modal-content {
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.printing-entry-pass .entry-pass-modal-body {
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  body.printing-entry-pass .entry-pass-sheet {
+    box-shadow: none !important;
+    border: 1px solid #94a3b8 !important;
+    border-radius: 10px !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  body.printing-entry-pass .pass-table-scroll {
+    overflow: visible !important;
+  }
+
+  body.printing-entry-pass .pass-panel-full {
+    margin: 0.65rem 1rem 0 !important;
+  }
+
+  body.printing-entry-pass .pass-table {
+    font-size: 0.65rem !important;
+
+    th {
+      font-size: 0.56rem !important;
+      padding: 0.28rem 0.3rem !important;
+      white-space: nowrap !important;
+    }
+
+    td {
+      padding: 0.32rem 0.3rem !important;
+    }
+  }
+
+  body.printing-entry-pass .pass-col-nowrap,
+  body.printing-entry-pass .pass-col-schedule {
+    white-space: nowrap !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+}

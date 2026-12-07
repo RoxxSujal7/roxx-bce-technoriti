@@ -53,3 +53,64 @@ export function sanitizeCsvCell(value: unknown): string {
   const formulaSafe = /^[\t\r\n]|^\s*[=+\-@]/.test(s) ? `'${s}` : s;
   return `"${formulaSafe.replace(/"/g, '""')}"`;
 }
+
+export interface ParsedAdditionalArena {
+  competition_id: string;
+  team_size: number;
+  team_name: string;
+}
+
+export function parseAdditionalArenas(
+  rawArenas: unknown,
+  rawIds: unknown,
+  primaryArenaId: string,
+  primaryTeamName: string,
+): { ok: true; ids: string[]; structured: ParsedAdditionalArena[] | null } | { ok: false; message: string } {
+  if (rawArenas !== undefined && rawArenas !== null) {
+    if (!Array.isArray(rawArenas) || rawArenas.length > 10) {
+      return { ok: false, message: "Additional arenas must be an array of at most 10 competition entries." };
+    }
+    const ids: string[] = [];
+    const structured: ParsedAdditionalArena[] = [];
+    const seen = new Set<string>([primaryArenaId]);
+    for (const entry of rawArenas) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+        return { ok: false, message: "Each additional arena entry must be an object." };
+      }
+      const obj = entry as Record<string, unknown>;
+      if (!isValidCompetitionId(obj.competition_id)) {
+        return { ok: false, message: "Invalid competition ID in additional_arenas." };
+      }
+      const cleanId = obj.competition_id.trim();
+      if (seen.has(cleanId)) continue;
+      const itemSize = parseStrictInt(obj.team_size, 1, 20);
+      if (itemSize === null) {
+        return { ok: false, message: `Team size for ${cleanId} must be a whole number between 1 and 20.` };
+      }
+      const itemName = cleanText(obj.team_name ?? primaryTeamName, 2, 80);
+      if (!itemName) {
+        return { ok: false, message: `Team name for ${cleanId} must be between 2 and 80 characters.` };
+      }
+      seen.add(cleanId);
+      ids.push(cleanId);
+      structured.push({ competition_id: cleanId, team_size: itemSize, team_name: itemName });
+    }
+    return { ok: true, ids, structured };
+  }
+
+  const rawList = rawIds ?? [];
+  if (!Array.isArray(rawList) || rawList.length > 10) {
+    return { ok: false, message: "Additional arenas must be an array of at most 10 competition IDs." };
+  }
+  const ids: string[] = [];
+  for (const item of rawList) {
+    if (!isValidCompetitionId(item)) {
+      return { ok: false, message: "Invalid competition ID in additional_arena_ids." };
+    }
+    const cleanId = item.trim();
+    if (cleanId !== primaryArenaId && !ids.includes(cleanId)) {
+      ids.push(cleanId);
+    }
+  }
+  return { ok: true, ids, structured: null };
+}

@@ -1,6 +1,12 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { isSupabaseConfigured, SESSION_EXPIRED_NOTICE_KEY, supabase } from '../lib/supabaseClient';
+import {
+  fetchPublicRegistrationStatus,
+  isRegistrationOpen,
+  isSupabaseConfigured,
+  SESSION_EXPIRED_NOTICE_KEY,
+  supabase,
+} from '../lib/supabaseClient';
 
 export const POST_AUTH_REDIRECT_KEY = 'technoriti_post_auth_redirect';
 export const POST_AUTH_ORIGIN_KEY = 'technoriti_post_auth_origin';
@@ -34,9 +40,14 @@ const AuthContext = createContext({
   aal: { currentLevel: null, nextLevel: null },
   mfaFactors: [],
   needsMfaChallenge: false,
+  registrationOpen: undefined,
+  signupOpen: undefined,
+  signinOpen: undefined,
+  registrationStatusLoading: false,
   clearAuthError: () => {},
   clearPasswordRecovery: () => {},
   refreshProfile: async () => null,
+  refreshRegistrationStatus: async () => null,
   refreshMfaStatus: async () => ({ currentLevel: null, nextLevel: null, factors: [], mfaError: false }),
   signOut: async () => ({ error: null }),
 });
@@ -77,9 +88,14 @@ export function AuthProvider({ children }) {
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
   const [aal, setAal] = useState({ currentLevel: null, nextLevel: null });
   const [mfaFactors, setMfaFactors] = useState([]);
+  const [registrationOpen, setRegistrationOpen] = useState(() => isRegistrationOpen());
+  const [signupOpen, setSignupOpen] = useState(() => isRegistrationOpen());
+  const [signinOpen, setSigninOpen] = useState(true);
+  const [registrationStatusLoading, setRegistrationStatusLoading] = useState(isSupabaseConfigured);
 
   const profileReqRef = useRef(0);
   const mfaReqRef = useRef(0);
+  const regStatusReqRef = useRef(0);
   const authEventSeqRef = useRef(0);
   const mountedRef = useRef(true);
   const urlCallbackRef = useRef(null);
@@ -135,7 +151,7 @@ export function AuthProvider({ children }) {
     try {
       const { data, error } = await supabase
         .from('profiles')
-        .select('id, email, full_name, roll_number, phone, college, branch, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at')
+        .select('id, email, full_name, roll_number, phone, college, branch, year_of_study, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at')
         .eq('id', userId)
         .maybeSingle();
 
@@ -168,17 +184,50 @@ export function AuthProvider({ children }) {
     return res.profile;
   }, [fetchProfileRecord]);
 
+  const refreshRegistrationStatus = useCallback(async () => {
+    const reqId = ++regStatusReqRef.current;
+    try {
+      const res = await fetchPublicRegistrationStatus();
+      if (!mountedRef.current || regStatusReqRef.current !== reqId) {
+        return null;
+      }
+      if (typeof res?.registrationOpen === 'boolean') {
+        setRegistrationOpen(res.registrationOpen);
+      }
+      if (typeof res?.signupOpen === 'boolean') {
+        setSignupOpen(res.signupOpen);
+      }
+      if (typeof res?.signinOpen === 'boolean') {
+        setSigninOpen(res.signinOpen);
+      }
+      return res;
+    } catch {
+      return null;
+    } finally {
+      if (mountedRef.current && regStatusReqRef.current === reqId) {
+        setRegistrationStatusLoading(false);
+      }
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     let active = true;
 
     if (!isSupabaseConfigured || !supabase) {
+      const envOpen = isRegistrationOpen();
+      setRegistrationOpen(envOpen);
+      setSignupOpen(envOpen);
+      setSigninOpen(true);
+      setRegistrationStatusLoading(false);
       setLoading(false);
       return () => {
         active = false;
         mountedRef.current = false;
       };
     }
+
+    refreshRegistrationStatus();
 
     if (!urlCallbackRef.current) {
       const urlSearch = new URLSearchParams(window.location.search);
@@ -435,7 +484,7 @@ export function AuthProvider({ children }) {
       mountedRef.current = false;
       sub?.subscription?.unsubscribe();
     };
-  }, [fetchProfileRecord, fetchMfaState]);
+  }, [fetchProfileRecord, fetchMfaState, refreshRegistrationStatus]);
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
   const clearPasswordRecovery = useCallback(() => setIsPasswordRecovery(false), []);
@@ -508,13 +557,18 @@ export function AuthProvider({ children }) {
       aal,
       mfaFactors,
       needsMfaChallenge,
+      registrationOpen,
+      signupOpen,
+      signinOpen,
+      registrationStatusLoading,
       clearAuthError,
       clearPasswordRecovery,
       refreshProfile,
+      refreshRegistrationStatus,
       refreshMfaStatus: loadMfaStatus,
       signOut,
     }),
-    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, clearAuthError, clearPasswordRecovery, refreshProfile, loadMfaStatus, signOut],
+    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, registrationStatusLoading, clearAuthError, clearPasswordRecovery, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
   );
 
   return (

@@ -11,10 +11,12 @@ import {
   Lock,
   Pin,
   Plus,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import App1 from '../components/ui/app-1';
 import { Badge } from '../components/ui/badge';
@@ -79,7 +81,39 @@ function getStatusBadgeVariant(status) {
   }
 }
 
-function AdminNotice({ variant = 'info', children, roleAttr }) {
+function useTransientMessage(autoHideMs = 4500) {
+  const [msg, setMsg] = useState('');
+  const [nonce, setNonce] = useState(0);
+
+  const showMsg = useCallback((nextValue) => {
+    const val = typeof nextValue === 'function' ? nextValue('') : nextValue;
+    setMsg(val);
+    if (val) {
+      setNonce((n) => n + 1);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!msg || !autoHideMs) return undefined;
+    const timer = window.setTimeout(() => {
+      setMsg('');
+    }, autoHideMs);
+    return () => window.clearTimeout(timer);
+  }, [msg, nonce, autoHideMs]);
+
+  return [msg, showMsg, nonce];
+}
+
+function AdminNotice({ variant = 'info', children, roleAttr, onDismiss, autoFadeMs = 0, nonce = 0 }) {
+  const [fadingOut, setFadingOut] = useState(false);
+
+  useEffect(() => {
+    setFadingOut(false);
+    if (!autoFadeMs || autoFadeMs <= 300) return undefined;
+    const fadeTimer = window.setTimeout(() => setFadingOut(true), autoFadeMs - 280);
+    return () => window.clearTimeout(fadeTimer);
+  }, [children, autoFadeMs, nonce]);
+
   const styles =
     variant === 'error'
       ? 'border-[hsl(var(--status-danger-border))] bg-[hsl(var(--status-danger-bg))] text-[hsl(var(--status-danger-fg))]'
@@ -93,10 +127,22 @@ function AdminNotice({ variant = 'info', children, roleAttr }) {
   return (
     <div
       role={roleAttr || (variant === 'error' ? 'alert' : 'status')}
-      className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm ${styles}`}
+      className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm transition-all duration-300 ${
+        fadingOut ? 'opacity-0 -translate-y-1 pointer-events-none' : 'opacity-100 translate-y-0'
+      } ${styles}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">{children}</div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notification"
+          className="ml-1 rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-current"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
@@ -107,6 +153,68 @@ function TableLoadingSkeleton({ rows = 4 }) {
       {Array.from({ length: rows }).map((_, idx) => (
         <Skeleton key={idx} className="h-11 w-full rounded-md" />
       ))}
+    </div>
+  );
+}
+
+function SettingToggleRow({
+  id,
+  label,
+  description,
+  checked,
+  onToggle,
+  busy = false,
+  disabled = false,
+  onLabel = 'ON',
+  offLabel = 'OFF',
+  badgeText,
+  badgeVariant,
+  lockedNote,
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor={id} className="cursor-pointer text-sm font-medium text-foreground">
+            {label}
+          </Label>
+          {badgeText && (
+            <Badge variant={badgeVariant || (checked ? 'success' : 'secondary')} className="text-[10px]">
+              {badgeText}
+            </Badge>
+          )}
+          {lockedNote && (
+            <Badge variant="outline" className="text-[10px] text-muted-foreground">
+              {lockedNote}
+            </Badge>
+          )}
+        </div>
+        {description && (
+          <p className="m-0 text-xs text-muted-foreground leading-relaxed">{description}</p>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+        <span
+          className={`text-xs font-semibold tabular-nums ${
+            checked ? 'text-[hsl(var(--status-success-fg))]' : 'text-muted-foreground'
+          }`}
+        >
+          {busy ? 'Saving...' : checked ? onLabel : offLabel}
+        </span>
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          aria-checked={Boolean(checked)}
+          aria-label={label}
+          disabled={disabled || busy}
+          onClick={onToggle}
+          className="admin-switch"
+        >
+          <span aria-hidden="true" className="admin-switch-thumb" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -144,6 +252,10 @@ const Admin = () => {
     aal,
     mfaFactors = [],
     needsMfaChallenge = false,
+    registrationOpen: ctxRegistrationOpen,
+    signupOpen: ctxSignupOpen,
+    signinOpen: ctxSigninOpen,
+    refreshRegistrationStatus,
     refreshMfaStatus,
     signOut,
   } = useAuth();
@@ -152,6 +264,15 @@ const Admin = () => {
   const userId = session?.user?.id || '';
 
   const [activeSection, setActiveSection] = useState('overview');
+  const [settingsCategory, setSettingsCategory] = useState('all');
+  const [adminLightTheme, setAdminLightTheme] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('technoriti_admin_theme') === 'light';
+    } catch {
+      return false;
+    }
+  });
 
   // Coordinator view state
   const [coordData, setCoordData] = useState({
@@ -194,14 +315,20 @@ const Admin = () => {
     coordinator_id: '',
     competition_id: competitionsList[0]?.id || 'hackathon',
   });
-  const [staffMsg, setStaffMsg] = useState('');
+  const [staffMsg, setStaffMsg, staffMsgNonce] = useTransientMessage();
   const [staffError, setStaffError] = useState('');
 
   // Catalog tariffs & bank settings state
   const [catalog, setCatalog] = useState({
     competitions: [],
     accommodation_plans: [],
-    pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+    pricing_settings: {
+      first_team_fee_inr: 250,
+      repeat_team_fee_inr: 100,
+      registration_open: true,
+      signup_open: true,
+      signin_open: true,
+    },
     payment_settings: null,
   });
   const [pricingForm, setPricingForm] = useState({
@@ -213,9 +340,11 @@ const Admin = () => {
     account_number: '',
     ifsc_code: '',
   });
-  const [bankMsg, setBankMsg] = useState('');
+  const [bankMsg, setBankMsg, bankMsgNonce] = useTransientMessage();
   const [bankError, setBankError] = useState('');
-  const [tariffMsg, setTariffMsg] = useState('');
+  const [regGateMsg, setRegGateMsg, regGateMsgNonce] = useTransientMessage();
+  const [regGateError, setRegGateError] = useState('');
+  const [tariffMsg, setTariffMsg, tariffMsgNonce] = useTransientMessage();
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
   const [compSearch, setCompSearch] = useState('');
@@ -232,7 +361,7 @@ const Admin = () => {
   });
   const [docFile, setDocFile] = useState(null);
   const [docFileKey, setDocFileKey] = useState(0);
-  const [docMsg, setDocMsg] = useState('');
+  const [docMsg, setDocMsg, docMsgNonce] = useTransientMessage();
   const [docError, setDocError] = useState('');
 
   // MFA Enrollment & Challenge state
@@ -244,7 +373,7 @@ const Admin = () => {
   const [mfaEnrollData, setMfaEnrollData] = useState(null);
   const [mfaEnrollQr, setMfaEnrollQr] = useState('');
   const [mfaEnrollCode, setMfaEnrollCode] = useState('');
-  const [mfaMsg, setMfaMsg] = useState('');
+  const [mfaMsg, setMfaMsg, mfaMsgNonce] = useTransientMessage();
   const [mfaErr, setMfaErr] = useState('');
   const [mfaBusy, setMfaBusy] = useState(false);
 
@@ -399,7 +528,13 @@ const Admin = () => {
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
       if (!mountedRef.current) return;
-      const nextPricing = res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 };
+      const nextPricing = res.pricing_settings || {
+        first_team_fee_inr: 250,
+        repeat_team_fee_inr: 100,
+        registration_open: true,
+        signup_open: true,
+        signin_open: true,
+      };
       const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
         competitions: res.competitions || [],
@@ -454,7 +589,7 @@ const Admin = () => {
     if (!isActiveStaff || needsMfaChallenge || mfaLoadError || profileLoadError) return;
     if (role === 'admin' || role === 'super_admin') {
       loadCatalog();
-      if (activeSection === 'documents') {
+      if (activeSection === 'documents' || activeSection === 'settings') {
         loadDocuments();
       }
       if (role === 'super_admin') {
@@ -656,6 +791,94 @@ const Admin = () => {
       await Promise.all([loadCatalog(), loadAdminRegs()]);
     } catch (err) {
       if (mountedRef.current) setTariffError(err.message || 'Unable to update competition status.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleToggleCategoryCompetitions = async (catId, catLabel, items, targetActive) => {
+    const toUpdate = (items || []).filter((c) => Boolean(c.is_active) !== Boolean(targetActive));
+    if (toUpdate.length === 0) return;
+    setTariffMsg('');
+    setTariffError('');
+    const key = `toggle_cat_${catId}`;
+    startBusy(key);
+    try {
+      await Promise.all(
+        toUpdate.map((c) =>
+          callEdgeFunction('manage-competitions', {
+            method: 'PATCH',
+            body: { id: c.id, is_active: Boolean(targetActive) },
+          }),
+        ),
+      );
+      if (!mountedRef.current) return;
+      setTariffMsg(
+        `${targetActive ? 'Enabled' : 'Paused'} ${toUpdate.length} event${toUpdate.length === 1 ? '' : 's'} in ${catLabel}.`,
+      );
+      await Promise.all([loadCatalog(), loadAdminRegs()]);
+    } catch (err) {
+      if (mountedRef.current) setTariffError(err.message || `Unable to update events in ${catLabel}.`);
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const currentRegistrationOpen =
+    typeof catalog.pricing_settings?.registration_open === 'boolean'
+      ? catalog.pricing_settings.registration_open
+      : typeof ctxRegistrationOpen === 'boolean'
+        ? ctxRegistrationOpen
+        : true;
+  const currentSignupOpen =
+    typeof catalog.pricing_settings?.signup_open === 'boolean'
+      ? catalog.pricing_settings.signup_open
+      : typeof ctxSignupOpen === 'boolean'
+        ? ctxSignupOpen
+        : true;
+  const currentSigninOpen =
+    typeof catalog.pricing_settings?.signin_open === 'boolean'
+      ? catalog.pricing_settings.signin_open
+      : typeof ctxSigninOpen === 'boolean'
+        ? ctxSigninOpen
+        : true;
+
+  const handleTogglePortalGate = async (gateKey, currentVal, label) => {
+    setRegGateError('');
+    setRegGateMsg('');
+    const nextVal = !currentVal;
+    const key = `toggle_gate_${gateKey}`;
+    startBusy(key);
+    try {
+      const res = await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'portal_gates',
+          [gateKey]: nextVal,
+        },
+      });
+      if (!mountedRef.current) return;
+      const updatedPricing = res?.pricing_settings || {
+        ...(catalog.pricing_settings || {}),
+        [gateKey]: nextVal,
+      };
+      setCatalog((prev) => ({
+        ...prev,
+        pricing_settings: updatedPricing,
+      }));
+      setRegGateMsg(
+        nextVal
+          ? `${label} is now OPEN across the website.`
+          : `${label} is now PAUSED.`,
+      );
+      await Promise.all([
+        loadCatalog(),
+        typeof refreshRegistrationStatus === 'function' ? refreshRegistrationStatus() : Promise.resolve(null),
+      ]);
+    } catch (err) {
+      if (mountedRef.current) {
+        setRegGateError(err.message || `Unable to update ${label}.`);
+      }
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1493,6 +1716,8 @@ const Admin = () => {
         errorMsg={errorMsg}
         searchQuery={role === 'coordinator' ? '' : searchInput}
         onSearchSubmit={role === 'coordinator' ? undefined : handleHeaderSearchSubmit}
+        lightTheme={adminLightTheme}
+        onToggleLightTheme={() => setAdminLightTheme((prev) => !prev)}
         onSignOut={handleSignOut}
       >
         <h2 className="sr-only">Admin Operations Workspace</h2>
@@ -1592,7 +1817,10 @@ const Admin = () => {
                         <tr key={r.id} className={ROW_HOVER_CLASS}>
                           <td className={`${TD_CLASS} font-mono text-xs font-medium`}>{r.pass_code}</td>
                           <td className={`${TD_CLASS} font-medium`}>{r.full_name}</td>
-                          <td className={`${TD_CLASS} text-muted-foreground`}>{r.college}</td>
+                          <td className={`${TD_CLASS} text-muted-foreground`}>
+                            {r.college}
+                            {r.year_of_study ? ` • ${r.year_of_study}` : ''}
+                          </td>
                           <td className={`${TD_CLASS} tabular-nums`}>{r.phone}</td>
                           <td className={TD_CLASS}>{r.primary_competition?.title || r.primary_arena_id}</td>
                           <td className={`${TD_CLASS} tabular-nums`}>{r.team_size}</td>
@@ -1642,6 +1870,27 @@ const Admin = () => {
           </Card>
         ) : (
           <>
+            {!currentRegistrationOpen &&
+              activeSection === 'overview' &&
+              (role === 'admin' || role === 'super_admin') && (
+                <AdminNotice variant="warning">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <span>
+                      <strong>Registrations Paused:</strong> Public account sign-up and new team registrations are currently showing &ldquo;Registrations open soon&rdquo;.
+                    </span>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="self-start sm:self-auto shrink-0"
+                      onClick={() => handleSelectSection('settings')}
+                    >
+                      Open Settings →
+                    </Button>
+                  </div>
+                </AdminNotice>
+              )}
+
             {(activeSection === 'overview' ||
               activeSection === 'registrations' ||
               activeSection === 'pending-verification') && (
@@ -1736,7 +1985,12 @@ const Admin = () => {
                                     {reg.team_name && (
                                       <div className="text-xs font-medium text-primary">Team: {reg.team_name}</div>
                                     )}
-                                    <div className="text-xs text-muted-foreground">{reg.phone} • {reg.college}</div>
+                                    <div className="text-xs text-muted-foreground">
+                                      {reg.phone} • {reg.college}
+                                      {reg.year_of_study || reg.profile?.year_of_study
+                                        ? ` • ${reg.year_of_study || reg.profile?.year_of_study}`
+                                        : ''}
+                                    </div>
                                   </td>
                                   <td className={TD_CLASS}>{reg.primary_competition?.title || reg.primary_arena_id}</td>
                                   <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
@@ -1845,7 +2099,8 @@ const Admin = () => {
                                 <td className={TD_CLASS}>
                                   <div className="font-semibold text-foreground">{m.full_name}</div>
                                   <div className="text-xs text-muted-foreground">
-                                    {m.roll_number || '—'} • {m.profile?.email || ''}
+                                    {m.roll_number || '—'}
+                                    {m.profile?.year_of_study ? ` • ${m.profile.year_of_study}` : ''} • {m.profile?.email || ''}
                                   </div>
                                 </td>
                                 <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
@@ -1892,8 +2147,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {bankError && <AdminNotice variant="error">{bankError}</AdminNotice>}
-                    {bankMsg && <AdminNotice variant="success">{bankMsg}</AdminNotice>}
+                    {bankError && <AdminNotice variant="error" onDismiss={() => setBankError('')}>{bankError}</AdminNotice>}
+                    {bankMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={bankMsgNonce} onDismiss={() => setBankMsg('')}>
+                        {bankMsg}
+                      </AdminNotice>
+                    )}
 
                     {role === 'super_admin' ? (
                       <form onSubmit={handleSaveBankSettings} className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 md:grid-cols-12 items-end">
@@ -1991,8 +2250,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {tariffError && <AdminNotice variant="error">{tariffError}</AdminNotice>}
-                    {tariffMsg && <AdminNotice variant="success">{tariffMsg}</AdminNotice>}
+                    {tariffError && <AdminNotice variant="error" onDismiss={() => setTariffError('')}>{tariffError}</AdminNotice>}
+                    {tariffMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={tariffMsgNonce} onDismiss={() => setTariffMsg('')}>
+                        {tariffMsg}
+                      </AdminNotice>
+                    )}
 
                     {role === 'super_admin' ? (
                       <form onSubmit={handleSavePricingSettings} className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 md:grid-cols-12 items-end">
@@ -2260,8 +2523,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {docError && <AdminNotice variant="error">{docError}</AdminNotice>}
-                    {docMsg && <AdminNotice variant="success">{docMsg}</AdminNotice>}
+                    {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                    {docMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
+                        {docMsg}
+                      </AdminNotice>
+                    )}
 
                     <form onSubmit={handlePublishDocument} className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
                       <div className="grid gap-4 md:grid-cols-12">
@@ -2481,8 +2748,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    {staffError && <AdminNotice variant="error">{staffError}</AdminNotice>}
-                    {staffMsg && <AdminNotice variant="success">{staffMsg}</AdminNotice>}
+                    {staffError && <AdminNotice variant="error" onDismiss={() => setStaffError('')}>{staffError}</AdminNotice>}
+                    {staffMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={staffMsgNonce} onDismiss={() => setStaffMsg('')}>
+                        {staffMsg}
+                      </AdminNotice>
+                    )}
 
                     <div className="grid gap-4 md:grid-cols-2">
                       <form onSubmit={handleRoleUpdate} className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
@@ -2766,8 +3037,12 @@ const Admin = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                  {mfaErr && <AdminNotice variant="error">{mfaErr}</AdminNotice>}
-                  {mfaMsg && <AdminNotice variant="success">{mfaMsg}</AdminNotice>}
+                  {mfaErr && <AdminNotice variant="error" onDismiss={() => setMfaErr('')}>{mfaErr}</AdminNotice>}
+                  {mfaMsg && (
+                    <AdminNotice variant="success" autoFadeMs={4500} nonce={mfaMsgNonce} onDismiss={() => setMfaMsg('')}>
+                      {mfaMsg}
+                    </AdminNotice>
+                  )}
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-1.5">
@@ -2909,6 +3184,466 @@ const Admin = () => {
                 </CardContent>
               </Card>
             )}
+
+            {(role === 'admin' || role === 'super_admin') && activeSection === 'settings' && (
+              <div className="space-y-6">
+                <Card className="min-w-0">
+                  <CardHeader className="space-y-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Settings className="h-5 w-5 text-primary" aria-hidden="true" />
+                          <CardTitle className="text-lg">Portal &amp; System Settings</CardTitle>
+                        </div>
+                        <CardDescription>
+                          Manage every live website switch and toggle organized category-wise — portal registration gates, all 26 competitions, campus accommodation, published notices, and workspace preferences.
+                        </CardDescription>
+                      </div>
+                      <Badge variant={currentRegistrationOpen && currentSignupOpen && currentSigninOpen ? 'success' : 'warning'} className="self-start sm:self-center">
+                        Events: {currentRegistrationOpen ? 'OPEN' : 'PAUSED'} • Auth: {currentSignupOpen || currentSigninOpen ? 'ACTIVE' : 'PAUSED'}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-1" role="tablist" aria-label="Settings categories">
+                      {[
+                        { id: 'all', label: 'All Categories' },
+                        { id: 'portal', label: 'Portal & Registration' },
+                        { id: 'competitions', label: 'Competitions (26)' },
+                        { id: 'accommodation', label: 'Accommodation' },
+                        { id: 'notices', label: 'Notices & Downloads' },
+                        { id: 'workspace', label: 'Finance & Preferences' },
+                      ].map((tab) => (
+                        <Button
+                          key={tab.id}
+                          type="button"
+                          size="sm"
+                          variant={settingsCategory === tab.id ? 'default' : 'outline'}
+                          onClick={() => setSettingsCategory(tab.id)}
+                          className="h-8 text-xs"
+                        >
+                          {tab.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </CardHeader>
+                  {(regGateError || regGateMsg || tariffError || tariffMsg || docError || docMsg) && (
+                    <CardContent className="pt-0 space-y-2">
+                      {regGateError && <AdminNotice variant="error" onDismiss={() => setRegGateError('')}>{regGateError}</AdminNotice>}
+                      {regGateMsg && (
+                        <AdminNotice variant="success" autoFadeMs={4500} nonce={regGateMsgNonce} onDismiss={() => setRegGateMsg('')}>
+                          {regGateMsg}
+                        </AdminNotice>
+                      )}
+                      {tariffError && <AdminNotice variant="error" onDismiss={() => setTariffError('')}>{tariffError}</AdminNotice>}
+                      {tariffMsg && (
+                        <AdminNotice variant="success" autoFadeMs={4500} nonce={tariffMsgNonce} onDismiss={() => setTariffMsg('')}>
+                          {tariffMsg}
+                        </AdminNotice>
+                      )}
+                      {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                      {docMsg && (
+                        <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
+                          {docMsg}
+                        </AdminNotice>
+                      )}
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* Category 1: Portal Access & Registration Gates */}
+                {(settingsCategory === 'all' || settingsCategory === 'portal') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">01 · Portal Access &amp; Registration Gates</CardTitle>
+                          <CardDescription>
+                            Separate live controls for Account Sign-Up, Participant Sign-In, and Event Registration / Participation.
+                          </CardDescription>
+                        </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant={currentSignupOpen ? 'success' : 'warning'}>
+                            Sign-Up: {currentSignupOpen ? 'Open' : 'Paused'}
+                          </Badge>
+                          <Badge variant={currentSigninOpen ? 'success' : 'warning'}>
+                            Sign-In: {currentSigninOpen ? 'Open' : 'Paused'}
+                          </Badge>
+                          <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
+                            Events: {currentRegistrationOpen ? 'Open' : 'Paused'}
+                          </Badge>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <SettingToggleRow
+                        id="setting-signup-open"
+                        label="Account Sign-Up (/signup)"
+                        description="Allow new visitors to create an account using email or Google OAuth on /signup. Turn OFF to pause new user sign-ups independently of event registration."
+                        checked={currentSignupOpen}
+                        busy={isBusy('toggle_gate_signup_open')}
+                        onToggle={() => handleTogglePortalGate('signup_open', currentSignupOpen, 'Account Sign-Up')}
+                        onLabel="OPEN"
+                        offLabel="PAUSED"
+                        badgeText={currentSignupOpen ? 'Live' : 'Paused'}
+                        badgeVariant={currentSignupOpen ? 'success' : 'warning'}
+                      />
+                      <SettingToggleRow
+                        id="setting-signin-open"
+                        label="Participant Sign-In (/signin)"
+                        description="Allow existing participants to sign in on /signin. Staff & Admins can always log in via /admin-login even when participant sign-in is paused."
+                        checked={currentSigninOpen}
+                        busy={isBusy('toggle_gate_signin_open')}
+                        onToggle={() => handleTogglePortalGate('signin_open', currentSigninOpen, 'Participant Sign-In')}
+                        onLabel="OPEN"
+                        offLabel="PAUSED"
+                        badgeText={currentSigninOpen ? 'Live' : 'Paused'}
+                        badgeVariant={currentSigninOpen ? 'success' : 'warning'}
+                      />
+                      <SettingToggleRow
+                        id="setting-registration-open"
+                        label="Event Registration & Participation (/register & Teams)"
+                        description="Allow signed-in participants to register for competitions (/register), edit team details, join teams with a pass code, and submit UTR / payment proof."
+                        checked={currentRegistrationOpen}
+                        busy={isBusy('toggle_gate_registration_open')}
+                        onToggle={() =>
+                          handleTogglePortalGate('registration_open', currentRegistrationOpen, 'Event Registration & Participation')
+                        }
+                        onLabel="OPEN"
+                        offLabel="PAUSED"
+                        badgeText={currentRegistrationOpen ? 'Live for Events' : 'Coming Soon'}
+                        badgeVariant={currentRegistrationOpen ? 'success' : 'warning'}
+                      />
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 2: Competition Categories & Event Toggles */}
+                {(settingsCategory === 'all' || settingsCategory === 'competitions') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">02 · Competition Categories &amp; Event Toggles</CardTitle>
+                          <CardDescription>
+                            Enable or pause individual events or entire event categories across the public catalog and registration form.
+                          </CardDescription>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="tabular-nums">
+                            {catalog.competitions.filter((c) => Number(c.num_id) < 10000 && c.is_active).length} /{' '}
+                            {catalog.competitions.filter((c) => Number(c.num_id) < 10000).length} Active
+                          </Badge>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleSelectSection('competitions')}
+                          >
+                            Edit Event Details →
+                          </Button>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-5">
+                      {EVENT_CATEGORIES.map((cat) => {
+                        const catEvents = catalog.competitions.filter(
+                          (c) => Number(c.num_id) < 10000 && c.category_id === cat.id,
+                        );
+                        const activeCount = catEvents.filter((c) => c.is_active).length;
+                        const allEnabled = catEvents.length > 0 && activeCount === catEvents.length;
+                        const catBusy = isBusy(`toggle_cat_${cat.id}`);
+
+                        return (
+                          <div key={cat.id} className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-primary">{cat.code}</span>
+                                <h4 className="m-0 text-sm font-semibold uppercase tracking-wide text-foreground">
+                                  {cat.label}
+                                </h4>
+                                <Badge variant={activeCount > 0 ? 'success' : 'secondary'} className="text-[10px] tabular-nums">
+                                  {activeCount}/{catEvents.length} Live
+                                </Badge>
+                              </div>
+                              {catEvents.length > 0 && (
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={allEnabled ? 'outline' : 'default'}
+                                    disabled={catBusy}
+                                    onClick={() =>
+                                      handleToggleCategoryCompetitions(cat.id, cat.label, catEvents, !allEnabled)
+                                    }
+                                    className="h-7 text-xs"
+                                  >
+                                    {catBusy
+                                      ? 'Updating Category...'
+                                      : allEnabled
+                                        ? 'Pause Category'
+                                        : 'Enable All'}
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+
+                            {catEvents.length > 0 ? (
+                              <div className="grid gap-2.5 md:grid-cols-2">
+                                {catEvents.map((comp) => (
+                                  <SettingToggleRow
+                                    key={comp.id}
+                                    id={`setting-comp-${comp.id}`}
+                                    label={`${comp.num_id}. ${comp.title}`}
+                                    description={`${comp.venue || 'Venue TBA'} • Team ${comp.min_team_size}–${comp.max_team_size}`}
+                                    checked={Boolean(comp.is_active)}
+                                    busy={isBusy(`toggle_comp_${comp.id}`) || catBusy}
+                                    onToggle={() => handleToggleCompetition(comp)}
+                                    onLabel="Live"
+                                    offLabel="Paused"
+                                  />
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="m-0 text-xs text-muted-foreground">No competitions loaded in this category.</p>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {catalog.competitions.some((c) => Number(c.num_id) >= 10000) && (
+                        <div className="rounded-lg border border-dashed border-border p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              Legacy / Archived Arenas
+                            </h4>
+                          </div>
+                          <div className="grid gap-2.5 md:grid-cols-2">
+                            {catalog.competitions
+                              .filter((c) => Number(c.num_id) >= 10000)
+                              .map((comp) => (
+                                <SettingToggleRow
+                                  key={comp.id}
+                                  id={`setting-comp-${comp.id}`}
+                                  label={comp.title}
+                                  description={`Legacy ID: ${comp.id} • Team ${comp.min_team_size}–${comp.max_team_size}`}
+                                  checked={Boolean(comp.is_active)}
+                                  busy={isBusy(`toggle_comp_${comp.id}`)}
+                                  onToggle={() => handleToggleCompetition(comp)}
+                                  onLabel="Live"
+                                  offLabel="Archived"
+                                />
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 3: Campus Accommodation Plans */}
+                {(settingsCategory === 'all' || settingsCategory === 'accommodation') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">03 · Campus Accommodation &amp; Mess Plans</CardTitle>
+                          <CardDescription>
+                            Toggle which lodging and mess options participants can pick during registration.
+                            {role !== 'super_admin' ? ' Modifying accommodation status requires Super Admin.' : ''}
+                          </CardDescription>
+                        </div>
+                        <Badge variant="outline" className="tabular-nums">
+                          {catalog.accommodation_plans.filter((p) => p.is_active).length} / {catalog.accommodation_plans.length} Active
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 md:grid-cols-2">
+                      {catalog.accommodation_plans.map((plan) => (
+                        <SettingToggleRow
+                          key={plan.id}
+                          id={`setting-accom-${plan.id}`}
+                          label={plan.name}
+                          description={`Plan ID: ${plan.id} • Server Tariff: ₹${plan.price_per_person_inr ?? 0} per person`}
+                          checked={Boolean(plan.is_active)}
+                          busy={isBusy(`toggle_accom_${plan.id}`)}
+                          disabled={role !== 'super_admin'}
+                          lockedNote={role !== 'super_admin' ? 'Super Admin Only' : undefined}
+                          onToggle={() => handleToggleAccommodation(plan)}
+                          onLabel="Active"
+                          offLabel="Paused"
+                        />
+                      ))}
+                      {catalog.accommodation_plans.length === 0 && (
+                        <p className="m-0 text-xs text-muted-foreground">No accommodation plans loaded.</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 4: Notices & Official Downloads */}
+                {(settingsCategory === 'all' || settingsCategory === 'notices') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">04 · Notices &amp; Official Downloads Visibility</CardTitle>
+                          <CardDescription>
+                            Quickly publish/hide notices or pin important circulars to the top of the Downloads Center.
+                          </CardDescription>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleSelectSection('documents')}
+                        >
+                          Upload / Manage Files →
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {documents.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="rounded-lg border border-border bg-muted/20 p-3.5 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-foreground">{doc.title}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {doc.category || 'Notice'}
+                                {doc.format_label ? ` • ${doc.format_label}` : ''}
+                              </div>
+                            </div>
+                            <Badge variant={doc.is_active ? 'success' : 'secondary'}>
+                              {doc.is_active ? 'Visible' : 'Hidden'}
+                            </Badge>
+                          </div>
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            <SettingToggleRow
+                              id={`setting-doc-active-${doc.id}`}
+                              label="Show on Public Downloads"
+                              description="Toggle public visibility on /downloads."
+                              checked={Boolean(doc.is_active)}
+                              busy={isBusy(`doc_is_active_${doc.id}`)}
+                              onToggle={() => handleToggleDocumentField(doc, 'is_active')}
+                              onLabel="Live"
+                              offLabel="Hidden"
+                            />
+                            <SettingToggleRow
+                              id={`setting-doc-pin-${doc.id}`}
+                              label="Pin to Top"
+                              description="Highlight above regular circulars and rulebooks."
+                              checked={Boolean(doc.is_pinned)}
+                              busy={isBusy(`doc_is_pinned_${doc.id}`)}
+                              onToggle={() => handleToggleDocumentField(doc, 'is_pinned')}
+                              onLabel="Pinned"
+                              offLabel="Normal"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                      {documents.length === 0 && (
+                        <p className="m-0 text-xs text-muted-foreground">
+                          No official notices or downloadable files published yet.
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 5: Finance, Security & Workspace Preferences */}
+                {(settingsCategory === 'all' || settingsCategory === 'workspace') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <CardTitle className="text-base">05 · Finance, Security &amp; Workspace Preferences</CardTitle>
+                      <CardDescription>
+                        Admin console appearance plus live verification of institutional banking, pass tariffs, and MFA status.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <SettingToggleRow
+                        id="setting-admin-light-theme"
+                        label="Admin Console Light Mode"
+                        description="Switch the admin workspace between high-contrast Dark Mode and Daylight Light Mode (saved in this browser)."
+                        checked={adminLightTheme}
+                        onToggle={() => setAdminLightTheme((prev) => !prev)}
+                        onLabel="Light"
+                        offLabel="Dark"
+                        badgeText={adminLightTheme ? 'Light Theme' : 'Dark Theme'}
+                        badgeVariant="outline"
+                      />
+
+                      <div className="grid gap-3 md:grid-cols-2 pt-1">
+                        <div className="rounded-lg border border-border bg-muted/20 p-3.5 flex flex-col justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-foreground">Bank Account &amp; Pass Pricing</span>
+                              <Badge
+                                variant={
+                                  catalog.payment_settings?.bank_name &&
+                                  catalog.payment_settings?.account_number &&
+                                  catalog.payment_settings?.ifsc_code
+                                    ? 'success'
+                                    : 'warning'
+                                }
+                              >
+                                {catalog.payment_settings?.bank_name &&
+                                catalog.payment_settings?.account_number &&
+                                catalog.payment_settings?.ifsc_code
+                                  ? 'Configured'
+                                  : 'Action Needed'}
+                              </Badge>
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                              1st Pass: ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250} • Repeat Pass: ₹
+                              {catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
+                              {catalog.payment_settings?.ifsc_code ? ` • IFSC ${catalog.payment_settings.ifsc_code}` : ''}
+                            </p>
+                          </div>
+                          <div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleSelectSection('competitions')}
+                            >
+                              Open Tariffs &amp; Bank Setup →
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-border bg-muted/20 p-3.5 flex flex-col justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-foreground">Two-Factor Security (MFA)</span>
+                              <Badge variant={aal?.currentLevel === 'aal2' ? 'success' : 'secondary'}>
+                                {(aal?.currentLevel || 'aal1').toUpperCase()} • {mfaFactors.length} Factor{mfaFactors.length === 1 ? '' : 's'}
+                              </Badge>
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                              {mfaEnrolled
+                                ? 'Authenticator app TOTP protection is active on your account.'
+                                : 'No TOTP authenticator enrolled yet for this staff session.'}
+                            </p>
+                          </div>
+                          <div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleSelectSection('security')}
+                            >
+                              Manage Security &amp; MFA →
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
+            )}
           </>
         )}
       </App1>
@@ -2945,6 +3680,18 @@ const Admin = () => {
                     <span className="text-muted-foreground">Member:</span>{' '}
                     <strong className="text-foreground">{selectedMemberPay.full_name}</strong> ({selectedMemberPay.roll_number || '—'})
                   </div>
+                  {(selectedMemberPay.profile?.college || selectedMemberPay.profile?.branch || selectedMemberPay.profile?.year_of_study) && (
+                    <div>
+                      <span className="text-muted-foreground">Academic:</span>{' '}
+                      {[
+                        selectedMemberPay.profile?.college,
+                        selectedMemberPay.profile?.branch,
+                        selectedMemberPay.profile?.year_of_study,
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </div>
+                  )}
                   <div>
                     <span className="text-muted-foreground">Email:</span> {selectedMemberPay.profile?.email || '—'}
                   </div>
@@ -3058,6 +3805,9 @@ const Admin = () => {
                   )}
                   <div>
                     <span className="text-muted-foreground">College:</span> {selectedReg.college} • {selectedReg.branch}
+                    {selectedReg.year_of_study || selectedReg.profile?.year_of_study
+                      ? ` • ${selectedReg.year_of_study || selectedReg.profile?.year_of_study}`
+                      : ''}
                   </div>
                   <div>
                     <span className="text-muted-foreground">Phone:</span>{' '}

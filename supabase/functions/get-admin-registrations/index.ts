@@ -18,9 +18,9 @@ Deno.serve((req) => {
           .select(
             `
           *,
-          profile:profiles!registrations_user_id_fkey(email, has_paid_first_pass),
+          profile:profiles!registrations_user_id_fkey(email, year_of_study, has_paid_first_pass),
           primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category),
-          arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, competition:competitions(id, title)),
+          arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, team_name, team_size, competition:competitions(id, title)),
           payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, verified_by, screenshot_path)
         `,
             { count: "exact" },
@@ -91,7 +91,7 @@ Deno.serve((req) => {
         .select(
           `
           id, registration_id, user_id, full_name, roll_number, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
-          profile:profiles!registration_members_user_id_fkey(email, phone, college, has_paid_first_pass),
+          profile:profiles!registration_members_user_id_fkey(email, phone, college, branch, year_of_study, has_paid_first_pass),
           registration:registrations(id, pass_code, team_name, primary_arena_id, full_name)
         `,
         )

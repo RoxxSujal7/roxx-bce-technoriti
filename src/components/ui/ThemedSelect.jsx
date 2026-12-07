@@ -22,6 +22,7 @@ const ThemedSelect = ({
   disabled = false,
   required = false,
   className = '',
+  inputClassName = '',
   emptyText = 'No matching options found.',
 }) => {
   const rootRef = useRef(null);
@@ -155,7 +156,7 @@ const ThemedSelect = ({
           readOnly={!searchable}
           disabled={disabled}
           required={required && !value}
-          className={`dark-input ${searchable ? 'college-select-input' : 'themed-select-readonly'}`}
+          className={`dark-input ${searchable ? 'college-select-input' : 'themed-select-readonly'} ${inputClassName}`.trim()}
           placeholder={open && searchable ? searchPlaceholder : placeholder}
           value={displayValue}
           onFocus={() => {

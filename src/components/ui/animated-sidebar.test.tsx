@@ -211,6 +211,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '3rd Year',
         is_active: true,
         has_paid_first_pass: true,
       },
@@ -338,6 +339,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
             phone: '9876543210',
             college: 'Bhagalpur College of Engineering, Bhagalpur',
             branch: 'CSE',
+            year_of_study: '3rd Year',
             is_active: true,
           },
           error: null,
@@ -370,6 +372,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
     fireEvent.change(screen.getByRole('combobox', { name: /College/i }), {
       target: { value: 'Bhagalpur College of Engineering, Bhagalpur' },
     });
+    fireEvent.change(screen.getByLabelText(/Year of Study \*/i), { target: { value: '3rd Year' } });
     fireEvent.click(screen.getByRole('button', { name: /Save & Join Team/i }));
 
     await waitFor(() => {
@@ -394,6 +397,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '3rd Year',
         is_active: true,
         has_paid_first_pass: false,
       },
@@ -443,6 +447,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
         phone: '9876543210',
         college: 'BCE',
         branch: 'CSE',
+        year_of_study: '3rd Year',
         is_active: false,
         has_paid_first_pass: false,
       },
@@ -468,7 +473,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
   function setupDashboard({
     profileOverrides = {},
     refreshResult = null,
-    updateRow = { id: 'u-1', full_name: 'Sujal Kumar', roll_number: '24103', phone: '9876543210', college: 'BCE Bhagalpur', branch: 'CSE' },
+    updateRow = { id: 'u-1', full_name: 'Sujal Kumar', roll_number: '24103', phone: '9876543210', college: 'BCE Bhagalpur', branch: 'CSE', year_of_study: '3rd Year' },
     callEdgeImpl,
   }: {
     profileOverrides?: Record<string, unknown>;
@@ -496,6 +501,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       phone: '9876543210',
       college: 'BCE Bhagalpur',
       branch: 'CSE',
+      year_of_study: '3rd Year',
       is_active: true,
       has_paid_first_pass: false,
       ...profileOverrides,
@@ -542,6 +548,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       phone: '9876543210',
       college: 'BCE Bhagalpur',
       branch: 'CSE',
+      year_of_study: '3rd Year',
       is_active: true,
       has_paid_first_pass: false,
     };
@@ -576,6 +583,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       phone: '9876543210',
       college: 'BCE Bhagalpur',
       branch: 'CSE',
+      year_of_study: '3rd Year',
       is_active: true,
       has_paid_first_pass: false,
     };
@@ -653,6 +661,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       phone: '9876543210',
       college: 'BCE Bhagalpur',
       branch: 'CSE',
+      year_of_study: '3rd Year',
     };
     const { edgeSpy } = setupDashboard({
       profileOverrides: { phone: '' },
@@ -740,6 +749,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       phone: '9876543210',
       college: 'BCE Bhagalpur',
       branch: 'CSE',
+      year_of_study: '3rd Year',
       is_active: true,
       has_paid_first_pass: false,
     };

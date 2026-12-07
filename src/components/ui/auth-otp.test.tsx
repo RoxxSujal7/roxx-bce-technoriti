@@ -3,6 +3,7 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Auth from '../../screens/Auth';
+import { EmailOtpForm } from './auth-fuse';
 import * as AuthContext from '../../context/AuthContext';
 import * as ThemeContext from '../../context/ThemeContext';
 import * as supabaseClientModule from '../../lib/supabaseClient';
@@ -29,6 +30,7 @@ function setupAuthMocks({
   session = null,
   profile = null,
   needsMfaChallenge = false,
+  signinOpen = true,
   authError = '',
   signInWithOtp = jest.fn().mockResolvedValue({ data: {}, error: null }),
   verifyOtp = jest.fn().mockResolvedValue({ data: { session: { access_token: 'tok' } }, error: null }),
@@ -36,6 +38,7 @@ function setupAuthMocks({
   session?: unknown;
   profile?: unknown;
   needsMfaChallenge?: boolean;
+  signinOpen?: boolean;
   authError?: string;
   signInWithOtp?: jest.Mock;
   verifyOtp?: jest.Mock;
@@ -66,6 +69,8 @@ function setupAuthMocks({
     profile,
     isPasswordRecovery: false,
     needsMfaChallenge,
+    signinOpen,
+    registrationStatusLoading: false,
     mfaLoadError: false,
     authError,
     clearAuthError: jest.fn(),
@@ -246,9 +251,14 @@ describe('Email OTP Sign-In (/signin)', () => {
     });
     await act(async () => {
       jest.advanceTimersByTime(500);
+      await Promise.resolve();
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+      await Promise.resolve();
     });
 
-    const resendBtn = screen.getByRole('button', { name: /Resend code in (60|59)s/i });
+    const resendBtn = screen.getByRole('button', { name: /Resend code in (60|59|58)s/i });
     expect(resendBtn).toBeDisabled();
 
     act(() => {
@@ -350,5 +360,44 @@ describe('Email OTP Sign-In (/signin)', () => {
     // Back to Sign In returns to standard sign-in view
     fireEvent.click(screen.getByRole('button', { name: /Back to Sign In/i }));
     expect(await screen.findByRole('button', { name: /Sign in with email code/i })).toBeInTheDocument();
+  });
+
+  test('blocks EmailOtpForm send and verify when signinOpen is false, and allows when signinOpen is true', async () => {
+    const signInWithOtp = jest.fn().mockResolvedValue({ data: {}, error: null });
+    const verifyOtp = jest.fn().mockResolvedValue({ data: { session: { access_token: 'tok' } }, error: null });
+
+    // 1. signinOpen=false on /signin hides email-code entry and shows paused notice
+    setupAuthMocks({ signinOpen: false, signInWithOtp, verifyOtp });
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole('button', { name: /Sign in with email code/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Participant sign-in is currently paused/i)).toBeInTheDocument();
+    unmount();
+
+    // 2. Direct EmailOtpForm when signinOpen=false blocks sendOtpCode
+    setupAuthMocks({ signinOpen: false, signInWithOtp, verifyOtp });
+    const { rerender, unmount: unmountForm } = render(
+      <EmailOtpForm onBack={jest.fn()} />,
+    );
+    expect(screen.getByText(/Participant sign-in is currently paused/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send sign-in code/i })).toBeDisabled();
+    expect(signInWithOtp).not.toHaveBeenCalled();
+
+    // 3. Switching to signinOpen=true allows send, and flipping back to signinOpen=false blocks verifyOtp
+    setupAuthMocks({ signinOpen: true, signInWithOtp, verifyOtp });
+    rerender(<EmailOtpForm onBack={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+    const codeInput = await screen.findByLabelText(/Verification code/i);
+
+    setupAuthMocks({ signinOpen: false, signInWithOtp, verifyOtp });
+    rerender(<EmailOtpForm onBack={jest.fn()} />);
+    fireEvent.change(codeInput, { target: { value: '123456' } });
+    expect(screen.getByRole('button', { name: /Verify code/i })).toBeDisabled();
+    expect(verifyOtp).not.toHaveBeenCalled();
+    unmountForm();
   });
 });

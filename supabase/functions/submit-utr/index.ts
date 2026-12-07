@@ -1,4 +1,5 @@
 import { createSupabaseAuthLookup } from "../_shared/auth.ts";
+import { fetchDbRegistrationOpen } from "../_shared/edge.ts";
 import { sendTransactionalEmail } from "../_shared/email.ts";
 import { createDbRateLimiter } from "../_shared/rateLimit.ts";
 import { createServiceClient } from "../_shared/supabaseAdmin.ts";
@@ -11,6 +12,7 @@ Deno.serve((req) => {
   const handler = makeSubmitUtrHandler({
     authLookup: createSupabaseAuthLookup(admin),
     rateLimiter: createDbRateLimiter(admin),
+    checkRegistrationOpen: () => fetchDbRegistrationOpen(admin),
     submitUtrRpc: async (params) => {
       const { data, error } = await admin.rpc("submit_utr_tx", params);
       return { data, error };

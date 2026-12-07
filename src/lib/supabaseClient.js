@@ -271,6 +271,77 @@ export async function fetchPublicCompetitionsCatalog() {
 }
 
 /**
+ * Fetches whether event registration, account sign-up, and participant sign-in
+ * are publicly open from pricing_settings.
+ * Falls back to isRegistrationOpen() env default when unconfigured or offline.
+ */
+export async function fetchPublicRegistrationStatus() {
+  const envFallback = isRegistrationOpen();
+  const fallbackPayload = {
+    registrationOpen: envFallback,
+    signupOpen: envFallback,
+    signinOpen: true,
+    fromServer: false,
+    error: null,
+  };
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
+    return fallbackPayload;
+  }
+
+  const normalizeRow = (row) => ({
+    registrationOpen: typeof row.registration_open === 'boolean' ? row.registration_open : envFallback,
+    signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
+    signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
+    fromServer: true,
+    error: null,
+  });
+
+  try {
+    const { data, error } = await supabase
+      .from('pricing_settings')
+      .select('registration_open, signup_open, signin_open')
+      .eq('id', 'default')
+      .maybeSingle();
+
+    if (!error && data && typeof data.registration_open === 'boolean') {
+      return normalizeRow(data);
+    }
+  } catch {
+    // Fall through to anonymous REST fallback below
+  }
+
+  try {
+    const restUrl =
+      `${supabaseUrl}/rest/v1/pricing_settings` +
+      `?select=registration_open,signup_open,signin_open&id=eq.default`;
+
+    const response = await fetch(restUrl, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      return {
+        ...fallbackPayload,
+        error: new Error(`Failed to fetch registration status (${response.status})`),
+      };
+    }
+
+    const rows = await response.json();
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (row && typeof row.registration_open === 'boolean') {
+      return normalizeRow(row);
+    }
+    return fallbackPayload;
+  } catch (err) {
+    return { ...fallbackPayload, error: err };
+  }
+}
+
+/**
  * Checks whether a team name is available across all given competition IDs.
  * Returns { available: boolean, conflicting_competition_ids: string[] }.
  */

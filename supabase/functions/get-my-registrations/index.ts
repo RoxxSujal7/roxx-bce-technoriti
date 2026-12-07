@@ -14,7 +14,7 @@ Deno.serve((req) => {
       const [profileRes, regRes, memberRes, coordRes, pricingRes, paymentRes] = await Promise.all([
         admin
           .from("profiles")
-          .select("id, email, full_name, roll_number, phone, college, branch, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at")
+          .select("id, email, full_name, roll_number, phone, college, branch, year_of_study, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at")
           .eq("id", userId)
           .single(),
         admin
@@ -23,7 +23,7 @@ Deno.serve((req) => {
             *,
             primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category, venue, event_date, event_time, fee_type, fee_inr),
             accommodation_plan:accommodation_plans(id, name, price_per_person_inr),
-            arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, competition:competitions(id, title, fee_type, fee_inr)),
+            arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, team_name, team_size, competition:competitions(id, title, fee_type, fee_inr, min_team_size, max_team_size)),
             members:registration_members(id, user_id, full_name, roll_number, fee_inr, payment_status, joined_at),
             payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, screenshot_path)
           `)
@@ -37,7 +37,7 @@ Deno.serve((req) => {
             registration:registrations(
               id, pass_code, team_name, full_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
               primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category, venue, event_date, event_time, fee_type, fee_inr),
-              arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, competition:competitions(id, title, fee_type, fee_inr)),
+              arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, team_name, team_size, competition:competitions(id, title, fee_type, fee_inr, min_team_size, max_team_size)),
               members:registration_members(id, user_id, full_name, roll_number, fee_inr, payment_status, joined_at)
             )
           `)
@@ -49,7 +49,7 @@ Deno.serve((req) => {
           .eq("coordinator_id", userId),
         admin
           .from("pricing_settings")
-          .select("id, first_team_fee_inr, repeat_team_fee_inr, updated_at")
+          .select("id, first_team_fee_inr, repeat_team_fee_inr, registration_open, signup_open, signin_open, updated_at")
           .eq("id", "default")
           .maybeSingle(),
         admin

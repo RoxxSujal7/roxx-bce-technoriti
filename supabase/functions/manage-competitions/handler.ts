@@ -29,6 +29,14 @@ export interface ManageCompetitionsDeps {
     repeatTeamFeeInr: number,
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
+  updateRegistrationOpen?(
+    registrationOpen: boolean,
+    actorId: string,
+  ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
+  updatePortalGates?(
+    gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean },
+    actorId: string,
+  ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   updatePaymentSettings?(
     bankName: string,
     accountNumber: string,
@@ -133,6 +141,54 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
         });
       }
       return jsonResponse({ payment_settings: res.data }, 200, corsHeaders);
+    }
+
+    if (body.target === "registration_status" || body.target === "portal_gates") {
+      const gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean } = {};
+      if (body.registration_open !== undefined) {
+        if (typeof body.registration_open !== "boolean") {
+          return errorResponse(400, "VALIDATION_ERROR", "registration_open must be a boolean.", corsHeaders);
+        }
+        gates.registration_open = body.registration_open;
+      }
+      if (body.signup_open !== undefined) {
+        if (typeof body.signup_open !== "boolean") {
+          return errorResponse(400, "VALIDATION_ERROR", "signup_open must be a boolean.", corsHeaders);
+        }
+        gates.signup_open = body.signup_open;
+      }
+      if (body.signin_open !== undefined) {
+        if (typeof body.signin_open !== "boolean") {
+          return errorResponse(400, "VALIDATION_ERROR", "signin_open must be a boolean.", corsHeaders);
+        }
+        gates.signin_open = body.signin_open;
+      }
+
+      if (Object.keys(gates).length === 0) {
+        return errorResponse(400, "VALIDATION_ERROR", "At least one portal gate boolean is required.", corsHeaders);
+      }
+
+      const res = deps.updatePortalGates
+        ? await deps.updatePortalGates(gates, actor.id)
+        : (gates.registration_open !== undefined && deps.updateRegistrationOpen)
+          ? await deps.updateRegistrationOpen(gates.registration_open, actor.id)
+          : null;
+
+      if (!res) {
+        return errorResponse(500, "UNCONFIGURED", "Portal gate updater is not configured.", corsHeaders);
+      }
+      if (res.error) return errorResponse(400, "UPDATE_FAILED", "Could not update portal gates.", corsHeaders);
+      if (!res.audited) {
+        await deps.writeAuditLog({
+          actor_id: actor.id,
+          actor_role: actor.role,
+          action: "PORTAL_GATES_UPDATED",
+          target_table: "pricing_settings",
+          target_id: "default",
+          details: gates,
+        });
+      }
+      return jsonResponse({ pricing_settings: res.data }, 200, corsHeaders);
     }
 
     if (body.target === "pricing_settings") {

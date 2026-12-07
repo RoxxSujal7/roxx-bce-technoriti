@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Pencil, Plus, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
-import TitleJumbotron from '../components/Title_Jumbotron';
+import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import RegistrationDetailsPanel, { buildPassDisplayData, formatStayLabel } from '../components/RegistrationDetailsPanel';
+import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -14,7 +15,15 @@ import PaymentScreenshotField, {
   attachPaymentScreenshot,
   uploadPaymentScreenshot,
 } from '../components/ui/PaymentScreenshotField';
-import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS } from '../lib/profileRequirements';
+import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRequirements';
+import {
+  buildDefaultAdditionalEntry,
+  clampTeamSize,
+  formatTeamModeSummary,
+  getTeamSizeOptions,
+  normalizeTeamName,
+  parseTeamRange,
+} from '../lib/competitionSelection';
 import {
   callEdgeFunction,
   checkTeamNameAvailability,
@@ -43,33 +52,12 @@ import {
 } from '../components/ui/animated-sidebar';
 import './Register.scss';
 
-function parseTeamRange(comp) {
-  if (!comp) return { min: 1, max: 4 };
-  if (typeof comp.min_team_size === 'number' && typeof comp.max_team_size === 'number') {
-    return { min: comp.min_team_size, max: comp.max_team_size };
-  }
-  const nums = String(comp.team_size || '1-4').match(/\d+/g)?.map(Number) || [1, 4];
-  return { min: nums[0], max: nums.length > 1 ? nums[1] : nums[0] };
-}
-
 const STATUS_BADGE = {
   PENDING_PAYMENT: 'warning',
   PENDING_VERIFICATION: 'info',
   VERIFIED: 'success',
   REJECTED: 'danger',
 };
-
-const STAY_LABELS = {
-  none: 'No Stay',
-  lodging: 'Lodging Only',
-  mess: 'Mess Only',
-  both: 'Stay + Mess',
-};
-
-function formatStayLabel(accommodationId) {
-  if (!accommodationId) return 'No Stay';
-  return STAY_LABELS[String(accommodationId).toLowerCase()] || String(accommodationId);
-}
 
 function sortPaymentsNewestFirst(payments) {
   if (!Array.isArray(payments)) return [];
@@ -89,9 +77,11 @@ const Dashboard = () => {
     profile,
     profileLoadError,
     mfaLoadError,
+    registrationOpen: ctxRegOpen,
     refreshProfile,
     signOut,
   } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
 
   const initialJoinCode = useMemo(() => {
     const raw = new URLSearchParams(location.search).get('join') || '';
@@ -124,6 +114,7 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
+    year_of_study: '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -157,6 +148,7 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
+    year_of_study: '',
     team_name: '',
     primary_arena_id: competitionsList[0]?.id || 'hackathon',
     team_size: 1,
@@ -165,6 +157,8 @@ const Dashboard = () => {
   });
   const [isEditOtherCollege, setIsEditOtherCollege] = useState(false);
   const [editAdditionalSelection, setEditAdditionalSelection] = useState('');
+  const [editAdditionalConfigs, setEditAdditionalConfigs] = useState({});
+  const [editAdditionalNameChecks, setEditAdditionalNameChecks] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
   const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
@@ -176,7 +170,17 @@ const Dashboard = () => {
   const [profileMissingKeys, setProfileMissingKeys] = useState([]);
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
+  const [joinPreview, setJoinPreview] = useState({ status: 'idle', matches: [], code: '' });
   const [copiedTarget, setCopiedTarget] = useState('');
+  const [printingPassData, setPrintingPassData] = useState(null);
+  const [expandedDetailsIds, setExpandedDetailsIds] = useState({});
+  const [removeMemberTarget, setRemoveMemberTarget] = useState(null);
+  const [removingMemberId, setRemovingMemberId] = useState('');
+  const [removeMemberError, setRemoveMemberError] = useState('');
+
+  const toggleDetailsFor = (key) => {
+    setExpandedDetailsIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
@@ -200,29 +204,27 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => {
-    if (!editingReg?.id) {
+    if (!editingReg?.id || !editForm.primary_arena_id) {
       setEditTeamNameCheck({ status: 'idle', conflicts: [] });
       return;
     }
-    const cleaned = editForm.team_name.trim().replace(/\s+/g, ' ');
+    const cleaned = normalizeTeamName(editForm.team_name);
     if (cleaned.length < 2) {
       setEditTeamNameCheck({ status: 'idle', conflicts: [] });
       return;
     }
 
-    const compIds = Array.from(
-      new Set([editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean))
-    );
+    const compId = editForm.primary_arena_id;
     let cancelled = false;
     setEditTeamNameCheck({ status: 'checking', conflicts: [] });
     const timer = window.setTimeout(() => {
-      checkTeamNameAvailability(cleaned, compIds, editingReg.id)
+      checkTeamNameAvailability(cleaned, [compId], editingReg.id)
         .then((res) => {
           if (cancelled) return;
           if (res?.available === false) {
             setEditTeamNameCheck({
               status: 'taken',
-              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [],
+              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [compId],
             });
           } else {
             setEditTeamNameCheck({ status: 'available', conflicts: [] });
@@ -239,7 +241,71 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id, editForm.additional_arena_ids]);
+  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id]);
+
+  const editAdditionalCheckKey = useMemo(
+    () =>
+      JSON.stringify(
+        (editForm.additional_arena_ids || []).map((id) => ({
+          id,
+          teamName: normalizeTeamName(editAdditionalConfigs[id]?.teamName),
+        })),
+      ),
+    [editForm.additional_arena_ids, editAdditionalConfigs],
+  );
+
+  useEffect(() => {
+    if (!editingReg?.id) {
+      setEditAdditionalNameChecks({});
+      return;
+    }
+    const entries = JSON.parse(editAdditionalCheckKey);
+    if (!entries.length) {
+      setEditAdditionalNameChecks({});
+      return;
+    }
+
+    const immediate = {};
+    const pending = [];
+    for (const entry of entries) {
+      if (entry.teamName.length < 2) {
+        immediate[entry.id] = { status: 'idle' };
+      } else {
+        immediate[entry.id] = { status: 'checking' };
+        pending.push(entry);
+      }
+    }
+    setEditAdditionalNameChecks(immediate);
+    if (!pending.length) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      Promise.all(
+        pending.map(async (entry) => {
+          try {
+            const res = await checkTeamNameAvailability(entry.teamName, [entry.id], editingReg.id);
+            return [entry.id, { status: res?.available === false ? 'taken' : 'available' }];
+          } catch {
+            return [entry.id, { status: 'idle' }];
+          }
+        }),
+      ).then((results) => {
+        if (cancelled) return;
+        setEditAdditionalNameChecks((prev) => {
+          const next = { ...prev };
+          for (const [id, state] of results) {
+            next[id] = state;
+          }
+          return next;
+        });
+      });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editingReg?.id, editAdditionalCheckKey]);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
@@ -257,6 +323,7 @@ const Dashboard = () => {
         phone: profile.phone || '',
         college: collegeVal,
         branch: profile.branch || '',
+        year_of_study: profile.year_of_study || '',
       });
       setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
       if (typeof profile.has_paid_first_pass === 'boolean') {
@@ -306,9 +373,11 @@ const Dashboard = () => {
         account_number: accountNumberVal,
         ifsc_code: ifscCodeVal,
       });
+      return res;
     } catch (err) {
-      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return null;
       setDataError(err.message || 'Unable to load dashboard.');
+      return null;
     } finally {
       if (mountedRef.current && seq === loadSeqRef.current) {
         setLoadingData(false);
@@ -396,7 +465,64 @@ const Dashboard = () => {
     navigate('/register');
   };
 
-  const executeJoinByCode = async (code) => {
+  useEffect(() => {
+    const cleaned = joinCodeInput.trim().toUpperCase().replace(/\s+/g, '');
+    if (!registrationOpen || !configured || !userId || authLoading || profileLoadError || !isProfileActive || cleaned.length < 4) {
+      setJoinPreview({ status: 'idle', matches: [], code: cleaned });
+      return;
+    }
+
+    let cancelled = false;
+    setJoinPreview((prev) => ({
+      status: 'loading',
+      matches: prev.code === cleaned ? prev.matches : [],
+      code: cleaned,
+    }));
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await callEdgeFunction('join-registration', {
+          method: 'POST',
+          body: { action: 'preview', pass_code: cleaned },
+        });
+        if (cancelled || !mountedRef.current) return;
+        if (res?.payment_details) {
+          const pd = res.payment_details;
+          const bName = String(pd.bank_name || '').trim();
+          const accNum = String(pd.account_number || '').trim();
+          const ifsc = String(pd.ifsc_code || '').trim().toUpperCase();
+          if (bName && accNum && ifsc) {
+            setPaymentDetails({
+              configured: true,
+              bank_name: bName,
+              account_number: accNum,
+              ifsc_code: ifsc,
+            });
+          }
+        }
+        if (Array.isArray(res?.matches)) {
+          setJoinPreview({
+            status: res.matches.length > 0 ? 'found' : 'not_found',
+            matches: res.matches,
+            code: cleaned,
+          });
+        } else {
+          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+        }
+      } catch {
+        if (!cancelled && mountedRef.current) {
+          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+        }
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [joinCodeInput, registrationOpen, configured, userId, authLoading, profileLoadError, isProfileActive]);
+
+  const executeJoinByCode = async (code, previewHint = null) => {
     setJoinError('');
     setDashboardNotice('');
     setJoiningTeam(true);
@@ -407,34 +533,73 @@ const Dashboard = () => {
       });
       if (!mountedRef.current) return;
       const membership = res?.membership;
+      const resPayment = res?.payment_details || res?.upi_payment;
+      if (resPayment) {
+        const bName = String(resPayment.bank_name || '').trim();
+        const accNum = String(resPayment.account_number || '').trim();
+        const ifsc = String(resPayment.ifsc_code || '').trim().toUpperCase();
+        if (bName && accNum && ifsc) {
+          setPaymentDetails({
+            configured: true,
+            bank_name: bName,
+            account_number: accNum,
+            ifsc_code: ifsc,
+          });
+        }
+      }
       setJoinCodeInput('');
+      setJoinPreview({ status: 'idle', matches: [], code: '' });
       setPendingJoinCode('');
       setProfileMissingKeys([]);
       setDashboardNotice(
         membership?.already_joined
           ? `You are already part of team ${membership.pass_code}.`
           : membership?.fee_inr > 0 && membership?.payment_status !== 'VERIFIED'
-            ? `Joined team ${membership?.pass_code || code}! Please complete the ₹${membership.fee_inr} pass fee via UPI below.`
+            ? `Joined team ${membership?.pass_code || code}! Complete the ₹${membership.fee_inr} pass fee payment below and submit your 12-digit UTR.`
             : `Joined team ${membership?.pass_code || code} successfully.`,
       );
-      if (
+      const shouldOpenPaymentModal = Boolean(
         membership &&
-        membership.role === 'member' &&
         membership.member_id &&
         Number(membership.fee_inr) > 0 &&
-        membership.payment_status !== 'VERIFIED'
-      ) {
+        membership.payment_status !== 'VERIFIED',
+      );
+      if (shouldOpenPaymentModal) {
         setUtrError('');
         setUtrInput('');
+        setUtrScreenshot(null);
         setActiveReg({
           id: membership.registration_id,
           member_id: membership.member_id,
-          pass_code: membership.pass_code,
+          pass_code: membership.pass_code || code,
+          team_name: membership.team_name || previewHint?.team_name || '',
+          primary_competition: membership.primary_competition || (previewHint?.competition_title ? { title: previewHint.competition_title } : null),
+          primary_arena_id: membership.primary_arena_id || previewHint?.primary_arena_id || '',
+          accommodation_id: membership.accommodation_id || '',
           computed_total_inr: Number(membership.fee_inr),
           is_member_payment: true,
+          justJoined: !membership.already_joined,
         });
       }
-      await loadDashboard();
+      const dashRes = await loadDashboard();
+      if (mountedRef.current && shouldOpenPaymentModal && Array.isArray(dashRes?.joined_registrations)) {
+        const matchedRow = dashRes.joined_registrations.find(
+          (r) => String(r.member_id) === String(membership.member_id) || String(r.id) === String(membership.registration_id),
+        );
+        if (matchedRow) {
+          setActiveReg((prev) =>
+            prev && String(prev.id) === String(matchedRow.id)
+              ? {
+                  ...prev,
+                  team_name: matchedRow.team_name || prev.team_name,
+                  primary_competition: matchedRow.primary_competition || prev.primary_competition,
+                  primary_arena_id: matchedRow.primary_arena_id || prev.primary_arena_id,
+                  accommodation_id: matchedRow.accommodation_id || prev.accommodation_id,
+                }
+              : prev,
+          );
+        }
+      }
     } catch (err) {
       if (mountedRef.current) {
         const msg = err?.message || 'Unable to join with that team code.';
@@ -474,6 +639,7 @@ const Dashboard = () => {
       phone: cleanPhone,
       college: profileForm.college.trim(),
       branch: profileForm.branch.trim(),
+      year_of_study: profileForm.year_of_study.trim(),
     };
 
     const missing = getMissingProfileFields(normalizedValues);
@@ -549,6 +715,40 @@ const Dashboard = () => {
     }
   };
 
+  const handleConfirmRemoveMember = async () => {
+    if (!removeMemberTarget?.reg?.id || !removeMemberTarget?.member?.id) return;
+    const { reg, member } = removeMemberTarget;
+    if (member.payment_status === 'VERIFIED') {
+      setRemoveMemberError('Verified team members cannot be removed by the team leader.');
+      return;
+    }
+    setRemovingMemberId(member.id);
+    setRemoveMemberError('');
+    try {
+      await callEdgeFunction('join-registration', {
+        method: 'DELETE',
+        body: {
+          registration_id: reg.id,
+          member_id: member.id,
+        },
+      });
+      if (!mountedRef.current) return;
+      setRemoveMemberTarget(null);
+      setDashboardNotice(
+        `Removed ${member.full_name || 'teammate'} from ${reg.team_name ? `Team ${reg.team_name}` : reg.pass_code}.`,
+      );
+      await loadDashboard();
+    } catch (err) {
+      if (mountedRef.current) {
+        setRemoveMemberError(err?.message || 'Unable to remove this team member.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setRemovingMemberId('');
+      }
+    }
+  };
+
   const handleSaveStandaloneScreenshot = async ({ targetType, targetId, compressed }) => {
     if (!compressed || !targetId) return;
     setUploadingScreenshot(true);
@@ -578,7 +778,7 @@ const Dashboard = () => {
   const handleSubmitUtr = async (e) => {
     e.preventDefault();
     setUtrError('');
-    if (!isRegistrationOpen()) {
+    if (!registrationOpen) {
       setUtrError('Registrations open soon.');
       return;
     }
@@ -689,13 +889,12 @@ const Dashboard = () => {
     await handleCopyText(inviteUrl, `link:${reg.pass_code}`);
   };
 
-  const handleJoinByCode = async (e) => {
-    e.preventDefault();
-    if (!isRegistrationOpen()) {
+  const runJoinForCode = async (targetCode, previewHint = null) => {
+    if (!registrationOpen) {
       setJoinError('Registrations open soon.');
       return;
     }
-    const code = joinCodeInput.trim().toUpperCase();
+    const code = String(targetCode || '').trim().toUpperCase();
     if (!code) return;
 
     const missingForm = getMissingProfileFields(profileForm);
@@ -709,7 +908,15 @@ const Dashboard = () => {
       return;
     }
 
-    await executeJoinByCode(code);
+    await executeJoinByCode(code, previewHint);
+  };
+
+  const handleJoinByCode = async (e) => {
+    e.preventDefault();
+    const matchedExact = joinPreview.matches.find(
+      (m) => String(m.pass_code || '').toUpperCase() === joinCodeInput.trim().toUpperCase(),
+    );
+    await runJoinForCode(joinCodeInput, matchedExact || null);
   };
 
   const editPrimaryComp = useMemo(
@@ -717,13 +924,6 @@ const Dashboard = () => {
     [catalog, editForm.primary_arena_id],
   );
   const editTeamRange = useMemo(() => parseTeamRange(editPrimaryComp), [editPrimaryComp]);
-  const editTeamOptions = useMemo(() => {
-    const opts = [];
-    for (let i = editTeamRange.min; i <= editTeamRange.max; i += 1) {
-      opts.push(i);
-    }
-    return opts;
-  }, [editTeamRange.min, editTeamRange.max]);
 
   const editPrimaryGroups = useMemo(
     () =>
@@ -738,12 +938,8 @@ const Dashboard = () => {
   );
 
   const editTeamSizeOptions = useMemo(
-    () =>
-      editTeamOptions.map((n) => ({
-        value: String(n),
-        label: n === 1 ? '1 (Solo)' : `${n} Members`,
-      })),
-    [editTeamOptions],
+    () => getTeamSizeOptions(editPrimaryComp),
+    [editPrimaryComp],
   );
 
   const editAdditionalGroups = useMemo(
@@ -780,9 +976,19 @@ const Dashboard = () => {
 
   const hydrateEditForm = useCallback((reg) => {
     if (!reg) return;
-    const additionalIds = Array.isArray(reg.arenas)
-      ? reg.arenas.filter((a) => !a.is_primary && a.competition_id).map((a) => a.competition_id)
+    const rawExtras = Array.isArray(reg.arenas)
+      ? reg.arenas.filter((a) => !a.is_primary && a.competition_id && a.competition_id !== reg.primary_arena_id)
       : [];
+    const additionalIds = rawExtras.map((a) => a.competition_id);
+    const nextAdditionalConfigs = {};
+    for (const a of rawExtras) {
+      const comp = catalog.find((c) => c.id === a.competition_id) || a.competition || null;
+      const size = clampTeamSize(comp, a.team_size ?? reg.team_size);
+      nextAdditionalConfigs[a.competition_id] = {
+        teamSize: String(size),
+        teamName: normalizeTeamName(a.team_name || reg.team_name || ''),
+      };
+    }
     const collegeVal = reg.college || '';
     const comp = catalog.find((c) => c.id === reg.primary_arena_id) || catalog[0];
     const range = parseTeamRange(comp);
@@ -793,18 +999,82 @@ const Dashboard = () => {
       phone: reg.phone || profileForm.phone || '',
       college: collegeVal,
       branch: reg.branch || profileForm.branch || '',
+      year_of_study: reg.year_of_study || profileForm.year_of_study || '',
       team_name: reg.team_name || '',
       primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'hackathon',
       team_size: clampedTeam,
-      additional_arena_ids: additionalIds.filter((id) => id !== reg.primary_arena_id),
+      additional_arena_ids: additionalIds,
       accommodation_id: reg.accommodation_id || 'none',
     });
+    setEditAdditionalConfigs(nextAdditionalConfigs);
+    setEditAdditionalNameChecks({});
     setIsEditOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
     setEditAdditionalSelection('');
     setEditError('');
     setEditTeamNameCheck({ status: 'idle', conflicts: [] });
     setEditingReg(reg);
-  }, [catalog, profileForm.branch, profileForm.full_name, profileForm.phone, profileForm.roll_number]);
+  }, [catalog, profileForm.branch, profileForm.full_name, profileForm.phone, profileForm.roll_number, profileForm.year_of_study]);
+
+  const handleAddEditArena = (overrideId) => {
+    const targetId = typeof overrideId === 'string' ? overrideId : editAdditionalSelection;
+    if (!targetId || targetId === editForm.primary_arena_id || editForm.additional_arena_ids.includes(targetId)) {
+      return;
+    }
+    const comp = catalog.find((c) => c.id === targetId) || null;
+    setEditForm((p) => ({
+      ...p,
+      additional_arena_ids: [...p.additional_arena_ids, targetId],
+    }));
+    setEditAdditionalConfigs((prev) => ({
+      ...prev,
+      [targetId]: buildDefaultAdditionalEntry(comp, editForm.team_name),
+    }));
+    setEditAdditionalSelection('');
+  };
+
+  const handleRemoveEditArena = (id) => {
+    setEditForm((p) => ({
+      ...p,
+      additional_arena_ids: p.additional_arena_ids.filter((x) => x !== id),
+    }));
+    setEditAdditionalConfigs((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setEditAdditionalNameChecks((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const updateEditAdditionalConfig = (id, patch) => {
+    setEditAdditionalConfigs((prev) => {
+      const comp = catalog.find((c) => c.id === id) || null;
+      const cur = prev[id] || buildDefaultAdditionalEntry(comp, '');
+      return {
+        ...prev,
+        [id]: { ...cur, ...patch },
+      };
+    });
+  };
+
+  const editStructuredAdditionalArenas = useMemo(
+    () =>
+      (editForm.additional_arena_ids || []).map((aId) => {
+        const comp = catalog.find((c) => c.id === aId) || null;
+        const cfg = editAdditionalConfigs[aId];
+        return {
+          competition_id: aId,
+          team_size: clampTeamSize(comp, cfg?.teamSize),
+          team_name: normalizeTeamName(cfg?.teamName) || normalizeTeamName(editForm.team_name),
+        };
+      }),
+    [editForm.additional_arena_ids, editForm.team_name, editAdditionalConfigs, catalog],
+  );
 
   useEffect(() => {
     if (!editRouteId) {
@@ -828,7 +1098,7 @@ const Dashboard = () => {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingReg?.id) return;
-    if (!isRegistrationOpen()) {
+    if (!registrationOpen) {
       setEditError('Registrations open soon.');
       return;
     }
@@ -838,8 +1108,14 @@ const Dashboard = () => {
       setEditError('Mobile number must be exactly 10 digits.');
       return;
     }
-    if (!editForm.full_name.trim() || !editForm.roll_number.trim() || !editForm.college.trim() || !editForm.branch.trim()) {
-      setEditError('Please complete all participant details.');
+    if (
+      !editForm.full_name.trim() ||
+      !editForm.roll_number.trim() ||
+      !editForm.college.trim() ||
+      !editForm.branch.trim() ||
+      !YEAR_OF_STUDY_OPTIONS.includes(editForm.year_of_study.trim())
+    ) {
+      setEditError('Please complete all participant details including Year of Study.');
       return;
     }
     if (editForm.team_name.trim().length < 2) {
@@ -847,8 +1123,20 @@ const Dashboard = () => {
       return;
     }
     if (editTeamNameCheck.status === 'taken') {
-      setEditError('This Team Name is Not Available for one or more of your selected competitions.');
+      setEditError('This Team Name is Not Available for your selected primary competition.');
       return;
+    }
+    for (const addEntry of editStructuredAdditionalArenas) {
+      if (addEntry.team_name.length < 2) {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setEditError(`Please enter a Team / Entry Name (at least 2 characters) for ${compTitle}.`);
+        return;
+      }
+      if (editAdditionalNameChecks[addEntry.competition_id]?.status === 'taken') {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setEditError(`The chosen Team Name is already taken in ${compTitle}.`);
+        return;
+      }
     }
 
     setSavingEdit(true);
@@ -862,10 +1150,12 @@ const Dashboard = () => {
           phone: cleanPhone,
           college: editForm.college.trim(),
           branch: editForm.branch.trim(),
+          year_of_study: editForm.year_of_study.trim(),
           team_name: editForm.team_name.trim(),
           primary_arena_id: editForm.primary_arena_id,
           team_size: Number(editForm.team_size),
           additional_arena_ids: editForm.additional_arena_ids,
+          ...(editStructuredAdditionalArenas.length > 0 ? { additional_arenas: editStructuredAdditionalArenas } : {}),
           accommodation_id: editForm.accommodation_id,
         },
       });
@@ -893,7 +1183,6 @@ const Dashboard = () => {
     profile?.role &&
     ['super_admin', 'admin', 'coordinator'].includes(profile.role),
   );
-  const registrationOpen = isRegistrationOpen();
   const effectiveSavedProfile = useMemo(
     () => serverProfile || profile || null,
     [profile, serverProfile],
@@ -1010,19 +1299,9 @@ const Dashboard = () => {
   const editExistingProofUrl = editLatestPay?.screenshot_url || editTargetReg?.pending_screenshot_url || null;
 
   return (
-    <div className="register-page-wrapper">
-      <TitleJumbotron
-        bigHeader={isEditPage ? 'Edit' : 'Delegate'}
-        bigHeaderCaps={isEditPage ? 'Registration' : 'Dashboard'}
-        subtitle={
-          isEditPage
-            ? 'Update your team, competition arenas & participant details'
-            : 'Event passes, payment verification & profile'
-        }
-      />
-
+    <div className="register-page-wrapper dashboard-no-hero">
       <ThemedGravityStars count={180}>
-      <Container className="py-4 py-sm-5 px-3 px-sm-4">
+      <Container className="dashboard-no-hero-container pb-4 pb-sm-5 px-3 px-sm-4">
         {!configured ? (
           <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
             <h4 className="text-white">Service Temporarily Unavailable</h4>
@@ -1199,40 +1478,10 @@ const Dashboard = () => {
                   {editError && <div role="alert" className="alert alert-danger small mb-4">{editError}</div>}
 
                   <Form id="edit-registration-form" onSubmit={handleSaveEdit}>
-                    {/* Section 1: Team & Event Selection */}
+                    {/* Section 1: Team & Event Selection (Competition -> Solo/Team Size -> Team Name -> Additional) */}
                     <div className="edit-section-card p-3 p-sm-4 mb-4">
                       <div className="edit-section-heading mb-3">Team &amp; Event Details</div>
                       <Row className="gy-3">
-                        <Col xs={12}>
-                          <Form.Group controlId="edit-reg-team-name">
-                            <Form.Label className="register-field-label text-white">Team Name *</Form.Label>
-                            <Form.Control
-                              className="dark-input"
-                              required
-                              minLength={2}
-                              maxLength={80}
-                              placeholder="Enter a unique team name for your selected event(s)"
-                              value={editForm.team_name}
-                              onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
-                            />
-                            <div className="mt-1 small" aria-live="polite">
-                              {editTeamNameCheck.status === 'checking' && (
-                                <span className="text-white-50">Checking team name availability...</span>
-                              )}
-                              {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
-                                <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
-                              )}
-                              {editTeamNameCheck.status === 'taken' && (
-                                <span className="text-danger fw-semibold" role="alert">
-                                  ✕ Not Available — already taken in{' '}
-                                  {editTeamNameCheck.conflicts
-                                    .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
-                                    .join(', ') || 'your selected event'}.
-                                </span>
-                              )}
-                            </div>
-                          </Form.Group>
-                        </Col>
                         <Col xs={12} md={8}>
                           <Form.Group controlId="edit-reg-primary">
                             <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
@@ -1254,13 +1503,46 @@ const Dashboard = () => {
                                   team_size: Math.min(Math.max(Number(p.team_size) || range.min, range.min), range.max),
                                   additional_arena_ids: p.additional_arena_ids.filter((id) => id !== nextId),
                                 }));
+                                setEditAdditionalConfigs((prev) => {
+                                  if (!prev[nextId]) return prev;
+                                  const next = { ...prev };
+                                  delete next[nextId];
+                                  return next;
+                                });
                               }}
                             />
+                            {editPrimaryComp && (
+                              <Form.Text className="text-white-50 small d-block mt-1">
+                                {formatTeamModeSummary(editPrimaryComp, editForm.team_size)}
+                              </Form.Text>
+                            )}
                           </Form.Group>
                         </Col>
                         <Col xs={12} md={4}>
                           <Form.Group controlId="edit-reg-team-size">
-                            <Form.Label className="register-field-label text-white">Team Size *</Form.Label>
+                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                              <Form.Label className="register-field-label text-white mb-0">Team Size *</Form.Label>
+                              {editPrimaryComp && editTeamRange.min === 1 && editTeamRange.max > 1 && (
+                                <div className="d-inline-flex gap-1" role="group" aria-label="Primary participation mode">
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm py-0 px-2 rounded-pill ${Number(editForm.team_size) === 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                    style={{ fontSize: '0.7rem', lineHeight: '1.5' }}
+                                    onClick={() => setEditForm((p) => ({ ...p, team_size: 1 }))}
+                                  >
+                                    Solo
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm py-0 px-2 rounded-pill ${Number(editForm.team_size) > 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                    style={{ fontSize: '0.7rem', lineHeight: '1.5' }}
+                                    onClick={() => setEditForm((p) => ({ ...p, team_size: Math.max(2, Number(p.team_size) || 2) }))}
+                                  >
+                                    Team
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                             <ThemedSelect
                               id="edit-reg-team-size"
                               ariaLabel="Team Size *"
@@ -1272,8 +1554,49 @@ const Dashboard = () => {
                           </Form.Group>
                         </Col>
                         <Col xs={12}>
+                          <Form.Group controlId="edit-reg-team-name">
+                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                              <Form.Label className="register-field-label text-white mb-0">Team Name *</Form.Label>
+                              <span className="register-label-hint small">
+                                {Number(editForm.team_size) === 1 ? 'Solo Entry / Handle' : `Team of ${editForm.team_size} Members`}
+                              </span>
+                            </div>
+                            <Form.Control
+                              className="dark-input"
+                              required
+                              minLength={2}
+                              maxLength={80}
+                              placeholder={
+                                Number(editForm.team_size) === 1
+                                  ? `Enter unique solo entry name for ${editPrimaryComp?.title || 'this event'}`
+                                  : `Enter unique team name for ${editPrimaryComp?.title || 'this event'}`
+                              }
+                              value={editForm.team_name}
+                              onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
+                            />
+                            <div className="mt-1 small" aria-live="polite">
+                              {editTeamNameCheck.status === 'checking' && (
+                                <span className="text-white-50">Checking team name availability...</span>
+                              )}
+                              {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
+                                <span className="text-success fw-semibold">
+                                  ✓ Available in {editPrimaryComp?.title || 'selected event'}.
+                                </span>
+                              )}
+                              {editTeamNameCheck.status === 'taken' && (
+                                <span className="text-danger fw-semibold" role="alert">
+                                  ✕ Not Available — already taken in{' '}
+                                  {editTeamNameCheck.conflicts
+                                    .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                                    .join(', ') || 'your selected event'}.
+                                </span>
+                              )}
+                            </div>
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12}>
                           <Form.Label htmlFor="edit-reg-additional" className="register-field-label text-white">
-                            Additional Competitions <span className="register-label-hint">(Optional)</span>
+                            Additional Competitions <span className="register-label-hint">(Optional · ₹{pricingSettings.repeat_team_fee_inr} each)</span>
                           </Form.Label>
                           <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
                             <ThemedSelect
@@ -1281,51 +1604,151 @@ const Dashboard = () => {
                               ariaLabel="Additional Competitions (Optional)"
                               searchable
                               className="flex-grow-1 min-w-0"
-                              placeholder="Add another competition..."
+                              placeholder="Select another competition to add..."
                               searchPlaceholder="Search extra competition..."
                               value={editAdditionalSelection}
                               groups={editAdditionalGroups}
-                              onChange={(nextVal) => setEditAdditionalSelection(nextVal)}
+                              onChange={(nextVal) => {
+                                if (nextVal) {
+                                  handleAddEditArena(nextVal);
+                                } else {
+                                  setEditAdditionalSelection('');
+                                }
+                              }}
                             />
                             <Button
                               type="button"
                               variant="purple"
                               disabled={!editAdditionalSelection}
                               className="btn-mobile-full d-inline-flex align-items-center justify-content-center gap-1 px-4 flex-shrink-0"
-                              onClick={() => {
-                                if (!editAdditionalSelection) return;
-                                setEditForm((p) => ({
-                                  ...p,
-                                  additional_arena_ids: [...p.additional_arena_ids, editAdditionalSelection],
-                                }));
-                                setEditAdditionalSelection('');
-                              }}
+                              onClick={() => handleAddEditArena()}
                             >
                               <Plus size={15} aria-hidden="true" />
                               <span>Add</span>
                             </Button>
                           </div>
                           {editForm.additional_arena_ids.length > 0 && (
-                            <div className="mt-3 d-flex gap-2 flex-wrap">
+                            <div className="mt-3 d-flex flex-column gap-3">
                               {editForm.additional_arena_ids.map((aId) => {
-                                const comp = catalog.find((c) => c.id === aId);
+                                const comp = catalog.find((c) => c.id === aId) || null;
+                                const compRange = parseTeamRange(comp);
+                                const cfg = editAdditionalConfigs[aId] || buildDefaultAdditionalEntry(comp, editForm.team_name);
+                                const sizeNum = clampTeamSize(comp, cfg.teamSize);
+                                const sizeOpts = getTeamSizeOptions(comp);
+                                const checkState = editAdditionalNameChecks[aId] || { status: 'idle' };
+
                                 return (
-                                  <Badge key={aId} bg="secondary" className="register-arena-chip px-3 py-2 d-inline-flex align-items-center gap-2">
-                                    <span>{comp?.title || aId} (+₹{pricingSettings.repeat_team_fee_inr})</span>
-                                    <button
-                                      type="button"
-                                      aria-label={`Remove ${comp?.title || aId}`}
-                                      className="bg-transparent border-0 text-white p-0 lh-1 d-inline-flex align-items-center"
-                                      onClick={() =>
-                                        setEditForm((p) => ({
-                                          ...p,
-                                          additional_arena_ids: p.additional_arena_ids.filter((id) => id !== aId),
-                                        }))
-                                      }
-                                    >
-                                      <X size={13} aria-hidden="true" />
-                                    </button>
-                                  </Badge>
+                                  <div key={aId} className="edit-section-card p-3 rounded-3">
+                                    <div className="d-flex justify-content-between align-items-start gap-2 mb-3 flex-wrap">
+                                      <div>
+                                        <div className="text-white fw-semibold d-flex align-items-center flex-wrap gap-2">
+                                          <span>{comp?.title || aId}</span>
+                                          <Badge bg="secondary" className="register-arena-chip">
+                                            +₹{pricingSettings.repeat_team_fee_inr}
+                                          </Badge>
+                                        </div>
+                                        <div className="text-white-50 small">
+                                          {formatTeamModeSummary(comp, sizeNum)}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove ${comp?.title || aId}`}
+                                        className="btn btn-outline-light btn-sm rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1"
+                                        onClick={() => handleRemoveEditArena(aId)}
+                                      >
+                                        <X size={13} aria-hidden="true" />
+                                        <span className="small">Remove</span>
+                                      </button>
+                                    </div>
+                                    <Row className="gy-3">
+                                      <Col xs={12} md={5}>
+                                        <Form.Group controlId={`edit-add-size-${aId}`}>
+                                          <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                            <Form.Label className="register-field-label text-white mb-0">
+                                              Team Size *
+                                            </Form.Label>
+                                            {compRange.min === 1 && compRange.max > 1 && (
+                                              <div className="d-inline-flex gap-1">
+                                                <button
+                                                  type="button"
+                                                  className={`btn btn-sm py-0 px-2 rounded-pill ${sizeNum === 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                                  style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                  onClick={() => updateEditAdditionalConfig(aId, { teamSize: '1' })}
+                                                >
+                                                  Solo
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  className={`btn btn-sm py-0 px-2 rounded-pill ${sizeNum > 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                                  style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                  onClick={() => updateEditAdditionalConfig(aId, { teamSize: String(Math.max(2, sizeNum)) })}
+                                                >
+                                                  Team
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+                                          <ThemedSelect
+                                            id={`edit-add-size-${aId}`}
+                                            ariaLabel={`Team Size for ${comp?.title || aId}`}
+                                            value={String(sizeNum)}
+                                            options={sizeOpts}
+                                            onChange={(nextVal) => updateEditAdditionalConfig(aId, { teamSize: nextVal })}
+                                          />
+                                        </Form.Group>
+                                      </Col>
+                                      <Col xs={12} md={7}>
+                                        <Form.Group controlId={`edit-add-name-${aId}`}>
+                                          <div className="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
+                                            <Form.Label className="register-field-label text-white mb-0">
+                                              {sizeNum === 1 ? 'Entry / Solo Name *' : 'Team Name for this Competition *'}
+                                            </Form.Label>
+                                            {editForm.team_name.trim().length >= 2 &&
+                                              normalizeTeamName(cfg.teamName) !== normalizeTeamName(editForm.team_name) && (
+                                              <button
+                                                type="button"
+                                                className="btn btn-outline-light btn-sm py-0 px-2 rounded-pill"
+                                                style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                onClick={() =>
+                                                  updateEditAdditionalConfig(aId, {
+                                                    teamName: normalizeTeamName(editForm.team_name),
+                                                  })
+                                                }
+                                              >
+                                                Same as Primary
+                                              </button>
+                                            )}
+                                          </div>
+                                          <Form.Control
+                                            type="text"
+                                            required
+                                            minLength={2}
+                                            maxLength={80}
+                                            className="dark-input"
+                                            aria-label={`Team or entry name for ${comp?.title || aId}`}
+                                            value={cfg.teamName}
+                                            onChange={(e) => updateEditAdditionalConfig(aId, { teamName: e.target.value })}
+                                          />
+                                          <div className="mt-1 small" aria-live="polite">
+                                            {checkState.status === 'checking' && (
+                                              <span className="text-white-50">Checking availability in {comp?.title || aId}...</span>
+                                            )}
+                                            {checkState.status === 'available' && normalizeTeamName(cfg.teamName).length >= 2 && (
+                                              <span className="text-success fw-semibold">
+                                                ✓ Available in {comp?.title || aId}.
+                                              </span>
+                                            )}
+                                            {checkState.status === 'taken' && (
+                                              <span className="text-danger fw-semibold" role="alert">
+                                                ✕ Not Available — already taken in {comp?.title || aId}.
+                                              </span>
+                                            )}
+                                          </div>
+                                        </Form.Group>
+                                      </Col>
+                                    </Row>
+                                  </div>
                                 );
                               })}
                             </div>
@@ -1406,7 +1829,21 @@ const Dashboard = () => {
                             />
                           </Form.Group>
                         </Col>
-                        <Col xs={12}>
+                        <Col xs={12} md={6}>
+                          <Form.Group controlId="edit-reg-year">
+                            <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
+                            <ThemedSelect
+                              id="edit-reg-year"
+                              ariaLabel="Year of Study *"
+                              required
+                              value={editForm.year_of_study}
+                              placeholder="Select your year"
+                              options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
+                              onChange={(nextYear) => setEditForm((p) => ({ ...p, year_of_study: nextYear }))}
+                            />
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={6}>
                           <Form.Group controlId="edit-reg-college">
                             <Form.Label className="register-field-label text-white">College / University Name *</Form.Label>
                             <CollegeSelect
@@ -1830,7 +2267,7 @@ const Dashboard = () => {
 
                   {isProfileIncomplete && !pendingJoinCode && !profileError && (
                     <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
-                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, and College before creating a new registration or joining any team.
+                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, and College before creating a new registration or joining any team.
                     </div>
                   )}
                   {pendingJoinCode && !profileError && (
@@ -1906,7 +2343,25 @@ const Dashboard = () => {
                           />
                         </Form.Group>
                       </Col>
-                      <Col xs={12}>
+                      <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-year-of-study">
+                          <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
+                          <ThemedSelect
+                            id="dash-year-of-study"
+                            ariaLabel="Year of Study *"
+                            required={Boolean(pendingJoinCode)}
+                            inputClassName={profileMissingKeys.includes('year_of_study') ? 'is-missing-field' : ''}
+                            value={profileForm.year_of_study}
+                            placeholder="Select your year"
+                            options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
+                            onChange={(nextYear) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'year_of_study'));
+                              setProfileForm((p) => ({ ...p, year_of_study: nextYear }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12} md={6}>
                         <Form.Group controlId="dash-college">
                           <Form.Label className="register-field-label text-white">College *</Form.Label>
                           <CollegeSelect
@@ -2028,7 +2483,7 @@ const Dashboard = () => {
                         <span>Have a teammate&apos;s code?</span>
                       </div>
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
-                        {isRegistrationOpen() ? (
+                        {registrationOpen ? (
                           <>
                             Join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
                             {' '}
@@ -2046,10 +2501,14 @@ const Dashboard = () => {
                         size="sm"
                         aria-label="Team invite code"
                         placeholder="Enter team code (e.g. TR27-...)"
-                        className="dark-input flex-grow-1 min-w-0"
+                        spellCheck={false}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="characters"
+                        className="dark-input flex-grow-1 min-w-0 font-monospace"
                         style={{ minHeight: '40px', padding: '6px 14px' }}
                         value={joinCodeInput}
-                        disabled={!isRegistrationOpen()}
+                        disabled={!registrationOpen}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                       />
                       <Button
@@ -2057,12 +2516,119 @@ const Dashboard = () => {
                         size="sm"
                         variant="purple"
                         className="btn-mobile-full rounded-pill px-3 flex-shrink-0"
-                        disabled={!isRegistrationOpen() || joiningTeam || !joinCodeInput.trim()}
+                        disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
                       >
                         {joiningTeam ? 'Joining...' : 'Join Team'}
                       </Button>
                     </div>
                   </Form>
+                  {registrationOpen && joinPreview.status !== 'idle' && (
+                    <div className="mt-3 pt-3 border-top border-secondary" aria-live="polite">
+                      {joinPreview.status === 'loading' && joinPreview.matches.length === 0 && (
+                        <div className="small text-white-50 d-flex align-items-center gap-2">
+                          <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                          <span>Searching team for code <code className="text-purple">{joinPreview.code}</code>...</span>
+                        </div>
+                      )}
+                      {joinPreview.matches.length > 0 && (
+                        <div className="d-flex flex-column gap-2">
+                          <div className="text-uppercase text-white-50" style={{ fontSize: '0.68rem', letterSpacing: '0.08em' }}>
+                            Matching Team Suggestion{joinPreview.matches.length > 1 ? 's' : ''}
+                          </div>
+                          {joinPreview.matches.map((match) => {
+                            const extraCount = Array.isArray(match.additional_arenas) ? match.additional_arenas.length : 0;
+                            const needsPay =
+                              match.already_joined &&
+                              match.member_payment_status !== 'VERIFIED' &&
+                              Number(match.your_fee_inr) > 0;
+                            return (
+                              <div
+                                key={match.registration_id || match.pass_code}
+                                className="p-3 rounded-3 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
+                                style={{
+                                  background: 'rgba(190, 0, 215, 0.08)',
+                                  border: '1px solid rgba(190, 0, 215, 0.35)',
+                                }}
+                              >
+                                <div className="min-w-0">
+                                  <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span className="badge bg-purple-glow font-monospace">{match.pass_code}</span>
+                                    <span className="text-white fw-semibold">
+                                      {match.team_name ? `Team: ${match.team_name}` : `${match.leader_name || 'Delegate'}'s Team`}
+                                    </span>
+                                  </div>
+                                  <div className="small text-white-75 d-flex flex-wrap gap-2">
+                                    <span>{match.competition_title || match.primary_arena_id}</span>
+                                    {extraCount > 0 && <span className="text-white-50">+ {extraCount} more arena{extraCount > 1 ? 's' : ''}</span>}
+                                    <span className="text-white-50">• Leader: {match.leader_name || 'Registered Delegate'}</span>
+                                    <span className="text-white-50">• Slots: {match.occupied_slots}/{match.team_size}</span>
+                                  </div>
+                                </div>
+                                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                                  {match.is_leader ? (
+                                    <Badge bg="secondary">Your Own Team</Badge>
+                                  ) : match.already_joined && !needsPay ? (
+                                    <Badge bg="success">Already Joined ✓</Badge>
+                                  ) : !match.can_join && !needsPay ? (
+                                    <Badge bg="danger">Team Full</Badge>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="purple"
+                                      className="rounded-pill px-3"
+                                      disabled={joiningTeam}
+                                      onClick={() => {
+                                        setJoinCodeInput(match.pass_code);
+                                        runJoinForCode(match.pass_code, match);
+                                      }}
+                                    >
+                                      {joiningTeam
+                                        ? 'Joining...'
+                                        : needsPay
+                                          ? `Pay ₹${match.your_fee_inr} Now →`
+                                          : `Join & Pay ₹${match.your_fee_inr} →`}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {joinPreview.status === 'not_found' && joinPreview.code.length >= 9 && (
+                        <div className="small text-white-50">
+                          No team found matching <code className="text-white-75">{joinPreview.code}</code>. Verify the TR27- code with your team leader.
+                        </div>
+                      )}
+                      {joinPreview.status === 'fallback' && joinPreview.code.length >= 6 && (
+                        <div
+                          className="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
+                          style={{
+                            background: 'rgba(255, 255, 255, 0.04)',
+                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                          }}
+                        >
+                          <div className="text-white-75">
+                            Code ready: <code className="text-purple fw-bold">{joinPreview.code}</code> • Join pass fee:{' '}
+                            <strong className="text-white">
+                              ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
+                            </strong>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="purple"
+                            className="rounded-pill px-3"
+                            disabled={joiningTeam}
+                            onClick={() => runJoinForCode(joinPreview.code)}
+                          >
+                            {joiningTeam ? 'Joining...' : 'Join & Open Payment →'}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {joinError && (
                     <div role="alert" className="text-danger small mt-2">{joinError}</div>
                   )}
@@ -2106,6 +2672,16 @@ const Dashboard = () => {
                       const extraArenas = Array.isArray(reg.arenas)
                         ? reg.arenas.filter((a) => !a.is_primary)
                         : [];
+                      const isVerified = reg.status === 'VERIFIED';
+                      const ownDetailsKey = `own:${reg.id}`;
+                      const showFilledDetails = isVerified || Boolean(expandedDetailsIds[ownDetailsKey]);
+                      const passDetails = buildPassDisplayData({
+                        reg,
+                        isJoined: false,
+                        currentProfile: serverProfile || profile,
+                        userEmail: session?.user?.email || '',
+                        latestPay,
+                      });
 
                       return (
                         <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
@@ -2142,7 +2718,11 @@ const Dashboard = () => {
                                   key={a.competition_id}
                                   className="dash-comp-pill"
                                 >
-                                  <span>+ {a.competition?.title || a.competition_id}</span>
+                                  <span>
+                                    + {a.competition?.title || a.competition_id}
+                                    {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
+                                    {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
+                                  </span>
                                 </span>
                               ))}
                             </div>
@@ -2178,7 +2758,22 @@ const Dashboard = () => {
                               )}
                               {members.map((m, idx) => (
                                 <span key={m.id || idx} className="dash-member-chip">
-                                  {m.full_name || m.roll_number || 'Member'}
+                                  <span>{m.full_name || m.roll_number || 'Member'}</span>
+                                  {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && (
+                                    <button
+                                      type="button"
+                                      className="dash-chip-remove-btn"
+                                      aria-label={`Remove ${m.full_name || 'member'}`}
+                                      title="Remove unverified member from team"
+                                      disabled={removingMemberId === m.id}
+                                      onClick={() => {
+                                        setRemoveMemberError('');
+                                        setRemoveMemberTarget({ reg, member: m });
+                                      }}
+                                    >
+                                      <X size={11} aria-hidden="true" />
+                                    </button>
+                                  )}
                                 </span>
                               ))}
                             </div>
@@ -2221,22 +2816,49 @@ const Dashboard = () => {
                             </div>
                           )}
 
+                          {showFilledDetails && (
+                            <RegistrationDetailsPanel
+                              details={passDetails}
+                              removingMemberId={removingMemberId}
+                              onRemoveMember={(member) => {
+                                setRemoveMemberError('');
+                                setRemoveMemberTarget({ reg, member });
+                              }}
+                            />
+                          )}
+
                           {reg.status === 'VERIFIED' && (
                             <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
                               <span>Official Entry Pass Confirmed — Present Pass Code <strong>{reg.pass_code}</strong> &amp; College ID at Main Gate.</span>
-                              <Button size="sm" variant="outline-success" onClick={() => window.print()}>
-                                Print Pass
+                              <Button
+                                size="sm"
+                                variant="outline-success"
+                                className="d-inline-flex align-items-center gap-1 fw-semibold"
+                                onClick={() => setPrintingPassData(passDetails)}
+                              >
+                                <Printer size={14} aria-hidden="true" />
+                                <span>Print Pass</span>
                               </Button>
                             </div>
                           )}
 
                           <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                            {!isVerified && (
+                              <Button
+                                size="sm"
+                                variant="outline-light"
+                                className="rounded-pill px-3"
+                                onClick={() => toggleDetailsFor(ownDetailsKey)}
+                              >
+                                {showFilledDetails ? 'Hide Details' : 'View Filled Details'}
+                              </Button>
+                            )}
                             {canSubmitUtr && (
                               <Button
                                 size="sm"
                                 variant="purple"
                                 className="rounded-pill px-3"
-                                disabled={!isRegistrationOpen()}
+                                disabled={!registrationOpen}
                                 onClick={() => {
                                   setUtrError('');
                                   setUtrInput('');
@@ -2325,6 +2947,15 @@ const Dashboard = () => {
                       const extraArenas = Array.isArray(reg.arenas)
                         ? reg.arenas.filter((a) => !a.is_primary)
                         : [];
+                      const isJoinedVerified = joinPayStatus === 'VERIFIED';
+                      const joinedDetailsKey = `joined:${reg.id}`;
+                      const showJoinedDetails = isJoinedVerified || Boolean(expandedDetailsIds[joinedDetailsKey]);
+                      const joinedPassDetails = buildPassDisplayData({
+                        reg,
+                        isJoined: true,
+                        currentProfile: serverProfile || profile,
+                        userEmail: session?.user?.email || '',
+                      });
 
                       return (
                         <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
@@ -2354,7 +2985,11 @@ const Dashboard = () => {
                               </span>
                               {extraArenas.map((a) => (
                                 <span key={a.competition_id} className="dash-comp-pill">
-                                  <span>+ {a.competition?.title || a.competition_id}</span>
+                                  <span>
+                                    + {a.competition?.title || a.competition_id}
+                                    {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
+                                    {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
+                                  </span>
                                 </span>
                               ))}
                             </div>
@@ -2402,14 +3037,41 @@ const Dashboard = () => {
                               )}
                             </div>
                           )}
-                          {(canPayJoinFee || (joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED')) && (
+                          {showJoinedDetails && <RegistrationDetailsPanel details={joinedPassDetails} />}
+
+                          {isJoinedVerified && (
+                            <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                              <span>{`Official Entry Pass Confirmed — Present Pass Code ${reg.pass_code} & College ID at Main Gate.`}</span>
+                              <Button
+                                size="sm"
+                                variant="outline-success"
+                                className="d-inline-flex align-items-center gap-1 fw-semibold"
+                                onClick={() => setPrintingPassData(joinedPassDetails)}
+                              >
+                                <Printer size={14} aria-hidden="true" />
+                                <span>Print Pass</span>
+                              </Button>
+                            </div>
+                          )}
+
+                          {(canPayJoinFee || !isJoinedVerified) && (
                             <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                              {!isJoinedVerified && (
+                                <Button
+                                  size="sm"
+                                  variant="outline-light"
+                                  className="rounded-pill px-3"
+                                  onClick={() => toggleDetailsFor(joinedDetailsKey)}
+                                >
+                                  {showJoinedDetails ? 'Hide Details' : 'View Filled Details'}
+                                </Button>
+                              )}
                               {canPayJoinFee && (
                                 <Button
                                   size="sm"
                                   variant="purple"
                                   className="rounded-pill px-3"
-                                  disabled={!isRegistrationOpen()}
+                                  disabled={!registrationOpen}
                                   onClick={() => {
                                     setUtrError('');
                                     setUtrInput('');
@@ -2487,6 +3149,11 @@ const Dashboard = () => {
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-3 p-sm-4 text-white">
+          {activeReg?.justJoined && (
+            <div role="status" className="alert alert-success small mb-3">
+              Joined team <strong>{activeReg?.team_name || activeReg?.pass_code}</strong>! Complete the ₹{activeReg?.computed_total_inr ?? 0} transfer using the bank details below and submit your 12-digit UTR to confirm your pass.
+            </div>
+          )}
           {utrError && <div role="alert" className="alert alert-danger small mb-3">{utrError}</div>}
           {!paymentDetails.configured && (
             <div role="alert" className="alert alert-warning text-dark small mb-3">
@@ -2687,6 +3354,86 @@ const Dashboard = () => {
               })
             }
           />
+        </Modal.Body>
+      </Modal>
+
+      <EntryPassPrintModal
+        passData={printingPassData}
+        onClose={() => setPrintingPassData(null)}
+      />
+
+      {/* Confirm Remove Unverified Team Member Modal */}
+      <Modal
+        show={Boolean(removeMemberTarget)}
+        onHide={() => {
+          if (!removingMemberId) {
+            setRemoveMemberTarget(null);
+            setRemoveMemberError('');
+          }
+        }}
+        centered
+        className="technoriti-payment-modal"
+      >
+        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+          <Modal.Title className="text-white fs-5 fw-bold">
+            Remove Unverified Member
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-3 p-sm-4 text-white">
+          {removeMemberError && (
+            <div role="alert" className="alert alert-danger small mb-3">
+              {removeMemberError}
+            </div>
+          )}
+          <p className="small text-white-75 mb-3">
+            Remove <strong>{removeMemberTarget?.member?.full_name || 'this teammate'}</strong>
+            {removeMemberTarget?.member?.roll_number
+              ? ` (${removeMemberTarget.member.roll_number})`
+              : ''}{' '}
+            from{' '}
+            <strong>
+              {removeMemberTarget?.reg?.team_name
+                ? `Team ${removeMemberTarget.reg.team_name}`
+                : removeMemberTarget?.reg?.pass_code}
+            </strong>
+            ?
+          </p>
+          <div className="order-summary-box p-3 rounded-3 mb-3 small">
+            <div className="summary-row d-flex justify-content-between py-1">
+              <span className="text-white-75">Current Status</span>
+              <strong className="text-warning">
+                {(removeMemberTarget?.member?.payment_status || 'PENDING_PAYMENT').replace(/_/g, ' ')}
+              </strong>
+            </div>
+            <div className="text-white-50 mt-2" style={{ fontSize: '0.76rem' }}>
+              Removing an unverified teammate frees up 1 slot so someone else can join with your pass code. Once a member&apos;s payment is VERIFIED, the team leader can no longer remove them.
+            </div>
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline-light"
+              className="rounded-pill px-3"
+              disabled={Boolean(removingMemberId)}
+              onClick={() => {
+                setRemoveMemberTarget(null);
+                setRemoveMemberError('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              className="rounded-pill px-3"
+              disabled={Boolean(removingMemberId)}
+              onClick={handleConfirmRemoveMember}
+            >
+              {removingMemberId ? 'Removing...' : 'Confirm Remove'}
+            </Button>
+          </div>
         </Modal.Body>
       </Modal>
     </div>

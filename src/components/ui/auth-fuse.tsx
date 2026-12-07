@@ -388,7 +388,19 @@ export function SignInForm({
   forgotLabel?: string;
   hideHeader?: boolean;
 }) {
-  const { configured, authError, clearAuthError } = useAuth();
+  const {
+    configured,
+    authError,
+    clearAuthError,
+    registrationOpen: ctxRegOpen,
+    signinOpen: ctxSigninOpen,
+    registrationStatusLoading: ctxRegLoading,
+  } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
+  const signinOpen = typeof ctxSigninOpen === "boolean" ? ctxSigninOpen : true;
+  const showSigninPausedNotice = !hideHeader && !ctxRegLoading && !signinOpen;
+  const showRegClosedNotice = !hideHeader && !ctxRegLoading && signinOpen && !registrationOpen;
+  const signinLocked = !hideHeader && (Boolean(ctxRegLoading) || !signinOpen);
   const emailId = useId();
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -413,6 +425,14 @@ export function SignInForm({
     if (submitting) return;
     setErrorMsg(null);
     clearAuthError?.();
+    if (signinLocked) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-in status..."
+          : "Participant sign-in is currently paused. Staff members can use Admin Login.",
+      );
+      return;
+    }
     const cleanEmail = email.trim().toLowerCase();
     if (step === "email") {
       if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
@@ -465,7 +485,12 @@ export function SignInForm({
           </p>
         </div>
       )}
-      {!hideHeader && !isRegistrationOpen() && (
+      {showSigninPausedNotice && (
+        <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+          Participant sign-in is currently paused. Staff members can still sign in via Admin Login.
+        </div>
+      )}
+      {showRegClosedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Registrations open soon. Existing staff and registered accounts can still sign in below.
         </div>
@@ -488,6 +513,7 @@ export function SignInForm({
                 onEmailChange={setEmail}
                 label={emailLabel}
                 placeholder={emailPlaceholder}
+                disabled={signinLocked}
               />
             ) : (
               <>
@@ -519,7 +545,7 @@ export function SignInForm({
                   </button>
                 </div>
                 <div className="mt-1 flex justify-center">
-                  <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
+                  <ButtonWithIcon type="submit" disabled={submitting || signinLocked} className="w-full justify-between">
                     {submitting ? "Signing In..." : "Sign In"}
                   </ButtonWithIcon>
                 </div>
@@ -537,7 +563,14 @@ function SignUpForm({
 }: {
   onStepChange?: (step: "email" | "details") => void;
 }) {
-  const { configured, authError, clearAuthError } = useAuth();
+  const {
+    configured,
+    authError,
+    clearAuthError,
+    registrationOpen: ctxRegOpen,
+    signupOpen: ctxSignupOpen,
+    registrationStatusLoading: ctxRegLoading,
+  } = useAuth();
   const fullNameId = useId();
   const emailId = useId();
   const mountedRef = useRef(true);
@@ -560,7 +593,10 @@ function SignUpForm({
     onStepChange?.(next);
   };
 
-  const registrationOpen = isRegistrationOpen();
+  const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
+  const signupOpen = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : isRegistrationOpen();
+  const showClosedNotice = !ctxRegLoading && !signupOpen;
+  const signupLocked = Boolean(ctxRegLoading) || !signupOpen;
 
   const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -568,8 +604,14 @@ function SignUpForm({
     setErrorMsg(null);
     setInfoMsg(null);
     clearAuthError?.();
-    if (!registrationOpen) {
-      setErrorMsg("Registrations open soon.");
+    if (!signupOpen || ctxRegLoading) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-up status..."
+          : registrationOpen
+            ? "New account sign-ups are currently paused."
+            : "Registrations open soon.",
+      );
       return;
     }
     const cleanEmail = email.trim().toLowerCase();
@@ -636,9 +678,11 @@ function SignUpForm({
             : "Complete your profile and password to finish"}
         </p>
       </div>
-      {!registrationOpen && (
+      {showClosedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
-          Registrations open soon. Account sign-up will unlock when registration opens.
+          {registrationOpen
+            ? "New account sign-ups are currently paused. Please check back soon."
+            : "Registrations open soon. Account sign-up will unlock when registration opens."}
         </div>
       )}
       {displayError && (
@@ -662,7 +706,7 @@ function SignUpForm({
                 emailId={emailId}
                 email={email}
                 onEmailChange={setEmail}
-                disabled={!registrationOpen}
+                disabled={signupLocked}
               />
             ) : (
               <>
@@ -712,7 +756,7 @@ function SignUpForm({
                   Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
                 </p>
                 <div className="mt-1 flex justify-center">
-                  <ButtonWithIcon type="submit" disabled={submitting || !registrationOpen} className="w-full justify-between">
+                  <ButtonWithIcon type="submit" disabled={submitting || signupLocked} className="w-full justify-between">
                     {submitting ? "Creating Account..." : "Sign Up"}
                   </ButtonWithIcon>
                 </div>
@@ -857,7 +901,14 @@ export function EmailOtpForm({
   onSuccess?: () => void;
   initialEmail?: string;
 }) {
-  const { configured } = useAuth();
+  const {
+    configured,
+    signinOpen: ctxSigninOpen,
+    registrationStatusLoading: ctxRegLoading,
+  } = useAuth();
+  const signinOpen = typeof ctxSigninOpen === "boolean" ? ctxSigninOpen : true;
+  const showSigninPausedNotice = !ctxRegLoading && !signinOpen;
+  const signinLocked = Boolean(ctxRegLoading) || !signinOpen;
   const { isLight } = useTheme();
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState(initialEmail);
@@ -898,6 +949,14 @@ export function EmailOtpForm({
     if (submitting) return;
     setErrorMsg(null);
     setStatusMsg(null);
+    if (signinLocked) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-in status..."
+          : "Participant sign-in is currently paused. Staff members can use Admin Login.",
+      );
+      return;
+    }
     if (!configured || !supabase) {
       setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
@@ -949,6 +1008,14 @@ export function EmailOtpForm({
     e.preventDefault();
     if (submitting) return;
     setErrorMsg(null);
+    if (signinLocked) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-in status..."
+          : "Participant sign-in is currently paused. Staff members can use Admin Login.",
+      );
+      return;
+    }
     if (failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
       setErrorMsg("Too many incorrect code attempts. Request a new code to continue.");
       return;
@@ -1015,6 +1082,11 @@ export function EmailOtpForm({
             : "Enter the numeric code sent to your inbox"}
         </p>
       </div>
+      {showSigninPausedNotice && (
+        <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+          Participant sign-in is currently paused. Staff members can still sign in via Admin Login.
+        </div>
+      )}
       {errorMsg && (
         <div
           role="alert"
@@ -1054,11 +1126,11 @@ export function EmailOtpForm({
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="m@example.com"
                     required
-                    disabled={submitting}
+                    disabled={submitting || signinLocked}
                     autoComplete="email"
                   />
                 </div>
-                <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
+                <ButtonWithIcon type="submit" disabled={submitting || signinLocked} className="w-full justify-between">
                   {submitting ? "Sending code..." : "Send sign-in code"}
                 </ButtonWithIcon>
               </>
@@ -1080,7 +1152,7 @@ export function EmailOtpForm({
                     onChange={(e) => setCode(e.target.value)}
                     placeholder="Enter 6 to 10-digit code"
                     required
-                    disabled={submitting || isLockedOut}
+                    disabled={submitting || isLockedOut || signinLocked}
                   />
                   <p className="m-0 text-[11px] text-white/70">
                     Enter the 6 to 10-digit code from your email.
@@ -1089,14 +1161,14 @@ export function EmailOtpForm({
                       : ""}
                   </p>
                 </div>
-                <ButtonWithIcon type="submit" disabled={submitting || isLockedOut} className="w-full justify-between">
+                <ButtonWithIcon type="submit" disabled={submitting || isLockedOut || signinLocked} className="w-full justify-between">
                   {submitting ? "Verifying..." : "Verify code"}
                 </ButtonWithIcon>
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => void sendOtpCode(email)}
-                    disabled={submitting || cooldown > 0}
+                    disabled={submitting || cooldown > 0 || signinLocked}
                     className={cn(
                       "bg-transparent border-0 p-0 text-xs font-medium text-[#e879f9] hover:text-[#f5d0fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer",
                       isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
@@ -1369,7 +1441,22 @@ function AuthFormContainer({
   onAuthSuccess?: () => void;
   onVisualSwitch?: (direction: 1 | -1) => void;
 }) {
-  const { configured, session, profile, isPasswordRecovery, needsMfaChallenge, mfaLoadError, clearAuthError, signOut } = useAuth();
+  const {
+    configured,
+    session,
+    profile,
+    isPasswordRecovery,
+    needsMfaChallenge,
+    mfaLoadError,
+    clearAuthError,
+    signOut,
+    registrationOpen: ctxRegOpen,
+    signupOpen: ctxSignupOpen,
+    signinOpen: ctxSigninOpen,
+    registrationStatusLoading: ctxRegLoading,
+  } = useAuth();
+  const signupOpen = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : isRegistrationOpen();
+  const signinOpen = typeof ctxSigninOpen === "boolean" ? ctxSigninOpen : true;
   const prefersReducedMotion = useReducedMotion();
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -1517,7 +1604,7 @@ function AuthFormContainer({
           <SignUpForm key="signup" onStepChange={handleStepChange} />
         )}
         <AnimatePresence initial={false}>
-          {authStep === "email" && (isSignIn || isRegistrationOpen()) && (
+          {authStep === "email" && ((isSignIn && !ctxRegLoading && signinOpen) || (!isSignIn && !ctxRegLoading && signupOpen)) && (
             <motion.div
               key="oauth-options"
               initial={{ opacity: 0, height: 0 }}

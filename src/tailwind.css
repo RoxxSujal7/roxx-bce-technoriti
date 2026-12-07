@@ -198,6 +198,74 @@ html.admin-theme-light .technoriti-admin-sheet {
   color: hsl(var(--popover-foreground));
 }
 
+.admin-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 44px;
+  height: 24px;
+  padding: 0;
+  margin: 0;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border));
+  background-color: #3f3f46;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.admin-theme-light .admin-switch {
+  background-color: #cbd5e1;
+  border-color: #94a3b8;
+}
+
+.admin-switch:hover:not(:disabled) {
+  border-color: hsl(var(--ring));
+}
+
+.admin-switch[aria-checked="true"] {
+  background-color: #16a34a;
+  border-color: #15803d;
+}
+
+.admin-switch[aria-checked="true"]:hover:not(:disabled) {
+  background-color: #15803d;
+}
+
+.admin-switch:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px hsl(var(--ring) / 0.35);
+}
+
+.admin-switch:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.admin-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+  transform: translateX(0);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.admin-switch[aria-checked="true"] .admin-switch-thumb {
+  transform: translateX(20px);
+}
+
 /* Prevent Bootstrap 5 !important utility classes from overriding Admin design tokens */
 .technoriti-admin-shell,
 .technoriti-admin-sheet {
