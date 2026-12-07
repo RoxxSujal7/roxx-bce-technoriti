@@ -5,7 +5,7 @@ import { Suspense, lazy, useState, useId, useEffect, useRef } from "react";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Mail } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -230,6 +230,12 @@ export function getSafeAuthErrorMessage(err: { message?: string; status?: number
   const raw = String(err?.message || "").toLowerCase();
   if (raw.includes("rate limit") || err?.status === 429) {
     return "Too many authentication attempts. Please wait a minute and try again.";
+  }
+  if (raw.includes("expired") || raw.includes("otp_expired")) {
+    return "This verification code has expired. Request a new code and try again.";
+  }
+  if (raw.includes("invalid") && (raw.includes("token") || raw.includes("otp"))) {
+    return "Invalid verification code. Please check the digits and try again.";
   }
   if (raw.includes("invalid login credentials")) {
     return "Invalid email or password. Please verify your credentials and try again.";
@@ -726,6 +732,7 @@ export function RecoveryRequestForm({
   initialEmail?: string;
 }) {
   const { configured } = useAuth();
+  const { isLight } = useTheme();
   const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -790,12 +797,26 @@ export function RecoveryRequestForm({
         <p className="text-balance text-sm text-white/60">Enter your email for a recovery link</p>
       </div>
       {errorMsg && (
-        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+        <div
+          role="alert"
+          className={
+            isLight
+              ? "rounded-lg border border-red-500/40 bg-red-50 px-3 py-2 text-xs text-red-900"
+              : "rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200"
+          }
+        >
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200">
+        <div
+          role="status"
+          className={
+            isLight
+              ? "rounded-lg border border-emerald-600/35 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+              : "rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200"
+          }
+        >
           {statusMsg}
         </div>
       )}
@@ -820,8 +841,283 @@ export function RecoveryRequestForm({
   );
 }
 
+const OTP_RESEND_COOLDOWN_SECONDS = 60;
+const MAX_OTP_VERIFY_ATTEMPTS = 5;
+const OTP_CODE_PATTERN = /^\d{6,10}$/;
+
+export function EmailOtpForm({
+  onBack,
+  onSuccess,
+  initialEmail = "",
+}: {
+  onBack: () => void;
+  onSuccess?: () => void;
+  initialEmail?: string;
+}) {
+  const { configured } = useAuth();
+  const { isLight } = useTheme();
+  const [step, setStep] = useState<"email" | "code">("email");
+  const [email, setEmail] = useState(initialEmail);
+  const [code, setCode] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const emailId = useId();
+  const codeId = useId();
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
+  useEffect(() => {
+    if (step === "code") {
+      codeInputRef.current?.focus();
+    }
+  }, [step]);
+
+  const sendOtpCode = async (targetEmail: string) => {
+    if (submitting) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const cleanEmail = targetEmail.trim().toLowerCase();
+    if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
+      setErrorMsg("Please enter a valid email address.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: cleanEmail,
+        options: { shouldCreateUser: true },
+      });
+      if (!mountedRef.current) return;
+      if (error) {
+        setErrorMsg(getSafeAuthErrorMessage(error, "Unable to send verification code. Please try again."));
+        return;
+      }
+      setEmail(cleanEmail);
+      setCode("");
+      setFailedAttempts(0);
+      setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+      setStatusMsg("If an account exists for that email, a one-time code has been sent. Check your inbox.");
+      setStep("code");
+    } catch {
+      if (mountedRef.current) {
+        setErrorMsg("Unable to send verification code. Please try again.");
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleSendSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    await sendOtpCode(email);
+  };
+
+  const handleVerifySubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+    if (failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+      setErrorMsg("Too many incorrect code attempts. Request a new code to continue.");
+      return;
+    }
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const cleanCode = code.replace(/\s+/g, "").trim();
+    if (!OTP_CODE_PATTERN.test(cleanCode)) {
+      setErrorMsg("Enter the 6 to 10-digit code from your email.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: cleanCode,
+        type: "email",
+      });
+      if (!mountedRef.current) return;
+      if (error) {
+        const nextAttempts = failedAttempts + 1;
+        setFailedAttempts(nextAttempts);
+        setCode("");
+        if (nextAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+          setErrorMsg("Too many incorrect code attempts. Request a new code to continue.");
+        } else {
+          setErrorMsg(getSafeAuthErrorMessage(error, "Verification failed. Check your code and try again."));
+        }
+        codeInputRef.current?.focus();
+        return;
+      }
+      onSuccess?.();
+    } catch {
+      if (mountedRef.current) {
+        setCode("");
+        setErrorMsg("Verification failed. Please try again.");
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleChangeEmail = () => {
+    setStep("email");
+    setCode("");
+    setErrorMsg(null);
+    setStatusMsg(null);
+    setFailedAttempts(0);
+  };
+
+  const isLockedOut = failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS;
+
+  return (
+    <form onSubmit={step === "email" ? handleSendSubmit : handleVerifySubmit} className="flex flex-col gap-5">
+      <div className="flex flex-col items-center gap-2 text-center">
+        <h1 className="text-2xl font-bold text-white">Sign in with email code</h1>
+        <p className="text-balance text-sm text-white/60">
+          {step === "email"
+            ? "We will email you a one-time numeric code"
+            : "Enter the numeric code sent to your inbox"}
+        </p>
+      </div>
+      {errorMsg && (
+        <div
+          role="alert"
+          className={
+            isLight
+              ? "rounded-lg border border-red-500/40 bg-red-50 px-3 py-2 text-xs text-red-900"
+              : "rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200"
+          }
+        >
+          {errorMsg}
+        </div>
+      )}
+      {statusMsg && (
+        <div
+          role="status"
+          className={
+            isLight
+              ? "rounded-lg border border-emerald-600/35 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+              : "rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200"
+          }
+        >
+          {statusMsg}
+        </div>
+      )}
+      <div className="overflow-hidden">
+        <AuthSlideTransition motionKey={step} direction={step === "code" ? 1 : -1}>
+          <div className="grid gap-4">
+            {step === "email" ? (
+              <>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={emailId} className="text-white">Email</Label>
+                  <Input
+                    id={emailId}
+                    name="email"
+                    type="email"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="m@example.com"
+                    required
+                    disabled={submitting}
+                    autoComplete="email"
+                  />
+                </div>
+                <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
+                  {submitting ? "Sending code..." : "Send sign-in code"}
+                </ButtonWithIcon>
+              </>
+            ) : (
+              <>
+                <SelectedEmailBar email={email.trim().toLowerCase()} onChangeEmail={handleChangeEmail} />
+                <div className="grid gap-1.5">
+                  <Label htmlFor={codeId} className="text-white">Verification code</Label>
+                  <Input
+                    ref={codeInputRef}
+                    id={codeId}
+                    name="otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={14}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value)}
+                    placeholder="Enter 6 to 10-digit code"
+                    required
+                    disabled={submitting || isLockedOut}
+                  />
+                  <p className="m-0 text-[11px] text-white/70">
+                    Enter the 6 to 10-digit code from your email.
+                    {failedAttempts > 0 && !isLockedOut
+                      ? ` ${MAX_OTP_VERIFY_ATTEMPTS - failedAttempts} attempts remaining.`
+                      : ""}
+                  </p>
+                </div>
+                <ButtonWithIcon type="submit" disabled={submitting || isLockedOut} className="w-full justify-between">
+                  {submitting ? "Verifying..." : "Verify code"}
+                </ButtonWithIcon>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => void sendOtpCode(email)}
+                    disabled={submitting || cooldown > 0}
+                    className={cn(
+                      "bg-transparent border-0 p-0 text-xs font-medium text-[#e879f9] hover:text-[#f5d0fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer",
+                      isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
+                    )}
+                  >
+                    {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleChangeEmail}
+                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+                  >
+                    Use different email
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </AuthSlideTransition>
+      </div>
+      <Button type="button" variant="link" onClick={onBack} className="mx-auto">
+        Back to Sign In
+      </Button>
+    </form>
+  );
+}
+
 export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
   const { clearPasswordRecovery } = useAuth();
+  const { isLight } = useTheme();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -882,12 +1178,26 @@ export function UpdatePasswordForm({ onDone }: { onDone: () => void }) {
         <p className="text-balance text-sm text-white/60">Choose a strong new password (12+ characters)</p>
       </div>
       {errorMsg && (
-        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+        <div
+          role="alert"
+          className={
+            isLight
+              ? "rounded-lg border border-red-500/40 bg-red-50 px-3 py-2 text-xs text-red-900"
+              : "rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200"
+          }
+        >
           {errorMsg}
         </div>
       )}
       {statusMsg && (
-        <div role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200">
+        <div
+          role="status"
+          className={
+            isLight
+              ? "rounded-lg border border-emerald-600/35 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+              : "rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200"
+          }
+        >
           {statusMsg}
         </div>
       )}
@@ -1059,6 +1369,7 @@ function AuthFormContainer({
   const [authStep, setAuthStep] = useState<"email" | "details">("email");
   const [committedEmail, setCommittedEmail] = useState("");
   const [showRecovery, setShowRecovery] = useState(false);
+  const [showEmailOtp, setShowEmailOtp] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
 
@@ -1066,6 +1377,7 @@ function AuthFormContainer({
     setAuthStep("email");
     setCommittedEmail("");
     setShowRecovery(false);
+    setShowEmailOtp(false);
     setOauthError(null);
     setOauthLoading(false);
   }, [isSignIn]);
@@ -1117,6 +1429,11 @@ function AuthFormContainer({
     onVisualSwitch?.(show ? 1 : -1);
   };
 
+  const handleShowEmailOtp = (show: boolean) => {
+    setShowEmailOtp(show);
+    onVisualSwitch?.(show ? 1 : -1);
+  };
+
   if (session && mfaLoadError) {
     return (
       <div className="w-full grid gap-4 text-center">
@@ -1130,8 +1447,14 @@ function AuthFormContainer({
     );
   }
 
-  if (needsMfaChallenge || isPasswordRecovery || showRecovery) {
-    const viewKey = needsMfaChallenge ? "mfa" : isPasswordRecovery ? "recovery-update" : "recovery-request";
+  if (needsMfaChallenge || isPasswordRecovery || showRecovery || showEmailOtp) {
+    const viewKey = needsMfaChallenge
+      ? "mfa"
+      : isPasswordRecovery
+        ? "recovery-update"
+        : showRecovery
+          ? "recovery-request"
+          : "email-otp";
     return (
       <AuthSlideTransition motionKey={viewKey} direction={1}>
         <div className="w-full grid gap-4">
@@ -1139,8 +1462,14 @@ function AuthFormContainer({
             <MfaChallengeForm onSuccess={() => onAuthSuccess?.()} />
           ) : isPasswordRecovery ? (
             <UpdatePasswordForm onDone={() => onAuthSuccess?.()} />
-          ) : (
+          ) : showRecovery ? (
             <RecoveryRequestForm initialEmail={committedEmail} onBack={() => handleShowRecovery(false)} />
+          ) : (
+            <EmailOtpForm
+              initialEmail={committedEmail}
+              onBack={() => handleShowEmailOtp(false)}
+              onSuccess={onAuthSuccess}
+            />
           )}
         </div>
       </AuthSlideTransition>
@@ -1194,6 +1523,18 @@ function AuthFormContainer({
                 <GoogleMarkIcon className="h-4 w-4 shrink-0" />
                 <span className="text-white">{oauthLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
               </Button>
+              {isSignIn && (
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={oauthLoading}
+                  onClick={() => handleShowEmailOtp(true)}
+                  className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                >
+                  <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="text-white">Sign in with email code</span>
+                </Button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
