@@ -25,7 +25,6 @@ import {
   CardHeader,
   CardTitle,
 } from './ui/card';
-import { Input } from './ui/input';
 import {
   Sheet,
   SheetContent,
@@ -268,15 +267,14 @@ export default function UserInfo({
 
           {/* Search & Filters */}
           <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
-            <div className="relative md:col-span-5">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
+            <div className="flex h-10 items-center gap-2 rounded-md border border-input bg-background px-3 focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 md:col-span-5">
+              <Search className="h-4 w-4 shrink-0 text-muted-foreground" />
+              <input
                 type="text"
                 value={filters?.q || ''}
                 onChange={handleSearchChange}
                 placeholder="Search name, email, roll no, college, phone..."
-                className="pl-9"
-                style={{ paddingLeft: '2.25rem' }}
+                className="h-full w-full min-w-0 border-0 bg-transparent p-0 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-0"
                 aria-label="Search users"
               />
             </div>
@@ -475,7 +473,9 @@ export default function UserInfo({
                           <td className={`${TD_CLASS} whitespace-nowrap text-xs text-muted-foreground`}>
                             <div>{formatDateTime(user.last_sign_in_at || user.created_at)}</div>
                             <div className="mt-0.5 text-[11px]">
-                              Via {formatAuthProvider(user.auth_provider)}
+                              {user.auth_provider
+                                ? `Via ${formatAuthProvider(user.auth_provider)}`
+                                : 'Registered account'}
                             </div>
                           </td>
 
@@ -681,9 +681,11 @@ export default function UserInfo({
                     <div className="flex items-start gap-2">
                       <Clock className="mt-0.5 h-4 w-4 text-muted-foreground" />
                       <div>
-                        <div className="text-xs text-muted-foreground">Last Sign-In</div>
+                        <div className="text-xs text-muted-foreground">
+                          {selectedUser.last_sign_in_at ? 'Last Sign-In' : 'Account Registered'}
+                        </div>
                         <div className="font-medium">
-                          {formatDateTime(selectedUser.last_sign_in_at)}
+                          {formatDateTime(selectedUser.last_sign_in_at || selectedUser.created_at)}
                         </div>
                       </div>
                     </div>
@@ -692,8 +694,10 @@ export default function UserInfo({
                       <div>
                         <div className="text-xs text-muted-foreground">Signed Up / Provider</div>
                         <div className="font-medium">
-                          {formatDateTime(selectedUser.created_at)} ·{' '}
-                          {formatAuthProvider(selectedUser.auth_provider)}
+                          {formatDateTime(selectedUser.created_at)}
+                          {selectedUser.auth_provider
+                            ? ` · ${formatAuthProvider(selectedUser.auth_provider)}`
+                            : ''}
                         </div>
                       </div>
                     </div>

@@ -1,13 +1,14 @@
 #technoriti-intro {
-  --intro-bg: #030306;
-  --intro-card: rgba(15, 14, 23, 0.84);
-  --intro-border-subtle: rgba(200, 30, 229, 0.28);
+  --intro-bg: #000000;
+  --intro-card: rgba(15, 16, 30, 0.84);
+  --intro-border-subtle: rgba(133, 151, 247, 0.34);
   --intro-border-muted: rgba(255, 255, 255, 0.16);
   --intro-fg: #ffffff;
-  --intro-fg-secondary: #e4e4e7;
-  --intro-fg-muted: #a1a1aa;
-  --intro-magenta: #c81ee5;
-  --intro-accent-warm: #f97316;
+  --intro-fg-secondary: #e4e8ff;
+  --intro-fg-muted: #a6b0d8;
+  --intro-periwinkle: #8597f7;
+  --intro-violet: #7848f2;
+  --intro-cyan: #56d4d8;
 
   position: fixed;
   inset: 0;
@@ -16,11 +17,22 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  height: 100vh;
+  height: 100svh;
   background-color: var(--intro-bg);
+  background-image: radial-gradient(
+    circle at 50% 45%,
+    rgba(72, 88, 210, 0.14) 0%,
+    rgba(16, 20, 58, 0.05) 42%,
+    #000000 74%
+  );
   color: var(--intro-fg);
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   overflow: hidden;
   touch-action: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
   opacity: 1;
   transform: scale3d(1, 1, 1);
   transition: opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1),
@@ -33,25 +45,35 @@
     pointer-events: none;
   }
 
+  .intro-starfield {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
   .font-mono-tech {
     font-family: 'JetBrains Mono', 'Space Mono', monospace;
   }
 
   .intro-hud {
     position: absolute;
-    top: 1rem;
-    left: 1rem;
-    right: 1rem;
+    top: 0.9rem;
+    left: 0.9rem;
+    right: 0.9rem;
     z-index: 20;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.75rem;
+    gap: 0.5rem;
 
     @media (min-width: 640px) {
       top: 1.5rem;
       left: 2rem;
       right: 2rem;
+      gap: 0.75rem;
     }
   }
 
@@ -59,12 +81,14 @@
     display: flex;
     align-items: center;
     gap: 0.45rem;
-    font-size: clamp(10px, 2.6vw, 12px);
-    letter-spacing: 0.1em;
+    font-size: clamp(9.5px, 2.5vw, 12px);
+    letter-spacing: 0.09em;
     text-transform: uppercase;
     color: var(--intro-fg-muted);
     white-space: nowrap;
     min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .intro-hud-dot {
@@ -73,8 +97,8 @@
     height: 7px;
     flex-shrink: 0;
     border-radius: 9999px;
-    background: var(--intro-magenta);
-    box-shadow: 0 0 10px rgba(200, 30, 229, 0.65);
+    background: var(--intro-periwinkle);
+    box-shadow: 0 0 10px rgba(133, 151, 247, 0.75);
   }
 
   .intro-hud-actions {
@@ -124,7 +148,7 @@
     &:hover {
       transform: scale3d(1.04, 1.04, 1);
       color: #ffffff;
-      border-color: var(--intro-magenta);
+      border-color: var(--intro-periwinkle);
     }
 
     &:active {
@@ -132,104 +156,123 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--intro-magenta);
+      outline: 2px solid var(--intro-periwinkle);
       outline-offset: 2px;
     }
   }
 
-  .intro-video-stage {
+  .intro-stage-wrapper {
     position: relative;
-    z-index: 5;
+    z-index: 10;
+    flex: 1;
+    min-height: 0;
     width: 100%;
-    height: 100%;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 3.75rem 1rem 4.25rem;
+    perspective: 1100px;
+    padding: clamp(3.6rem, 9svh, 5rem) 1rem clamp(4.1rem, 10svh, 5.25rem);
 
     @media (min-width: 640px) {
-      padding: 4rem 2.5rem 4.5rem;
+      padding: clamp(4rem, 9svh, 5.25rem) 2rem clamp(4.5rem, 10svh, 5.5rem);
     }
   }
 
-  .intro-video-frame {
-    position: relative;
-    // Size strictly at 16:9 so the frame matches the video bounds 1:1 (no internal letterboxing)
-    width: min(84vw, 420px, calc(46svh * 16 / 9));
-    aspect-ratio: 16 / 9;
+  .intro-logo-stage {
+    width: min(92vw, 680px);
+    height: min(100%, 640px);
     display: flex;
     align-items: center;
     justify-content: center;
-    overflow: hidden;
-    border-radius: 18px;
-
-    @media (min-width: 640px) {
-      width: min(62vw, 600px, calc(46svh * 16 / 9));
-    }
+    transform-style: preserve-3d;
+    transition: transform 0.18s ease-out;
+    will-change: transform;
   }
 
-  .intro-video-el {
+  #technoriti-intro-logo {
     width: 100%;
     height: 100%;
-    object-fit: cover;
-    display: block;
-    background-color: #030306;
-    pointer-events: none;
+    max-width: 100%;
+    max-height: 100%;
+    overflow: visible;
+    filter: drop-shadow(0 0 26px rgba(105, 124, 242, 0.16));
   }
 
-  // Softly blend all 4 frame edges into #030306
-  .intro-video-feather {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    box-shadow:
-      inset 0 0 54px 24px #030306,
-      inset 0 -32px 42px 10px #030306;
+  .anim-star {
+    transform-origin: 341px 213px;
+    opacity: 0;
   }
 
-  // Soft blur + dark vignette over the Gemini corner watermark (~x: 88%-98%, y: 81%-97%)
-  .intro-video-corner-mask {
-    position: absolute;
-    right: 1.5%;
-    bottom: 2.5%;
-    width: 12%;
-    height: 18%;
-    border-radius: 9999px;
-    pointer-events: none;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    background: radial-gradient(
-      ellipse at center,
-      rgba(3, 3, 6, 0.9) 35%,
-      rgba(3, 3, 6, 0.6) 68%,
-      transparent 100%
-    );
+  .is-playing .anim-star {
+    animation:
+      tiStarPopIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards,
+      tiStarTwinkle 3.5s ease-in-out 0.95s infinite;
+  }
+
+  .anim-t-left {
+    transform-origin: 465px 510px;
+    opacity: 0;
+  }
+
+  .is-playing .anim-t-left {
+    animation: tiLeftPillarEnter 0.8s cubic-bezier(0.16, 1, 0.3, 1) 0.16s forwards;
+  }
+
+  .anim-t-right {
+    transform-origin: 485px 410px;
+    opacity: 0;
+  }
+
+  .is-playing .anim-t-right {
+    animation: tiRightPillarEnter 0.85s cubic-bezier(0.16, 1, 0.3, 1) 0.26s forwards;
+  }
+
+  .rocket-flame {
+    transform-origin: 0px 38px;
+    animation: tiThrusterPulse 0.38s ease-in-out infinite;
+  }
+
+  .glyph-item {
+    opacity: 0;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  .is-playing .glyph-item {
+    animation: tiGlyphReveal 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    animation-delay: calc(1.65s + var(--idx) * 0.042s);
+  }
+
+  .is-playing .sheen-bar {
+    animation: tiSheenSweep 4.8s cubic-bezier(0.4, 0, 0.2, 1) 2.55s infinite;
   }
 
   .intro-bottom-bar {
     position: absolute;
-    bottom: 1.15rem;
+    bottom: 1rem;
     left: 50%;
     transform: translateX(-50%);
     z-index: 20;
-    width: min(86vw, 360px);
+    width: min(88vw, 360px);
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.5rem;
+    gap: 0.45rem;
     pointer-events: none;
 
     @media (min-width: 640px) {
       bottom: 1.5rem;
+      gap: 0.5rem;
     }
   }
 
   .intro-bottom-label {
-    font-size: 10px;
-    letter-spacing: 0.18em;
+    font-size: clamp(9px, 2.3vw, 10.5px);
+    letter-spacing: clamp(0.1em, 0.35vw, 0.18em);
     text-transform: uppercase;
     color: var(--intro-fg-muted);
     white-space: nowrap;
+    text-align: center;
   }
 
   .intro-progress-track {
@@ -243,7 +286,118 @@
   .intro-progress-fill {
     height: 100%;
     border-radius: 9999px;
-    background: linear-gradient(90deg, var(--intro-magenta), var(--intro-accent-warm));
-    transition: width 160ms linear;
+    background: linear-gradient(
+      90deg,
+      var(--intro-periwinkle),
+      var(--intro-violet),
+      var(--intro-cyan)
+    );
+    transition: width 100ms linear;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .anim-star,
+    .anim-t-left,
+    .anim-t-right,
+    .glyph-item {
+      opacity: 1;
+      animation: none !important;
+      transform: none !important;
+    }
+
+    .sheen-bar,
+    .rocket-flame {
+      animation: none !important;
+    }
+  }
+}
+
+@keyframes tiStarPopIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.15) rotate(-35deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.14) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes tiStarTwinkle {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 0.96;
+  }
+  50% {
+    transform: scale(1.11) rotate(6deg);
+    opacity: 1;
+  }
+}
+
+@keyframes tiLeftPillarEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(36px) scaleY(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scaleY(1);
+  }
+}
+
+@keyframes tiRightPillarEnter {
+  0% {
+    opacity: 0;
+    transform: translate(-24px, -20px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1);
+  }
+}
+
+@keyframes tiThrusterPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scaleY(0.9) scaleX(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.25) scaleX(1.08);
+  }
+}
+
+@keyframes tiGlyphReveal {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tiSheenSweep {
+  0% {
+    transform: translateX(-650px) skewX(-24deg);
+    opacity: 0;
+  }
+  15% {
+    opacity: 0.72;
+  }
+  55% {
+    opacity: 0.72;
+  }
+  75%,
+  100% {
+    transform: translateX(950px) skewX(-24deg);
+    opacity: 0;
   }
 }
