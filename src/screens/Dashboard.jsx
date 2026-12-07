@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, RefreshCw, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
 import RegistrationDetailsPanel, { buildPassDisplayData, formatStayLabel } from '../components/RegistrationDetailsPanel';
 import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
@@ -79,6 +79,7 @@ const Dashboard = () => {
     mfaLoadError,
     registrationOpen: ctxRegOpen,
     refreshProfile,
+    refreshRegistrationStatus,
     signOut,
   } = useAuth();
   const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
@@ -105,6 +106,8 @@ const Dashboard = () => {
     ifsc_code: '',
   });
   const [loadingData, setLoadingData] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState(null);
   const [dataError, setDataError] = useState('');
 
   // Editable Profile State (non-privileged fields only)
@@ -334,14 +337,16 @@ const Dashboard = () => {
 
   const isProfileActive = Boolean(profile && profile.is_active !== false);
 
-  const loadDashboard = useCallback(async () => {
-    if (!configured || !userId || authLoading || profileLoadError || !isProfileActive) return;
+  const loadDashboard = useCallback(async ({ silent = false } = {}) => {
+    if (!configured || !userId || authLoading || profileLoadError || !isProfileActive) return null;
     const seq = ++loadSeqRef.current;
-    setLoadingData(true);
+    if (!silent) {
+      setLoadingData(true);
+    }
     setDataError('');
     try {
       const res = await callEdgeFunction('get-my-registrations', { method: 'GET' });
-      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return null;
       setRegistrations(Array.isArray(res.registrations) ? res.registrations : []);
       setJoinedRegistrations(Array.isArray(res.joined_registrations) ? res.joined_registrations : []);
       if (res.profile) {
@@ -373,17 +378,34 @@ const Dashboard = () => {
         account_number: accountNumberVal,
         ifsc_code: ifscCodeVal,
       });
+      setLastRefreshedAt(new Date());
       return res;
     } catch (err) {
       if (!mountedRef.current || seq !== loadSeqRef.current) return null;
       setDataError(err.message || 'Unable to load dashboard.');
       return null;
     } finally {
-      if (mountedRef.current && seq === loadSeqRef.current) {
+      if (mountedRef.current && seq === loadSeqRef.current && !silent) {
         setLoadingData(false);
       }
     }
   }, [configured, userId, authLoading, profileLoadError, isProfileActive, profile?.has_paid_first_pass]);
+
+  const handleRefreshDashboard = useCallback(async () => {
+    if (refreshing || loadingData) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([
+        loadDashboard({ silent: true }),
+        typeof refreshProfile === 'function' ? refreshProfile().catch(() => null) : Promise.resolve(null),
+        typeof refreshRegistrationStatus === 'function' ? refreshRegistrationStatus().catch(() => null) : Promise.resolve(null),
+      ]);
+    } finally {
+      if (mountedRef.current) {
+        setRefreshing(false);
+      }
+    }
+  }, [refreshing, loadingData, loadDashboard, refreshProfile, refreshRegistrationStatus]);
 
   useEffect(() => {
     loadDashboard();
@@ -1328,21 +1350,36 @@ const Dashboard = () => {
                   <ArrowLeft size={15} aria-hidden="true" />
                   <span>Back to Dashboard</span>
                 </Button>
-                {editTargetReg && (
-                  <div className="d-flex align-items-center flex-wrap gap-2">
-                    <span className="badge bg-purple-glow font-monospace">{editTargetReg.pass_code}</span>
-                    <Badge
-                      bg={STATUS_BADGE[editTargetReg.status] || 'secondary'}
-                      className={
-                        editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'PENDING_VERIFICATION'
-                          ? 'text-dark fw-semibold'
-                          : ''
-                      }
-                    >
-                      {(editTargetReg.status || 'UNKNOWN').replace(/_/g, ' ')}
-                    </Badge>
-                  </div>
-                )}
+                <div className="d-flex align-items-center flex-wrap gap-2">
+                  {editTargetReg && (
+                    <>
+                      <span className="badge bg-purple-glow font-monospace">{editTargetReg.pass_code}</span>
+                      <Badge
+                        bg={STATUS_BADGE[editTargetReg.status] || 'secondary'}
+                        className={
+                          editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'PENDING_VERIFICATION'
+                            ? 'text-dark fw-semibold'
+                            : ''
+                        }
+                      >
+                        {(editTargetReg.status || 'UNKNOWN').replace(/_/g, ' ')}
+                      </Badge>
+                    </>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-light"
+                    className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                    disabled={refreshing || loadingData || savingEdit}
+                    onClick={handleRefreshDashboard}
+                    aria-label="Refresh dashboard"
+                    title="Refresh live status"
+                  >
+                    <RefreshCw size={14} className={refreshing || loadingData ? 'spin-icon' : ''} aria-hidden="true" />
+                    <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+                  </Button>
+                </div>
               </div>
 
               {loadingData && !editTargetReg ? (
@@ -2119,11 +2156,39 @@ const Dashboard = () => {
                     {sectionLabels[activeSection] || 'Overview'}
                   </span>
                 </div>
-                {isSidebarLocked && (
-                  <span role="status" className="badge bg-warning text-dark">
-                    {isProfileLocked ? 'Account Locked' : 'Complete Profile to Unlock'}
-                  </span>
-                )}
+                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                  {isSidebarLocked && (
+                    <span role="status" className="badge bg-warning text-dark">
+                      {isProfileLocked ? 'Account Locked' : 'Complete Profile to Unlock'}
+                    </span>
+                  )}
+                  {!isProfileLocked && (
+                    <>
+                      {lastRefreshedAt && (
+                        <span
+                          className="d-none d-sm-inline text-white-50"
+                          style={{ fontSize: '0.72rem' }}
+                          aria-live="polite"
+                        >
+                          Synced {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                        </span>
+                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline-light"
+                        className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                        disabled={refreshing || loadingData}
+                        onClick={handleRefreshDashboard}
+                        aria-label="Refresh dashboard"
+                        title="Refresh live passes, team slots & payment status"
+                      >
+                        <RefreshCw size={14} className={refreshing || loadingData ? 'spin-icon' : ''} aria-hidden="true" />
+                        <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
 
               <Row className="justify-content-center gy-4">
