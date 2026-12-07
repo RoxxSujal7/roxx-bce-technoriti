@@ -2134,3 +2134,199 @@ Deno.test("join-registration and create-registration return 400 when user alread
   const createDupJson = await createDupRes.json();
   assertMatch(createDupJson.error.message, /already registered or part of a team/i);
 });
+
+Deno.test("create-registration, update-registration, and join-registration validate accommodation_days (1..7) and support preview/PATCH stay updates", async () => {
+  let capturedCreateRpc: Record<string, unknown> | null = null;
+  let capturedUpdateRpc: Record<string, unknown> | null = null;
+  let capturedJoinRpc: Record<string, unknown> | null = null;
+  let capturedUpdateMemberRpc: Record<string, unknown> | null = null;
+
+  const createHandler = makeCreateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async createRegistrationRpc(params) {
+        capturedCreateRpc = params;
+        return {
+          data: {
+            id: "reg-days-1",
+            pass_code: "TR27-DAYS01",
+            team_size: params.p_team_size,
+            accommodation_id: params.p_accommodation_id,
+            accommodation_days: params.p_accommodation_days,
+            computed_total_inr: 775,
+          },
+          error: null,
+        };
+      },
+      async sendEmail() {
+        return { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Reject accommodation_days out of 1..7 bounds
+  const badDaysRes = await createHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Leader",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "BCE",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Team Days",
+      primary_arena_id: "hackathon",
+      team_size: 4,
+      accommodation_id: "both",
+      accommodation_days: 9,
+    }),
+  );
+  assertEquals(badDaysRes.status, 400);
+
+  // Valid team registration forwards p_accommodation_days: 3
+  const okCreateRes = await createHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Leader",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "BCE",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Team Days",
+      primary_arena_id: "hackathon",
+      team_size: 4,
+      accommodation_id: "both",
+      accommodation_days: 3,
+    }),
+  );
+  assertEquals(okCreateRes.status, 201);
+  assertEquals(capturedCreateRpc?.["p_accommodation_days"], 3);
+
+  const updateHandler = makeUpdateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async updateRegistrationRpc(params) {
+        capturedUpdateRpc = params;
+        return {
+          data: {
+            id: params.p_registration_id,
+            accommodation_id: params.p_accommodation_id,
+            accommodation_days: params.p_accommodation_days,
+          },
+          error: null,
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const okUpdateRes = await updateHandler(
+    makeJsonReq("http://localhost/fn", "PATCH", "tok-participant", {
+      registration_id: "11111111-1111-4111-8111-111111111119",
+      full_name: "Leader",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "BCE",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Team Days",
+      primary_arena_id: "hackathon",
+      team_size: 4,
+      accommodation_id: "none",
+      accommodation_days: 5,
+    }),
+  );
+  assertEquals(okUpdateRes.status, 200);
+  // Forced back to 1 when accommodation_id is none
+  assertEquals(capturedUpdateRpc?.["p_accommodation_days"], 1);
+
+  const joinHandler = makeJoinRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async previewByCodeRpc() {
+        return {
+          data: [{ registration_id: "reg-1", pass_code: "TR27-TEAM99", your_event_fee_inr: 250, your_fee_inr: 250, can_join: true }],
+          error: null,
+        };
+      },
+      async getAccommodationPlans() {
+        return [{ id: "lodging", name: "Campus Lodging Only", price_per_person_inr: 50, is_active: true }];
+      },
+      async joinByCodeRpc(params) {
+        capturedJoinRpc = params;
+        return {
+          data: {
+            member_id: "mem-1",
+            registration_id: "reg-1",
+            pass_code: "TR27-TEAM99",
+            accommodation_id: params.p_accommodation_id,
+            accommodation_days: params.p_accommodation_days,
+            event_fee_snapshot_inr: 250,
+            accommodation_fee_snapshot_inr: 200,
+            fee_inr: 450,
+          },
+          error: null,
+        };
+      },
+      async updateMemberStayRpc(params) {
+        capturedUpdateMemberRpc = params;
+        return {
+          data: {
+            member_id: params.p_member_id,
+            accommodation_id: params.p_accommodation_id,
+            accommodation_days: params.p_accommodation_days,
+            event_fee_snapshot_inr: 250,
+            accommodation_fee_snapshot_inr: 350,
+            fee_inr: 600,
+          },
+          error: null,
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const previewRes = await joinHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-other", { action: "preview", pass_code: "TR27-TEAM99" }),
+  );
+  assertEquals(previewRes.status, 200);
+  const previewJson = await previewRes.json();
+  assertEquals(previewJson.accommodation_plans.length, 1);
+
+  const badJoinDaysRes = await joinHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+      pass_code: "TR27-TEAM99",
+      accommodation_id: "lodging",
+      accommodation_days: 0,
+    }),
+  );
+  assertEquals(badJoinDaysRes.status, 400);
+
+  const okJoinRes = await joinHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+      pass_code: "TR27-TEAM99",
+      accommodation_id: "lodging",
+      accommodation_days: 4,
+    }),
+  );
+  assertEquals(okJoinRes.status, 200);
+  assertEquals(capturedJoinRpc?.["p_accommodation_id"], "lodging");
+  assertEquals(capturedJoinRpc?.["p_accommodation_days"], 4);
+
+  const okPatchStayRes = await joinHandler(
+    makeJsonReq("http://localhost/fn", "PATCH", "tok-other", {
+      member_id: "22222222-2222-4222-8222-222222222229",
+      accommodation_id: "both",
+      accommodation_days: 2,
+    }),
+  );
+  assertEquals(okPatchStayRes.status, 200);
+  assertEquals(capturedUpdateMemberRpc?.["p_accommodation_id"], "both");
+  assertEquals(capturedUpdateMemberRpc?.["p_accommodation_days"], 2);
+});

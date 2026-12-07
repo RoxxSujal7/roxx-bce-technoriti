@@ -90,7 +90,7 @@ Deno.serve((req) => {
         .from("registration_members")
         .select(
           `
-          id, registration_id, user_id, full_name, roll_number, fee_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
+          id, registration_id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
           profile:profiles!registration_members_user_id_fkey(email, phone, college, branch, year_of_study, has_paid_first_pass),
           registration:registrations(id, pass_code, team_name, primary_arena_id, full_name)
         `,

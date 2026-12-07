@@ -50,6 +50,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction, getWebsiteDocumentUrl, supabase } from '../lib/supabaseClient';
 import { competitionsList, EVENT_CATEGORIES } from '../content/events';
+import { clampStayDays, formatStayWithDays } from '../lib/competitionSelection';
 
 const ALLOWED_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 const TABLE_WRAPPER_CLASS = 'overflow-x-auto rounded-lg border border-border bg-card';
@@ -2139,6 +2140,7 @@ const Admin = () => {
                           <tr>
                             <th scope="col" className={TH_CLASS}>Team Code</th>
                             <th scope="col" className={TH_CLASS}>Member</th>
+                            <th scope="col" className={TH_CLASS}>Stay Plan</th>
                             <th scope="col" className={TH_CLASS}>Fee</th>
                             <th scope="col" className={TH_CLASS}>UTR</th>
                             <th scope="col" className={TH_CLASS}>Status</th>
@@ -2164,8 +2166,16 @@ const Admin = () => {
                                     {m.profile?.year_of_study ? ` • ${m.profile.year_of_study}` : ''} • {m.profile?.email || ''}
                                   </div>
                                 </td>
+                                <td className={`${TD_CLASS} text-xs`}>
+                                  {formatStayWithDays(m.accommodation_id, m.accommodation_days)}
+                                </td>
                                 <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
-                                  ₹{m.fee_inr}
+                                  <div>₹{m.fee_inr}</div>
+                                  {Number(m.accommodation_fee_snapshot_inr ?? 0) > 0 && (
+                                    <div className="text-[11px] font-normal text-muted-foreground">
+                                      Event ₹{m.event_fee_snapshot_inr ?? Math.max(0, Number(m.fee_inr || 0) - Number(m.accommodation_fee_snapshot_inr || 0))} + Stay ₹{m.accommodation_fee_snapshot_inr}
+                                    </div>
+                                  )}
                                 </td>
                                 <td className={`${TD_CLASS} font-mono text-xs`}>
                                   {m.utr_number || '—'}
@@ -2508,7 +2518,7 @@ const Admin = () => {
                             <tr>
                               <th scope="col" className={TH_CLASS}>Plan ID</th>
                               <th scope="col" className={TH_CLASS}>Name</th>
-                              <th scope="col" className={TH_CLASS}>Tariff / Person</th>
+                              <th scope="col" className={TH_CLASS}>Tariff / Person / Day</th>
                               <th scope="col" className={TH_CLASS}>Status</th>
                               {role === 'super_admin' && <th scope="col" className={TH_CLASS}>Action</th>}
                             </tr>
@@ -2519,7 +2529,7 @@ const Admin = () => {
                                 <td className={`${TD_CLASS} font-mono text-xs`}>{plan.id}</td>
                                 <td className={`${TD_CLASS} font-medium`}>{plan.name}</td>
                                 <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
-                                  ₹{plan.price_per_person_inr}
+                                  ₹{plan.price_per_person_inr} / day
                                 </td>
                                 <td className={TD_CLASS}>
                                   <Badge variant={plan.is_active ? 'success' : 'secondary'}>
@@ -3774,8 +3784,29 @@ const Admin = () => {
                     <code className="font-mono text-xs">{selectedMemberPay.registration?.pass_code || '—'}</code>
                   </div>
                   <div>
-                    <span className="text-muted-foreground">Join Pass Fee:</span>{' '}
+                    <span className="text-muted-foreground">Campus Stay:</span>{' '}
+                    <span className="text-foreground">
+                      {formatStayWithDays(selectedMemberPay.accommodation_id, selectedMemberPay.accommodation_days)}
+                      {Number(selectedMemberPay.accommodation_fee_snapshot_inr ?? 0) > 0
+                        ? ` (₹${selectedMemberPay.accommodation_fee_snapshot_inr})`
+                        : ''}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Total Join Bill:</span>{' '}
                     <strong className="tabular-nums text-foreground">₹{selectedMemberPay.fee_inr}</strong>
+                    {Number(selectedMemberPay.accommodation_fee_snapshot_inr ?? 0) > 0 && (
+                      <span className="text-xs text-muted-foreground">
+                        {' '}
+                        (Event ₹
+                        {selectedMemberPay.event_fee_snapshot_inr ??
+                          Math.max(
+                            0,
+                            Number(selectedMemberPay.fee_inr || 0) - Number(selectedMemberPay.accommodation_fee_snapshot_inr || 0),
+                          )}{' '}
+                        + Stay ₹{selectedMemberPay.accommodation_fee_snapshot_inr})
+                      </span>
+                    )}
                   </div>
                   <div>
                     <span className="text-muted-foreground">Submitted UTR:</span>{' '}
@@ -3886,6 +3917,18 @@ const Admin = () => {
                   <div>
                     <span className="text-muted-foreground">Phone:</span>{' '}
                     <span className="tabular-nums">{selectedReg.phone}</span>
+                  </div>
+                  <div>
+                    <span className="text-muted-foreground">Leader Stay (Individual):</span>{' '}
+                    <span className="text-foreground">
+                      {formatStayWithDays(
+                        selectedReg.accommodation_id,
+                        clampStayDays(selectedReg.accommodation_days),
+                      )}
+                      {Number(selectedReg.accommodation_fee_snapshot_inr ?? 0) > 0
+                        ? ` (₹${selectedReg.accommodation_fee_snapshot_inr})`
+                        : ''}
+                    </span>
                   </div>
                   <div>
                     <span className="text-muted-foreground">Expected Server Total:</span>{' '}

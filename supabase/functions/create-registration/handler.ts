@@ -93,9 +93,16 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       ? body.accommodation_id
       : null;
 
+    const rawAccomDays = body.accommodation_days ?? 1;
+    const accommodationDays = accommodationId === "none" ? 1 : parseStrictInt(rawAccomDays, 1, 7);
+
     const teamSize = parseStrictInt(body.team_size, 1, 20);
     if (!fullName || !teamName || !rollNumber || !phone || !college || !branch || !primaryArenaId || !accommodationId) {
       return errorResponse(400, "VALIDATION_ERROR", "All delegate, team name (2..80 chars), arena, phone (10 digits), and accommodation fields are required.", corsHeaders);
+    }
+
+    if (accommodationDays === null) {
+      return errorResponse(400, "VALIDATION_ERROR", "Stay duration must be a whole number between 1 and 7 days.", corsHeaders);
     }
 
     if (teamSize === null) {
@@ -129,6 +136,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
         p_additional_arena_ids: additionalArenaIds,
         ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
         p_accommodation_id: accommodationId,
+        p_accommodation_days: accommodationDays,
         p_idempotency_key: idempotencyKey,
         p_team_name: teamName,
         ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),

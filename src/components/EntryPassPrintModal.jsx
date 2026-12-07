@@ -244,14 +244,14 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                   <dd className="font-monospace">{utrNumber || 'Fee Waived / Confirmed'}</dd>
                 </div>
                 <div>
-                  <dt>{isJoined ? 'Join Pass Fee' : 'Total Fee Paid'}</dt>
+                  <dt>{isJoined ? 'Your Total Paid' : 'Total Fee Paid'}</dt>
                   <dd className="pass-fee-strong">₹{totalFeeInr}</dd>
                 </div>
-                {!isJoined && (passEntryFeeInr !== null || stayFeeInr !== null) && (
+                {(passEntryFeeInr !== null || stayFeeInr !== null) && (
                   <div>
                     <dt>Fee Breakdown</dt>
                     <dd>
-                      Pass ₹{passEntryFeeInr ?? 0}
+                      {isJoined ? 'Join' : 'Pass'} ₹{passEntryFeeInr ?? 0}
                       {stayFeeInr ? ` + Stay ₹${stayFeeInr}` : ''}
                     </dd>
                   </div>

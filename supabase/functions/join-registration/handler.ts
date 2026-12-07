@@ -2,7 +2,9 @@ import { authenticateRequest, type AuthLookup } from "../_shared/auth.ts";
 import { createEdgeHandler, requireDbRegistrationOpen } from "../_shared/edge.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanText, isValidUuid } from "../_shared/validation.ts";
+import { cleanText, isValidUuid, parseStrictInt } from "../_shared/validation.ts";
+
+const VALID_ACCOMMODATIONS = new Set(["none", "lodging", "mess", "both"]);
 
 export interface JoinRegistrationDeps {
   authLookup: AuthLookup;
@@ -13,10 +15,25 @@ export interface JoinRegistrationDeps {
     data: unknown;
     error: { code?: string; message: string } | null;
   }>;
-  joinByCodeRpc(params: { p_user_id: string; p_pass_code: string }): Promise<{
+  joinByCodeRpc(params: {
+    p_user_id: string;
+    p_pass_code: string;
+    p_accommodation_id?: string;
+    p_accommodation_days?: number;
+  }): Promise<{
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
   }>;
+  updateMemberStayRpc?(params: {
+    p_user_id: string;
+    p_member_id: string;
+    p_accommodation_id: string;
+    p_accommodation_days: number;
+  }): Promise<{
+    data: Record<string, unknown> | null;
+    error: { code?: string; message: string } | null;
+  }>;
+  getAccommodationPlans?(): Promise<Record<string, unknown>[]>;
   removeTeamMemberRpc?(params: {
     p_actor_id: string;
     p_registration_id: string;
@@ -46,7 +63,7 @@ function buildPaymentDetails(paymentRow: Record<string, unknown> | null) {
 }
 
 export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedOrigins?: string[]) {
-  return createEdgeHandler(["POST", "DELETE"], async (req, corsHeaders) => {
+  return createEdgeHandler(["POST", "PATCH", "DELETE"], async (req, corsHeaders) => {
     const authResult = await authenticateRequest(req, deps.authLookup, corsHeaders);
     if (!authResult.ok) return authResult.response;
     const actor = authResult.actor;
@@ -113,16 +130,72 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return jsonResponse({ removed: safeRemoved }, 200, corsHeaders);
     }
 
+    if (req.method === "PATCH") {
+      if (!deps.updateMemberStayRpc) {
+        return errorResponse(500, "UNCONFIGURED", "Stay updates are not configured.", corsHeaders);
+      }
+      const memberId = isValidUuid(parsed.data.member_id) ? parsed.data.member_id.trim() : null;
+      const rawAccom = typeof parsed.data.accommodation_id === "string"
+        ? parsed.data.accommodation_id.trim().toLowerCase()
+        : "";
+      const accommodationId = VALID_ACCOMMODATIONS.has(rawAccom) ? rawAccom : null;
+      const rawDays = parsed.data.accommodation_days ?? 1;
+      const accommodationDays = accommodationId === "none" ? 1 : parseStrictInt(rawDays, 1, 7);
+
+      if (!memberId || !accommodationId) {
+        return errorResponse(400, "VALIDATION_ERROR", "Valid member_id and accommodation_id are required.", corsHeaders);
+      }
+      if (accommodationDays === null) {
+        return errorResponse(400, "VALIDATION_ERROR", "Stay duration must be a whole number between 1 and 7 days.", corsHeaders);
+      }
+
+      const { data, error } = await deps.updateMemberStayRpc({
+        p_user_id: actor.id,
+        p_member_id: memberId,
+        p_accommodation_id: accommodationId,
+        p_accommodation_days: accommodationDays,
+      });
+
+      if (error || !data) {
+        const code = error?.code ?? "";
+        if (code === "22023") {
+          return errorResponse(400, "VALIDATION_ERROR", error?.message ?? "Unable to update stay selection.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", error?.message ?? "Membership record not found.", corsHeaders);
+        }
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", error?.message ?? "Not authorized to update this membership.", corsHeaders);
+        }
+        logSecurityEvent("update_member_stay_rpc_failed", { userId: actor.id, code });
+        return errorResponse(500, "UPDATE_FAILED", "Could not update member stay plan.", corsHeaders);
+      }
+
+      return jsonResponse({ membership: data }, 200, corsHeaders);
+    }
+
     const action = typeof parsed.data.action === "string" ? parsed.data.action.trim() : "";
     if (action === "preview") {
       const rawPreviewCode = cleanText(parsed.data.pass_code, 4, 32);
       if (!rawPreviewCode || !deps.previewByCodeRpc) {
-        const paymentRow = deps.getPaymentSettings ? await deps.getPaymentSettings().catch(() => null) : null;
-        return jsonResponse({ matches: [], payment_details: buildPaymentDetails(paymentRow) }, 200, corsHeaders);
+        const [paymentRow, accomPlans] = await Promise.all([
+          deps.getPaymentSettings ? deps.getPaymentSettings().catch(() => null) : Promise.resolve(null),
+          deps.getAccommodationPlans ? deps.getAccommodationPlans().catch(() => []) : Promise.resolve([]),
+        ]);
+        return jsonResponse(
+          {
+            matches: [],
+            payment_details: buildPaymentDetails(paymentRow),
+            accommodation_plans: accomPlans,
+          },
+          200,
+          corsHeaders,
+        );
       }
 
-      const [paymentRow, { data: previewData, error: previewErr }] = await Promise.all([
+      const [paymentRow, accomPlans, { data: previewData, error: previewErr }] = await Promise.all([
         deps.getPaymentSettings ? deps.getPaymentSettings().catch(() => null) : Promise.resolve(null),
+        deps.getAccommodationPlans ? deps.getAccommodationPlans().catch(() => []) : Promise.resolve([]),
         deps.previewByCodeRpc({
           p_user_id: actor.id,
           p_pass_code: rawPreviewCode.toUpperCase(),
@@ -131,12 +204,17 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       const paymentDetails = buildPaymentDetails(paymentRow);
       if (previewErr) {
         logSecurityEvent("preview_registration_rpc_failed", { userId: actor.id, code: previewErr.code ?? "" });
-        return jsonResponse({ matches: [], payment_details: paymentDetails }, 200, corsHeaders);
+        return jsonResponse(
+          { matches: [], payment_details: paymentDetails, accommodation_plans: accomPlans },
+          200,
+          corsHeaders,
+        );
       }
       return jsonResponse(
         {
           matches: Array.isArray(previewData) ? previewData : [],
           payment_details: paymentDetails,
+          accommodation_plans: accomPlans,
         },
         200,
         corsHeaders,
@@ -148,10 +226,27 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return errorResponse(400, "VALIDATION_ERROR", "Please enter a valid team code (e.g. TR27-...).", corsHeaders);
     }
 
+    const rawAccom = parsed.data.accommodation_id === undefined
+      ? "none"
+      : typeof parsed.data.accommodation_id === "string"
+        ? parsed.data.accommodation_id.trim().toLowerCase()
+        : "";
+    if (!VALID_ACCOMMODATIONS.has(rawAccom)) {
+      return errorResponse(400, "VALIDATION_ERROR", "Invalid accommodation plan selected.", corsHeaders);
+    }
+    const accommodationId = rawAccom;
+    const rawDays = parsed.data.accommodation_days ?? 1;
+    const accommodationDays = accommodationId === "none" ? 1 : parseStrictInt(rawDays, 1, 7);
+    if (accommodationDays === null) {
+      return errorResponse(400, "VALIDATION_ERROR", "Stay duration must be a whole number between 1 and 7 days.", corsHeaders);
+    }
+
     const normalizedCode = rawCode.toUpperCase();
     const { data, error } = await deps.joinByCodeRpc({
       p_user_id: actor.id,
       p_pass_code: normalizedCode,
+      p_accommodation_id: accommodationId,
+      p_accommodation_days: accommodationDays,
     });
 
     if (error || !data) {

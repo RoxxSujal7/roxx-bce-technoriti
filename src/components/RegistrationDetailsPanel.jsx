@@ -1,6 +1,7 @@
 import React from 'react';
 import { Badge } from 'react-bootstrap';
 import { Calendar, CheckCircle2, CreditCard, MapPin, ShieldCheck, Trash2, User, Users } from 'lucide-react';
+import { clampStayDays, formatStayWithDays } from '../lib/competitionSelection';
 
 const STAY_LABELS = {
   none: 'No Stay',
@@ -116,13 +117,39 @@ export function buildPassDisplayData({
   const primaryFeeInr = reg.primary_fee_snapshot_inr != null ? Number(reg.primary_fee_snapshot_inr) : null;
   const additionalFeeInr = reg.additional_fee_snapshot_inr != null ? Number(reg.additional_fee_snapshot_inr) : null;
   const teamEntryFeeInr = reg.team_entry_fee_snapshot_inr != null ? Number(reg.team_entry_fee_snapshot_inr) : null;
-  const stayFeeInr = reg.accommodation_fee_snapshot_inr != null ? Number(reg.accommodation_fee_snapshot_inr) : null;
-  const passEntryFeeInr =
-    teamEntryFeeInr !== null && teamEntryFeeInr > 0
-      ? teamEntryFeeInr
-      : primaryFeeInr !== null || additionalFeeInr !== null
-        ? (primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)
+  const memberEventFeeInr =
+    reg.member_event_fee_inr != null
+      ? Number(reg.member_event_fee_inr)
+      : reg.member_event_fee_snapshot_inr != null
+        ? Number(reg.member_event_fee_snapshot_inr)
         : null;
+  const memberStayFeeRaw =
+    reg.member_accommodation_fee_inr != null
+      ? Number(reg.member_accommodation_fee_inr)
+      : reg.member_accommodation_fee_snapshot_inr != null
+        ? Number(reg.member_accommodation_fee_snapshot_inr)
+        : null;
+  const stayId = isJoined
+    ? (reg.member_accommodation_id || 'none')
+    : (reg.accommodation_id || 'none');
+  const stayDays = stayId === 'none'
+    ? 1
+    : clampStayDays(isJoined ? reg.member_accommodation_days : reg.accommodation_days);
+  const stayPlanName = isJoined
+    ? (reg.member_accommodation_plan?.name || (stayId === reg.accommodation_id ? reg.accommodation_plan?.name : null))
+    : reg.accommodation_plan?.name;
+  const stayFeeInr = isJoined
+    ? (memberStayFeeRaw !== null ? memberStayFeeRaw : (stayId === 'none' ? 0 : null))
+    : (reg.accommodation_fee_snapshot_inr != null ? Number(reg.accommodation_fee_snapshot_inr) : null);
+  const passEntryFeeInr = isJoined
+    ? (memberEventFeeInr !== null
+        ? memberEventFeeInr
+        : (stayFeeInr !== null ? Math.max(0, totalFeeInr - stayFeeInr) : null))
+    : (teamEntryFeeInr !== null && teamEntryFeeInr > 0
+        ? teamEntryFeeInr
+        : primaryFeeInr !== null || additionalFeeInr !== null
+          ? (primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)
+          : null);
 
   const roleLabel = isJoined
     ? 'Team Member'
@@ -139,8 +166,9 @@ export function buildPassDisplayData({
     teamName: reg.team_name || '',
     teamLeaderName: reg.full_name || '',
     teamSize: Number(reg.team_size || 1),
-    stayId: reg.accommodation_id || 'none',
-    stayLabel: reg.accommodation_plan?.name || formatStayLabel(reg.accommodation_id),
+    stayId,
+    stayDays,
+    stayLabel: formatStayWithDays(stayId, stayDays, stayPlanName || formatStayLabel(stayId)),
     delegate,
     arenas,
     members,
@@ -200,8 +228,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
   const verifiedDateStr = formatDateTime(verifiedAt);
   const submittedDateStr = formatDateTime(submittedAt);
 
-  const hasFeeBreakdown =
-    !isJoined && (passEntryFeeInr !== null || stayFeeInr !== null);
+  const hasFeeBreakdown = passEntryFeeInr !== null || stayFeeInr !== null;
 
   return (
     <div className="dash-filled-details mt-3">
@@ -289,7 +316,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
         </div>
         <div className="dash-details-grid">
           <div className="dash-detail-item">
-            <span className="dash-detail-label">Campus Stay</span>
+            <span className="dash-detail-label">{isJoined ? 'Your Campus Stay' : 'Your Stay Plan'}</span>
             <span className="dash-detail-value">
               {stayLabel}
               {stayFeeInr != null && stayFeeInr > 0 ? ` (₹${stayFeeInr})` : ''}
@@ -298,16 +325,16 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
 
           {hasFeeBreakdown && passEntryFeeInr !== null && (
             <div className="dash-detail-item">
-              <span className="dash-detail-label">Pass / Entry Fee</span>
+              <span className="dash-detail-label">{isJoined ? 'Event Join Fee' : 'Pass / Entry Fee'}</span>
               <span className="dash-detail-value">
                 ₹{passEntryFeeInr}
-                {additionalFeeInr ? ` (Primary ₹${primaryFeeInr ?? 0} + Extra ₹${additionalFeeInr})` : ''}
+                {!isJoined && additionalFeeInr ? ` (Primary ₹${primaryFeeInr ?? 0} + Extra ₹${additionalFeeInr})` : ''}
               </span>
             </div>
           )}
 
           <div className="dash-detail-item">
-            <span className="dash-detail-label">{isJoined ? 'Join Fee' : 'Total Fee'}</span>
+            <span className="dash-detail-label">{isJoined ? 'Your Total Bill' : 'Your Total Fee'}</span>
             <span className="dash-detail-value text-purple">₹{totalFeeInr}</span>
           </div>
 
@@ -364,6 +391,11 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
                     <span className="dash-roster-name">{m.full_name || 'Member'}</span>
                     {m.roll_number && (
                       <span className="dash-roster-meta font-monospace">{m.roll_number}</span>
+                    )}
+                    {m.accommodation_id && m.accommodation_id !== 'none' && (
+                      <span className="dash-roster-meta">
+                        • {formatStayWithDays(m.accommodation_id, m.accommodation_days)}
+                      </span>
                     )}
                   </div>
                   <div className="d-flex align-items-center gap-2 flex-shrink-0">

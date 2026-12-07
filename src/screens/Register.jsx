@@ -13,12 +13,16 @@ import PaymentScreenshotField, { uploadPaymentScreenshot } from '../components/u
 import { getMissingProfileFields, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRequirements';
 import {
   buildDefaultAdditionalEntry,
+  clampStayDays,
   clampTeamSize,
   collectUserParticipatingArenas,
+  computeIndividualStayFee,
+  formatStayWithDays,
   formatTeamModeSummary,
   getTeamSizeOptions,
   normalizeTeamName,
   parseTeamRange,
+  STAY_DAYS_OPTIONS,
 } from '../lib/competitionSelection';
 import { cn } from '../lib/utils';
 import {
@@ -90,6 +94,7 @@ const Register = () => {
   const initialQuery = useMemo(() => new URLSearchParams(location.search), [location.search]);
   const requestedArena = initialQuery.get('arena') || '';
   const requestedPlan = initialQuery.get('plan') || '';
+  const requestedDays = initialQuery.get('days');
 
   const hasRequestedArena = competitionsList.some((c) => c.id === requestedArena);
   const initialPrimaryComp = hasRequestedArena
@@ -109,6 +114,7 @@ const Register = () => {
     teamSize: initialTeamRange ? String(initialTeamRange.min) : '',
     additionalArenas: [],
     accommodation: VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none',
+    accommodationDays: requestedDays ? clampStayDays(requestedDays) : 1,
   });
   const [teamNameCheck, setTeamNameCheck] = useState({
     status: 'idle', // 'idle' | 'checking' | 'available' | 'taken' | 'error'
@@ -387,9 +393,10 @@ const Register = () => {
   }, [formData.primaryArena, primaryComp, teamRange.min, teamRange.max, formData.teamSize]);
 
   const parsedTeamSize = Math.min(teamRange.max, Math.max(teamRange.min, parseInt(formData.teamSize, 10) || teamRange.min));
+  const stayDays = formData.accommodation === 'none' ? 1 : clampStayDays(formData.accommodationDays);
   const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
   const additionalCost = formData.additionalArenas.length * pricingSettings.repeat_team_fee_inr;
-  const accomCost = (accomRates[formData.accommodation] ?? 0) * parsedTeamSize;
+  const accomCost = computeIndividualStayFee(formData.accommodation, stayDays, accomRates);
   const previewTotal = passFee + additionalCost + accomCost;
 
   const authoritativeTotal = serverRegistration ? Number(serverRegistration.computed_total_inr) : previewTotal;
@@ -786,6 +793,7 @@ const Register = () => {
           additional_arena_ids: formData.additionalArenas,
           ...(structuredAdditionalArenas.length > 0 ? { additional_arenas: structuredAdditionalArenas } : {}),
           accommodation_id: formData.accommodation,
+          accommodation_days: stayDays,
           idempotency_key: idempotencyKeyRef.current,
         },
       });
@@ -1655,7 +1663,7 @@ const Register = () => {
                           <span className="visually-hidden"> 03 // Campus Accommodation</span>
                         </QuestionnaireTitle>
                         <QuestionnaireDescription className="text-white-75 small mb-3">
-                          Optional add-on per team member.
+                          Optional stay &amp; dining for <strong>you only</strong> (individual billing per day). Invited teammates choose &amp; pay for their own stay when joining.
                         </QuestionnaireDescription>
                         <Row className="gy-3">
                           <Col md={12}>
@@ -1680,7 +1688,7 @@ const Register = () => {
                                 className="option-card"
                               >
                                 <div className="option-title">Lodging Only</div>
-                                <div className="option-price">₹{accomRates.lodging} / member</div>
+                                <div className="option-price">₹{accomRates.lodging} / day</div>
                                 <QuestionnaireChoiceDescription className="option-desc">
                                   Bedding &amp; 24/7 security
                                 </QuestionnaireChoiceDescription>
@@ -1693,7 +1701,7 @@ const Register = () => {
                                 className="option-card"
                               >
                                 <div className="option-title">Mess Dining Only</div>
-                                <div className="option-price">₹{accomRates.mess} / member</div>
+                                <div className="option-price">₹{accomRates.mess} / day</div>
                                 <QuestionnaireChoiceDescription className="option-desc">
                                   Breakfast, Lunch &amp; Dinner
                                 </QuestionnaireChoiceDescription>
@@ -1706,13 +1714,54 @@ const Register = () => {
                                 className="option-card"
                               >
                                 <div className="option-title">Full All-Inclusive</div>
-                                <div className="option-price text-purple">₹{accomRates.both} / member</div>
+                                <div className="option-price text-purple">₹{accomRates.both} / day</div>
                                 <QuestionnaireChoiceDescription className="option-desc">
                                   Hostel + 3 Meals Combo
                                 </QuestionnaireChoiceDescription>
                               </QuestionnaireChoice>
                             </QuestionnaireChoices>
                           </Col>
+
+                          {formData.accommodation !== 'none' && (
+                            <Col md={12}>
+                              <div className="p-3 rounded-3 border border-secondary border-opacity-50 bg-dark bg-opacity-50">
+                                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                                  <div>
+                                    <div className="text-white fw-semibold small">
+                                      How many days do you need stay? *
+                                    </div>
+                                    <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
+                                      ₹{accomRates[formData.accommodation] ?? 0}/day × {stayDays} {stayDays === 1 ? 'day' : 'days'} = <strong className="text-purple">₹{accomCost}</strong> (for you only)
+                                    </div>
+                                  </div>
+                                  <div className="d-flex flex-wrap gap-1" role="group" aria-label="Stay duration in days">
+                                    {STAY_DAYS_OPTIONS.map((opt) => {
+                                      const active = String(stayDays) === opt.value;
+                                      return (
+                                        <button
+                                          key={opt.value}
+                                          type="button"
+                                          className={`btn btn-sm rounded-pill px-2.5 py-1 ${active ? 'btn-purple' : 'btn-outline-light'}`}
+                                          aria-pressed={active}
+                                          onClick={() => handleFieldChange('accommodationDays', Number(opt.value))}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+                            </Col>
+                          )}
+
+                          {parsedTeamSize > 1 && (
+                            <Col md={12}>
+                              <div className="small text-white-50 px-1">
+                                Note: You are registering a team of {parsedTeamSize}. Stay charges apply only to you — each teammate picks their own stay plan &amp; days when joining with your TR27 team code.
+                              </div>
+                            </Col>
+                          )}
                         </Row>
                         <QuestionnaireError />
                       </QuestionnaireItem>
@@ -1774,8 +1823,11 @@ const Register = () => {
                               </div>
                             )}
                             <div className="col-sm-6">
-                              <span className="text-white-75">Stay Plan:</span>{' '}
-                              <span className="text-white fw-semibold text-uppercase">{formData.accommodation}</span>
+                              <span className="text-white-75">Your Stay Plan:</span>{' '}
+                              <span className="text-white fw-semibold">
+                                {formatStayWithDays(formData.accommodation, stayDays)}
+                                {accomCost > 0 ? ` (₹${accomCost})` : ''}
+                              </span>
                             </div>
                           </div>
                         </div>
@@ -1789,18 +1841,18 @@ const Register = () => {
                         <div className="fee-summary-strip p-3 p-sm-4 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
                           <div>
                             <div className="register-fee-eyebrow text-white-50 small">
-                              Total Payable
+                              Total Payable (Your Pass + Your Stay)
                             </div>
                             <div className="total-display text-white fw-bold fs-3 mt-1">
                               ₹{previewTotal}
                               <span className="fs-6 text-white-50 fw-normal ms-2">
-                                ({parsedTeamSize} Member{parsedTeamSize !== 1 ? 's' : ''})
+                                ({parsedTeamSize === 1 ? 'Solo Entry' : `Leader · Team of ${parsedTeamSize}`})
                               </span>
                             </div>
                             <div className="small text-white-75 mt-1">
                               {!hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee'}: ₹{passFee}
                               {additionalCost > 0 ? ` · Extra Arenas (${formData.additionalArenas.length}): ₹${additionalCost}` : ''}
-                              {' · '}Stay: ₹{accomCost}
+                              {' · '}Your Stay{formData.accommodation !== 'none' ? ` (${stayDays}d)` : ''}: ₹{accomCost}
                             </div>
                           </div>
                           <div className="w-100 mt-1">
@@ -1949,8 +2001,13 @@ const Register = () => {
                   <span className="text-white">{serverRegistration?.team_size ?? parsedTeamSize}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between small py-1">
-                  <span className="text-white-75">Campus Stay:</span>
-                  <span className="text-white text-capitalize">{serverRegistration?.accommodation_id || formData.accommodation}</span>
+                  <span className="text-white-75">Your Campus Stay:</span>
+                  <span className="text-white">
+                    {formatStayWithDays(
+                      serverRegistration?.accommodation_id || formData.accommodation,
+                      serverRegistration?.accommodation_days || stayDays,
+                    )}
+                  </span>
                 </div>
                 <div className="summary-row d-flex justify-content-between fw-bold pt-2 border-top border-secondary mt-2">
                   <span>Payable Total (Verified)</span>

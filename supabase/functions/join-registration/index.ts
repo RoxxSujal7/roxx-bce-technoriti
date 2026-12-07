@@ -20,6 +20,19 @@ Deno.serve((req) => {
       const { data, error } = await admin.rpc("join_registration_by_code_tx", params);
       return { data, error };
     },
+    updateMemberStayRpc: async (params) => {
+      const { data, error } = await admin.rpc("update_member_accommodation_tx", params);
+      return { data, error };
+    },
+    getAccommodationPlans: async () => {
+      const { data, error } = await admin
+        .from("accommodation_plans")
+        .select("id, name, description, price_per_person_inr, is_active")
+        .eq("is_active", true)
+        .order("price_per_person_inr", { ascending: true });
+      if (error || !data) return [];
+      return data;
+    },
     removeTeamMemberRpc: async (params) => {
       const { data, error } = await admin.rpc("remove_team_member_tx", params);
       return { data, error };

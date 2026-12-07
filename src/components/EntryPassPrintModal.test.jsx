@@ -350,4 +350,61 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
       expect(screen.queryByText('Aashu Mishra')).not.toBeInTheDocument();
     });
   });
+
+  test('displays joined member own individual stay plan, days, and fee breakdown on details and print pass', async () => {
+    jest.spyOn(QRCode, 'toDataURL').mockResolvedValue('data:image/png;base64,MOCKQR3');
+
+    setupDashboardMocks({
+      joined_registrations: [
+        {
+          id: 'reg-join-stay-1',
+          pass_code: 'TR27-STAY88',
+          team_name: 'stay-squad',
+          full_name: 'Leader One',
+          primary_arena_id: 'build-it',
+          primary_competition: {
+            id: 'build-it',
+            title: 'BUILD IT — Tower Challenge',
+            venue: 'Civil Block Lawn',
+          },
+          team_size: 4,
+          accommodation_id: 'none',
+          accommodation_days: 1,
+          member_id: 'mem-stay-88',
+          member_event_fee_inr: 100,
+          member_accommodation_id: 'both',
+          member_accommodation_days: 3,
+          member_accommodation_fee_inr: 525,
+          member_fee_inr: 625,
+          member_payment_status: 'VERIFIED',
+          member_utr_number: '112233445566',
+          member_verified_at: '2026-12-06T12:00:00.000Z',
+          members: [
+            {
+              id: 'mem-stay-88',
+              full_name: 'Aashutosh Kumar',
+              roll_number: '23104012',
+              payment_status: 'VERIFIED',
+              accommodation_id: 'both',
+              accommodation_days: 3,
+            },
+          ],
+        },
+      ],
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText('TR27-STAY88')).toBeInTheDocument();
+    expect(screen.getAllByText(/Stay \+ Mess · 3 Days/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/₹625 \(Event ₹100 \+ Stay ₹525\)/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Print Pass/i }));
+    expect(await screen.findByText(/Official Entry Pass Preview/i)).toBeInTheDocument();
+    expect(screen.getByText(/Join ₹100 \+ Stay ₹525/i)).toBeInTheDocument();
+  });
 });

@@ -54,6 +54,45 @@ export function buildDefaultAdditionalEntry(comp, fallbackTeamName = '') {
   };
 }
 
+export const MIN_STAY_DAYS = 1;
+export const MAX_STAY_DAYS = 7;
+
+export const STAY_DAYS_OPTIONS = Array.from({ length: MAX_STAY_DAYS }, (_, idx) => ({
+  value: String(idx + 1),
+  label: idx === 0 ? '1 Day' : `${idx + 1} Days`,
+}));
+
+export const STAY_PLAN_META = {
+  none: { id: 'none', title: 'No Stay Needed', shortLabel: 'No Stay', desc: 'Day scholar / local commute' },
+  lodging: { id: 'lodging', title: 'Lodging Only', shortLabel: 'Lodging Only', desc: 'Bedding & 24/7 security' },
+  mess: { id: 'mess', title: 'Mess Dining Only', shortLabel: 'Mess Only', desc: 'Breakfast, Lunch & Dinner' },
+  both: { id: 'both', title: 'Full All-Inclusive', shortLabel: 'Stay + Mess', desc: 'Hostel + 3 Meals Combo' },
+};
+
+export function clampStayDays(rawDays) {
+  const numeric = parseInt(rawDays, 10);
+  if (!Number.isFinite(numeric)) return MIN_STAY_DAYS;
+  return Math.min(MAX_STAY_DAYS, Math.max(MIN_STAY_DAYS, numeric));
+}
+
+export function computeIndividualStayFee(accommodationId, stayDays, accomRates) {
+  const cleanId = String(accommodationId || 'none').toLowerCase();
+  if (!cleanId || cleanId === 'none') return 0;
+  const dailyRate = Math.max(0, Number(accomRates?.[cleanId] ?? 0));
+  return dailyRate * clampStayDays(stayDays);
+}
+
+export function formatStayWithDays(accommodationId, stayDays, customPlanName = '') {
+  const cleanId = String(accommodationId || 'none').toLowerCase();
+  const baseLabel =
+    customPlanName ||
+    STAY_PLAN_META[cleanId]?.shortLabel ||
+    (cleanId ? cleanId : 'No Stay');
+  if (!cleanId || cleanId === 'none') return baseLabel;
+  const days = clampStayDays(stayDays);
+  return `${baseLabel} · ${days} ${days === 1 ? 'Day' : 'Days'}`;
+}
+
 /**
  * Builds a Map<competitionId, { passCode, role, title }> representing every
  * competition the current user already leads or has joined as a team member.

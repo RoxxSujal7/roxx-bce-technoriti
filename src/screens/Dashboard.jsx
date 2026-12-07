@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, RefreshCw, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
-import RegistrationDetailsPanel, { buildPassDisplayData, formatStayLabel } from '../components/RegistrationDetailsPanel';
+import RegistrationDetailsPanel, { buildPassDisplayData } from '../components/RegistrationDetailsPanel';
 import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
@@ -17,9 +17,14 @@ import PaymentScreenshotField, {
 } from '../components/ui/PaymentScreenshotField';
 import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRequirements';
 import {
+  STAY_DAYS_OPTIONS,
+  STAY_PLAN_META,
   buildDefaultAdditionalEntry,
+  clampStayDays,
   clampTeamSize,
   collectUserParticipatingArenas,
+  computeIndividualStayFee,
+  formatStayWithDays,
   formatTeamModeSummary,
   getTeamSizeOptions,
   normalizeTeamName,
@@ -64,6 +69,132 @@ function sortPaymentsNewestFirst(payments) {
   if (!Array.isArray(payments)) return [];
   return [...payments].sort(
     (a, b) => new Date(b?.submitted_at || 0).getTime() - new Date(a?.submitted_at || 0).getTime(),
+  );
+}
+
+const STAY_PLAN_ORDER = ['none', 'lodging', 'mess', 'both'];
+
+function StayPlanSelector({
+  title = 'Choose Your Campus Stay & Dining',
+  subtitle = 'Individual stay for you only — billed per day.',
+  accommodationId = 'none',
+  accommodationDays = 1,
+  accomRates,
+  eventFeeInr = 0,
+  eventFeeLabel = 'Event Join Fee',
+  totalLabel = 'Final Bill',
+  disabled = false,
+  onChange,
+}) {
+  const cleanId = STAY_PLAN_META[accommodationId] ? accommodationId : 'none';
+  const days = cleanId === 'none' ? 1 : clampStayDays(accommodationDays);
+  const dailyRate = Math.max(0, Number(accomRates?.[cleanId] ?? 0));
+  const stayFee = computeIndividualStayFee(cleanId, days, accomRates);
+  const baseEventFee = Math.max(0, Number(eventFeeInr) || 0);
+  const finalBill = baseEventFee + stayFee;
+
+  return (
+    <div
+      className="p-3 rounded-3 mt-3"
+      style={{
+        background: 'rgba(18, 12, 28, 0.72)',
+        border: '1px solid rgba(190, 0, 215, 0.28)',
+      }}
+    >
+      <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
+        <div>
+          <div className="text-white fw-semibold small">{title}</div>
+          {subtitle && (
+            <div className="text-white-50" style={{ fontSize: '0.76rem' }}>
+              {subtitle}
+            </div>
+          )}
+        </div>
+        <span className="badge bg-purple-glow">
+          {formatStayWithDays(cleanId, days)}
+        </span>
+      </div>
+
+      <div className="row g-2" role="group" aria-label="Select your campus stay plan">
+        {STAY_PLAN_ORDER.map((planId) => {
+          const meta = STAY_PLAN_META[planId];
+          const active = cleanId === planId;
+          const rate = Math.max(0, Number(accomRates?.[planId] ?? 0));
+          return (
+            <div key={planId} className="col-6 col-md-3">
+              <button
+                type="button"
+                disabled={disabled}
+                aria-pressed={active}
+                onClick={() => onChange({ accommodation_id: planId, accommodation_days: planId === 'none' ? 1 : days })}
+                className="w-100 h-100 text-start p-2.5 rounded-3"
+                style={{
+                  background: active ? 'rgba(190, 0, 215, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                  border: active ? '1px solid rgba(217, 70, 239, 0.85)' : '1px solid rgba(255, 255, 255, 0.14)',
+                  color: '#fff',
+                  transition: 'border-color 0.15s ease, background 0.15s ease',
+                }}
+              >
+                <div className="fw-semibold" style={{ fontSize: '0.82rem' }}>{meta.shortLabel}</div>
+                <div className={planId === 'both' ? 'text-purple fw-bold' : 'text-white-75 fw-semibold'} style={{ fontSize: '0.8rem' }}>
+                  {planId === 'none' ? `₹${rate}` : `₹${rate} / day`}
+                </div>
+                <div className="text-white-50" style={{ fontSize: '0.7rem', lineHeight: 1.25 }}>
+                  {meta.desc}
+                </div>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {cleanId !== 'none' && (
+        <div className="mt-3 pt-2 border-top border-secondary d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <div>
+            <div className="text-white fw-semibold" style={{ fontSize: '0.8rem' }}>
+              Stay Duration (Days)
+            </div>
+            <div className="text-white-50" style={{ fontSize: '0.75rem' }}>
+              ₹{dailyRate}/day × {days} {days === 1 ? 'day' : 'days'} = <strong className="text-purple">₹{stayFee}</strong>
+            </div>
+          </div>
+          <div className="d-flex flex-wrap gap-1" role="group" aria-label="Select stay duration in days">
+            {STAY_DAYS_OPTIONS.map((opt) => {
+              const isDayActive = String(days) === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={isDayActive}
+                  className={`btn btn-sm rounded-pill px-2.5 py-1 ${isDayActive ? 'btn-purple' : 'btn-outline-light'}`}
+                  onClick={() => onChange({ accommodation_id: cleanId, accommodation_days: Number(opt.value) })}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      <div
+        className="mt-3 pt-2 border-top border-secondary d-flex flex-wrap align-items-center justify-content-between gap-2 small"
+        aria-live="polite"
+      >
+        <div className="text-white-75 d-flex flex-wrap align-items-center gap-2">
+          <span>{eventFeeLabel}: <strong className="text-white">₹{baseEventFee}</strong></span>
+          <span className="text-white-50">+</span>
+          <span>
+            Stay ({formatStayWithDays(cleanId, days)}): <strong className="text-white">₹{stayFee}</strong>
+          </span>
+        </div>
+        <div className="d-flex align-items-center gap-2">
+          <span className="text-white-50">{totalLabel}:</span>
+          <span className="fs-6 fw-bold text-purple">₹{finalBill}</span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -158,6 +289,7 @@ const Dashboard = () => {
     team_size: 1,
     additional_arena_ids: [],
     accommodation_id: 'none',
+    accommodation_days: 1,
   });
   const [isEditOtherCollege, setIsEditOtherCollege] = useState(false);
   const [editAdditionalSelection, setEditAdditionalSelection] = useState('');
@@ -168,6 +300,7 @@ const Dashboard = () => {
   const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
+  const [joinStayConfig, setJoinStayConfig] = useState({ accommodation_id: 'none', accommodation_days: 1 });
   const [pendingJoinCode, setPendingJoinCode] = useState('');
   const [pendingRegisterRedirect, setPendingRegisterRedirect] = useState(false);
   const [serverProfile, setServerProfile] = useState(null);
@@ -175,6 +308,10 @@ const Dashboard = () => {
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [joinPreview, setJoinPreview] = useState({ status: 'idle', matches: [], code: '' });
+  const [editingMemberStayId, setEditingMemberStayId] = useState('');
+  const [memberStayDraft, setMemberStayDraft] = useState({ accommodation_id: 'none', accommodation_days: 1 });
+  const [savingMemberStay, setSavingMemberStay] = useState(false);
+  const [memberStayError, setMemberStayError] = useState('');
   const [copiedTarget, setCopiedTarget] = useState('');
   const [printingPassData, setPrintingPassData] = useState(null);
   const [expandedDetailsIds, setExpandedDetailsIds] = useState({});
@@ -523,6 +660,17 @@ const Dashboard = () => {
             });
           }
         }
+        if (Array.isArray(res?.accommodation_plans) && res.accommodation_plans.length > 0) {
+          setAccomRates((prev) => {
+            const next = { ...prev };
+            for (const row of res.accommodation_plans) {
+              if (row?.id && row.price_per_person_inr != null) {
+                next[row.id] = Number(row.price_per_person_inr);
+              }
+            }
+            return next;
+          });
+        }
         if (Array.isArray(res?.matches)) {
           setJoinPreview({
             status: res.matches.length > 0 ? 'found' : 'not_found',
@@ -549,10 +697,16 @@ const Dashboard = () => {
     setJoinError('');
     setDashboardNotice('');
     setJoiningTeam(true);
+    const chosenStayId = STAY_PLAN_META[joinStayConfig.accommodation_id] ? joinStayConfig.accommodation_id : 'none';
+    const chosenStayDays = chosenStayId === 'none' ? 1 : clampStayDays(joinStayConfig.accommodation_days);
     try {
       const res = await callEdgeFunction('join-registration', {
         method: 'POST',
-        body: { pass_code: code },
+        body: {
+          pass_code: code,
+          accommodation_id: chosenStayId,
+          accommodation_days: chosenStayDays,
+        },
       });
       if (!mountedRef.current) return;
       const membership = res?.membership;
@@ -572,13 +726,14 @@ const Dashboard = () => {
       }
       setJoinCodeInput('');
       setJoinPreview({ status: 'idle', matches: [], code: '' });
+      setJoinStayConfig({ accommodation_id: 'none', accommodation_days: 1 });
       setPendingJoinCode('');
       setProfileMissingKeys([]);
       setDashboardNotice(
         membership?.already_joined
           ? `You are already part of team ${membership.pass_code}.`
           : membership?.fee_inr > 0 && membership?.payment_status !== 'VERIFIED'
-            ? `Joined team ${membership?.pass_code || code}! Complete the ₹${membership.fee_inr} pass fee payment below and submit your 12-digit UTR.`
+            ? `Joined team ${membership?.pass_code || code}! Your total bill is ₹${membership.fee_inr}. Complete payment below and submit your 12-digit UTR.`
             : `Joined team ${membership?.pass_code || code} successfully.`,
       );
       const shouldOpenPaymentModal = Boolean(
@@ -598,7 +753,10 @@ const Dashboard = () => {
           team_name: membership.team_name || previewHint?.team_name || '',
           primary_competition: membership.primary_competition || (previewHint?.competition_title ? { title: previewHint.competition_title } : null),
           primary_arena_id: membership.primary_arena_id || previewHint?.primary_arena_id || '',
-          accommodation_id: membership.accommodation_id || '',
+          accommodation_id: membership.accommodation_id || chosenStayId || 'none',
+          accommodation_days: clampStayDays(membership.accommodation_days || chosenStayDays),
+          accommodation_fee_snapshot_inr: Number(membership.accommodation_fee_snapshot_inr ?? 0),
+          event_fee_inr: Number(membership.event_fee_snapshot_inr ?? Math.max(0, Number(membership.fee_inr ?? 0) - Number(membership.accommodation_fee_snapshot_inr ?? 0))),
           computed_total_inr: Number(membership.fee_inr),
           is_member_payment: true,
           justJoined: !membership.already_joined,
@@ -617,7 +775,10 @@ const Dashboard = () => {
                   team_name: matchedRow.team_name || prev.team_name,
                   primary_competition: matchedRow.primary_competition || prev.primary_competition,
                   primary_arena_id: matchedRow.primary_arena_id || prev.primary_arena_id,
-                  accommodation_id: matchedRow.accommodation_id || prev.accommodation_id,
+                  accommodation_id: matchedRow.member_accommodation_id || prev.accommodation_id,
+                  accommodation_days: clampStayDays(matchedRow.member_accommodation_days || prev.accommodation_days),
+                  accommodation_fee_snapshot_inr: Number(matchedRow.member_accommodation_fee_inr ?? prev.accommodation_fee_snapshot_inr ?? 0),
+                  event_fee_inr: Number(matchedRow.member_event_fee_inr ?? prev.event_fee_inr ?? 0),
                 }
               : prev,
           );
@@ -930,7 +1091,10 @@ const Dashboard = () => {
           joinedRow?.primary_competition ||
           (match.competition_title ? { title: match.competition_title } : null),
         primary_arena_id: joinedRow?.primary_arena_id || match.primary_arena_id || '',
-        accommodation_id: joinedRow?.accommodation_id || '',
+        accommodation_id: joinedRow?.member_accommodation_id || 'none',
+        accommodation_days: clampStayDays(joinedRow?.member_accommodation_days),
+        accommodation_fee_snapshot_inr: Number(joinedRow?.member_accommodation_fee_inr ?? match.your_accommodation_fee_inr ?? 0),
+        event_fee_inr: Number(joinedRow?.member_event_fee_inr ?? match.your_event_fee_inr ?? 0),
         computed_total_inr: Number(joinedRow?.member_fee_inr ?? match.your_fee_inr ?? 0),
         is_member_payment: true,
         justJoined: false,
@@ -938,6 +1102,39 @@ const Dashboard = () => {
     },
     [joinedRegistrations],
   );
+
+  const handleSaveMemberStay = async (reg) => {
+    if (!reg?.member_id) return;
+    setMemberStayError('');
+    setSavingMemberStay(true);
+    const nextStayId = STAY_PLAN_META[memberStayDraft.accommodation_id] ? memberStayDraft.accommodation_id : 'none';
+    const nextStayDays = nextStayId === 'none' ? 1 : clampStayDays(memberStayDraft.accommodation_days);
+    try {
+      const res = await callEdgeFunction('join-registration', {
+        method: 'PATCH',
+        body: {
+          member_id: reg.member_id,
+          accommodation_id: nextStayId,
+          accommodation_days: nextStayDays,
+        },
+      });
+      if (!mountedRef.current) return;
+      const updated = res?.membership;
+      setEditingMemberStayId('');
+      setDashboardNotice(
+        `Updated your campus stay for ${reg.pass_code || 'team'} (${formatStayWithDays(nextStayId, nextStayDays)}). New bill: ₹${updated?.fee_inr ?? reg.member_fee_inr}.`,
+      );
+      await loadDashboard({ silent: true });
+    } catch (err) {
+      if (mountedRef.current) {
+        setMemberStayError(err?.message || 'Unable to update your stay plan.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSavingMemberStay(false);
+      }
+    }
+  };
 
   const runJoinForCode = async (targetCode, previewHint = null) => {
     if (!registrationOpen) {
@@ -1053,20 +1250,27 @@ const Dashboard = () => {
   const editAccomOptions = useMemo(
     () => [
       { value: 'none', label: `No Stay (₹${accomRates.none})` },
-      { value: 'lodging', label: `Lodging Only (₹${accomRates.lodging} / member)` },
-      { value: 'mess', label: `Mess Only (₹${accomRates.mess} / member)` },
-      { value: 'both', label: `Stay + Mess Combo (₹${accomRates.both} / member)` },
+      { value: 'lodging', label: `Lodging Only (₹${accomRates.lodging} / day)` },
+      { value: 'mess', label: `Mess Only (₹${accomRates.mess} / day)` },
+      { value: 'both', label: `Stay + Mess Combo (₹${accomRates.both} / day)` },
     ],
     [accomRates.both, accomRates.lodging, accomRates.mess, accomRates.none],
   );
 
-  const editPreviewTotal = useMemo(() => {
-    const members = Math.min(Math.max(Number(editForm.team_size) || 1, editTeamRange.min), editTeamRange.max);
+  const editPassSubtotal = useMemo(() => {
     const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
     const additionalCost = editForm.additional_arena_ids.length * pricingSettings.repeat_team_fee_inr;
-    const accomCost = (accomRates[editForm.accommodation_id] ?? 0) * members;
-    return passFee + additionalCost + accomCost;
-  }, [hasPaidFirstPass, pricingSettings, editForm, editTeamRange, accomRates]);
+    return passFee + additionalCost;
+  }, [hasPaidFirstPass, pricingSettings, editForm.additional_arena_ids.length]);
+
+  const editStayDays = editForm.accommodation_id === 'none' ? 1 : clampStayDays(editForm.accommodation_days);
+
+  const editStayFee = useMemo(
+    () => computeIndividualStayFee(editForm.accommodation_id, editStayDays, accomRates),
+    [editForm.accommodation_id, editStayDays, accomRates],
+  );
+
+  const editPreviewTotal = editPassSubtotal + editStayFee;
 
   const hydrateEditForm = useCallback((reg) => {
     if (!reg) return;
@@ -1087,6 +1291,7 @@ const Dashboard = () => {
     const comp = catalog.find((c) => c.id === reg.primary_arena_id) || catalog[0];
     const range = parseTeamRange(comp);
     const clampedTeam = Math.min(Math.max(Number(reg.team_size) || range.min, range.min), range.max);
+    const regAccomId = reg.accommodation_id || 'none';
     setEditForm({
       full_name: reg.full_name || profileForm.full_name || '',
       roll_number: reg.roll_number || profileForm.roll_number || '',
@@ -1098,7 +1303,8 @@ const Dashboard = () => {
       primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'hackathon',
       team_size: clampedTeam,
       additional_arena_ids: additionalIds,
-      accommodation_id: reg.accommodation_id || 'none',
+      accommodation_id: regAccomId,
+      accommodation_days: regAccomId === 'none' ? 1 : clampStayDays(reg.accommodation_days),
     });
     setEditAdditionalConfigs(nextAdditionalConfigs);
     setEditAdditionalNameChecks({});
@@ -1268,6 +1474,7 @@ const Dashboard = () => {
           additional_arena_ids: editForm.additional_arena_ids,
           ...(editStructuredAdditionalArenas.length > 0 ? { additional_arenas: editStructuredAdditionalArenas } : {}),
           accommodation_id: editForm.accommodation_id,
+          accommodation_days: editForm.accommodation_id === 'none' ? 1 : clampStayDays(editForm.accommodation_days),
         },
       });
       if (!mountedRef.current) return;
@@ -1892,17 +2099,59 @@ const Dashboard = () => {
                         </Col>
                         <Col xs={12}>
                           <Form.Group controlId="edit-reg-accom">
-                            <Form.Label className="register-field-label text-white">Campus Stay &amp; Dining *</Form.Label>
+                            <Form.Label className="register-field-label text-white">Your Campus Stay &amp; Dining (Individual) *</Form.Label>
+                            <div className="small text-white-50 mb-2">
+                              Applies to you only — billed per day. Teammates choose &amp; pay for their own stay when joining.
+                            </div>
                             <ThemedSelect
                               id="edit-reg-accom"
-                              ariaLabel="Campus Stay & Dining *"
+                              ariaLabel="Your Campus Stay & Dining (Individual) *"
                               required
                               value={editForm.accommodation_id}
                               options={editAccomOptions}
-                              onChange={(nextVal) => setEditForm((p) => ({ ...p, accommodation_id: nextVal }))}
+                              onChange={(nextVal) =>
+                                setEditForm((p) => ({
+                                  ...p,
+                                  accommodation_id: nextVal,
+                                  accommodation_days: nextVal === 'none' ? 1 : clampStayDays(p.accommodation_days),
+                                }))
+                              }
                             />
                           </Form.Group>
                         </Col>
+                        {editForm.accommodation_id !== 'none' && (
+                          <Col xs={12}>
+                            <div className="p-3 rounded-3 border border-secondary border-opacity-50 bg-dark bg-opacity-50">
+                              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div>
+                                  <div className="text-white fw-semibold small">
+                                    Stay Duration (Days) *
+                                  </div>
+                                  <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
+                                    ₹{accomRates[editForm.accommodation_id] ?? 0}/day × {editStayDays} {editStayDays === 1 ? 'day' : 'days'} ={' '}
+                                    <strong className="text-purple">₹{editStayFee}</strong> (for you only)
+                                  </div>
+                                </div>
+                                <div className="d-flex flex-wrap gap-1" role="group" aria-label="Edit stay duration in days">
+                                  {STAY_DAYS_OPTIONS.map((opt) => {
+                                    const isDayActive = String(editStayDays) === opt.value;
+                                    return (
+                                      <button
+                                        key={opt.value}
+                                        type="button"
+                                        aria-pressed={isDayActive}
+                                        className={`btn btn-sm rounded-pill px-2.5 py-1 ${isDayActive ? 'btn-purple' : 'btn-outline-light'}`}
+                                        onClick={() => setEditForm((p) => ({ ...p, accommodation_days: Number(opt.value) }))}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            </div>
+                          </Col>
+                        )}
                       </Row>
                     </div>
 
@@ -2045,8 +2294,12 @@ const Dashboard = () => {
                     {/* Footer Summary & Actions */}
                     <div className="fee-summary-strip p-3 p-sm-4 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3">
                       <div>
-                        <div className="text-white-50 small">Updated Payable Total</div>
+                        <div className="text-white-50 small">Updated Payable Total (Your Pass + Stay)</div>
                         <div className="fs-3 fw-bold text-purple lh-sm mt-1">₹{editPreviewTotal}</div>
+                        <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
+                          Pass ₹{editPassSubtotal}
+                          {editStayFee > 0 ? ` + Your Stay (${formatStayWithDays(editForm.accommodation_id, editStayDays)}) ₹${editStayFee}` : ' + No Stay (₹0)'}
+                        </div>
                       </div>
                       <div className="d-flex flex-column-reverse flex-sm-row align-items-stretch align-items-sm-center gap-2">
                         <Button
@@ -2649,11 +2902,12 @@ const Dashboard = () => {
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
                         {registrationOpen ? (
                           <>
-                            Join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
+                            Base join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
                             {' '}
                             {hasPaidFirstPass
                               ? `(Repeat rate unlocked ✓)`
                               : `(1st pass · ₹${pricingSettings.repeat_team_fee_inr} after verified)`}
+                            {' · Optional per-day stay can be added below.'}
                           </>
                         ) : (
                           'Registrations open soon. Team join and payment are currently paused.'
@@ -2686,7 +2940,24 @@ const Dashboard = () => {
                       </Button>
                     </div>
                   </Form>
-                  {registrationOpen && joinPreview.status !== 'idle' && (
+                  {registrationOpen && joinPreview.status !== 'idle' && (() => {
+                    const selectedStayId = STAY_PLAN_META[joinStayConfig.accommodation_id] ? joinStayConfig.accommodation_id : 'none';
+                    const selectedStayDays = selectedStayId === 'none' ? 1 : clampStayDays(joinStayConfig.accommodation_days);
+                    const selectedStayFee = computeIndividualStayFee(selectedStayId, selectedStayDays, accomRates);
+                    const fallbackBaseEventFee = hasPaidFirstPass
+                      ? pricingSettings.repeat_team_fee_inr
+                      : pricingSettings.first_team_fee_inr;
+                    const joinableMatch = joinPreview.matches.find(
+                      (m) => !m.is_leader && !m.already_joined && !m.already_in_event && m.can_join,
+                    );
+                    const previewEventFee = Number(
+                      joinableMatch?.your_event_fee_inr ?? joinableMatch?.your_fee_inr ?? fallbackBaseEventFee,
+                    );
+                    const showJoinStaySelector = Boolean(
+                      joinableMatch || (joinPreview.status === 'fallback' && joinPreview.code.length >= 6),
+                    );
+
+                    return (
                     <div className="mt-3 pt-3 border-top border-secondary" aria-live="polite">
                       {joinPreview.status === 'loading' && joinPreview.matches.length === 0 && (
                         <div className="small text-white-50 d-flex align-items-center gap-2">
@@ -2705,6 +2976,10 @@ const Dashboard = () => {
                               match.already_joined &&
                               match.member_payment_status !== 'VERIFIED' &&
                               Number(match.your_fee_inr) > 0;
+                            const matchEventFee = Number(match.your_event_fee_inr ?? match.your_fee_inr ?? fallbackBaseEventFee);
+                            const matchFinalBill = needsPay
+                              ? Number(match.your_fee_inr ?? 0)
+                              : matchEventFee + selectedStayFee;
                             return (
                               <div
                                 key={match.registration_id || match.pass_code}
@@ -2758,8 +3033,8 @@ const Dashboard = () => {
                                       {joiningTeam
                                         ? 'Joining...'
                                         : needsPay
-                                          ? `Pay ₹${match.your_fee_inr} Now →`
-                                          : `Join & Pay ₹${match.your_fee_inr} →`}
+                                          ? `Pay ₹${matchFinalBill} Now →`
+                                          : `Confirm & Join (Pay ₹${matchFinalBill}) →`}
                                     </Button>
                                   )}
                                 </div>
@@ -2782,10 +3057,15 @@ const Dashboard = () => {
                           }}
                         >
                           <div className="text-white-75">
-                            Code ready: <code className="text-purple fw-bold">{joinPreview.code}</code> • Join pass fee:{' '}
+                            Code ready: <code className="text-purple fw-bold">{joinPreview.code}</code> • Final bill:{' '}
                             <strong className="text-white">
-                              ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
+                              ₹{fallbackBaseEventFee + selectedStayFee}
                             </strong>
+                            {selectedStayFee > 0 && (
+                              <span className="text-white-50">
+                                {' '}(Event ₹{fallbackBaseEventFee} + Stay ₹{selectedStayFee})
+                              </span>
+                            )}
                           </div>
                           <Button
                             type="button"
@@ -2795,12 +3075,27 @@ const Dashboard = () => {
                             disabled={joiningTeam}
                             onClick={() => runJoinForCode(joinPreview.code)}
                           >
-                            {joiningTeam ? 'Joining...' : 'Join & Open Payment →'}
+                            {joiningTeam ? 'Joining...' : `Join & Pay ₹${fallbackBaseEventFee + selectedStayFee} →`}
                           </Button>
                         </div>
                       )}
+                      {showJoinStaySelector && (
+                        <StayPlanSelector
+                          title="Want Campus Stay or Mess? (Optional)"
+                          subtitle="Your team leader pays only for themselves. Pick any stay plan & days for yourself to see your Final Bill."
+                          accommodationId={selectedStayId}
+                          accommodationDays={selectedStayDays}
+                          accomRates={accomRates}
+                          eventFeeInr={previewEventFee}
+                          eventFeeLabel="Event Join Fee"
+                          totalLabel="Your Final Bill"
+                          disabled={joiningTeam}
+                          onChange={(nextCfg) => setJoinStayConfig(nextCfg)}
+                        />
+                      )}
                     </div>
-                  )}
+                    );
+                  })()}
                   {joinError && (
                     <div role="alert" className="text-danger small mt-2">{joinError}</div>
                   )}
@@ -2911,8 +3206,10 @@ const Dashboard = () => {
                               </span>
                             </div>
                             <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Campus Stay</span>
-                              <span className="dash-meta-value">{formatStayLabel(reg.accommodation_id)}</span>
+                              <span className="dash-meta-label">Your Stay Plan</span>
+                              <span className="dash-meta-value">
+                                {formatStayWithDays(reg.accommodation_id, reg.accommodation_days)}
+                              </span>
                             </div>
                             <div className="dash-meta-cell">
                               <span className="dash-meta-label">Total Fee</span>
@@ -3167,24 +3464,94 @@ const Dashboard = () => {
                             </div>
                           </div>
 
-                          <div className="dash-meta-grid">
-                            <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Team Leader</span>
-                              <span className="dash-meta-value">{reg.full_name}</span>
-                            </div>
-                            <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Team Slots</span>
-                              <span className="dash-meta-value">{1 + members.length} / {reg.team_size} joined</span>
-                            </div>
-                            <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Campus Stay</span>
-                              <span className="dash-meta-value">{formatStayLabel(reg.accommodation_id)}</span>
-                            </div>
-                            <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Your Join Fee</span>
-                              <span className="dash-meta-value text-purple">₹{joinFee}</span>
-                            </div>
-                          </div>
+                          {(() => {
+                            const memberStayId = reg.member_accommodation_id || 'none';
+                            const memberStayDays = memberStayId === 'none' ? 1 : clampStayDays(reg.member_accommodation_days);
+                            const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
+                            const memberEventFee = Number(
+                              reg.member_event_fee_inr ?? Math.max(0, joinFee - memberStayFee),
+                            );
+                            const canEditMemberStay =
+                              registrationOpen &&
+                              Boolean(reg.member_id) &&
+                              !isJoinedVerified &&
+                              joinPayStatus !== 'PENDING_VERIFICATION';
+                            const isEditingThisStay = editingMemberStayId === reg.member_id;
+
+                            return (
+                              <>
+                                <div className="dash-meta-grid">
+                                  <div className="dash-meta-cell">
+                                    <span className="dash-meta-label">Team Leader</span>
+                                    <span className="dash-meta-value">{reg.full_name}</span>
+                                  </div>
+                                  <div className="dash-meta-cell">
+                                    <span className="dash-meta-label">Team Slots</span>
+                                    <span className="dash-meta-value">{1 + members.length} / {reg.team_size} joined</span>
+                                  </div>
+                                  <div className="dash-meta-cell">
+                                    <span className="dash-meta-label">Your Campus Stay</span>
+                                    <span className="dash-meta-value">
+                                      {formatStayWithDays(memberStayId, memberStayDays, reg.member_accommodation_plan?.name)}
+                                      {memberStayFee > 0 ? ` (₹${memberStayFee})` : ''}
+                                    </span>
+                                  </div>
+                                  <div className="dash-meta-cell">
+                                    <span className="dash-meta-label">Your Total Bill</span>
+                                    <span className="dash-meta-value text-purple">
+                                      ₹{joinFee}
+                                      {memberStayFee > 0 ? ` (Event ₹${memberEventFee} + Stay ₹${memberStayFee})` : ''}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                {isEditingThisStay && canEditMemberStay && (
+                                  <div className="mt-2">
+                                    <StayPlanSelector
+                                      title="Update Your Campus Stay & Duration"
+                                      subtitle="Update your stay plan & days before paying."
+                                      accommodationId={memberStayDraft.accommodation_id}
+                                      accommodationDays={memberStayDraft.accommodation_days}
+                                      accomRates={accomRates}
+                                      eventFeeInr={memberEventFee}
+                                      eventFeeLabel="Event Join Fee"
+                                      totalLabel="Updated Total Bill"
+                                      disabled={savingMemberStay}
+                                      onChange={(nextCfg) => setMemberStayDraft(nextCfg)}
+                                    />
+                                    {memberStayError && (
+                                      <div role="alert" className="text-danger small mt-2">{memberStayError}</div>
+                                    )}
+                                    <div className="d-flex flex-wrap gap-2 mt-2">
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="purple"
+                                        className="rounded-pill px-3"
+                                        disabled={savingMemberStay}
+                                        onClick={() => handleSaveMemberStay(reg)}
+                                      >
+                                        {savingMemberStay ? 'Saving...' : 'Save Stay Plan'}
+                                      </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant="outline-light"
+                                        className="rounded-pill px-3"
+                                        disabled={savingMemberStay}
+                                        onClick={() => {
+                                          setMemberStayError('');
+                                          setEditingMemberStayId('');
+                                        }}
+                                      >
+                                        Cancel
+                                      </Button>
+                                    </div>
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
 
                           {reg.member_utr_number && (
                             <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
@@ -3245,6 +3612,10 @@ const Dashboard = () => {
                                   className="rounded-pill px-3"
                                   disabled={!registrationOpen}
                                   onClick={() => {
+                                    const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
+                                    const memberEventFee = Number(
+                                      reg.member_event_fee_inr ?? Math.max(0, joinFee - memberStayFee),
+                                    );
                                     setUtrError('');
                                     setUtrInput('');
                                     setUtrScreenshot(null);
@@ -3255,7 +3626,10 @@ const Dashboard = () => {
                                       team_name: reg.team_name,
                                       primary_competition: reg.primary_competition,
                                       primary_arena_id: reg.primary_arena_id,
-                                      accommodation_id: reg.accommodation_id,
+                                      accommodation_id: reg.member_accommodation_id || 'none',
+                                      accommodation_days: clampStayDays(reg.member_accommodation_days),
+                                      accommodation_fee_snapshot_inr: memberStayFee,
+                                      event_fee_inr: memberEventFee,
                                       computed_total_inr: joinFee,
                                       is_member_payment: true,
                                     });
@@ -3264,6 +3638,28 @@ const Dashboard = () => {
                                   {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
                                 </Button>
                               )}
+                              {registrationOpen &&
+                                reg.member_id &&
+                                !isJoinedVerified &&
+                                joinPayStatus !== 'PENDING_VERIFICATION' &&
+                                editingMemberStayId !== reg.member_id && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline-light"
+                                    className="rounded-pill px-3"
+                                    onClick={() => {
+                                      setMemberStayError('');
+                                      const stayId = reg.member_accommodation_id || 'none';
+                                      setMemberStayDraft({
+                                        accommodation_id: stayId,
+                                        accommodation_days: stayId === 'none' ? 1 : clampStayDays(reg.member_accommodation_days),
+                                      });
+                                      setEditingMemberStayId(reg.member_id);
+                                    }}
+                                  >
+                                    Update Stay / Days
+                                  </Button>
+                                )}
                               {joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED' && (
                                 <Button
                                   size="sm"
@@ -3356,10 +3752,33 @@ const Dashboard = () => {
               <span className="text-white-75">Pass Code</span>
               <code className="text-purple fw-bold">{activeReg?.pass_code}</code>
             </div>
-            {!activeReg?.is_member_payment && activeReg?.accommodation_id && (
+            {(activeReg?.accommodation_id || activeReg?.is_member_payment) && (
               <div className="summary-row d-flex justify-content-between small py-1">
-                <span className="text-white-75">Stay</span>
-                <span className="text-white">{formatStayLabel(activeReg.accommodation_id)}</span>
+                <span className="text-white-75">Your Stay Plan</span>
+                <span className="text-white">
+                  {formatStayWithDays(activeReg.accommodation_id || 'none', activeReg.accommodation_days || 1)}
+                  {Number(activeReg.accommodation_fee_snapshot_inr ?? 0) > 0
+                    ? ` (₹${activeReg.accommodation_fee_snapshot_inr})`
+                    : ''}
+                </span>
+              </div>
+            )}
+            {activeReg?.is_member_payment ? (
+              <div className="summary-row d-flex justify-content-between small py-1">
+                <span className="text-white-75">Event Join Fee</span>
+                <span className="text-white">
+                  ₹{Number(
+                    activeReg.event_fee_inr ??
+                      Math.max(0, Number(activeReg.computed_total_inr ?? 0) - Number(activeReg.accommodation_fee_snapshot_inr ?? 0)),
+                  )}
+                </span>
+              </div>
+            ) : (activeReg?.primary_fee_snapshot_inr != null || activeReg?.additional_fee_snapshot_inr != null) && (
+              <div className="summary-row d-flex justify-content-between small py-1">
+                <span className="text-white-75">Pass / Entry Fee</span>
+                <span className="text-white">
+                  ₹{Number(activeReg.primary_fee_snapshot_inr ?? 0) + Number(activeReg.additional_fee_snapshot_inr ?? 0)}
+                </span>
               </div>
             )}
 
