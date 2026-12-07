@@ -1,0 +1,243 @@
+import React from 'react';
+import '@testing-library/jest-dom';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import Dashboard from '../screens/Dashboard';
+import Register from '../screens/Register';
+import * as AuthContext from '../context/AuthContext';
+import * as ThemeContext from '../context/ThemeContext';
+import * as supabaseClientModule from '../lib/supabaseClient';
+
+describe('Prevent duplicate team join or re-registration for the same event', () => {
+  const origIO = window.IntersectionObserver;
+  const origRO = window.ResizeObserver;
+  const origGetContext = HTMLCanvasElement.prototype.getContext;
+  const origRegEnv = process.env.REACT_APP_REGISTRATION_OPEN;
+
+  beforeAll(() => {
+    window.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    window.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    };
+    HTMLCanvasElement.prototype.getContext = jest.fn(() => null);
+  });
+
+  afterAll(() => {
+    window.IntersectionObserver = origIO;
+    window.ResizeObserver = origRO;
+    HTMLCanvasElement.prototype.getContext = origGetContext;
+    process.env.REACT_APP_REGISTRATION_OPEN = origRegEnv;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const completeProfile = {
+    id: 'user-dup-1',
+    role: 'participant',
+    email: 'user@bcebhagalpur.ac.in',
+    full_name: 'Aashutosh Kumar',
+    roll_number: '23104012',
+    phone: '9876543210',
+    college: 'Bhagalpur College of Engineering, Bhagalpur',
+    branch: 'CSE',
+    year_of_study: '3rd Year',
+    is_active: true,
+    has_paid_first_pass: false,
+  };
+
+  function mockAuthAndTheme() {
+    jest.spyOn(ThemeContext, 'useTheme').mockReturnValue({
+      isLight: false,
+      toggleTheme: jest.fn(),
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      registrationOpen: true,
+      registrationStatusLoading: false,
+      signupOpen: true,
+      signinOpen: true,
+      session: { access_token: 'jwt-dup', user: { id: completeProfile.id, email: completeProfile.email } },
+      user: { id: completeProfile.id, email: completeProfile.email },
+      profile: completeProfile,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(completeProfile),
+      signOut: jest.fn(),
+    });
+  }
+
+  test('Dashboard blocks joining another team for an event the user already joined and opens payment directly for existing unpaid team', async () => {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    mockAuthAndTheme();
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts = {}) => {
+      if (fn === 'get-my-registrations') {
+        return {
+          profile: completeProfile,
+          registrations: [],
+          joined_registrations: [
+            {
+              id: 'reg-existing-1',
+              pass_code: 'TR27-ALPHA1',
+              team_name: 'Alpha',
+              full_name: 'Leader Alpha',
+              primary_arena_id: 'hackathon',
+              primary_competition: { id: 'hackathon', title: 'The Limited-AI Hackathon' },
+              team_size: 4,
+              accommodation_id: 'none',
+              member_id: 'mem-1',
+              member_fee_inr: 250,
+              member_payment_status: 'PENDING_PAYMENT',
+              members: [],
+            },
+          ],
+          has_paid_first_pass: false,
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
+          payment_details: {
+            configured: true,
+            bank_name: 'State Bank of India',
+            account_number: '112233445566',
+            ifsc_code: 'SBIN0001234',
+          },
+        };
+      }
+      if (fn === 'join-registration' && opts.body?.action === 'preview') {
+        if (opts.body.pass_code === 'TR27-BETA22') {
+          return {
+            matches: [
+              {
+                registration_id: 'reg-other-2',
+                pass_code: 'TR27-BETA22',
+                team_name: 'Beta Squad',
+                leader_name: 'Leader Two',
+                primary_arena_id: 'hackathon',
+                competition_title: 'The Limited-AI Hackathon',
+                team_size: 4,
+                occupied_slots: 1,
+                remaining_slots: 3,
+                your_fee_inr: 250,
+                already_joined: false,
+                already_in_event: true,
+                conflicting_event_title: 'The Limited-AI Hackathon',
+                is_leader: false,
+                can_join: false,
+                additional_arenas: [],
+              },
+            ],
+            payment_details: { configured: true, bank_name: 'State Bank of India', account_number: '112233445566', ifsc_code: 'SBIN0001234' },
+          };
+        }
+        return {
+          matches: [
+            {
+              registration_id: 'reg-existing-1',
+              pass_code: 'TR27-ALPHA1',
+              team_name: 'Alpha',
+              leader_name: 'Leader Alpha',
+              primary_arena_id: 'hackathon',
+              competition_title: 'The Limited-AI Hackathon',
+              team_size: 4,
+              occupied_slots: 2,
+              remaining_slots: 2,
+              your_fee_inr: 250,
+              already_joined: true,
+              already_in_event: false,
+              member_payment_status: 'PENDING_PAYMENT',
+              is_leader: false,
+              can_join: false,
+              additional_arenas: [],
+            },
+          ],
+          payment_details: { configured: true, bank_name: 'State Bank of India', account_number: '112233445566', ifsc_code: 'SBIN0001234' },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const codeInput = await screen.findByLabelText(/Team invite code/i);
+
+    // 1. Typing another team's code for the same event shows "Already in ..." and blocks joining
+    fireEvent.change(codeInput, { target: { value: 'TR27-BETA22' } });
+    expect(await screen.findByText(/Already in The Limited-AI Hackathon/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Join & Pay/i })).not.toBeInTheDocument();
+
+    // Submitting manually with the conflicting code shows explicit error without calling join POST
+    fireEvent.click(screen.getByRole('button', { name: /^Join Team$/i }));
+    expect(await screen.findByText(/cannot join another team for the same event/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', {
+      method: 'POST',
+      body: { pass_code: 'TR27-BETA22' },
+    });
+
+    // 2. Typing existing unpaid team code lets user open payment modal directly without re-calling join POST
+    fireEvent.change(codeInput, { target: { value: 'TR27-ALPHA1' } });
+    const payNowBtn = await screen.findByRole('button', { name: /Pay ₹250 Now/i }, { timeout: 3000 });
+    fireEvent.click(payNowBtn);
+    expect(await screen.findByText(/Submit Payment UTR • TR27-ALPHA1/i, {}, { timeout: 3000 })).toBeInTheDocument();
+    expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', {
+      method: 'POST',
+      body: { pass_code: 'TR27-ALPHA1' },
+    });
+  }, 15000);
+
+  test('Register clears preselected deep-linked event and disables already-joined events in dropdown', async () => {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    mockAuthAndTheme();
+
+    jest.spyOn(supabaseClientModule, 'fetchPublicCompetitionsCatalog').mockResolvedValue({ data: [], error: null });
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn) => {
+      if (fn === 'get-my-registrations') {
+        return {
+          registrations: [],
+          joined_registrations: [
+            {
+              id: 'reg-joined-1',
+              pass_code: 'TR27-ALPHA1',
+              primary_arena_id: 'hackathon',
+              primary_competition: { id: 'hackathon', title: 'The Limited-AI Hackathon' },
+              arenas: [],
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/register?arena=hackathon']}>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    // Advance from Step 1 (Profile) to Step 2 (Competition Selection)
+    const nextBtn = await screen.findByRole('button', { name: /Next/i });
+    await waitFor(() => expect(nextBtn).toBeEnabled());
+    fireEvent.click(nextBtn);
+
+    expect(
+      await screen.findByText(/already registered or part of a team for The Limited-AI Hackathon/i),
+    ).toBeInTheDocument();
+    expect(await screen.findByText(/Events you already registered or joined \(1\) are locked/i)).toBeInTheDocument();
+
+    // Open Primary Competition dropdown and verify Hackathon is disabled with "Already Joined"
+    const primaryCombo = screen.getByRole('combobox', { name: /Primary Competition/i });
+    fireEvent.click(primaryCombo);
+    const hackathonOpt = await screen.findByRole('option', { name: /The Limited-AI Hackathon — Already Joined/i });
+    expect(hackathonOpt).toBeDisabled();
+  }, 15000);
+});

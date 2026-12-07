@@ -95,8 +95,9 @@ const ThemedSelect = ({
     const trimmed = raw.trim().toLowerCase();
     const exact = flatOptions.find(
       (opt) =>
-        String(opt.value).toLowerCase() === trimmed ||
-        String(opt.label).toLowerCase() === trimmed,
+        !opt.disabled &&
+        (String(opt.value).toLowerCase() === trimmed ||
+          String(opt.label).toLowerCase() === trimmed),
     );
     if (exact && !open) {
       handleChoose(exact.value);
@@ -123,8 +124,9 @@ const ThemedSelect = ({
         return;
       }
       const firstGroup = filteredGroups[0];
-      if (firstGroup && firstGroup.options.length > 0) {
-        handleChoose(firstGroup.options[0].value);
+      const firstEnabled = firstGroup?.options?.find((opt) => !opt.disabled);
+      if (firstEnabled) {
+        handleChoose(firstEnabled.value);
       }
     }
   };
@@ -231,14 +233,19 @@ const ThemedSelect = ({
                   )}
                   {group.options.map((opt) => {
                     const selected = String(value) === String(opt.value);
+                    const isOptDisabled = Boolean(opt.disabled);
                     return (
                       <button
                         key={opt.value}
                         type="button"
                         role="option"
                         aria-selected={selected}
-                        className={`college-select-option ${selected ? 'is-selected' : ''}`}
-                        onClick={() => handleChoose(opt.value)}
+                        aria-disabled={isOptDisabled}
+                        disabled={isOptDisabled}
+                        className={`college-select-option ${selected ? 'is-selected' : ''} ${isOptDisabled ? 'is-disabled' : ''}`}
+                        onClick={() => {
+                          if (!isOptDisabled) handleChoose(opt.value);
+                        }}
                       >
                         <span className="college-select-option-text">{opt.label}</span>
                         {selected && <Check size={15} className="flex-shrink-0 text-purple" aria-hidden="true" />}

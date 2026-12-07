@@ -16,7 +16,7 @@ export interface EmailRequest {
 
 export interface EmailOutcome {
   sent: boolean;
-  status: "SENT" | "SKIPPED_UNCONFIGURED" | "FAILED" | "DUPLICATE_SKIPPED";
+  status: "SENT" | "SKIPPED_UNCONFIGURED" | "FAILED" | "DUPLICATE_SKIPPED" | "QUEUED";
 }
 
 // deno-lint-ignore no-explicit-any
@@ -152,6 +152,22 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
     logSecurityEvent("email_transport_failed", { eventType: req.eventType });
     return { sent: false, status: "FAILED" };
   }
+}
+
+// deno-lint-ignore no-explicit-any
+export function sendTransactionalEmailNonBlocking(adminClient: any, req: EmailRequest): Promise<EmailOutcome> {
+  const task = sendTransactionalEmail(adminClient, req).catch(() => ({
+    sent: false as const,
+    status: "FAILED" as const,
+  }));
+  const edgeRuntime = (globalThis as unknown as {
+    EdgeRuntime?: { waitUntil?: (promise: Promise<unknown>) => void };
+  }).EdgeRuntime;
+  if (typeof edgeRuntime?.waitUntil === "function") {
+    edgeRuntime.waitUntil(task);
+    return Promise.resolve({ sent: false, status: "QUEUED" });
+  }
+  return task;
 }
 
 export function escapeHtml(input: string): string {

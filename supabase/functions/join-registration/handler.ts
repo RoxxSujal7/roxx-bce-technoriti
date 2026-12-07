@@ -51,20 +51,21 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
     if (!authResult.ok) return authResult.response;
     const actor = authResult.actor;
 
-    const rateLimited = await enforceRateLimit(
-      deps.rateLimiter,
-      `join_reg:${actor.id}`,
-      40,
-      300,
-      corsHeaders,
-    );
+    const [rateLimited, closedRes] = await Promise.all([
+      enforceRateLimit(
+        deps.rateLimiter,
+        `join_reg:${actor.id}`,
+        40,
+        300,
+        corsHeaders,
+      ),
+      requireDbRegistrationOpen(
+        corsHeaders,
+        deps.checkRegistrationOpen,
+        deps.isRegistrationOpen,
+      ),
+    ]);
     if (rateLimited) return rateLimited;
-
-    const closedRes = await requireDbRegistrationOpen(
-      corsHeaders,
-      deps.checkRegistrationOpen,
-      deps.isRegistrationOpen,
-    );
     if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
@@ -115,17 +116,19 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
     const action = typeof parsed.data.action === "string" ? parsed.data.action.trim() : "";
     if (action === "preview") {
       const rawPreviewCode = cleanText(parsed.data.pass_code, 4, 32);
-      const paymentRow = deps.getPaymentSettings ? await deps.getPaymentSettings().catch(() => null) : null;
-      const paymentDetails = buildPaymentDetails(paymentRow);
-
       if (!rawPreviewCode || !deps.previewByCodeRpc) {
-        return jsonResponse({ matches: [], payment_details: paymentDetails }, 200, corsHeaders);
+        const paymentRow = deps.getPaymentSettings ? await deps.getPaymentSettings().catch(() => null) : null;
+        return jsonResponse({ matches: [], payment_details: buildPaymentDetails(paymentRow) }, 200, corsHeaders);
       }
 
-      const { data: previewData, error: previewErr } = await deps.previewByCodeRpc({
-        p_user_id: actor.id,
-        p_pass_code: rawPreviewCode.toUpperCase(),
-      });
+      const [paymentRow, { data: previewData, error: previewErr }] = await Promise.all([
+        deps.getPaymentSettings ? deps.getPaymentSettings().catch(() => null) : Promise.resolve(null),
+        deps.previewByCodeRpc({
+          p_user_id: actor.id,
+          p_pass_code: rawPreviewCode.toUpperCase(),
+        }),
+      ]);
+      const paymentDetails = buildPaymentDetails(paymentRow);
       if (previewErr) {
         logSecurityEvent("preview_registration_rpc_failed", { userId: actor.id, code: previewErr.code ?? "" });
         return jsonResponse({ matches: [], payment_details: paymentDetails }, 200, corsHeaders);

@@ -1,6 +1,6 @@
 import { createSupabaseAuthLookup } from "../_shared/auth.ts";
 import { fetchDbRegistrationOpen } from "../_shared/edge.ts";
-import { sendTransactionalEmail } from "../_shared/email.ts";
+import { sendTransactionalEmailNonBlocking } from "../_shared/email.ts";
 import { createDbRateLimiter } from "../_shared/rateLimit.ts";
 import { createServiceClient } from "../_shared/supabaseAdmin.ts";
 import { makeSubmitUtrHandler } from "./handler.ts";
@@ -10,7 +10,7 @@ const SCREENSHOT_BUCKET = "payment-screenshots";
 Deno.serve((req) => {
   const admin = createServiceClient();
   const handler = makeSubmitUtrHandler({
-    authLookup: createSupabaseAuthLookup(admin),
+    authLookup: createSupabaseAuthLookup(admin, { includeMfa: false }),
     rateLimiter: createDbRateLimiter(admin),
     checkRegistrationOpen: () => fetchDbRegistrationOpen(admin),
     submitUtrRpc: async (params) => {
@@ -70,7 +70,7 @@ Deno.serve((req) => {
       if (error || !data?.signedUrl) return null;
       return data.signedUrl;
     },
-    sendEmail: (opts) => sendTransactionalEmail(admin, opts),
+    sendEmail: (opts) => sendTransactionalEmailNonBlocking(admin, opts),
   });
   return handler(req);
 });
