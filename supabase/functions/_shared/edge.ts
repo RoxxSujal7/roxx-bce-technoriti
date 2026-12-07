@@ -12,18 +12,18 @@ export function isServerRegistrationOpen(): boolean {
 
 export async function fetchDbRegistrationOpen(
   adminClient: {
-    from: (table: string) => {
-      select: (cols: string) => {
-        eq: (col: string, val: string) => {
-          maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: { message: string } | null }>;
-        };
-      };
-    };
+    from: (table: string) => unknown;
   },
 ): Promise<boolean | null> {
   try {
-    const { data, error } = await adminClient
-      .from("pricing_settings")
+    const table = adminClient.from("pricing_settings") as {
+      select: (cols: string) => {
+        eq: (col: string, val: string) => {
+          maybeSingle: () => PromiseLike<{ data: Record<string, unknown> | null; error: { message: string } | null }>;
+        };
+      };
+    };
+    const { data, error } = await table
       .select("registration_open")
       .eq("id", "default")
       .maybeSingle();
