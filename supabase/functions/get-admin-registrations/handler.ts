@@ -18,6 +18,14 @@ export interface AdminRegsQuery {
   auditAction: string | null;
 }
 
+export interface AdminUsersQuery {
+  page: number;
+  limit: number;
+  offset: number;
+  role: string | null;
+  search: string | null;
+}
+
 export interface GetAdminRegsDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
@@ -31,7 +39,20 @@ export interface GetAdminRegsDeps {
     auditTotal?: number;
     error: string | null;
   }>;
+  queryUsers?(q: AdminUsersQuery): Promise<{
+    users: Record<string, unknown>[];
+    total: number;
+    summary?: Record<string, number>;
+    error: string | null;
+  }>;
 }
+
+const VALID_ROLES = new Set([
+  "participant",
+  "coordinator",
+  "admin",
+  "super_admin",
+]);
 
 const VALID_STATUSES = new Set([
   "PENDING_PAYMENT",
@@ -135,6 +156,50 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
     if (rateLimited) return rateLimited;
 
     const url = new URL(req.url);
+    const viewParam = url.searchParams.get("view")?.trim() || null;
+
+    if (viewParam === "users") {
+      if (!deps.queryUsers) {
+        return errorResponse(501, "NOT_CONFIGURED", "Users directory query is not configured.", corsHeaders);
+      }
+      const userPagination = parsePagination(url, 25, 100);
+      const userPage = Math.min(userPagination.page, 10000);
+      const userLimit = userPagination.limit;
+      const userOffset = (userPage - 1) * userLimit;
+      const roleParam = url.searchParams.get("role")?.trim() || null;
+      const rawUserSearch = url.searchParams.get("q")?.trim() || null;
+
+      if (roleParam && !VALID_ROLES.has(roleParam)) {
+        return errorResponse(400, "VALIDATION_ERROR", "Invalid role filter.", corsHeaders);
+      }
+      const userSearch = rawUserSearch ? rawUserSearch.replace(/[,%()]/g, "").slice(0, 80) : null;
+
+      const usersRes = await deps.queryUsers({
+        page: userPage,
+        limit: userLimit,
+        offset: userOffset,
+        role: roleParam,
+        search: userSearch,
+      });
+      if (usersRes.error) {
+        return errorResponse(500, "QUERY_FAILED", "Failed to load users directory.", corsHeaders);
+      }
+      return jsonResponse(
+        {
+          users: usersRes.users,
+          pagination: {
+            page: userPage,
+            limit: userLimit,
+            total: usersRes.total,
+            total_pages: Math.max(1, Math.ceil(usersRes.total / userLimit)),
+          },
+          summary: usersRes.summary ?? {},
+        },
+        200,
+        corsHeaders,
+      );
+    }
+
     const parsedPagination = parsePagination(url, 20, 50);
     const page = Math.min(parsedPagination.page, 10000);
     const limit = parsedPagination.limit;

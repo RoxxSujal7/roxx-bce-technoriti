@@ -1397,11 +1397,6 @@ const Register = () => {
                                     Venue: {primaryComp.venue}
                                   </span>
                                 )}
-                                <span className="register-meta-pill is-accent">
-                                  {!hasPaidFirstPass
-                                    ? `First pass: ₹${pricingSettings.first_team_fee_inr} (₹${pricingSettings.repeat_team_fee_inr} once 1st payment is verified)`
-                                    : `First pass verified ✓ · Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
-                                </span>
                               </div>
                             ) : (
                               <Form.Text className="text-white-50 small d-block mt-0">
