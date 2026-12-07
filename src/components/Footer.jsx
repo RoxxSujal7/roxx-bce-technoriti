@@ -269,7 +269,7 @@ const Footer = () => {
       {/* Very Bottom: Decorative Interactive Halftone Wordmark */}
       <div className="footer-halftone-bottom-wrap">
         <HalftoneWordmarkFooter
-          wordmark="technoriti 27"
+          wordmark="Technoriti 27"
           label=""
           meta=""
           columns={[]}
