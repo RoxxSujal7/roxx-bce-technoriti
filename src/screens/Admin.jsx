@@ -152,7 +152,7 @@ function SettingToggleRow({
       <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
         <span
           className={`text-xs font-semibold tabular-nums ${
-            checked ? 'text-emerald-500' : 'text-muted-foreground'
+            checked ? 'text-[hsl(var(--status-success-fg))]' : 'text-muted-foreground'
           }`}
         >
           {busy ? 'Saving...' : checked ? onLabel : offLabel}
@@ -165,16 +165,9 @@ function SettingToggleRow({
           aria-label={label}
           disabled={disabled || busy}
           onClick={onToggle}
-          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
-            checked ? 'bg-emerald-600' : 'bg-input'
-          }`}
+          className="admin-switch"
         >
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm ring-0 transition-transform ${
-              checked ? 'translate-x-5' : 'translate-x-0'
-            }`}
-          />
+          <span aria-hidden="true" className="admin-switch-thumb" />
         </button>
       </div>
     </div>
@@ -215,6 +208,8 @@ const Admin = () => {
     mfaFactors = [],
     needsMfaChallenge = false,
     registrationOpen: ctxRegistrationOpen,
+    signupOpen: ctxSignupOpen,
+    signinOpen: ctxSigninOpen,
     refreshRegistrationStatus,
     refreshMfaStatus,
     signOut,
@@ -282,7 +277,13 @@ const Admin = () => {
   const [catalog, setCatalog] = useState({
     competitions: [],
     accommodation_plans: [],
-    pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
+    pricing_settings: {
+      first_team_fee_inr: 250,
+      repeat_team_fee_inr: 100,
+      registration_open: true,
+      signup_open: true,
+      signin_open: true,
+    },
     payment_settings: null,
   });
   const [pricingForm, setPricingForm] = useState({
@@ -486,6 +487,8 @@ const Admin = () => {
         first_team_fee_inr: 250,
         repeat_team_fee_inr: 100,
         registration_open: true,
+        signup_open: true,
+        signin_open: true,
       };
       const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
@@ -782,34 +785,46 @@ const Admin = () => {
       : typeof ctxRegistrationOpen === 'boolean'
         ? ctxRegistrationOpen
         : true;
+  const currentSignupOpen =
+    typeof catalog.pricing_settings?.signup_open === 'boolean'
+      ? catalog.pricing_settings.signup_open
+      : typeof ctxSignupOpen === 'boolean'
+        ? ctxSignupOpen
+        : true;
+  const currentSigninOpen =
+    typeof catalog.pricing_settings?.signin_open === 'boolean'
+      ? catalog.pricing_settings.signin_open
+      : typeof ctxSigninOpen === 'boolean'
+        ? ctxSigninOpen
+        : true;
 
-  const handleToggleRegistrationOpen = async () => {
+  const handleTogglePortalGate = async (gateKey, currentVal, label) => {
     setRegGateError('');
     setRegGateMsg('');
-    const nextOpen = !currentRegistrationOpen;
-    const key = 'toggle_registration_gate';
+    const nextVal = !currentVal;
+    const key = `toggle_gate_${gateKey}`;
     startBusy(key);
     try {
       const res = await callEdgeFunction('manage-competitions', {
         method: 'PATCH',
         body: {
-          target: 'registration_status',
-          registration_open: nextOpen,
+          target: 'portal_gates',
+          [gateKey]: nextVal,
         },
       });
       if (!mountedRef.current) return;
       const updatedPricing = res?.pricing_settings || {
         ...(catalog.pricing_settings || {}),
-        registration_open: nextOpen,
+        [gateKey]: nextVal,
       };
       setCatalog((prev) => ({
         ...prev,
         pricing_settings: updatedPricing,
       }));
       setRegGateMsg(
-        nextOpen
-          ? 'Registrations & new account sign-ups are now OPEN across the website.'
-          : 'Registrations & new account sign-ups are now PAUSED ("Registrations open soon"). Existing accounts & staff can still sign in.',
+        nextVal
+          ? `${label} is now OPEN across the website.`
+          : `${label} is now PAUSED.`,
       );
       await Promise.all([
         loadCatalog(),
@@ -817,7 +832,7 @@ const Admin = () => {
       ]);
     } catch (err) {
       if (mountedRef.current) {
-        setRegGateError(err.message || 'Unable to update public registration gate.');
+        setRegGateError(err.message || `Unable to update ${label}.`);
       }
     } finally {
       if (mountedRef.current) stopBusy(key);
@@ -3119,8 +3134,8 @@ const Admin = () => {
                           Manage every live website switch and toggle organized category-wise — portal registration gates, all 26 competitions, campus accommodation, published notices, and workspace preferences.
                         </CardDescription>
                       </div>
-                      <Badge variant={currentRegistrationOpen ? 'success' : 'warning'} className="self-start sm:self-center">
-                        Portal: {currentRegistrationOpen ? 'OPEN' : 'PAUSED'}
+                      <Badge variant={currentRegistrationOpen && currentSignupOpen && currentSigninOpen ? 'success' : 'warning'} className="self-start sm:self-center">
+                        Events: {currentRegistrationOpen ? 'OPEN' : 'PAUSED'} • Auth: {currentSignupOpen || currentSigninOpen ? 'ACTIVE' : 'PAUSED'}
                       </Badge>
                     </div>
 
@@ -3162,29 +3177,63 @@ const Admin = () => {
                 {(settingsCategory === 'all' || settingsCategory === 'portal') && (
                   <Card className="min-w-0">
                     <CardHeader>
-                      <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <div>
                           <CardTitle className="text-base">01 · Portal Access &amp; Registration Gates</CardTitle>
                           <CardDescription>
-                            Live master switches synced with Supabase for visitor sign-up, team registration, and UTR submission.
+                            Separate live controls for Account Sign-Up, Participant Sign-In, and Event Registration / Participation.
                           </CardDescription>
                         </div>
-                        <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
-                          {currentRegistrationOpen ? 'Registrations Open' : 'Coming Soon Mode'}
-                        </Badge>
+                        <div className="flex flex-wrap gap-1.5">
+                          <Badge variant={currentSignupOpen ? 'success' : 'warning'}>
+                            Sign-Up: {currentSignupOpen ? 'Open' : 'Paused'}
+                          </Badge>
+                          <Badge variant={currentSigninOpen ? 'success' : 'warning'}>
+                            Sign-In: {currentSigninOpen ? 'Open' : 'Paused'}
+                          </Badge>
+                          <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
+                            Events: {currentRegistrationOpen ? 'Open' : 'Paused'}
+                          </Badge>
+                        </div>
                       </div>
                     </CardHeader>
                     <CardContent className="space-y-3">
                       <SettingToggleRow
-                        id="setting-registration-open"
-                        label="Public Registration & Account Sign-Up"
-                        description="When ON, visitors can create new accounts (/signup), register teams (/register), join teams via pass code, and submit payment UTRs. When OFF, the site shows 'Registrations open soon' while existing staff and users can still Sign In."
-                        checked={currentRegistrationOpen}
-                        busy={isBusy('toggle_registration_gate')}
-                        onToggle={handleToggleRegistrationOpen}
+                        id="setting-signup-open"
+                        label="Account Sign-Up (/signup)"
+                        description="Allow new visitors to create an account using email or Google OAuth on /signup. Turn OFF to pause new user sign-ups independently of event registration."
+                        checked={currentSignupOpen}
+                        busy={isBusy('toggle_gate_signup_open')}
+                        onToggle={() => handleTogglePortalGate('signup_open', currentSignupOpen, 'Account Sign-Up')}
                         onLabel="OPEN"
                         offLabel="PAUSED"
-                        badgeText={currentRegistrationOpen ? 'Live for Public' : 'Paused'}
+                        badgeText={currentSignupOpen ? 'Live' : 'Paused'}
+                        badgeVariant={currentSignupOpen ? 'success' : 'warning'}
+                      />
+                      <SettingToggleRow
+                        id="setting-signin-open"
+                        label="Participant Sign-In (/signin)"
+                        description="Allow existing participants to sign in on /signin. Staff & Admins can always log in via /admin-login even when participant sign-in is paused."
+                        checked={currentSigninOpen}
+                        busy={isBusy('toggle_gate_signin_open')}
+                        onToggle={() => handleTogglePortalGate('signin_open', currentSigninOpen, 'Participant Sign-In')}
+                        onLabel="OPEN"
+                        offLabel="PAUSED"
+                        badgeText={currentSigninOpen ? 'Live' : 'Paused'}
+                        badgeVariant={currentSigninOpen ? 'success' : 'warning'}
+                      />
+                      <SettingToggleRow
+                        id="setting-registration-open"
+                        label="Event Registration & Participation (/register & Teams)"
+                        description="Allow signed-in participants to register for competitions (/register), edit team details, join teams with a pass code, and submit UTR / payment proof."
+                        checked={currentRegistrationOpen}
+                        busy={isBusy('toggle_gate_registration_open')}
+                        onToggle={() =>
+                          handleTogglePortalGate('registration_open', currentRegistrationOpen, 'Event Registration & Participation')
+                        }
+                        onLabel="OPEN"
+                        offLabel="PAUSED"
+                        badgeText={currentRegistrationOpen ? 'Live for Events' : 'Coming Soon'}
                         badgeVariant={currentRegistrationOpen ? 'success' : 'warning'}
                       />
                     </CardContent>

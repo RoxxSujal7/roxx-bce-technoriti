@@ -1,0 +1,363 @@
+import React, { useEffect, useState } from 'react';
+import { Button, Modal } from 'react-bootstrap';
+import QRCode from 'qrcode';
+import { CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
+import bceLogo from '../assets/bce-logo.webp';
+import { formatDateTime } from './RegistrationDetailsPanel';
+import './EntryPassPrintModal.scss';
+
+/**
+ * Official printable Entry Pass preview modal and print sheet for VERIFIED
+ * registrations (both owned/leader passes and verified joined-member passes).
+ */
+const EntryPassPrintModal = ({ passData, onClose }) => {
+  const [qrDataUrl, setQrDataUrl] = useState('');
+
+  useEffect(() => {
+    if (!passData) {
+      document.body.classList.remove('printing-entry-pass');
+      setQrDataUrl('');
+      return undefined;
+    }
+
+    document.body.classList.add('printing-entry-pass');
+    let active = true;
+
+    const primaryTitle = passData.arenas?.[0]?.title || 'TECHNORITI Arena';
+    const qrPayload = [
+      "TECHNORITI '27 | BCE BHAGALPUR",
+      `PASS: ${passData.passCode}`,
+      `HOLDER: ${passData.delegate?.fullName || 'Delegate'}`,
+      `ROLL: ${passData.delegate?.rollNumber || 'N/A'}`,
+      `ROLE: ${passData.roleLabel}`,
+      `TEAM: ${passData.teamName || 'Solo'}`,
+      `ARENA: ${primaryTitle}`,
+      `UTR: ${passData.utrNumber || 'VERIFIED'}`,
+      'STATUS: VERIFIED',
+    ].join('\n');
+
+    QRCode.toDataURL(qrPayload, {
+      width: 220,
+      margin: 1,
+      color: { dark: '#0f172a', light: '#ffffff' },
+    })
+      .then((url) => {
+        if (active) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setQrDataUrl('');
+      });
+
+    return () => {
+      active = false;
+      document.body.classList.remove('printing-entry-pass');
+    };
+  }, [passData]);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  if (!passData) return null;
+
+  const {
+    passCode,
+    roleLabel,
+    isJoined,
+    teamName,
+    teamLeaderName,
+    teamSize,
+    stayLabel,
+    delegate,
+    arenas,
+    members,
+    utrNumber,
+    verifiedAt,
+    createdAt,
+    joinedAt,
+    totalFeeInr,
+    primaryFeeInr,
+    additionalFeeInr,
+    stayFeeInr,
+  } = passData;
+
+  const verifiedStr = formatDateTime(verifiedAt);
+  const registeredStr = formatDateTime(isJoined ? joinedAt || createdAt : createdAt);
+  const generatedStr = formatDateTime(new Date().toISOString());
+
+  return (
+    <Modal
+      show={Boolean(passData)}
+      onHide={onClose}
+      size="lg"
+      centered
+      scrollable
+      className="entry-pass-print-modal"
+      backdropClassName="entry-pass-print-backdrop no-print"
+    >
+      <div className="entry-pass-modal-toolbar no-print">
+        <div className="d-flex align-items-center gap-2 min-w-0">
+          <ShieldCheck size={18} className="text-success flex-shrink-0" aria-hidden="true" />
+          <div className="min-w-0">
+            <div className="fw-bold text-white small text-truncate">
+              Official Entry Pass Preview • {passCode}
+            </div>
+            <div className="text-white-50" style={{ fontSize: '0.74rem' }}>
+              Ready for A4 printing or &ldquo;Save as PDF&rdquo;
+            </div>
+          </div>
+        </div>
+        <div className="d-flex align-items-center gap-2 flex-shrink-0">
+          <Button
+            type="button"
+            size="sm"
+            variant="success"
+            className="rounded-pill px-3 d-inline-flex align-items-center gap-1 fw-semibold"
+            onClick={handlePrint}
+          >
+            <Printer size={14} aria-hidden="true" />
+            <span>Print / Save PDF</span>
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline-light"
+            className="rounded-pill px-2 d-inline-flex align-items-center justify-content-center"
+            onClick={onClose}
+            aria-label="Close Pass Preview"
+          >
+            <X size={16} aria-hidden="true" />
+          </Button>
+        </div>
+      </div>
+
+      <Modal.Body className="entry-pass-modal-body">
+        <article className="entry-pass-sheet" aria-label="Official TECHNORITI '27 Entry Pass">
+          {/* Top Accent Strip */}
+          <div className="pass-accent-bar" />
+
+          {/* Institutional Header */}
+          <header className="pass-header">
+            <div className="pass-brand">
+              <img
+                src={bceLogo}
+                alt="Bhagalpur College of Engineering Seal"
+                className="pass-bce-seal"
+              />
+              <div>
+                <div className="pass-festival-eyebrow">BHAGALPUR COLLEGE OF ENGINEERING • ESTD. 1960</div>
+                <h2 className="pass-festival-title">
+                  TECHNORITI &apos;27 <span>OFFICIAL ENTRY PASS</span>
+                </h2>
+                <div className="pass-festival-sub">
+                  Sabour, Bhagalpur, Bihar – 813210 • East India&apos;s Premier Technical Festival
+                </div>
+              </div>
+            </div>
+
+            <div className="pass-code-box">
+              <div className="pass-verified-pill">
+                <CheckCircle2 size={13} aria-hidden="true" />
+                <span>VERIFIED PASS</span>
+              </div>
+              <div className="pass-code-value">{passCode}</div>
+              <div className="pass-role-tag">{roleLabel}</div>
+            </div>
+          </header>
+
+          {/* Hero Identity + QR Code Band */}
+          <section className="pass-hero-band">
+            <div className="pass-hero-info">
+              <div className="pass-hero-label">PASS HOLDER</div>
+              <div className="pass-holder-name">{delegate.fullName || 'Registered Delegate'}</div>
+              <div className="pass-holder-sub">
+                {[delegate.college, delegate.branch, delegate.yearOfStudy].filter(Boolean).join(' • ') ||
+                  'Verified Festival Participant'}
+              </div>
+              <div className="pass-hero-chips">
+                {teamName && (
+                  <span className="pass-chip">
+                    <strong>Team:</strong> {teamName}
+                  </span>
+                )}
+                <span className="pass-chip">
+                  <strong>Primary Arena:</strong> {arenas?.[0]?.title || '—'}
+                </span>
+                <span className="pass-chip">
+                  <strong>Stay:</strong> {stayLabel}
+                </span>
+              </div>
+            </div>
+
+            <div className="pass-qr-wrap">
+              {qrDataUrl ? (
+                <img src={qrDataUrl} alt={`QR code for ${passCode}`} className="pass-qr-img" />
+              ) : (
+                <div className="pass-qr-fallback">{passCode}</div>
+              )}
+              <span className="pass-qr-caption">GATE VERIFICATION QR</span>
+            </div>
+          </section>
+
+          {/* Two-Column Filled Details */}
+          <section className="pass-columns">
+            <div className="pass-panel">
+              <h3 className="pass-panel-title">Delegate &amp; Academic Details</h3>
+              <dl className="pass-dl">
+                <div>
+                  <dt>Full Name</dt>
+                  <dd>{delegate.fullName || '—'}</dd>
+                </div>
+                <div>
+                  <dt>Roll No. / ID</dt>
+                  <dd className="font-monospace">{delegate.rollNumber || '—'}</dd>
+                </div>
+                <div>
+                  <dt>College / Institute</dt>
+                  <dd>{delegate.college || '—'}</dd>
+                </div>
+                <div>
+                  <dt>Branch &amp; Year</dt>
+                  <dd>
+                    {[delegate.branch, delegate.yearOfStudy].filter(Boolean).join(' · ') || '—'}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Phone</dt>
+                  <dd className="font-monospace">{delegate.phone || '—'}</dd>
+                </div>
+                <div>
+                  <dt>Email</dt>
+                  <dd className="pass-dd-break">{delegate.email || '—'}</dd>
+                </div>
+              </dl>
+            </div>
+
+            <div className="pass-panel">
+              <h3 className="pass-panel-title">Payment &amp; Verification Receipt</h3>
+              <dl className="pass-dl">
+                <div>
+                  <dt>Verification Status</dt>
+                  <dd className="pass-status-ok">CONFIRMED &amp; VERIFIED</dd>
+                </div>
+                <div>
+                  <dt>Verified UTR</dt>
+                  <dd className="font-monospace">{utrNumber || 'Fee Waived / Confirmed'}</dd>
+                </div>
+                <div>
+                  <dt>{isJoined ? 'Join Pass Fee' : 'Total Fee Paid'}</dt>
+                  <dd className="pass-fee-strong">₹{totalFeeInr}</dd>
+                </div>
+                {!isJoined && (primaryFeeInr !== null || additionalFeeInr !== null || stayFeeInr !== null) && (
+                  <div>
+                    <dt>Fee Breakdown</dt>
+                    <dd>
+                      Arena ₹{(primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)}
+                      {stayFeeInr ? ` + Stay ₹${stayFeeInr}` : ''}
+                    </dd>
+                  </div>
+                )}
+                <div>
+                  <dt>Campus Stay</dt>
+                  <dd>{stayLabel}</dd>
+                </div>
+                <div>
+                  <dt>Verified On</dt>
+                  <dd>{verifiedStr || registeredStr || '—'}</dd>
+                </div>
+              </dl>
+            </div>
+          </section>
+
+          {/* Registered Competitions Table */}
+          <section className="pass-panel pass-panel-full">
+            <h3 className="pass-panel-title">Registered Competitions &amp; Schedule ({arenas.length})</h3>
+            <table className="pass-table">
+              <thead>
+                <tr>
+                  <th>Competition Arena</th>
+                  <th>Type</th>
+                  <th>Team Name</th>
+                  <th>Mode</th>
+                  <th>Venue &amp; Schedule</th>
+                  <th className="text-end">Fee</th>
+                </tr>
+              </thead>
+              <tbody>
+                {arenas.map((arena) => {
+                  const schedule = [arena.venue, arena.eventDate, arena.eventTime].filter(Boolean).join(' • ');
+                  return (
+                    <tr key={arena.id}>
+                      <td className="fw-semibold">{arena.title}</td>
+                      <td>{arena.isPrimary ? 'Primary' : 'Additional'}</td>
+                      <td className="font-monospace">{arena.teamName || '—'}</td>
+                      <td>{arena.teamSize > 1 ? `Team (${arena.teamSize})` : 'Solo'}</td>
+                      <td>{schedule || 'As per festival schedule'}</td>
+                      <td className="text-end fw-semibold">
+                        {arena.feeInr != null ? `₹${arena.feeInr}` : '—'}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </section>
+
+          {/* Team Roster Table */}
+          {(teamSize > 1 || members.length > 0) && (
+            <section className="pass-panel pass-panel-full">
+              <h3 className="pass-panel-title">
+                Team Roster ({1 + members.length} / {teamSize} Members)
+              </h3>
+              <table className="pass-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Member Name</th>
+                    <th>Roll No. / ID</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr>
+                    <td>1</td>
+                    <td className="fw-semibold">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
+                    <td className="font-monospace">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
+                    <td>Team Leader</td>
+                    <td className="pass-status-ok">VERIFIED</td>
+                  </tr>
+                  {members.map((m, idx) => (
+                    <tr key={m.id || idx}>
+                      <td>{idx + 2}</td>
+                      <td className="fw-semibold">{m.full_name || 'Member'}</td>
+                      <td className="font-monospace">{m.roll_number || '—'}</td>
+                      <td>Team Member</td>
+                      <td>{(m.payment_status || 'JOINED').replace(/_/g, ' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+          )}
+
+          {/* Perforation & Gate Instructions Footer */}
+          <footer className="pass-footer">
+            <div className="pass-instructions">
+              <strong>Gate Entry Instructions:</strong> Carry a printed or PDF copy of this pass along with your
+              original College Photo ID card to the BCE Bhagalpur Main Gate &amp; Registration Desk. Pass is strictly
+              non-transferable.
+            </div>
+            <div className="pass-footer-meta">
+              <span>Pass ID: {passCode}</span>
+              <span>Issued: {registeredStr || 'Confirmed'}</span>
+              <span>Printed: {generatedStr}</span>
+            </div>
+          </footer>
+        </article>
+      </Modal.Body>
+    </Modal>
+  );
+};
+
+export default EntryPassPrintModal;

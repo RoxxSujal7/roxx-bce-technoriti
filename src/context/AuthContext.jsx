@@ -41,6 +41,8 @@ const AuthContext = createContext({
   mfaFactors: [],
   needsMfaChallenge: false,
   registrationOpen: undefined,
+  signupOpen: undefined,
+  signinOpen: undefined,
   registrationStatusLoading: false,
   clearAuthError: () => {},
   clearPasswordRecovery: () => {},
@@ -87,6 +89,8 @@ export function AuthProvider({ children }) {
   const [aal, setAal] = useState({ currentLevel: null, nextLevel: null });
   const [mfaFactors, setMfaFactors] = useState([]);
   const [registrationOpen, setRegistrationOpen] = useState(() => isRegistrationOpen());
+  const [signupOpen, setSignupOpen] = useState(() => isRegistrationOpen());
+  const [signinOpen, setSigninOpen] = useState(true);
   const [registrationStatusLoading, setRegistrationStatusLoading] = useState(isSupabaseConfigured);
 
   const profileReqRef = useRef(0);
@@ -189,9 +193,14 @@ export function AuthProvider({ children }) {
       }
       if (typeof res?.registrationOpen === 'boolean') {
         setRegistrationOpen(res.registrationOpen);
-        return res.registrationOpen;
       }
-      return null;
+      if (typeof res?.signupOpen === 'boolean') {
+        setSignupOpen(res.signupOpen);
+      }
+      if (typeof res?.signinOpen === 'boolean') {
+        setSigninOpen(res.signinOpen);
+      }
+      return res;
     } catch {
       return null;
     } finally {
@@ -206,7 +215,10 @@ export function AuthProvider({ children }) {
     let active = true;
 
     if (!isSupabaseConfigured || !supabase) {
-      setRegistrationOpen(isRegistrationOpen());
+      const envOpen = isRegistrationOpen();
+      setRegistrationOpen(envOpen);
+      setSignupOpen(envOpen);
+      setSigninOpen(true);
       setRegistrationStatusLoading(false);
       setLoading(false);
       return () => {
@@ -546,6 +558,8 @@ export function AuthProvider({ children }) {
       mfaFactors,
       needsMfaChallenge,
       registrationOpen,
+      signupOpen,
+      signinOpen,
       registrationStatusLoading,
       clearAuthError,
       clearPasswordRecovery,
@@ -554,7 +568,7 @@ export function AuthProvider({ children }) {
       refreshMfaStatus: loadMfaStatus,
       signOut,
     }),
-    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, registrationOpen, registrationStatusLoading, clearAuthError, clearPasswordRecovery, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
+    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, registrationStatusLoading, clearAuthError, clearPasswordRecovery, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
   );
 
   return (

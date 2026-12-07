@@ -1803,4 +1803,42 @@ Deno.test("manage-competitions lets admin/super_admin toggle registration_status
 
   const openRes = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
   assertEquals(openRes.status, 400);
+
+  // portal_gates supports independent signup_open / signin_open updates
+  let signupOpenState = true;
+  let signinOpenState = true;
+  const portalGatesHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return { competitions: [], accommodationPlans: [], error: null };
+      },
+      async updateCompetition(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updateAccommodationPlan(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updatePortalGates(gates) {
+        if (typeof gates.signup_open === "boolean") signupOpenState = gates.signup_open;
+        if (typeof gates.signin_open === "boolean") signinOpenState = gates.signin_open;
+        return {
+          data: { id: "default", registration_open: dbRegOpen, signup_open: signupOpenState, signin_open: signinOpenState },
+          error: null,
+          audited: false,
+        };
+      },
+      async writeAuditLog() {},
+    },
+    ["http://localhost:3000"],
+  );
+
+  const authToggleRes = await portalGatesHandler(
+    makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "portal_gates", signup_open: false, signin_open: false }),
+  );
+  assertEquals(authToggleRes.status, 200);
+  const authToggleJson = await authToggleRes.json();
+  assertEquals(authToggleJson.pricing_settings.signup_open, false);
+  assertEquals(authToggleJson.pricing_settings.signin_open, false);
 });

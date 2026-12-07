@@ -4236,6 +4236,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       mfaFactors: [{ id: 'f1', status: 'verified', factor_type: 'totp' }],
       needsMfaChallenge: false,
       registrationOpen: true,
+      signupOpen: true,
+      signinOpen: true,
       registrationStatusLoading: false,
       refreshRegistrationStatus,
       refreshMfaStatus: jest.fn(),
@@ -4244,6 +4246,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
 
     let gateOpen = true;
+    let signupOpen = true;
+    let signinOpen = true;
     let hackathonActive = true;
     const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts = {}) => {
       if (fn === 'get-admin-registrations') {
@@ -4270,14 +4274,32 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           accommodation_plans: [
             { id: 'lodging', name: 'Campus Lodging Only', price_per_person_inr: 50, is_active: true },
           ],
-          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: gateOpen },
+          pricing_settings: {
+            first_team_fee_inr: 250,
+            repeat_team_fee_inr: 100,
+            registration_open: gateOpen,
+            signup_open: signupOpen,
+            signin_open: signinOpen,
+          },
           payment_settings: { id: 'default', bank_name: 'SBI', account_number: '111122223333', ifsc_code: 'SBIN0000037' },
         };
       }
-      if (fn === 'manage-competitions' && opts.method === 'PATCH' && opts.body?.target === 'registration_status') {
-        gateOpen = opts.body.registration_open;
+      if (
+        fn === 'manage-competitions' &&
+        opts.method === 'PATCH' &&
+        (opts.body?.target === 'portal_gates' || opts.body?.target === 'registration_status')
+      ) {
+        if (typeof opts.body.registration_open === 'boolean') gateOpen = opts.body.registration_open;
+        if (typeof opts.body.signup_open === 'boolean') signupOpen = opts.body.signup_open;
+        if (typeof opts.body.signin_open === 'boolean') signinOpen = opts.body.signin_open;
         return {
-          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: gateOpen },
+          pricing_settings: {
+            first_team_fee_inr: 250,
+            repeat_team_fee_inr: 100,
+            registration_open: gateOpen,
+            signup_open: signupOpen,
+            signin_open: signinOpen,
+          },
         };
       }
       if (fn === 'manage-competitions' && opts.method === 'PATCH' && opts.body?.id === 'hackathon') {
@@ -4303,14 +4325,34 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/04 · Notices & Official Downloads Visibility/i)).toBeInTheDocument();
     expect(screen.getByText(/05 · Finance, Security & Workspace Preferences/i)).toBeInTheDocument();
 
-    const gateSwitch = screen.getByRole('switch', { name: /Public Registration & Account Sign-Up/i });
+    const signupSwitch = screen.getByRole('switch', { name: /Account Sign-Up/i });
+    const signinSwitch = screen.getByRole('switch', { name: /Participant Sign-In/i });
+    const gateSwitch = screen.getByRole('switch', { name: /Event Registration & Participation/i });
+    expect(signupSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(signinSwitch).toHaveAttribute('aria-checked', 'true');
     expect(gateSwitch).toHaveAttribute('aria-checked', 'true');
-    fireEvent.click(gateSwitch);
 
+    fireEvent.click(signupSwitch);
     await waitFor(() => {
       expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
         method: 'PATCH',
-        body: { target: 'registration_status', registration_open: false },
+        body: { target: 'portal_gates', signup_open: false },
+      });
+    });
+
+    fireEvent.click(signinSwitch);
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
+        method: 'PATCH',
+        body: { target: 'portal_gates', signin_open: false },
+      });
+    });
+
+    fireEvent.click(gateSwitch);
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
+        method: 'PATCH',
+        body: { target: 'portal_gates', registration_open: false },
       });
     });
     await waitFor(() => {
@@ -4332,29 +4374,10 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
   });
 
-  test('AuthUI honors AuthContext live registrationOpen over env var fallback', () => {
+  test('AuthUI honors separate AuthContext signupOpen, signinOpen, and registrationOpen flags', () => {
     delete process.env.REACT_APP_REGISTRATION_OPEN;
 
-    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
-      configured: true,
-      loading: false,
-      session: null,
-      user: null,
-      profile: null,
-      registrationOpen: true,
-      registrationStatusLoading: false,
-      clearAuthError: jest.fn(),
-    });
-
-    const { unmount } = render(
-      <MemoryRouter>
-        <AuthUI initialIsSignIn={false} />
-      </MemoryRouter>,
-    );
-    expect(screen.queryByText(/Registrations open soon/i)).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/^Email$/i)).toBeEnabled();
-    unmount();
-
+    // 1. Account Sign-Up open even when Event Registration is paused
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       loading: false,
@@ -4362,16 +4385,64 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       user: null,
       profile: null,
       registrationOpen: false,
+      signupOpen: true,
+      signinOpen: true,
+      registrationStatusLoading: false,
+      clearAuthError: jest.fn(),
+    });
+
+    const { unmount: unmountSignupOpen } = render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/Registrations open soon/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Email$/i)).toBeEnabled();
+    unmountSignupOpen();
+
+    // 2. Account Sign-Up paused when signupOpen is false
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      registrationOpen: true,
+      signupOpen: false,
+      signinOpen: true,
+      registrationStatusLoading: false,
+      clearAuthError: jest.fn(),
+    });
+
+    const { unmount: unmountSignupPaused } = render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/New account sign-ups are currently paused/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Email$/i)).toBeDisabled();
+    unmountSignupPaused();
+
+    // 3. Participant Sign-In paused when signinOpen is false
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      registrationOpen: true,
+      signupOpen: true,
+      signinOpen: false,
       registrationStatusLoading: false,
       clearAuthError: jest.fn(),
     });
 
     render(
       <MemoryRouter>
-        <AuthUI initialIsSignIn={false} />
+        <AuthUI initialIsSignIn />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Registrations open soon/i)).toBeInTheDocument();
+    expect(screen.getByText(/Participant sign-in is currently paused/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Email$/i)).toBeDisabled();
   });
 });

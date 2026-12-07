@@ -68,9 +68,13 @@ const Register = () => {
     profile,
     refreshProfile,
     registrationOpen: ctxRegOpen,
+    signupOpen: ctxSignupOpen,
+    signinOpen: ctxSigninOpen,
     registrationStatusLoading: ctxRegLoading,
   } = useAuth();
   const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
+  const signupOpen = typeof ctxSignupOpen === 'boolean' ? ctxSignupOpen : isRegistrationOpen();
+  const signinOpen = typeof ctxSigninOpen === 'boolean' ? ctxSigninOpen : true;
   const showClosedNotice = !ctxRegLoading && !registrationOpen;
   const registrationLocked = Boolean(ctxRegLoading) || !registrationOpen;
 
@@ -876,14 +880,16 @@ const Register = () => {
                     </span>
                   </div>
                   <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                    {registrationOpen && (
+                    {signupOpen && (
                       <Link to="/signup?redirect=/register" className="btn btn-outline-light btn-sm rounded-pill px-3 py-2 flex-shrink-0">
                         Create Account
                       </Link>
                     )}
-                    <Link to="/signin?redirect=/register" className="btn btn-purple btn-sm rounded-pill px-3 py-2 flex-shrink-0">
-                      Sign In
-                    </Link>
+                    {signinOpen && (
+                      <Link to="/signin?redirect=/register" className="btn btn-purple btn-sm rounded-pill px-3 py-2 flex-shrink-0">
+                        Sign In
+                      </Link>
+                    )}
                   </div>
                 </div>
               )}

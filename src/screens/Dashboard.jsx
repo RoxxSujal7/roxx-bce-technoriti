@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Pencil, Plus, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Pencil, Plus, Printer, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import RegistrationDetailsPanel, { buildPassDisplayData, formatStayLabel } from '../components/RegistrationDetailsPanel';
+import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -56,18 +58,6 @@ const STATUS_BADGE = {
   VERIFIED: 'success',
   REJECTED: 'danger',
 };
-
-const STAY_LABELS = {
-  none: 'No Stay',
-  lodging: 'Lodging Only',
-  mess: 'Mess Only',
-  both: 'Stay + Mess',
-};
-
-function formatStayLabel(accommodationId) {
-  if (!accommodationId) return 'No Stay';
-  return STAY_LABELS[String(accommodationId).toLowerCase()] || String(accommodationId);
-}
 
 function sortPaymentsNewestFirst(payments) {
   if (!Array.isArray(payments)) return [];
@@ -181,6 +171,12 @@ const Dashboard = () => {
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
   const [copiedTarget, setCopiedTarget] = useState('');
+  const [printingPassData, setPrintingPassData] = useState(null);
+  const [expandedDetailsIds, setExpandedDetailsIds] = useState({});
+
+  const toggleDetailsFor = (key) => {
+    setExpandedDetailsIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   const mountedRef = useRef(true);
   const loadSeqRef = useRef(0);
@@ -2422,6 +2418,16 @@ const Dashboard = () => {
                       const extraArenas = Array.isArray(reg.arenas)
                         ? reg.arenas.filter((a) => !a.is_primary)
                         : [];
+                      const isVerified = reg.status === 'VERIFIED';
+                      const ownDetailsKey = `own:${reg.id}`;
+                      const showFilledDetails = isVerified || Boolean(expandedDetailsIds[ownDetailsKey]);
+                      const passDetails = buildPassDisplayData({
+                        reg,
+                        isJoined: false,
+                        currentProfile: serverProfile || profile,
+                        userEmail: session?.user?.email || '',
+                        latestPay,
+                      });
 
                       return (
                         <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
@@ -2541,16 +2547,34 @@ const Dashboard = () => {
                             </div>
                           )}
 
+                          {showFilledDetails && <RegistrationDetailsPanel details={passDetails} />}
+
                           {reg.status === 'VERIFIED' && (
                             <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
                               <span>Official Entry Pass Confirmed — Present Pass Code <strong>{reg.pass_code}</strong> &amp; College ID at Main Gate.</span>
-                              <Button size="sm" variant="outline-success" onClick={() => window.print()}>
-                                Print Pass
+                              <Button
+                                size="sm"
+                                variant="outline-success"
+                                className="d-inline-flex align-items-center gap-1 fw-semibold"
+                                onClick={() => setPrintingPassData(passDetails)}
+                              >
+                                <Printer size={14} aria-hidden="true" />
+                                <span>Print Pass</span>
                               </Button>
                             </div>
                           )}
 
                           <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                            {!isVerified && (
+                              <Button
+                                size="sm"
+                                variant="outline-light"
+                                className="rounded-pill px-3"
+                                onClick={() => toggleDetailsFor(ownDetailsKey)}
+                              >
+                                {showFilledDetails ? 'Hide Details' : 'View Filled Details'}
+                              </Button>
+                            )}
                             {canSubmitUtr && (
                               <Button
                                 size="sm"
@@ -2645,6 +2669,15 @@ const Dashboard = () => {
                       const extraArenas = Array.isArray(reg.arenas)
                         ? reg.arenas.filter((a) => !a.is_primary)
                         : [];
+                      const isJoinedVerified = joinPayStatus === 'VERIFIED';
+                      const joinedDetailsKey = `joined:${reg.id}`;
+                      const showJoinedDetails = isJoinedVerified || Boolean(expandedDetailsIds[joinedDetailsKey]);
+                      const joinedPassDetails = buildPassDisplayData({
+                        reg,
+                        isJoined: true,
+                        currentProfile: serverProfile || profile,
+                        userEmail: session?.user?.email || '',
+                      });
 
                       return (
                         <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
@@ -2726,8 +2759,35 @@ const Dashboard = () => {
                               )}
                             </div>
                           )}
-                          {(canPayJoinFee || (joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED')) && (
+                          {showJoinedDetails && <RegistrationDetailsPanel details={joinedPassDetails} />}
+
+                          {isJoinedVerified && (
+                            <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                              <span>{`Official Entry Pass Confirmed — Present Pass Code ${reg.pass_code} & College ID at Main Gate.`}</span>
+                              <Button
+                                size="sm"
+                                variant="outline-success"
+                                className="d-inline-flex align-items-center gap-1 fw-semibold"
+                                onClick={() => setPrintingPassData(joinedPassDetails)}
+                              >
+                                <Printer size={14} aria-hidden="true" />
+                                <span>Print Pass</span>
+                              </Button>
+                            </div>
+                          )}
+
+                          {(canPayJoinFee || !isJoinedVerified) && (
                             <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                              {!isJoinedVerified && (
+                                <Button
+                                  size="sm"
+                                  variant="outline-light"
+                                  className="rounded-pill px-3"
+                                  onClick={() => toggleDetailsFor(joinedDetailsKey)}
+                                >
+                                  {showJoinedDetails ? 'Hide Details' : 'View Filled Details'}
+                                </Button>
+                              )}
                               {canPayJoinFee && (
                                 <Button
                                   size="sm"
@@ -3013,6 +3073,11 @@ const Dashboard = () => {
           />
         </Modal.Body>
       </Modal>
+
+      <EntryPassPrintModal
+        passData={printingPassData}
+        onClose={() => setPrintingPassData(null)}
+      />
     </div>
   );
 };

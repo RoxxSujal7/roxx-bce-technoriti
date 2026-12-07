@@ -271,24 +271,40 @@ export async function fetchPublicCompetitionsCatalog() {
 }
 
 /**
- * Fetches whether registration & sign-up are publicly open from pricing_settings.
+ * Fetches whether event registration, account sign-up, and participant sign-in
+ * are publicly open from pricing_settings.
  * Falls back to isRegistrationOpen() env default when unconfigured or offline.
  */
 export async function fetchPublicRegistrationStatus() {
   const envFallback = isRegistrationOpen();
+  const fallbackPayload = {
+    registrationOpen: envFallback,
+    signupOpen: envFallback,
+    signinOpen: true,
+    fromServer: false,
+    error: null,
+  };
   if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
-    return { registrationOpen: envFallback, fromServer: false, error: null };
+    return fallbackPayload;
   }
+
+  const normalizeRow = (row) => ({
+    registrationOpen: typeof row.registration_open === 'boolean' ? row.registration_open : envFallback,
+    signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
+    signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
+    fromServer: true,
+    error: null,
+  });
 
   try {
     const { data, error } = await supabase
       .from('pricing_settings')
-      .select('registration_open')
+      .select('registration_open, signup_open, signin_open')
       .eq('id', 'default')
       .maybeSingle();
 
     if (!error && data && typeof data.registration_open === 'boolean') {
-      return { registrationOpen: data.registration_open, fromServer: true, error: null };
+      return normalizeRow(data);
     }
   } catch {
     // Fall through to anonymous REST fallback below
@@ -297,7 +313,7 @@ export async function fetchPublicRegistrationStatus() {
   try {
     const restUrl =
       `${supabaseUrl}/rest/v1/pricing_settings` +
-      `?select=registration_open&id=eq.default`;
+      `?select=registration_open,signup_open,signin_open&id=eq.default`;
 
     const response = await fetch(restUrl, {
       method: 'GET',
@@ -309,8 +325,7 @@ export async function fetchPublicRegistrationStatus() {
 
     if (!response.ok) {
       return {
-        registrationOpen: envFallback,
-        fromServer: false,
+        ...fallbackPayload,
         error: new Error(`Failed to fetch registration status (${response.status})`),
       };
     }
@@ -318,11 +333,11 @@ export async function fetchPublicRegistrationStatus() {
     const rows = await response.json();
     const row = Array.isArray(rows) ? rows[0] : rows;
     if (row && typeof row.registration_open === 'boolean') {
-      return { registrationOpen: row.registration_open, fromServer: true, error: null };
+      return normalizeRow(row);
     }
-    return { registrationOpen: envFallback, fromServer: false, error: null };
+    return fallbackPayload;
   } catch (err) {
-    return { registrationOpen: envFallback, fromServer: false, error: err };
+    return { ...fallbackPayload, error: err };
   }
 }
 
