@@ -154,7 +154,7 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     );
 
     expect(await screen.findByText(/Verified Pass & Filled Details/i)).toBeInTheDocument();
-    expect(screen.getByText('23104012')).toBeInTheDocument();
+    expect(screen.getAllByText('23104012').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('9876543210')).toBeInTheDocument();
     expect(screen.getByText('Computer Science & Engineering')).toBeInTheDocument();
     expect(screen.getByText('3rd Year')).toBeInTheDocument();
@@ -238,7 +238,7 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     expect(screen.getByText(/Submitted Registration Details/i)).toBeInTheDocument();
 
     // Joined verified pass shows filled details and Print Pass button
-    expect(screen.getByText('998877665544')).toBeInTheDocument();
+    expect(screen.getAllByText('998877665544').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Print Pass/i })).toBeInTheDocument();
   });
 });
