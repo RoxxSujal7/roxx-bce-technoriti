@@ -11,6 +11,7 @@ import {
   Lock,
   Pin,
   Plus,
+  Settings,
   ShieldAlert,
   ShieldCheck,
   Trash2,
@@ -111,6 +112,75 @@ function TableLoadingSkeleton({ rows = 4 }) {
   );
 }
 
+function SettingToggleRow({
+  id,
+  label,
+  description,
+  checked,
+  onToggle,
+  busy = false,
+  disabled = false,
+  onLabel = 'ON',
+  offLabel = 'OFF',
+  badgeText,
+  badgeVariant,
+  lockedNote,
+}) {
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0 flex-1 space-y-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <Label htmlFor={id} className="cursor-pointer text-sm font-medium text-foreground">
+            {label}
+          </Label>
+          {badgeText && (
+            <Badge variant={badgeVariant || (checked ? 'success' : 'secondary')} className="text-[10px]">
+              {badgeText}
+            </Badge>
+          )}
+          {lockedNote && (
+            <Badge variant="outline" className="text-[10px] text-muted-foreground">
+              {lockedNote}
+            </Badge>
+          )}
+        </div>
+        {description && (
+          <p className="m-0 text-xs text-muted-foreground leading-relaxed">{description}</p>
+        )}
+      </div>
+
+      <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+        <span
+          className={`text-xs font-semibold tabular-nums ${
+            checked ? 'text-emerald-500' : 'text-muted-foreground'
+          }`}
+        >
+          {busy ? 'Saving...' : checked ? onLabel : offLabel}
+        </span>
+        <button
+          id={id}
+          type="button"
+          role="switch"
+          aria-checked={Boolean(checked)}
+          aria-label={label}
+          disabled={disabled || busy}
+          onClick={onToggle}
+          className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
+            checked ? 'bg-emerald-600' : 'bg-input'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none block h-5 w-5 rounded-full bg-white shadow-sm ring-0 transition-transform ${
+              checked ? 'translate-x-5' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AdminPortalGateCard({ title, subtitle, badgeText = 'Staff Desk', children }) {
   return (
     <div className="technoriti-admin-shell flex min-h-screen items-center justify-center bg-background p-4 sm:p-6 text-foreground">
@@ -154,6 +224,15 @@ const Admin = () => {
   const userId = session?.user?.id || '';
 
   const [activeSection, setActiveSection] = useState('overview');
+  const [settingsCategory, setSettingsCategory] = useState('all');
+  const [adminLightTheme, setAdminLightTheme] = useState(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem('technoriti_admin_theme') === 'light';
+    } catch {
+      return false;
+    }
+  });
 
   // Coordinator view state
   const [coordData, setCoordData] = useState({
@@ -462,7 +541,7 @@ const Admin = () => {
     if (!isActiveStaff || needsMfaChallenge || mfaLoadError || profileLoadError) return;
     if (role === 'admin' || role === 'super_admin') {
       loadCatalog();
-      if (activeSection === 'documents') {
+      if (activeSection === 'documents' || activeSection === 'settings') {
         loadDocuments();
       }
       if (role === 'super_admin') {
@@ -664,6 +743,34 @@ const Admin = () => {
       await Promise.all([loadCatalog(), loadAdminRegs()]);
     } catch (err) {
       if (mountedRef.current) setTariffError(err.message || 'Unable to update competition status.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleToggleCategoryCompetitions = async (catId, catLabel, items, targetActive) => {
+    const toUpdate = (items || []).filter((c) => Boolean(c.is_active) !== Boolean(targetActive));
+    if (toUpdate.length === 0) return;
+    setTariffMsg('');
+    setTariffError('');
+    const key = `toggle_cat_${catId}`;
+    startBusy(key);
+    try {
+      await Promise.all(
+        toUpdate.map((c) =>
+          callEdgeFunction('manage-competitions', {
+            method: 'PATCH',
+            body: { id: c.id, is_active: Boolean(targetActive) },
+          }),
+        ),
+      );
+      if (!mountedRef.current) return;
+      setTariffMsg(
+        `${targetActive ? 'Enabled' : 'Paused'} ${toUpdate.length} event${toUpdate.length === 1 ? '' : 's'} in ${catLabel}.`,
+      );
+      await Promise.all([loadCatalog(), loadAdminRegs()]);
+    } catch (err) {
+      if (mountedRef.current) setTariffError(err.message || `Unable to update events in ${catLabel}.`);
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1549,6 +1656,8 @@ const Admin = () => {
         errorMsg={errorMsg}
         searchQuery={role === 'coordinator' ? '' : searchInput}
         onSearchSubmit={role === 'coordinator' ? undefined : handleHeaderSearchSubmit}
+        lightTheme={adminLightTheme}
+        onToggleLightTheme={() => setAdminLightTheme((prev) => !prev)}
         onSignOut={handleSignOut}
       >
         <h2 className="sr-only">Admin Operations Workspace</h2>
@@ -1701,42 +1810,25 @@ const Admin = () => {
           </Card>
         ) : (
           <>
-            {(activeSection === 'overview' || activeSection === 'competitions') &&
+            {!currentRegistrationOpen &&
+              activeSection === 'overview' &&
               (role === 'admin' || role === 'super_admin') && (
-                <Card className="min-w-0 mb-6">
-                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <CardTitle className="text-lg">Public Registration &amp; Sign-Up Gate</CardTitle>
-                        <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
-                          {currentRegistrationOpen ? 'OPEN · Live' : 'PAUSED · Coming Soon'}
-                        </Badge>
-                      </div>
-                      <CardDescription>
-                        Control whether visitors can create new accounts (/signup), submit new team registrations (/register), join teams, or submit payment UTRs. Existing staff and registered delegates can always sign in.
-                      </CardDescription>
-                    </div>
+                <AdminNotice variant="warning">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <span>
+                      <strong>Registrations Paused:</strong> Public account sign-up and new team registrations are currently showing &ldquo;Registrations open soon&rdquo;.
+                    </span>
                     <Button
                       type="button"
-                      variant={currentRegistrationOpen ? 'destructive' : 'default'}
-                      disabled={isBusy('toggle_registration_gate')}
-                      onClick={handleToggleRegistrationOpen}
-                      className="shrink-0"
+                      size="sm"
+                      variant="outline"
+                      className="self-start sm:self-auto shrink-0"
+                      onClick={() => handleSelectSection('settings')}
                     >
-                      {isBusy('toggle_registration_gate')
-                        ? 'Updating...'
-                        : currentRegistrationOpen
-                          ? 'Close Registrations'
-                          : 'Open Registrations'}
+                      Open Settings →
                     </Button>
-                  </CardHeader>
-                  {(regGateError || regGateMsg) && (
-                    <CardContent className="pt-0 space-y-2">
-                      {regGateError && <AdminNotice variant="error">{regGateError}</AdminNotice>}
-                      {regGateMsg && <AdminNotice variant="success">{regGateMsg}</AdminNotice>}
-                    </CardContent>
-                  )}
-                </Card>
+                  </div>
+                </AdminNotice>
               )}
 
             {(activeSection === 'overview' ||
@@ -3011,6 +3103,420 @@ const Admin = () => {
                   )}
                 </CardContent>
               </Card>
+            )}
+
+            {(role === 'admin' || role === 'super_admin') && activeSection === 'settings' && (
+              <div className="space-y-6">
+                <Card className="min-w-0">
+                  <CardHeader className="space-y-3">
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <Settings className="h-5 w-5 text-primary" aria-hidden="true" />
+                          <CardTitle className="text-lg">Portal &amp; System Settings</CardTitle>
+                        </div>
+                        <CardDescription>
+                          Manage every live website switch and toggle organized category-wise — portal registration gates, all 26 competitions, campus accommodation, published notices, and workspace preferences.
+                        </CardDescription>
+                      </div>
+                      <Badge variant={currentRegistrationOpen ? 'success' : 'warning'} className="self-start sm:self-center">
+                        Portal: {currentRegistrationOpen ? 'OPEN' : 'PAUSED'}
+                      </Badge>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2 pt-1" role="tablist" aria-label="Settings categories">
+                      {[
+                        { id: 'all', label: 'All Categories' },
+                        { id: 'portal', label: 'Portal & Registration' },
+                        { id: 'competitions', label: 'Competitions (26)' },
+                        { id: 'accommodation', label: 'Accommodation' },
+                        { id: 'notices', label: 'Notices & Downloads' },
+                        { id: 'workspace', label: 'Finance & Preferences' },
+                      ].map((tab) => (
+                        <Button
+                          key={tab.id}
+                          type="button"
+                          size="sm"
+                          variant={settingsCategory === tab.id ? 'default' : 'outline'}
+                          onClick={() => setSettingsCategory(tab.id)}
+                          className="h-8 text-xs"
+                        >
+                          {tab.label}
+                        </Button>
+                      ))}
+                    </div>
+                  </CardHeader>
+                  {(regGateError || regGateMsg || tariffError || tariffMsg || docError || docMsg) && (
+                    <CardContent className="pt-0 space-y-2">
+                      {regGateError && <AdminNotice variant="error">{regGateError}</AdminNotice>}
+                      {regGateMsg && <AdminNotice variant="success">{regGateMsg}</AdminNotice>}
+                      {tariffError && <AdminNotice variant="error">{tariffError}</AdminNotice>}
+                      {tariffMsg && <AdminNotice variant="success">{tariffMsg}</AdminNotice>}
+                      {docError && <AdminNotice variant="error">{docError}</AdminNotice>}
+                      {docMsg && <AdminNotice variant="success">{docMsg}</AdminNotice>}
+                    </CardContent>
+                  )}
+                </Card>
+
+                {/* Category 1: Portal Access & Registration Gates */}
+                {(settingsCategory === 'all' || settingsCategory === 'portal') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">01 · Portal Access &amp; Registration Gates</CardTitle>
+                          <CardDescription>
+                            Live master switches synced with Supabase for visitor sign-up, team registration, and UTR submission.
+                          </CardDescription>
+                        </div>
+                        <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
+                          {currentRegistrationOpen ? 'Registrations Open' : 'Coming Soon Mode'}
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <SettingToggleRow
+                        id="setting-registration-open"
+                        label="Public Registration & Account Sign-Up"
+                        description="When ON, visitors can create new accounts (/signup), register teams (/register), join teams via pass code, and submit payment UTRs. When OFF, the site shows 'Registrations open soon' while existing staff and users can still Sign In."
+                        checked={currentRegistrationOpen}
+                        busy={isBusy('toggle_registration_gate')}
+                        onToggle={handleToggleRegistrationOpen}
+                        onLabel="OPEN"
+                        offLabel="PAUSED"
+                        badgeText={currentRegistrationOpen ? 'Live for Public' : 'Paused'}
+                        badgeVariant={currentRegistrationOpen ? 'success' : 'warning'}
+                      />
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 2: Competition Categories & Event Toggles */}
+                {(settingsCategory === 'all' || settingsCategory === 'competitions') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">02 · Competition Categories &amp; Event Toggles</CardTitle>
+                          <CardDescription>
+                            Enable or pause individual events or entire event categories across the public catalog and registration form.
+                          </CardDescription>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Badge variant="outline" className="tabular-nums">
+                            {catalog.competitions.filter((c) => Number(c.num_id) < 10000 && c.is_active).length} /{' '}
+                            {catalog.competitions.filter((c) => Number(c.num_id) < 10000).length} Active
+                          </Badge>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => handleSelectSection('competitions')}
+                          >
+                            Edit Event Details →
+                          </Button>
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-5">
+                      {EVENT_CATEGORIES.map((cat) => {
+                        const catEvents = catalog.competitions.filter(
+                          (c) => Number(c.num_id) < 10000 && c.category_id === cat.id,
+                        );
+                        const activeCount = catEvents.filter((c) => c.is_active).length;
+                        const allEnabled = catEvents.length > 0 && activeCount === catEvents.length;
+                        const catBusy = isBusy(`toggle_cat_${cat.id}`);
+
+                        return (
+                          <div key={cat.id} className="rounded-lg border border-border bg-card/50 p-4 space-y-3">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-3">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-mono text-xs font-bold text-primary">{cat.code}</span>
+                                <h4 className="m-0 text-sm font-semibold uppercase tracking-wide text-foreground">
+                                  {cat.label}
+                                </h4>
+                                <Badge variant={activeCount > 0 ? 'success' : 'secondary'} className="text-[10px] tabular-nums">
+                                  {activeCount}/{catEvents.length} Live
+                                </Badge>
+                              </div>
+                              {catEvents.length > 0 && (
+                                <div className="flex items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant={allEnabled ? 'outline' : 'default'}
+                                    disabled={catBusy}
+                                    onClick={() =>
+                                      handleToggleCategoryCompetitions(cat.id, cat.label, catEvents, !allEnabled)
+                                    }
+                                    className="h-7 text-xs"
+                                  >
+                                    {catBusy
+                                      ? 'Updating Category...'
+                                      : allEnabled
+                                        ? 'Pause Category'
+                                        : 'Enable All'}
+                                  </Button>
+                                </div>
+                              )}
+                            </div>
+
+                            {catEvents.length > 0 ? (
+                              <div className="grid gap-2.5 md:grid-cols-2">
+                                {catEvents.map((comp) => (
+                                  <SettingToggleRow
+                                    key={comp.id}
+                                    id={`setting-comp-${comp.id}`}
+                                    label={`${comp.num_id}. ${comp.title}`}
+                                    description={`${comp.venue || 'Venue TBA'} • Team ${comp.min_team_size}–${comp.max_team_size}`}
+                                    checked={Boolean(comp.is_active)}
+                                    busy={isBusy(`toggle_comp_${comp.id}`) || catBusy}
+                                    onToggle={() => handleToggleCompetition(comp)}
+                                    onLabel="Live"
+                                    offLabel="Paused"
+                                  />
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="m-0 text-xs text-muted-foreground">No competitions loaded in this category.</p>
+                            )}
+                          </div>
+                        );
+                      })}
+
+                      {catalog.competitions.some((c) => Number(c.num_id) >= 10000) && (
+                        <div className="rounded-lg border border-dashed border-border p-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <h4 className="m-0 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                              Legacy / Archived Arenas
+                            </h4>
+                          </div>
+                          <div className="grid gap-2.5 md:grid-cols-2">
+                            {catalog.competitions
+                              .filter((c) => Number(c.num_id) >= 10000)
+                              .map((comp) => (
+                                <SettingToggleRow
+                                  key={comp.id}
+                                  id={`setting-comp-${comp.id}`}
+                                  label={comp.title}
+                                  description={`Legacy ID: ${comp.id} • Team ${comp.min_team_size}–${comp.max_team_size}`}
+                                  checked={Boolean(comp.is_active)}
+                                  busy={isBusy(`toggle_comp_${comp.id}`)}
+                                  onToggle={() => handleToggleCompetition(comp)}
+                                  onLabel="Live"
+                                  offLabel="Archived"
+                                />
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 3: Campus Accommodation Plans */}
+                {(settingsCategory === 'all' || settingsCategory === 'accommodation') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">03 · Campus Accommodation &amp; Mess Plans</CardTitle>
+                          <CardDescription>
+                            Toggle which lodging and mess options participants can pick during registration.
+                            {role !== 'super_admin' ? ' Modifying accommodation status requires Super Admin.' : ''}
+                          </CardDescription>
+                        </div>
+                        <Badge variant="outline" className="tabular-nums">
+                          {catalog.accommodation_plans.filter((p) => p.is_active).length} / {catalog.accommodation_plans.length} Active
+                        </Badge>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="grid gap-3 md:grid-cols-2">
+                      {catalog.accommodation_plans.map((plan) => (
+                        <SettingToggleRow
+                          key={plan.id}
+                          id={`setting-accom-${plan.id}`}
+                          label={plan.name}
+                          description={`Plan ID: ${plan.id} • Server Tariff: ₹${plan.price_per_person_inr ?? 0} per person`}
+                          checked={Boolean(plan.is_active)}
+                          busy={isBusy(`toggle_accom_${plan.id}`)}
+                          disabled={role !== 'super_admin'}
+                          lockedNote={role !== 'super_admin' ? 'Super Admin Only' : undefined}
+                          onToggle={() => handleToggleAccommodation(plan)}
+                          onLabel="Active"
+                          offLabel="Paused"
+                        />
+                      ))}
+                      {catalog.accommodation_plans.length === 0 && (
+                        <p className="m-0 text-xs text-muted-foreground">No accommodation plans loaded.</p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 4: Notices & Official Downloads */}
+                {(settingsCategory === 'all' || settingsCategory === 'notices') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <CardTitle className="text-base">04 · Notices &amp; Official Downloads Visibility</CardTitle>
+                          <CardDescription>
+                            Quickly publish/hide notices or pin important circulars to the top of the Downloads Center.
+                          </CardDescription>
+                        </div>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleSelectSection('documents')}
+                        >
+                          Upload / Manage Files →
+                        </Button>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      {documents.map((doc) => (
+                        <div
+                          key={doc.id}
+                          className="rounded-lg border border-border bg-muted/20 p-3.5 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="text-sm font-medium text-foreground">{doc.title}</div>
+                              <div className="text-xs text-muted-foreground">
+                                {doc.category || 'Notice'}
+                                {doc.format_label ? ` • ${doc.format_label}` : ''}
+                              </div>
+                            </div>
+                            <Badge variant={doc.is_active ? 'success' : 'secondary'}>
+                              {doc.is_active ? 'Visible' : 'Hidden'}
+                            </Badge>
+                          </div>
+                          <div className="grid gap-2.5 sm:grid-cols-2">
+                            <SettingToggleRow
+                              id={`setting-doc-active-${doc.id}`}
+                              label="Show on Public Downloads"
+                              description="Toggle public visibility on /downloads."
+                              checked={Boolean(doc.is_active)}
+                              busy={isBusy(`doc_is_active_${doc.id}`)}
+                              onToggle={() => handleToggleDocumentField(doc, 'is_active')}
+                              onLabel="Live"
+                              offLabel="Hidden"
+                            />
+                            <SettingToggleRow
+                              id={`setting-doc-pin-${doc.id}`}
+                              label="Pin to Top"
+                              description="Highlight above regular circulars and rulebooks."
+                              checked={Boolean(doc.is_pinned)}
+                              busy={isBusy(`doc_is_pinned_${doc.id}`)}
+                              onToggle={() => handleToggleDocumentField(doc, 'is_pinned')}
+                              onLabel="Pinned"
+                              offLabel="Normal"
+                            />
+                          </div>
+                        </div>
+                      ))}
+                      {documents.length === 0 && (
+                        <p className="m-0 text-xs text-muted-foreground">
+                          No official notices or downloadable files published yet.
+                        </p>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Category 5: Finance, Security & Workspace Preferences */}
+                {(settingsCategory === 'all' || settingsCategory === 'workspace') && (
+                  <Card className="min-w-0">
+                    <CardHeader>
+                      <CardTitle className="text-base">05 · Finance, Security &amp; Workspace Preferences</CardTitle>
+                      <CardDescription>
+                        Admin console appearance plus live verification of institutional banking, pass tariffs, and MFA status.
+                      </CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <SettingToggleRow
+                        id="setting-admin-light-theme"
+                        label="Admin Console Light Mode"
+                        description="Switch the admin workspace between high-contrast Dark Mode and Daylight Light Mode (saved in this browser)."
+                        checked={adminLightTheme}
+                        onToggle={() => setAdminLightTheme((prev) => !prev)}
+                        onLabel="Light"
+                        offLabel="Dark"
+                        badgeText={adminLightTheme ? 'Light Theme' : 'Dark Theme'}
+                        badgeVariant="outline"
+                      />
+
+                      <div className="grid gap-3 md:grid-cols-2 pt-1">
+                        <div className="rounded-lg border border-border bg-muted/20 p-3.5 flex flex-col justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-foreground">Bank Account &amp; Pass Pricing</span>
+                              <Badge
+                                variant={
+                                  catalog.payment_settings?.bank_name &&
+                                  catalog.payment_settings?.account_number &&
+                                  catalog.payment_settings?.ifsc_code
+                                    ? 'success'
+                                    : 'warning'
+                                }
+                              >
+                                {catalog.payment_settings?.bank_name &&
+                                catalog.payment_settings?.account_number &&
+                                catalog.payment_settings?.ifsc_code
+                                  ? 'Configured'
+                                  : 'Action Needed'}
+                              </Badge>
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                              1st Pass: ₹{catalog.pricing_settings?.first_team_fee_inr ?? 250} • Repeat Pass: ₹
+                              {catalog.pricing_settings?.repeat_team_fee_inr ?? 100}
+                              {catalog.payment_settings?.ifsc_code ? ` • IFSC ${catalog.payment_settings.ifsc_code}` : ''}
+                            </p>
+                          </div>
+                          <div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleSelectSection('competitions')}
+                            >
+                              Open Tariffs &amp; Bank Setup →
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="rounded-lg border border-border bg-muted/20 p-3.5 flex flex-col justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-medium text-foreground">Two-Factor Security (MFA)</span>
+                              <Badge variant={aal?.currentLevel === 'aal2' ? 'success' : 'secondary'}>
+                                {(aal?.currentLevel || 'aal1').toUpperCase()} • {mfaFactors.length} Factor{mfaFactors.length === 1 ? '' : 's'}
+                              </Badge>
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                              {mfaEnrolled
+                                ? 'Authenticator app TOTP protection is active on your account.'
+                                : 'No TOTP authenticator enrolled yet for this staff session.'}
+                            </p>
+                          </div>
+                          <div>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => handleSelectSection('security')}
+                            >
+                              Manage Security &amp; MFA →
+                            </Button>
+                          </div>
+                        </div>
+                      </div>
+                    </CardContent>
+                  </Card>
+                )}
+              </div>
             )}
           </>
         )}

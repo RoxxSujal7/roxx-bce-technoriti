@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   LockKeyhole,
   LogOut,
+  Settings,
   ShieldCheck,
   TicketCheck,
   Trophy,
@@ -113,6 +114,12 @@ export function App1Sidebar({
       key: "security",
       label: "Security & MFA",
       icon: LockKeyhole,
+      roles: ["super_admin", "admin"],
+    },
+    {
+      key: "settings",
+      label: "Settings",
+      icon: Settings,
       roles: ["super_admin", "admin"],
     },
   ];

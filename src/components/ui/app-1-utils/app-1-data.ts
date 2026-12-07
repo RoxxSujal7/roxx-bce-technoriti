@@ -10,7 +10,8 @@ export type AdminSectionKey =
   | "documents"
   | "staff"
   | "audit"
-  | "security";
+  | "security"
+  | "settings";
 
 export interface DashboardStatItem {
   id: string;

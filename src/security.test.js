@@ -1599,6 +1599,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '3rd Year',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -1895,7 +1896,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     fireEvent.change(teamInput, { target: { value: 'Fresh Phoenix' } });
     await waitFor(() => {
-      expect(screen.getByText(/Team name available for selected event/i)).toBeInTheDocument();
+      expect(screen.getByText(/Available in The Limited-AI Hackathon/i)).toBeInTheDocument();
     });
     expect(screen.getByRole('button', { name: /Save Changes/i })).toBeEnabled();
   });
@@ -2460,6 +2461,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '3rd Year',
         is_active: true,
       },
       profileLoadError: false,
@@ -3912,7 +3914,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       }),
     );
     expect(eqMock).toHaveBeenCalledWith('id', 'u-year-1');
-    expect(refreshProfileMock).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(refreshProfileMock).toHaveBeenCalled();
+    });
   });
 
   test('Footer Developers menu expands Developer 1 (Sujal) and Developer 2 (Aashutosh) with bracketed roles and DevelopersHub/Aashutosh pages render cleanly', () => {
@@ -4085,6 +4089,13 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
   });
 
   test('Register Step 2 enforces Competition -> Solo/Team -> Team Name order and independent per-arena config for Additional Competitions', async () => {
+    supabaseClientModule.__setMockSupabase({
+      from: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+      })),
+    });
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       loading: false,
@@ -4203,7 +4214,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
   });
 
-  test('Admin panel registration gate toggles registration_status and triggers context refresh', async () => {
+  test('Admin panel Settings page organizes toggles category-wise and switches live gates cleanly', async () => {
     const refreshRegistrationStatus = jest.fn().mockResolvedValue(false);
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
@@ -4233,14 +4244,32 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
 
     let gateOpen = true;
+    let hackathonActive = true;
     const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts = {}) => {
       if (fn === 'get-admin-registrations') {
         return { registrations: [], pagination: { page: 1, total: 0, total_pages: 1 }, summary: {} };
       }
+      if (fn === 'manage-documents' && opts.method === 'GET') {
+        return { documents: [] };
+      }
       if (fn === 'manage-competitions' && opts.method === 'GET') {
         return {
-          competitions: [],
-          accommodation_plans: [],
+          competitions: [
+            {
+              id: 'hackathon',
+              num_id: 1,
+              title: 'The Limited-AI Hackathon',
+              category_id: 'coding',
+              category: 'Coding & Cybersecurity',
+              venue: 'Main Block',
+              min_team_size: 2,
+              max_team_size: 4,
+              is_active: hackathonActive,
+            },
+          ],
+          accommodation_plans: [
+            { id: 'lodging', name: 'Campus Lodging Only', price_per_person_inr: 50, is_active: true },
+          ],
           pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: gateOpen },
           payment_settings: { id: 'default', bank_name: 'SBI', account_number: '111122223333', ifsc_code: 'SBIN0000037' },
         };
@@ -4251,6 +4280,10 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: gateOpen },
         };
       }
+      if (fn === 'manage-competitions' && opts.method === 'PATCH' && opts.body?.id === 'hackathon') {
+        hackathonActive = opts.body.is_active;
+        return { competition: { id: 'hackathon', is_active: hackathonActive } };
+      }
       return {};
     });
 
@@ -4260,10 +4293,19 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>,
     );
 
-    const closeBtn = await screen.findByRole('button', { name: /Close Registrations/i });
-    expect(screen.getByText(/OPEN · Live/i)).toBeInTheDocument();
+    const settingsNavBtn = await screen.findByRole('button', { name: /^Settings$/i });
+    fireEvent.click(settingsNavBtn);
 
-    fireEvent.click(closeBtn);
+    expect(await screen.findByText(/Portal & System Settings/i)).toBeInTheDocument();
+    expect(screen.getByText(/01 · Portal Access & Registration Gates/i)).toBeInTheDocument();
+    expect(screen.getByText(/02 · Competition Categories & Event Toggles/i)).toBeInTheDocument();
+    expect(screen.getByText(/03 · Campus Accommodation & Mess Plans/i)).toBeInTheDocument();
+    expect(screen.getByText(/04 · Notices & Official Downloads Visibility/i)).toBeInTheDocument();
+    expect(screen.getByText(/05 · Finance, Security & Workspace Preferences/i)).toBeInTheDocument();
+
+    const gateSwitch = screen.getByRole('switch', { name: /Public Registration & Account Sign-Up/i });
+    expect(gateSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(gateSwitch);
 
     await waitFor(() => {
       expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
@@ -4274,7 +4316,20 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     await waitFor(() => {
       expect(refreshRegistrationStatus).toHaveBeenCalled();
     });
-    expect(await screen.findByText(/PAUSED · Coming Soon/i)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(gateSwitch).toHaveAttribute('aria-checked', 'false');
+    });
+
+    const compSwitch = screen.getByRole('switch', { name: /1\. The Limited-AI Hackathon/i });
+    expect(compSwitch).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(compSwitch);
+
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
+        method: 'PATCH',
+        body: { id: 'hackathon', is_active: false },
+      });
+    });
   });
 
   test('AuthUI honors AuthContext live registrationOpen over env var fallback', () => {

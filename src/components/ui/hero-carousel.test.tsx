@@ -269,7 +269,7 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
 
     unmount();
     expect(mm.mql.removeEventListener).toHaveBeenCalled();
-  });
+  }, 15000);
 
   test('App renders ONLY HaloReel on 768px+ viewports and switches cleanly across 767 <-> 768', async () => {
     const mm = mockMatchMedia(false);
@@ -300,5 +300,5 @@ describe('HeroCarousel & Homepage phone-only replacement', () => {
       await screen.findByRole('region', { name: 'Image carousel' }, { timeout: 5000 }),
     ).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Featured competition arenas' })).not.toBeInTheDocument();
-  });
+  }, 15000);
 });

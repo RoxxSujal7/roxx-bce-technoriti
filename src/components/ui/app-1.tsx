@@ -125,6 +125,8 @@ export interface App1Props {
   errorMsg?: string;
   searchQuery?: string;
   onSearchSubmit?: (query: string) => void;
+  lightTheme?: boolean;
+  onToggleLightTheme?: () => void;
   onSignOut: () => void;
   children?: React.ReactNode;
 }
@@ -144,13 +146,15 @@ export function App1({
   errorMsg = "",
   searchQuery = "",
   onSearchSubmit,
+  lightTheme: controlledLightTheme,
+  onToggleLightTheme,
   onSignOut,
   children,
 }: App1Props) {
   const uniqueId = React.useId().replace(/[^a-zA-Z0-9_-]/g, "");
   const gradientId = `app1Verified-${uniqueId}`;
 
-  const [lightTheme, setLightTheme] = React.useState(() => {
+  const [internalLightTheme, setInternalLightTheme] = React.useState(() => {
     if (typeof window === "undefined") return false;
     try {
       return window.localStorage.getItem("technoriti_admin_theme") === "light";
@@ -158,6 +162,15 @@ export function App1({
       return false;
     }
   });
+
+  const lightTheme = controlledLightTheme !== undefined ? controlledLightTheme : internalLightTheme;
+  const toggleTheme = React.useCallback(() => {
+    if (onToggleLightTheme) {
+      onToggleLightTheme();
+    } else {
+      setInternalLightTheme((prev) => !prev);
+    }
+  }, [onToggleLightTheme]);
 
   React.useEffect(() => {
     try {
@@ -262,7 +275,7 @@ export function App1({
               size="icon"
               aria-label={lightTheme ? "Switch to dark theme" : "Switch to light theme"}
               className="h-8 w-8 sm:h-9 sm:w-9"
-              onClick={() => setLightTheme((prev) => !prev)}
+              onClick={toggleTheme}
             >
               {lightTheme ? (
                 <Moon className="h-4 w-4" aria-hidden="true" />
