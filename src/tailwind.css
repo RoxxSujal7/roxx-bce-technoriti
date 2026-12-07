@@ -187,6 +187,12 @@ html.admin-theme-light .technoriti-admin-sheet {
   transition: border-color 150ms ease, box-shadow 150ms ease;
 }
 
+@media (max-width: 767px) {
+  .admin-select {
+    font-size: 1rem;
+  }
+}
+
 .admin-select:focus-visible {
   outline: none;
   border-color: hsl(var(--ring));

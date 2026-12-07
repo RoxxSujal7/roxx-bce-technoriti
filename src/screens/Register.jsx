@@ -1150,6 +1150,8 @@ const Register = () => {
                         key={step.id}
                         type="button"
                         disabled={!reachable}
+                        aria-label={`Step ${index + 1}: ${step.title}`}
+                        aria-current={index === currentStep ? 'step' : undefined}
                         onClick={() => reachable && setCurrentStep(index)}
                         className={cn(
                           'multistep-step-btn bg-transparent border-0 p-0 d-flex flex-column align-items-center',
@@ -1192,7 +1194,7 @@ const Register = () => {
                     {/* Step 1: Delegate Personal Details */}
                     {currentStep === 0 && (
                       <div>
-                        <h5 className="section-divider-title text-purple mb-3">Participant Details</h5>
+                        <h3 className="section-divider-title text-purple mb-3">Participant Details</h3>
                         <Row className="gy-3 mb-4">
                           <Col md={6}>
                             <QuestionnaireItem name="fullName" required hidden={false} inert={false}>
@@ -1315,10 +1317,10 @@ const Register = () => {
                     {/* Step 2: Competition Arena Selection */}
                     {currentStep === 1 && (
                       <div>
-                        <h5 className="section-divider-title text-purple mb-3">
+                        <h3 className="section-divider-title text-purple mb-3">
                           Competition Selection
                           <span className="visually-hidden"> 02 // Arena Selection</span>
-                        </h5>
+                        </h3>
                         {alreadyParticipatingMap.size > 0 && (
                           <div className="alert alert-info py-2 px-3 small mb-3" role="status">
                             Events you already registered or joined ({alreadyParticipatingMap.size}) are locked so you cannot register twice for the same competition.
@@ -1719,7 +1721,7 @@ const Register = () => {
                     {/* Step 4: Review & Checkout */}
                     {currentStep === 3 && (
                       <div>
-                        <h5 className="section-divider-title text-purple mb-3">Review Summary</h5>
+                        <h3 className="section-divider-title text-purple mb-3">Review Summary</h3>
                         <div className="review-summary-grid p-3 rounded-3 mb-4">
                           <div className="row gy-2 small">
                             <div className="col-sm-6">

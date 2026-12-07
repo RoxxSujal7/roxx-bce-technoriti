@@ -188,6 +188,10 @@
     font-size: 0.92rem !important;
     transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 
+    @media (max-width: 767px) {
+      font-size: 1rem !important;
+    }
+
     &:focus,
     &:focus-visible {
       border-color: rgba(212, 128, 230, 0.65) !important;
@@ -599,7 +603,9 @@
 
     .multistep-step-btn {
       flex: 1 1 0;
-      min-width: 0;
+      min-width: 44px;
+      min-height: 44px;
+      justify-content: center;
       cursor: pointer;
 
       &.is-locked {

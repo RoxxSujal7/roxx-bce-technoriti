@@ -217,6 +217,10 @@ html.site-theme-light .title_background {
     line-height: 0.95;
     margin-top: 0;
     margin-bottom: 0;
+
+    @media (max-width: 1400px) {
+        line-height: 1.05;
+    }
 }
 
 .title_background--home .synergy_is_text,

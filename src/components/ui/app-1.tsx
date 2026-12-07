@@ -234,7 +234,7 @@ export function App1({
               Welcome back, {userDisplay.firstName}
             </h1>
             <p className="m-0 hidden truncate text-xs text-muted-foreground sm:block">
-              TECHNORITI &apos;26 • {userDisplay.roleLabel} Operations Workspace
+              TECHNORITI &apos;27 • {userDisplay.roleLabel} Operations Workspace
             </p>
           </div>
 
