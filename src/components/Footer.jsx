@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Container } from "react-bootstrap";
 import { ChevronDown } from "lucide-react";
@@ -25,6 +25,29 @@ const Footer = () => {
   const registrationOpen = isRegistrationOpen();
   const { pathname } = useLocation();
   const [devMenuOpen, setDevMenuOpen] = useState(false);
+  const [halftoneDotGap, setHalftoneDotGap] = useState(() => {
+    if (typeof window === "undefined") return 6;
+    if (window.innerWidth <= 480) return 4;
+    if (window.innerWidth <= 991) return 5;
+    return 6;
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const mqPhone = window.matchMedia("(max-width: 480px)");
+    const mqTablet = window.matchMedia("(max-width: 991px)");
+    const updateGap = () => {
+      const next = mqPhone.matches ? 4 : mqTablet.matches ? 5 : 6;
+      setHalftoneDotGap((prev) => (prev === next ? prev : next));
+    };
+    updateGap();
+    mqPhone.addEventListener?.("change", updateGap);
+    mqTablet.addEventListener?.("change", updateGap);
+    return () => {
+      mqPhone.removeEventListener?.("change", updateGap);
+      mqTablet.removeEventListener?.("change", updateGap);
+    };
+  }, []);
   const scrollToTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -246,8 +269,7 @@ const Footer = () => {
       {/* Very Bottom: Decorative Interactive Halftone Wordmark */}
       <div className="footer-halftone-bottom-wrap">
         <HalftoneWordmarkFooter
-          as="div"
-          wordmark="Technoriti '27"
+          wordmark="technoriti 27"
           label=""
           meta=""
           columns={[]}
@@ -257,13 +279,13 @@ const Footer = () => {
               ? { background: "#faf8fc", ink: "#1b1424", warm: "#9300a8" }
               : { background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }
           }
-          dotGap={6}
+          dotGap={halftoneDotGap}
           radius={85}
           crop={0}
           grain={0.35}
           interactive={true}
           fontWeight={800}
-          height="180px"
+          height="calc(96px + 16vw)"
           className="footer-bottom-halftone-canvas"
         />
       </div>
