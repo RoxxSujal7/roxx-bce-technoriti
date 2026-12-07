@@ -1,6 +1,6 @@
 import React from 'react';
 import { Badge } from 'react-bootstrap';
-import { Calendar, CheckCircle2, CreditCard, MapPin, ShieldCheck, User, Users } from 'lucide-react';
+import { Calendar, CheckCircle2, CreditCard, MapPin, ShieldCheck, Trash2, User, Users } from 'lucide-react';
 
 const STAY_LABELS = {
   none: 'No Stay',
@@ -162,7 +162,7 @@ export function buildPassDisplayData({
  * Renders the filled registration, arena, stay, fee, payment verification,
  * and roster details directly inside the Dashboard pass card.
  */
-const RegistrationDetailsPanel = ({ details }) => {
+const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemberId = '' }) => {
   if (!details) return null;
 
   const {
@@ -354,22 +354,42 @@ const RegistrationDetailsPanel = ({ details }) => {
               </div>
               <Badge bg="secondary" className="dash-roster-badge">Leader</Badge>
             </div>
-            {members.map((m, idx) => (
-              <div key={m.id || idx} className="dash-roster-row">
-                <div className="d-flex align-items-center gap-2 min-w-0">
-                  <span className="dash-roster-name">{m.full_name || 'Member'}</span>
-                  {m.roll_number && (
-                    <span className="dash-roster-meta font-monospace">{m.roll_number}</span>
-                  )}
+            {members.map((m, idx) => {
+              const isMemberVerified = m.payment_status === 'VERIFIED';
+              const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified);
+              const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
+              return (
+                <div key={m.id || idx} className="dash-roster-row">
+                  <div className="d-flex align-items-center gap-2 min-w-0">
+                    <span className="dash-roster-name">{m.full_name || 'Member'}</span>
+                    {m.roll_number && (
+                      <span className="dash-roster-meta font-monospace">{m.roll_number}</span>
+                    )}
+                  </div>
+                  <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                    <Badge
+                      bg={isMemberVerified ? 'success' : m.payment_status === 'REJECTED' ? 'danger' : 'secondary'}
+                      className="dash-roster-badge"
+                    >
+                      {(m.payment_status || 'JOINED').replace(/_/g, ' ')}
+                    </Badge>
+                    {canRemove && (
+                      <button
+                        type="button"
+                        className="dash-remove-member-btn"
+                        aria-label={`Remove ${m.full_name || 'member'}`}
+                        title="Remove unverified member from team"
+                        disabled={isRemoving}
+                        onClick={() => onRemoveMember(m)}
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        <span>{isRemoving ? 'Removing...' : 'Remove'}</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <Badge
-                  bg={m.payment_status === 'VERIFIED' ? 'success' : m.payment_status === 'REJECTED' ? 'danger' : 'secondary'}
-                  className="dash-roster-badge"
-                >
-                  {(m.payment_status || 'JOINED').replace(/_/g, ' ')}
-                </Badge>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}

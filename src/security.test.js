@@ -4445,4 +4445,126 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/Participant sign-in is currently paused/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^Email$/i)).toBeDisabled();
   });
+
+  test('Dashboard shows live team suggestion when typing TR27 code and opens payment modal after joining', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'tok-user', user: { id: 'u-join', email: 'joiner@bce.edu' } },
+      user: { id: 'u-join', email: 'joiner@bce.edu' },
+      profile: {
+        id: 'u-join',
+        role: 'participant',
+        email: 'joiner@bce.edu',
+        full_name: 'Join Tester',
+        roll_number: '24103123015',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        year_of_study: '2nd Year',
+        is_active: true,
+      },
+      registrationOpen: true,
+      signupOpen: true,
+      signinOpen: true,
+      registrationStatusLoading: false,
+      clearAuthError: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts = {}) => {
+      if (fn === 'get-my-registrations') {
+        return {
+          registrations: [],
+          joined_registrations: [],
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
+          payment_details: {
+            configured: true,
+            bank_name: 'State Bank of India',
+            account_number: '112233445566',
+            ifsc_code: 'SBIN0001234',
+          },
+        };
+      }
+      if (fn === 'join-registration' && opts.body?.action === 'preview') {
+        return {
+          matches: [
+            {
+              registration_id: 'reg-join-1',
+              pass_code: 'TR27-D0FB33424F',
+              team_name: 'Rocket Squad',
+              leader_name: 'Leader One',
+              primary_arena_id: 'hackathon',
+              competition_title: 'The Limited-AI Hackathon',
+              team_size: 4,
+              occupied_slots: 1,
+              remaining_slots: 3,
+              your_fee_inr: 250,
+              already_joined: false,
+              is_leader: false,
+              can_join: true,
+              additional_arenas: [],
+            },
+          ],
+          payment_details: {
+            configured: true,
+            bank_name: 'State Bank of India',
+            account_number: '112233445566',
+            ifsc_code: 'SBIN0001234',
+          },
+        };
+      }
+      if (fn === 'join-registration' && opts.method === 'POST' && !opts.body?.action) {
+        return {
+          membership: {
+            role: 'member',
+            registration_id: 'reg-join-1',
+            member_id: 'mem-1',
+            pass_code: 'TR27-D0FB33424F',
+            team_name: 'Rocket Squad',
+            primary_arena_id: 'hackathon',
+            primary_competition: { id: 'hackathon', title: 'The Limited-AI Hackathon' },
+            fee_inr: 250,
+            payment_status: 'PENDING_PAYMENT',
+            already_joined: false,
+          },
+          payment_details: {
+            configured: true,
+            bank_name: 'State Bank of India',
+            account_number: '112233445566',
+            ifsc_code: 'SBIN0001234',
+          },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const codeInput = await screen.findByLabelText(/Team invite code/i);
+    fireEvent.change(codeInput, { target: { value: 'TR27-D0FB33424F' } });
+
+    expect(await screen.findByText(/Matching Team Suggestion/i)).toBeInTheDocument();
+    expect(screen.getByText(/Team: Rocket Squad/i)).toBeInTheDocument();
+    const suggestionJoinBtn = screen.getByRole('button', { name: /Join & Pay ₹250/i });
+
+    fireEvent.click(suggestionJoinBtn);
+
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith('join-registration', {
+        method: 'POST',
+        body: { pass_code: 'TR27-D0FB33424F' },
+      });
+    });
+
+    expect(await screen.findByText(/Submit Payment UTR • TR27-D0FB33424F/i)).toBeInTheDocument();
+    expect(screen.getByText(/State Bank of India/i)).toBeInTheDocument();
+    expect(screen.getByText(/112233445566/i)).toBeInTheDocument();
+    expect(screen.getByText(/SBIN0001234/i)).toBeInTheDocument();
+  });
 });

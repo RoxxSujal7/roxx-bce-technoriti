@@ -241,4 +241,113 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     expect(screen.getAllByText('998877665544').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('button', { name: /Print Pass/i })).toBeInTheDocument();
   });
+
+  test('team leader can remove unverified members but has no remove access for VERIFIED members', async () => {
+    const profile = {
+      id: 'leader-1',
+      role: 'participant',
+      email: 'leader@bcebhagalpur.ac.in',
+      full_name: 'Ravi Kumar',
+      roll_number: '26668',
+      phone: '9876543210',
+      college: 'Bhagalpur College of Engineering, Bhagalpur',
+      branch: 'CSE',
+      year_of_study: '3rd Year',
+      is_active: true,
+      has_paid_first_pass: true,
+    };
+
+    jest.spyOn(ThemeContext, 'useTheme').mockReturnValue({
+      isLight: false,
+      toggleTheme: jest.fn(),
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'jwt-leader', user: { id: 'leader-1', email: profile.email } },
+      user: { id: 'leader-1', email: profile.email },
+      profile,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    const initialReg = {
+      id: 'reg-team-1',
+      pass_code: 'TR27-D0FB33424F',
+      team_name: 'rox',
+      full_name: 'Ravi Kumar',
+      roll_number: '26668',
+      primary_arena_id: 'rc-plane',
+      primary_competition: { title: 'The RC Plane Challenge' },
+      team_size: 3,
+      accommodation_id: 'none',
+      computed_total_inr: 100,
+      status: 'VERIFIED',
+      members: [
+        { id: 'mem-verified', full_name: 'Aashutosh Kumar', roll_number: '26665', payment_status: 'VERIFIED' },
+        { id: 'mem-rejected', full_name: 'Aashu Mishra', roll_number: '285555', payment_status: 'REJECTED' },
+      ],
+      payments: [{ id: 'pay-1', utr_number: '222552222222', status: 'VERIFIED' }],
+    };
+
+    const updatedReg = {
+      ...initialReg,
+      members: [initialReg.members[0]],
+    };
+
+    let calls = 0;
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts) => {
+      if (fn === 'get-my-registrations') {
+        calls += 1;
+        return {
+          profile,
+          registrations: [calls <= 1 ? initialReg : updatedReg],
+          joined_registrations: [],
+          has_paid_first_pass: true,
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '123456', ifsc_code: 'SBIN0001' },
+        };
+      }
+      if (fn === 'join-registration' && opts?.method === 'DELETE') {
+        return { removed: { removed_member_id: 'mem-rejected' } };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    const verifiedMatches = await screen.findAllByText('Aashutosh Kumar');
+    expect(verifiedMatches.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Aashu Mishra').length).toBeGreaterThanOrEqual(1);
+
+    // Leader must NOT have a Remove button for VERIFIED member
+    expect(screen.queryByRole('button', { name: /Remove Aashutosh Kumar/i })).not.toBeInTheDocument();
+
+    // Leader DOES have a Remove button for unverified/rejected member
+    const removeBtn = screen.getByRole('button', { name: /Remove Aashu Mishra/i });
+    fireEvent.click(removeBtn);
+
+    expect(await screen.findByText(/Remove Unverified Member/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Confirm Remove/i }));
+
+    await waitFor(() => {
+      expect(edgeSpy).toHaveBeenCalledWith('join-registration', {
+        method: 'DELETE',
+        body: {
+          registration_id: 'reg-team-1',
+          member_id: 'mem-rejected',
+        },
+      });
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByText('Aashu Mishra')).not.toBeInTheDocument();
+    });
+  });
 });

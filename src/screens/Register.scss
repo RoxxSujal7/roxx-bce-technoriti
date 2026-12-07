@@ -1233,6 +1233,53 @@ html.site-theme-light .register-page-wrapper {
     letter-spacing: 0.04em;
     flex-shrink: 0;
   }
+
+  .dash-remove-member-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.28rem;
+    padding: 0.2rem 0.56rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(248, 113, 113, 0.42);
+    background: rgba(239, 68, 68, 0.12);
+    color: #fca5a5;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease;
+
+    &:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.24);
+      border-color: rgba(248, 113, 113, 0.75);
+      color: #ffffff;
+    }
+
+    &:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+  }
+
+  .dash-chip-remove-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-left: 0.35rem;
+    width: 16px;
+    height: 16px;
+    border-radius: 9999px;
+    border: 0;
+    padding: 0;
+    background: rgba(239, 68, 68, 0.22);
+    color: #fca5a5;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+
+    &:hover:not(:disabled) {
+      background: rgba(239, 68, 68, 0.45);
+      color: #ffffff;
+    }
+  }
 }
 
 html.site-theme-light .dashboard-reg-card {
@@ -1271,6 +1318,28 @@ html.site-theme-light .dashboard-reg-card {
 
   .dash-arena-fee {
     color: #7e22ce;
+  }
+
+  .dash-remove-member-btn {
+    background: rgba(220, 38, 38, 0.08);
+    border-color: rgba(220, 38, 38, 0.32);
+    color: #b91c1c;
+
+    &:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.16);
+      border-color: rgba(220, 38, 38, 0.6);
+      color: #991b1b;
+    }
+  }
+
+  .dash-chip-remove-btn {
+    background: rgba(220, 38, 38, 0.14);
+    color: #b91c1c;
+
+    &:hover:not(:disabled) {
+      background: rgba(220, 38, 38, 0.25);
+      color: #7f1d1d;
+    }
   }
 }
 

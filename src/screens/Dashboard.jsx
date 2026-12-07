@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Pencil, Plus, Printer, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
 import RegistrationDetailsPanel, { buildPassDisplayData, formatStayLabel } from '../components/RegistrationDetailsPanel';
 import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
@@ -170,9 +170,13 @@ const Dashboard = () => {
   const [profileMissingKeys, setProfileMissingKeys] = useState([]);
   const [joiningTeam, setJoiningTeam] = useState(false);
   const [joinError, setJoinError] = useState('');
+  const [joinPreview, setJoinPreview] = useState({ status: 'idle', matches: [], code: '' });
   const [copiedTarget, setCopiedTarget] = useState('');
   const [printingPassData, setPrintingPassData] = useState(null);
   const [expandedDetailsIds, setExpandedDetailsIds] = useState({});
+  const [removeMemberTarget, setRemoveMemberTarget] = useState(null);
+  const [removingMemberId, setRemovingMemberId] = useState('');
+  const [removeMemberError, setRemoveMemberError] = useState('');
 
   const toggleDetailsFor = (key) => {
     setExpandedDetailsIds((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -369,9 +373,11 @@ const Dashboard = () => {
         account_number: accountNumberVal,
         ifsc_code: ifscCodeVal,
       });
+      return res;
     } catch (err) {
-      if (!mountedRef.current || seq !== loadSeqRef.current) return;
+      if (!mountedRef.current || seq !== loadSeqRef.current) return null;
       setDataError(err.message || 'Unable to load dashboard.');
+      return null;
     } finally {
       if (mountedRef.current && seq === loadSeqRef.current) {
         setLoadingData(false);
@@ -459,7 +465,64 @@ const Dashboard = () => {
     navigate('/register');
   };
 
-  const executeJoinByCode = async (code) => {
+  useEffect(() => {
+    const cleaned = joinCodeInput.trim().toUpperCase().replace(/\s+/g, '');
+    if (!registrationOpen || !configured || !userId || authLoading || profileLoadError || !isProfileActive || cleaned.length < 4) {
+      setJoinPreview({ status: 'idle', matches: [], code: cleaned });
+      return;
+    }
+
+    let cancelled = false;
+    setJoinPreview((prev) => ({
+      status: 'loading',
+      matches: prev.code === cleaned ? prev.matches : [],
+      code: cleaned,
+    }));
+
+    const timer = window.setTimeout(async () => {
+      try {
+        const res = await callEdgeFunction('join-registration', {
+          method: 'POST',
+          body: { action: 'preview', pass_code: cleaned },
+        });
+        if (cancelled || !mountedRef.current) return;
+        if (res?.payment_details) {
+          const pd = res.payment_details;
+          const bName = String(pd.bank_name || '').trim();
+          const accNum = String(pd.account_number || '').trim();
+          const ifsc = String(pd.ifsc_code || '').trim().toUpperCase();
+          if (bName && accNum && ifsc) {
+            setPaymentDetails({
+              configured: true,
+              bank_name: bName,
+              account_number: accNum,
+              ifsc_code: ifsc,
+            });
+          }
+        }
+        if (Array.isArray(res?.matches)) {
+          setJoinPreview({
+            status: res.matches.length > 0 ? 'found' : 'not_found',
+            matches: res.matches,
+            code: cleaned,
+          });
+        } else {
+          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+        }
+      } catch {
+        if (!cancelled && mountedRef.current) {
+          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+        }
+      }
+    }, 220);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [joinCodeInput, registrationOpen, configured, userId, authLoading, profileLoadError, isProfileActive]);
+
+  const executeJoinByCode = async (code, previewHint = null) => {
     setJoinError('');
     setDashboardNotice('');
     setJoiningTeam(true);
@@ -470,34 +533,73 @@ const Dashboard = () => {
       });
       if (!mountedRef.current) return;
       const membership = res?.membership;
+      const resPayment = res?.payment_details || res?.upi_payment;
+      if (resPayment) {
+        const bName = String(resPayment.bank_name || '').trim();
+        const accNum = String(resPayment.account_number || '').trim();
+        const ifsc = String(resPayment.ifsc_code || '').trim().toUpperCase();
+        if (bName && accNum && ifsc) {
+          setPaymentDetails({
+            configured: true,
+            bank_name: bName,
+            account_number: accNum,
+            ifsc_code: ifsc,
+          });
+        }
+      }
       setJoinCodeInput('');
+      setJoinPreview({ status: 'idle', matches: [], code: '' });
       setPendingJoinCode('');
       setProfileMissingKeys([]);
       setDashboardNotice(
         membership?.already_joined
           ? `You are already part of team ${membership.pass_code}.`
           : membership?.fee_inr > 0 && membership?.payment_status !== 'VERIFIED'
-            ? `Joined team ${membership?.pass_code || code}! Please complete the ₹${membership.fee_inr} pass fee via UPI below.`
+            ? `Joined team ${membership?.pass_code || code}! Complete the ₹${membership.fee_inr} pass fee payment below and submit your 12-digit UTR.`
             : `Joined team ${membership?.pass_code || code} successfully.`,
       );
-      if (
+      const shouldOpenPaymentModal = Boolean(
         membership &&
-        membership.role === 'member' &&
         membership.member_id &&
         Number(membership.fee_inr) > 0 &&
-        membership.payment_status !== 'VERIFIED'
-      ) {
+        membership.payment_status !== 'VERIFIED',
+      );
+      if (shouldOpenPaymentModal) {
         setUtrError('');
         setUtrInput('');
+        setUtrScreenshot(null);
         setActiveReg({
           id: membership.registration_id,
           member_id: membership.member_id,
-          pass_code: membership.pass_code,
+          pass_code: membership.pass_code || code,
+          team_name: membership.team_name || previewHint?.team_name || '',
+          primary_competition: membership.primary_competition || (previewHint?.competition_title ? { title: previewHint.competition_title } : null),
+          primary_arena_id: membership.primary_arena_id || previewHint?.primary_arena_id || '',
+          accommodation_id: membership.accommodation_id || '',
           computed_total_inr: Number(membership.fee_inr),
           is_member_payment: true,
+          justJoined: !membership.already_joined,
         });
       }
-      await loadDashboard();
+      const dashRes = await loadDashboard();
+      if (mountedRef.current && shouldOpenPaymentModal && Array.isArray(dashRes?.joined_registrations)) {
+        const matchedRow = dashRes.joined_registrations.find(
+          (r) => String(r.member_id) === String(membership.member_id) || String(r.id) === String(membership.registration_id),
+        );
+        if (matchedRow) {
+          setActiveReg((prev) =>
+            prev && String(prev.id) === String(matchedRow.id)
+              ? {
+                  ...prev,
+                  team_name: matchedRow.team_name || prev.team_name,
+                  primary_competition: matchedRow.primary_competition || prev.primary_competition,
+                  primary_arena_id: matchedRow.primary_arena_id || prev.primary_arena_id,
+                  accommodation_id: matchedRow.accommodation_id || prev.accommodation_id,
+                }
+              : prev,
+          );
+        }
+      }
     } catch (err) {
       if (mountedRef.current) {
         const msg = err?.message || 'Unable to join with that team code.';
@@ -609,6 +711,40 @@ const Dashboard = () => {
     } finally {
       if (mountedRef.current) {
         setSavingProfile(false);
+      }
+    }
+  };
+
+  const handleConfirmRemoveMember = async () => {
+    if (!removeMemberTarget?.reg?.id || !removeMemberTarget?.member?.id) return;
+    const { reg, member } = removeMemberTarget;
+    if (member.payment_status === 'VERIFIED') {
+      setRemoveMemberError('Verified team members cannot be removed by the team leader.');
+      return;
+    }
+    setRemovingMemberId(member.id);
+    setRemoveMemberError('');
+    try {
+      await callEdgeFunction('join-registration', {
+        method: 'DELETE',
+        body: {
+          registration_id: reg.id,
+          member_id: member.id,
+        },
+      });
+      if (!mountedRef.current) return;
+      setRemoveMemberTarget(null);
+      setDashboardNotice(
+        `Removed ${member.full_name || 'teammate'} from ${reg.team_name ? `Team ${reg.team_name}` : reg.pass_code}.`,
+      );
+      await loadDashboard();
+    } catch (err) {
+      if (mountedRef.current) {
+        setRemoveMemberError(err?.message || 'Unable to remove this team member.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setRemovingMemberId('');
       }
     }
   };
@@ -753,13 +889,12 @@ const Dashboard = () => {
     await handleCopyText(inviteUrl, `link:${reg.pass_code}`);
   };
 
-  const handleJoinByCode = async (e) => {
-    e.preventDefault();
+  const runJoinForCode = async (targetCode, previewHint = null) => {
     if (!registrationOpen) {
       setJoinError('Registrations open soon.');
       return;
     }
-    const code = joinCodeInput.trim().toUpperCase();
+    const code = String(targetCode || '').trim().toUpperCase();
     if (!code) return;
 
     const missingForm = getMissingProfileFields(profileForm);
@@ -773,7 +908,15 @@ const Dashboard = () => {
       return;
     }
 
-    await executeJoinByCode(code);
+    await executeJoinByCode(code, previewHint);
+  };
+
+  const handleJoinByCode = async (e) => {
+    e.preventDefault();
+    const matchedExact = joinPreview.matches.find(
+      (m) => String(m.pass_code || '').toUpperCase() === joinCodeInput.trim().toUpperCase(),
+    );
+    await runJoinForCode(joinCodeInput, matchedExact || null);
   };
 
   const editPrimaryComp = useMemo(
@@ -2340,7 +2483,7 @@ const Dashboard = () => {
                         <span>Have a teammate&apos;s code?</span>
                       </div>
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
-                        {isRegistrationOpen() ? (
+                        {registrationOpen ? (
                           <>
                             Join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
                             {' '}
@@ -2358,10 +2501,14 @@ const Dashboard = () => {
                         size="sm"
                         aria-label="Team invite code"
                         placeholder="Enter team code (e.g. TR27-...)"
-                        className="dark-input flex-grow-1 min-w-0"
+                        spellCheck={false}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="characters"
+                        className="dark-input flex-grow-1 min-w-0 font-monospace"
                         style={{ minHeight: '40px', padding: '6px 14px' }}
                         value={joinCodeInput}
-                        disabled={!isRegistrationOpen()}
+                        disabled={!registrationOpen}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
                       />
                       <Button
@@ -2369,12 +2516,119 @@ const Dashboard = () => {
                         size="sm"
                         variant="purple"
                         className="btn-mobile-full rounded-pill px-3 flex-shrink-0"
-                        disabled={!isRegistrationOpen() || joiningTeam || !joinCodeInput.trim()}
+                        disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
                       >
                         {joiningTeam ? 'Joining...' : 'Join Team'}
                       </Button>
                     </div>
                   </Form>
+                  {registrationOpen && joinPreview.status !== 'idle' && (
+                    <div className="mt-3 pt-3 border-top border-secondary" aria-live="polite">
+                      {joinPreview.status === 'loading' && joinPreview.matches.length === 0 && (
+                        <div className="small text-white-50 d-flex align-items-center gap-2">
+                          <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                          <span>Searching team for code <code className="text-purple">{joinPreview.code}</code>...</span>
+                        </div>
+                      )}
+                      {joinPreview.matches.length > 0 && (
+                        <div className="d-flex flex-column gap-2">
+                          <div className="text-uppercase text-white-50" style={{ fontSize: '0.68rem', letterSpacing: '0.08em' }}>
+                            Matching Team Suggestion{joinPreview.matches.length > 1 ? 's' : ''}
+                          </div>
+                          {joinPreview.matches.map((match) => {
+                            const extraCount = Array.isArray(match.additional_arenas) ? match.additional_arenas.length : 0;
+                            const needsPay =
+                              match.already_joined &&
+                              match.member_payment_status !== 'VERIFIED' &&
+                              Number(match.your_fee_inr) > 0;
+                            return (
+                              <div
+                                key={match.registration_id || match.pass_code}
+                                className="p-3 rounded-3 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
+                                style={{
+                                  background: 'rgba(190, 0, 215, 0.08)',
+                                  border: '1px solid rgba(190, 0, 215, 0.35)',
+                                }}
+                              >
+                                <div className="min-w-0">
+                                  <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                    <span className="badge bg-purple-glow font-monospace">{match.pass_code}</span>
+                                    <span className="text-white fw-semibold">
+                                      {match.team_name ? `Team: ${match.team_name}` : `${match.leader_name || 'Delegate'}'s Team`}
+                                    </span>
+                                  </div>
+                                  <div className="small text-white-75 d-flex flex-wrap gap-2">
+                                    <span>{match.competition_title || match.primary_arena_id}</span>
+                                    {extraCount > 0 && <span className="text-white-50">+ {extraCount} more arena{extraCount > 1 ? 's' : ''}</span>}
+                                    <span className="text-white-50">• Leader: {match.leader_name || 'Registered Delegate'}</span>
+                                    <span className="text-white-50">• Slots: {match.occupied_slots}/{match.team_size}</span>
+                                  </div>
+                                </div>
+                                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                                  {match.is_leader ? (
+                                    <Badge bg="secondary">Your Own Team</Badge>
+                                  ) : match.already_joined && !needsPay ? (
+                                    <Badge bg="success">Already Joined ✓</Badge>
+                                  ) : !match.can_join && !needsPay ? (
+                                    <Badge bg="danger">Team Full</Badge>
+                                  ) : (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="purple"
+                                      className="rounded-pill px-3"
+                                      disabled={joiningTeam}
+                                      onClick={() => {
+                                        setJoinCodeInput(match.pass_code);
+                                        runJoinForCode(match.pass_code, match);
+                                      }}
+                                    >
+                                      {joiningTeam
+                                        ? 'Joining...'
+                                        : needsPay
+                                          ? `Pay ₹${match.your_fee_inr} Now →`
+                                          : `Join & Pay ₹${match.your_fee_inr} →`}
+                                    </Button>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {joinPreview.status === 'not_found' && joinPreview.code.length >= 9 && (
+                        <div className="small text-white-50">
+                          No team found matching <code className="text-white-75">{joinPreview.code}</code>. Verify the TR27- code with your team leader.
+                        </div>
+                      )}
+                      {joinPreview.status === 'fallback' && joinPreview.code.length >= 6 && (
+                        <div
+                          className="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
+                          style={{
+                            background: 'rgba(255, 255, 255, 0.04)',
+                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                          }}
+                        >
+                          <div className="text-white-75">
+                            Code ready: <code className="text-purple fw-bold">{joinPreview.code}</code> • Join pass fee:{' '}
+                            <strong className="text-white">
+                              ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
+                            </strong>
+                          </div>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="purple"
+                            className="rounded-pill px-3"
+                            disabled={joiningTeam}
+                            onClick={() => runJoinForCode(joinPreview.code)}
+                          >
+                            {joiningTeam ? 'Joining...' : 'Join & Open Payment →'}
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
                   {joinError && (
                     <div role="alert" className="text-danger small mt-2">{joinError}</div>
                   )}
@@ -2504,7 +2758,22 @@ const Dashboard = () => {
                               )}
                               {members.map((m, idx) => (
                                 <span key={m.id || idx} className="dash-member-chip">
-                                  {m.full_name || m.roll_number || 'Member'}
+                                  <span>{m.full_name || m.roll_number || 'Member'}</span>
+                                  {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && (
+                                    <button
+                                      type="button"
+                                      className="dash-chip-remove-btn"
+                                      aria-label={`Remove ${m.full_name || 'member'}`}
+                                      title="Remove unverified member from team"
+                                      disabled={removingMemberId === m.id}
+                                      onClick={() => {
+                                        setRemoveMemberError('');
+                                        setRemoveMemberTarget({ reg, member: m });
+                                      }}
+                                    >
+                                      <X size={11} aria-hidden="true" />
+                                    </button>
+                                  )}
                                 </span>
                               ))}
                             </div>
@@ -2547,7 +2816,16 @@ const Dashboard = () => {
                             </div>
                           )}
 
-                          {showFilledDetails && <RegistrationDetailsPanel details={passDetails} />}
+                          {showFilledDetails && (
+                            <RegistrationDetailsPanel
+                              details={passDetails}
+                              removingMemberId={removingMemberId}
+                              onRemoveMember={(member) => {
+                                setRemoveMemberError('');
+                                setRemoveMemberTarget({ reg, member });
+                              }}
+                            />
+                          )}
 
                           {reg.status === 'VERIFIED' && (
                             <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -2580,7 +2858,7 @@ const Dashboard = () => {
                                 size="sm"
                                 variant="purple"
                                 className="rounded-pill px-3"
-                                disabled={!isRegistrationOpen()}
+                                disabled={!registrationOpen}
                                 onClick={() => {
                                   setUtrError('');
                                   setUtrInput('');
@@ -2793,7 +3071,7 @@ const Dashboard = () => {
                                   size="sm"
                                   variant="purple"
                                   className="rounded-pill px-3"
-                                  disabled={!isRegistrationOpen()}
+                                  disabled={!registrationOpen}
                                   onClick={() => {
                                     setUtrError('');
                                     setUtrInput('');
@@ -2871,6 +3149,11 @@ const Dashboard = () => {
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-3 p-sm-4 text-white">
+          {activeReg?.justJoined && (
+            <div role="status" className="alert alert-success small mb-3">
+              Joined team <strong>{activeReg?.team_name || activeReg?.pass_code}</strong>! Complete the ₹{activeReg?.computed_total_inr ?? 0} transfer using the bank details below and submit your 12-digit UTR to confirm your pass.
+            </div>
+          )}
           {utrError && <div role="alert" className="alert alert-danger small mb-3">{utrError}</div>}
           {!paymentDetails.configured && (
             <div role="alert" className="alert alert-warning text-dark small mb-3">
@@ -3078,6 +3361,81 @@ const Dashboard = () => {
         passData={printingPassData}
         onClose={() => setPrintingPassData(null)}
       />
+
+      {/* Confirm Remove Unverified Team Member Modal */}
+      <Modal
+        show={Boolean(removeMemberTarget)}
+        onHide={() => {
+          if (!removingMemberId) {
+            setRemoveMemberTarget(null);
+            setRemoveMemberError('');
+          }
+        }}
+        centered
+        className="technoriti-payment-modal"
+      >
+        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+          <Modal.Title className="text-white fs-5 fw-bold">
+            Remove Unverified Member
+          </Modal.Title>
+        </Modal.Header>
+        <Modal.Body className="p-3 p-sm-4 text-white">
+          {removeMemberError && (
+            <div role="alert" className="alert alert-danger small mb-3">
+              {removeMemberError}
+            </div>
+          )}
+          <p className="small text-white-75 mb-3">
+            Remove <strong>{removeMemberTarget?.member?.full_name || 'this teammate'}</strong>
+            {removeMemberTarget?.member?.roll_number
+              ? ` (${removeMemberTarget.member.roll_number})`
+              : ''}{' '}
+            from{' '}
+            <strong>
+              {removeMemberTarget?.reg?.team_name
+                ? `Team ${removeMemberTarget.reg.team_name}`
+                : removeMemberTarget?.reg?.pass_code}
+            </strong>
+            ?
+          </p>
+          <div className="order-summary-box p-3 rounded-3 mb-3 small">
+            <div className="summary-row d-flex justify-content-between py-1">
+              <span className="text-white-75">Current Status</span>
+              <strong className="text-warning">
+                {(removeMemberTarget?.member?.payment_status || 'PENDING_PAYMENT').replace(/_/g, ' ')}
+              </strong>
+            </div>
+            <div className="text-white-50 mt-2" style={{ fontSize: '0.76rem' }}>
+              Removing an unverified teammate frees up 1 slot so someone else can join with your pass code. Once a member&apos;s payment is VERIFIED, the team leader can no longer remove them.
+            </div>
+          </div>
+          <div className="d-flex justify-content-end gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="outline-light"
+              className="rounded-pill px-3"
+              disabled={Boolean(removingMemberId)}
+              onClick={() => {
+                setRemoveMemberTarget(null);
+                setRemoveMemberError('');
+              }}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="danger"
+              className="rounded-pill px-3"
+              disabled={Boolean(removingMemberId)}
+              onClick={handleConfirmRemoveMember}
+            >
+              {removingMemberId ? 'Removing...' : 'Confirm Remove'}
+            </Button>
+          </div>
+        </Modal.Body>
+      </Modal>
     </div>
   );
 };
