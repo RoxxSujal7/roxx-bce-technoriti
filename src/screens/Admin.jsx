@@ -19,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import App1 from '../components/ui/app-1';
+import UserInfo from '../components/UserInfo';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
 import {
@@ -300,6 +301,15 @@ const Admin = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Admin Users Directory state
+  const [adminUsers, setAdminUsers] = useState([]);
+  const [usersPagination, setUsersPagination] = useState({ page: 1, limit: 25, total: 0, total_pages: 1 });
+  const [usersSummary, setUsersSummary] = useState({});
+  const [usersFilters, setUsersFilters] = useState({ q: '', role: '', page: 1 });
+  const [debouncedUserSearch, setDebouncedUserSearch] = useState('');
+  const [usersLoading, setUsersLoading] = useState(false);
+  const [usersError, setUsersError] = useState('');
+
   // Detail & Payment verification drawer
   const [selectedReg, setSelectedReg] = useState(null);
   const [selectedMemberPay, setSelectedMemberPay] = useState(null);
@@ -398,6 +408,7 @@ const Admin = () => {
   const mountedRef = useRef(true);
   const adminSeqRef = useRef(0);
   const coordSeqRef = useRef(0);
+  const usersSeqRef = useRef(0);
   const csvTimersRef = useRef(new Set());
 
   useEffect(() => {
@@ -423,6 +434,14 @@ const Admin = () => {
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
+
+  useEffect(() => {
+    const trimmed = usersFilters.q.trim();
+    const timer = setTimeout(() => {
+      setDebouncedUserSearch((prev) => (prev === trimmed ? prev : trimmed));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [usersFilters.q]);
 
   useEffect(() => {
     if (Array.isArray(mfaFactors) && mfaFactors.length > 0) {
@@ -520,6 +539,45 @@ const Admin = () => {
     }
   }, [configured, userId, isActiveStaff, needsMfaChallenge, role]);
 
+  const loadAdminUsers = useCallback(async () => {
+    if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
+      return;
+    }
+    const seq = ++usersSeqRef.current;
+    setUsersLoading(true);
+    setUsersError('');
+    try {
+      const res = await callEdgeFunction('get-admin-registrations', {
+        method: 'GET',
+        query: {
+          view: 'users',
+          page: usersFilters.page,
+          limit: 25,
+          role: usersFilters.role,
+          q: debouncedUserSearch,
+        },
+      });
+      if (!mountedRef.current || seq !== usersSeqRef.current) return;
+      if (!Array.isArray(res?.users)) {
+        setAdminUsers([]);
+        setUsersPagination({ page: 1, limit: 25, total: 0, total_pages: 1 });
+        setUsersSummary({});
+        setUsersError('Users directory endpoint did not return a user list. Please ensure get-admin-registrations is deployed.');
+        return;
+      }
+      setAdminUsers(res.users);
+      setUsersPagination(res.pagination || { page: 1, limit: 25, total: 0, total_pages: 1 });
+      setUsersSummary(res.summary || {});
+    } catch (err) {
+      if (!mountedRef.current || seq !== usersSeqRef.current) return;
+      setUsersError(err.message || 'Unable to load users directory.');
+    } finally {
+      if (mountedRef.current && seq === usersSeqRef.current) {
+        setUsersLoading(false);
+      }
+    }
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, usersFilters.page, usersFilters.role, debouncedUserSearch]);
+
   const loadCatalog = useCallback(async () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
       return;
@@ -592,11 +650,14 @@ const Admin = () => {
       if (activeSection === 'documents' || activeSection === 'settings') {
         loadDocuments();
       }
+      if (activeSection === 'users') {
+        loadAdminUsers();
+      }
       if (role === 'super_admin') {
         loadStaff();
       }
     }
-  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, activeSection, loadCatalog, loadDocuments, loadStaff]);
+  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, activeSection, loadCatalog, loadDocuments, loadAdminUsers, loadStaff]);
 
   const handleExportCsv = async () => {
     if (isBusy('export_csv')) return;
@@ -2927,6 +2988,19 @@ const Admin = () => {
                   </CardContent>
                 </Card>
               </div>
+            )}
+
+            {activeSection === 'users' && role !== 'coordinator' && (
+              <UserInfo
+                users={adminUsers}
+                pagination={usersPagination}
+                summary={usersSummary}
+                filters={usersFilters}
+                onFiltersChange={setUsersFilters}
+                loading={usersLoading}
+                error={usersError}
+                onRefresh={loadAdminUsers}
+              />
             )}
 
             {activeSection === 'audit' && (

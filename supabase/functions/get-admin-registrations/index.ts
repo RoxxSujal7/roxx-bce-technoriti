@@ -204,6 +204,210 @@ Deno.serve((req) => {
         error: null,
       };
     },
+    async queryUsers(q) {
+      let profilesQuery = admin
+        .from("profiles")
+        .select(
+          "id, email, full_name, roll_number, phone, college, branch, year_of_study, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at",
+          { count: "exact" },
+        )
+        .order("created_at", { ascending: false });
+
+      if (q.role) {
+        profilesQuery = profilesQuery.eq("role", q.role);
+      }
+      if (q.search) {
+        profilesQuery = profilesQuery.or(
+          `full_name.ilike.%${q.search}%,email.ilike.%${q.search}%,roll_number.ilike.%${q.search}%,phone.ilike.%${q.search}%,college.ilike.%${q.search}%,branch.ilike.%${q.search}%`,
+        );
+      }
+
+      const [pageRes, summaryRes] = await Promise.all([
+        profilesQuery.range(q.offset, q.offset + q.limit - 1),
+        admin.from("profiles").select("role, is_active, has_paid_first_pass"),
+      ]);
+
+      if (pageRes.error) {
+        return { users: [], total: 0, error: pageRes.error.message };
+      }
+
+      const profiles = (pageRes.data ?? []) as Record<string, unknown>[];
+      const userIds = profiles.map((p) => String(p.id)).filter(Boolean);
+
+      const allSummaryRows = summaryRes.error ? [] : ((summaryRes.data ?? []) as Record<string, unknown>[]);
+      const summary = {
+        total_users: allSummaryRows.length,
+        participants: allSummaryRows.filter((r) => r.role === "participant").length,
+        coordinators: allSummaryRows.filter((r) => r.role === "coordinator").length,
+        admins: allSummaryRows.filter((r) => r.role === "admin" || r.role === "super_admin").length,
+        verified_first_pass: allSummaryRows.filter((r) => Boolean(r.has_paid_first_pass)).length,
+      };
+
+      if (userIds.length === 0) {
+        return { users: [], total: pageRes.count ?? 0, summary, error: null };
+      }
+
+      const [ownedRes, joinedRes, coordRes] = await Promise.all([
+        admin
+          .from("registrations")
+          .select(`
+            id, user_id, pass_code, team_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
+            primary_competition:competitions!registrations_primary_arena_id_fkey(id, title),
+            arenas:registration_arenas(competition_id, is_primary, team_name, team_size, competition:competitions(id, title)),
+            members:registration_members(id, user_id, full_name, roll_number, payment_status)
+          `)
+          .in("user_id", userIds)
+          .order("created_at", { ascending: false }),
+        admin
+          .from("registration_members")
+          .select(`
+            id, user_id, registration_id, fee_inr, payment_status, utr_number, joined_at, verified_at,
+            registration:registrations(
+              id, pass_code, team_name, full_name, primary_arena_id, team_size, status,
+              primary_competition:competitions!registrations_primary_arena_id_fkey(id, title),
+              arenas:registration_arenas(competition_id, is_primary, team_name, team_size, competition:competitions(id, title))
+            )
+          `)
+          .in("user_id", userIds)
+          .order("joined_at", { ascending: false }),
+        admin
+          .from("coordinator_assignments")
+          .select("id, coordinator_id, competition_id, competition:competitions(id, title)")
+          .in("coordinator_id", userIds),
+      ]);
+
+      const authById = new Map<string, { last_sign_in_at: string | null; auth_provider: string | null }>();
+      try {
+        const authRes = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+        for (const u of authRes?.data?.users ?? []) {
+          authById.set(String(u.id), {
+            last_sign_in_at: u.last_sign_in_at ?? null,
+            auth_provider: typeof u.app_metadata?.provider === "string" ? u.app_metadata.provider : null,
+          });
+        }
+      } catch {
+        // Non-fatal if auth admin listing is unavailable
+      }
+
+      const ownedByUser = new Map<string, Record<string, unknown>[]>();
+      for (const reg of (ownedRes.data ?? []) as Record<string, unknown>[]) {
+        const uid = String(reg.user_id ?? "");
+        if (!ownedByUser.has(uid)) ownedByUser.set(uid, []);
+        ownedByUser.get(uid)!.push(reg);
+      }
+
+      const joinedByUser = new Map<string, Record<string, unknown>[]>();
+      for (const mem of (joinedRes.data ?? []) as Record<string, unknown>[]) {
+        const uid = String(mem.user_id ?? "");
+        if (!joinedByUser.has(uid)) joinedByUser.set(uid, []);
+        joinedByUser.get(uid)!.push(mem);
+      }
+
+      const coordByUser = new Map<string, Record<string, unknown>[]>();
+      for (const ca of (coordRes.data ?? []) as Record<string, unknown>[]) {
+        const uid = String(ca.coordinator_id ?? "");
+        if (!coordByUser.has(uid)) coordByUser.set(uid, []);
+        coordByUser.get(uid)!.push(ca);
+      }
+
+      const users = profiles.map((p) => {
+        const uid = String(p.id);
+        const owned = ownedByUser.get(uid) ?? [];
+        const joined = joinedByUser.get(uid) ?? [];
+        const assignments = coordByUser.get(uid) ?? [];
+        const authMeta = authById.get(uid) ?? { last_sign_in_at: null, auth_provider: null };
+
+        // Build unified event participation summary
+        const eventsMap = new Map<string, Record<string, unknown>>();
+        for (const reg of owned) {
+          const teamSize = Number(reg.team_size ?? 1);
+          const roleInEvent = teamSize > 1 ? "Team Leader" : "Solo Entry";
+          const passCode = reg.pass_code;
+          const status = reg.status;
+          const primaryId = String(reg.primary_arena_id ?? "");
+          // deno-lint-ignore no-explicit-any
+          const primaryTitle = String((reg.primary_competition as any)?.title || primaryId);
+          if (primaryId && !eventsMap.has(primaryId)) {
+            eventsMap.set(primaryId, {
+              competition_id: primaryId,
+              title: primaryTitle,
+              participation_role: roleInEvent,
+              pass_code: passCode,
+              team_name: reg.team_name ?? "",
+              status,
+            });
+          }
+          const arenas = Array.isArray(reg.arenas) ? (reg.arenas as Record<string, unknown>[]) : [];
+          for (const a of arenas) {
+            const cid = String(a.competition_id ?? "");
+            // deno-lint-ignore no-explicit-any
+            const cTitle = String((a.competition as any)?.title || cid);
+            if (cid && !eventsMap.has(cid)) {
+              eventsMap.set(cid, {
+                competition_id: cid,
+                title: cTitle,
+                participation_role: Number(a.team_size ?? teamSize) > 1 ? "Team Leader" : "Solo Entry",
+                pass_code: passCode,
+                team_name: a.team_name ?? reg.team_name ?? "",
+                status,
+              });
+            }
+          }
+        }
+        for (const mem of joined) {
+          const reg = (mem.registration as Record<string, unknown> | null) ?? null;
+          if (!reg) continue;
+          const passCode = reg.pass_code;
+          const status = mem.payment_status;
+          const primaryId = String(reg.primary_arena_id ?? "");
+          // deno-lint-ignore no-explicit-any
+          const primaryTitle = String((reg.primary_competition as any)?.title || primaryId);
+          if (primaryId && !eventsMap.has(primaryId)) {
+            eventsMap.set(primaryId, {
+              competition_id: primaryId,
+              title: primaryTitle,
+              participation_role: "Team Member",
+              pass_code: passCode,
+              team_name: reg.team_name ?? "",
+              status,
+            });
+          }
+          const arenas = Array.isArray(reg.arenas) ? (reg.arenas as Record<string, unknown>[]) : [];
+          for (const a of arenas) {
+            const cid = String(a.competition_id ?? "");
+            // deno-lint-ignore no-explicit-any
+            const cTitle = String((a.competition as any)?.title || cid);
+            if (cid && !eventsMap.has(cid)) {
+              eventsMap.set(cid, {
+                competition_id: cid,
+                title: cTitle,
+                participation_role: "Team Member",
+                pass_code: passCode,
+                team_name: a.team_name ?? reg.team_name ?? "",
+                status,
+              });
+            }
+          }
+        }
+
+        return {
+          ...p,
+          last_sign_in_at: authMeta.last_sign_in_at,
+          auth_provider: authMeta.auth_provider,
+          owned_registrations: owned,
+          joined_teams: joined,
+          coordinator_assignments: assignments,
+          participating_events: Array.from(eventsMap.values()),
+        };
+      });
+
+      return {
+        users,
+        total: pageRes.count ?? users.length,
+        summary,
+        error: null,
+      };
+    },
   });
   return handler(req);
 });

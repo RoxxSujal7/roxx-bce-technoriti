@@ -866,6 +866,84 @@ Deno.test("get-admin-registrations validates audit_action, returns audit_paginat
   assertEquals(sanitized.details, { venue: "Arena A", fee_inr: 100 });
 });
 
+Deno.test("get-admin-registrations?view=users enforces RBAC, validates role filter, and returns paginated users", async () => {
+  let lastUsersQuery: { page: number; limit: number; role: string | null; q: string | null } | null = null;
+  const handler = makeGetAdminRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async queryRegistrations() {
+        return {
+          rows: [],
+          total: 0,
+          summary: {},
+          analytics: null,
+          auditLogs: [],
+          auditTotal: 0,
+          error: null,
+        };
+      },
+      async queryUsers(q) {
+        lastUsersQuery = q;
+        return {
+          users: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              email: "p1@example.com",
+              full_name: "Participant One",
+              role: "participant",
+              is_active: true,
+              has_paid_first_pass: true,
+              owned_registrations: [],
+              joined_teams: [],
+              coordinator_assignments: [],
+              participating_events: [
+                {
+                  competition_id: "robowar",
+                  title: "RoboWar",
+                  participation_role: "Team Leader",
+                  pass_code: "TR27-PASS1",
+                  team_name: "AlphaBots",
+                  status: "verified",
+                },
+              ],
+            },
+          ],
+          total: 1,
+          summary: { total_users: 1, participants: 1, coordinators: 0, admins: 0, verified_first_pass: 1 },
+          error: null,
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Non-admin roles cannot access view=users
+  const participantRes = await handler(makeJsonReq("http://localhost/fn?view=users", "GET", "tok-participant"));
+  assertEquals(participantRes.status, 403);
+
+  const coordRes = await handler(makeJsonReq("http://localhost/fn?view=users", "GET", "tok-coord"));
+  assertEquals(coordRes.status, 403);
+
+  // Invalid role query returns 400
+  const badRoleRes = await handler(makeJsonReq("http://localhost/fn?view=users&role=hacker", "GET", "tok-admin"));
+  assertEquals(badRoleRes.status, 400);
+
+  // Valid admin request returns users, pagination, and summary
+  const okRes = await handler(
+    makeJsonReq("http://localhost/fn?view=users&page=2&limit=500&role=participant&q=Ravi%2C%20Kumar", "GET", "tok-admin"),
+  );
+  assertEquals(okRes.status, 200);
+  const body = await okRes.json();
+  assertEquals(body.users.length, 1);
+  assertEquals(body.users[0].participating_events[0].title, "RoboWar");
+  assertEquals(body.pagination.page, 2);
+  assertEquals(body.pagination.limit, 100);
+  assertEquals(body.summary.verified_first_pass, 1);
+  assertEquals(lastUsersQuery?.role, "participant");
+  assertEquals(lastUsersQuery?.q, "Ravi Kumar");
+});
+
 Deno.test("authenticateRequest returns 503 on auth backend failure and atomic manage-competitions avoids duplicate audit writes", async () => {
   const { authenticateRequest, AuthBackendError } = await import("../functions/_shared/auth.ts");
   const { buildCorsHeaders } = await import("../functions/_shared/cors.ts");

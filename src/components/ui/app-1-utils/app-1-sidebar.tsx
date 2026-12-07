@@ -15,6 +15,7 @@ import {
   TicketCheck,
   Trophy,
   Upload,
+  Users,
 } from "lucide-react";
 
 import {
@@ -85,6 +86,12 @@ export function App1Sidebar({
       icon: CreditCard,
       roles: ["super_admin", "admin"],
       badge: pendingVerificationsCount > 0 ? pendingVerificationsCount : undefined,
+    },
+    {
+      key: "users",
+      label: "Users",
+      icon: Users,
+      roles: ["super_admin", "admin"],
     },
     {
       key: "competitions",
