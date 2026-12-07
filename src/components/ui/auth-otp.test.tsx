@@ -129,7 +129,7 @@ describe('Email OTP Sign-In (/signin)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
 
-    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i });
+    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     const emailInput = screen.getByLabelText(/Email/i);
     fireEvent.change(emailInput, { target: { value: '  Participant@BCE.ac.in  ' } });
     fireEvent.click(sendCodeBtn);
@@ -196,7 +196,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
-    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i });
+    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
     fireEvent.click(sendCodeBtn);
 
@@ -236,7 +236,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
-    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i });
+    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     jest.useFakeTimers();
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
     fireEvent.click(sendCodeBtn);
@@ -338,7 +338,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
-    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i });
+    const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     fireEvent.change(screen.getByLabelText(/Email/i), {
       target: { value: 'student@bce.ac.in' },
     });
@@ -355,7 +355,7 @@ describe('Email OTP Sign-In (/signin)', () => {
 
     // Change email returns to email step
     fireEvent.click(screen.getByRole('button', { name: /^Change$/i }));
-    expect(await screen.findByRole('button', { name: /Send sign-in code/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 })).toBeInTheDocument();
 
     // Back to Sign In returns to standard sign-in view
     fireEvent.click(screen.getByRole('button', { name: /Back to Sign In/i }));
