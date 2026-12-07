@@ -5,7 +5,8 @@
   position: relative;
   z-index: 10;
   border-top: 1px solid var(--site-accent-border, rgba(190, 0, 215, 0.22));
-  padding: 64px 0 0 0;
+  padding: 64px 0 env(safe-area-inset-bottom, 0px) 0;
+  scroll-margin-top: 84px;
   overflow: hidden;
   transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
     color 520ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -195,6 +196,12 @@
         padding: 2px 0;
         transition: color 0.18s ease, transform 0.18s ease;
 
+        @media (max-width: 991px) {
+          min-height: 44px;
+          display: inline-flex;
+          align-items: center;
+        }
+
         &:hover {
           color: var(--site-fg, #ffffff);
           transform: translateX(4px);
@@ -225,6 +232,10 @@
         line-height: 1.45;
         cursor: pointer;
         transition: color 0.18s ease, transform 0.18s ease;
+
+        @media (max-width: 991px) {
+          min-height: 44px;
+        }
 
         &:hover {
           color: var(--site-fg, #ffffff);
@@ -335,8 +346,8 @@
         display: inline-flex;
         align-items: center;
         justify-content: center;
-        width: 42px;
-        height: 42px;
+        width: 44px;
+        height: 44px;
         border-radius: 10px;
         background: var(--site-surface-alt, rgba(255, 255, 255, 0.06));
         border: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
@@ -488,11 +499,11 @@
     }
 
     @media (max-width: 991px) {
-      height: 140px;
+      height: 160px;
     }
 
     @media (max-width: 575px) {
-      height: 80px;
+      height: 100px;
     }
 
     .footer-bottom-halftone-canvas {
@@ -504,7 +515,7 @@
 
   /* Responsive Adjustments */
   @media (max-width: 991px) {
-    padding: 48px 0 0 0;
+    padding: 48px 0 env(safe-area-inset-bottom, 0px) 0;
 
     .footer-bottom-divider {
       margin-top: 36px;
@@ -515,7 +526,7 @@
   }
 
   @media (max-width: 575px) {
-    padding: 36px 0 0 0;
+    padding: 36px 0 env(safe-area-inset-bottom, 0px) 0;
 
     .footer-connect-col .footer-warden-box .warden-item {
       flex-direction: column;
