@@ -867,7 +867,7 @@ Deno.test("get-admin-registrations validates audit_action, returns audit_paginat
 });
 
 Deno.test("get-admin-registrations?view=users enforces RBAC, validates role filter, and returns paginated users", async () => {
-  let lastUsersQuery: { page: number; limit: number; role: string | null; q: string | null } | null = null;
+  let lastUsersQuery = null as { page: number; limit: number; role: string | null; q?: string | null } | null;
   const handler = makeGetAdminRegistrationsHandler(
     {
       authLookup,
@@ -2062,6 +2062,9 @@ Deno.test("join-registration preview returns safe matching team suggestions and 
     makeJsonReq("http://localhost/fn", "POST", "tok-participant", { pass_code: "TR27-D0FB33424F" }),
   );
   assertEquals(joinRes.status, 200);
+  const joinJson = await joinRes.json();
+  assertEquals(joinJson.membership.team_name, "Rocket Squad");
+  assertEquals(joinJson.payment_details.account_number, "112233445566");
 });
 
 Deno.test("join-registration and create-registration return 400 when user already joined or registered in the same event", async () => {
@@ -2129,9 +2132,4 @@ Deno.test("join-registration and create-registration return 400 when user alread
   assertEquals(createDupRes.status, 400);
   const createDupJson = await createDupRes.json();
   assertMatch(createDupJson.error.message, /already registered or part of a team/i);
-});
-  assertEquals(joinRes.status, 200);
-  const joinJson = await joinRes.json();
-  assertEquals(joinJson.membership.team_name, "Rocket Squad");
-  assertEquals(joinJson.payment_details.account_number, "112233445566");
 });
