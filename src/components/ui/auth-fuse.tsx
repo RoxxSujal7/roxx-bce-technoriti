@@ -1450,7 +1450,6 @@ function AuthFormContainer({
     mfaLoadError,
     clearAuthError,
     signOut,
-    registrationOpen: ctxRegOpen,
     signupOpen: ctxSignupOpen,
     signinOpen: ctxSigninOpen,
     registrationStatusLoading: ctxRegLoading,
