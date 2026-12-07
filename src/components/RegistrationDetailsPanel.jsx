@@ -1,6 +1,7 @@
 import React from 'react';
 import { Badge } from 'react-bootstrap';
 import { Calendar, CheckCircle2, CreditCard, MapPin, ShieldCheck, Trash2, User, Users } from 'lucide-react';
+import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 
 const STAY_LABELS = {
   none: 'No Stay',
@@ -130,6 +131,14 @@ export function buildPassDisplayData({
       ? 'Team Leader'
       : 'Solo Entry';
 
+  const hasLeaderFlags = typeof reg.leader_wants_mess === 'boolean' || typeof reg.leader_wants_stay === 'boolean';
+  const accommodationPaymentMode = reg.accommodation_payment_mode || 'team';
+  const leaderAccomLabel = hasLeaderFlags
+    ? formatAccommodationChoiceLabel(reg.leader_wants_mess, reg.leader_wants_stay, reg.accommodation_id)
+    : reg.accommodation_plan?.name || formatStayLabel(reg.accommodation_id);
+  const leaderAccomFeeInr = reg.leader_accommodation_fee_inr != null ? Number(reg.leader_accommodation_fee_inr) : null;
+  const leaderAccomStatus = reg.leader_accommodation_payment_status || 'not_required';
+
   return {
     id: reg.id,
     passCode: reg.pass_code || '',
@@ -141,6 +150,10 @@ export function buildPassDisplayData({
     teamSize: Number(reg.team_size || 1),
     stayId: reg.accommodation_id || 'none',
     stayLabel: reg.accommodation_plan?.name || formatStayLabel(reg.accommodation_id),
+    accommodationPaymentMode,
+    leaderAccomLabel,
+    leaderAccomFeeInr,
+    leaderAccomStatus,
     delegate,
     arenas,
     members,
@@ -346,27 +359,51 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
           </div>
           <div className="dash-roster-list">
             <div className="dash-roster-row is-leader">
-              <div className="d-flex align-items-center gap-2 min-w-0">
+              <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
                 <span className="dash-roster-name">{teamLeaderName || delegate.fullName || 'Team Leader'}</span>
                 {!isJoined && delegate.rollNumber && (
                   <span className="dash-roster-meta font-monospace">{delegate.rollNumber}</span>
                 )}
+                <span className="dash-roster-meta">
+                  {details.leaderAccomLabel || stayLabel}
+                  {details.leaderAccomFeeInr > 0 ? ` (₹${details.leaderAccomFeeInr})` : ''}
+                </span>
               </div>
-              <Badge bg="secondary" className="dash-roster-badge">Leader</Badge>
+              <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                {details.accommodationPaymentMode === 'individual' && details.leaderAccomFeeInr > 0 && (
+                  <Badge bg={details.leaderAccomStatus === 'verified' ? 'success' : details.leaderAccomStatus === 'rejected' ? 'danger' : 'secondary'} className="dash-roster-badge">
+                    Stay: {getAccommodationStatusMeta(details.leaderAccomStatus).label}
+                  </Badge>
+                )}
+                <Badge bg="secondary" className="dash-roster-badge">Leader</Badge>
+              </div>
             </div>
             {members.map((m, idx) => {
               const isMemberVerified = m.payment_status === 'VERIFIED';
-              const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified);
+              const isAccomVerified = m.accommodation_payment_status === 'verified';
+              const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified && !isAccomVerified);
               const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
+              const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, details.stayId);
+              const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);
+              const memberAccomMeta = getAccommodationStatusMeta(m.accommodation_payment_status);
               return (
                 <div key={m.id || idx} className="dash-roster-row">
-                  <div className="d-flex align-items-center gap-2 min-w-0">
+                  <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
                     <span className="dash-roster-name">{m.full_name || 'Member'}</span>
                     {m.roll_number && (
                       <span className="dash-roster-meta font-monospace">{m.roll_number}</span>
                     )}
+                    <span className="dash-roster-meta">
+                      {memberAccomLabel}
+                      {memberAccomFee > 0 ? ` (₹${memberAccomFee})` : ''}
+                    </span>
                   </div>
-                  <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                  <div className="d-flex align-items-center flex-wrap gap-2 flex-shrink-0">
+                    {memberAccomFee > 0 && (
+                      <Badge bg={isAccomVerified ? 'success' : m.accommodation_payment_status === 'rejected' ? 'danger' : 'secondary'} className="dash-roster-badge">
+                        Stay: {memberAccomMeta.label}
+                      </Badge>
+                    )}
                     <Badge
                       bg={isMemberVerified ? 'success' : m.payment_status === 'REJECTED' ? 'danger' : 'secondary'}
                       className="dash-roster-badge"

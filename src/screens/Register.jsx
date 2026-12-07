@@ -23,9 +23,6 @@ import {
 import { cn } from '../lib/utils';
 import {
   Questionnaire,
-  QuestionnaireChoice,
-  QuestionnaireChoiceDescription,
-  QuestionnaireChoices,
   QuestionnaireDescription,
   QuestionnaireError,
   QuestionnaireInput,
@@ -42,6 +39,12 @@ import {
   isSupabaseConfigured,
   supabase,
 } from '../lib/supabaseClient';
+import {
+  computeAccommodationCharge,
+  deriveAccommodationId,
+  deriveFlagsFromAccommodationId,
+  formatAccommodationChoiceLabel,
+} from '../lib/accommodation';
 import './Register.scss';
 
 const VALID_ACCOM_PLANS = new Set(['none', 'lodging', 'mess', 'both']);
@@ -97,6 +100,9 @@ const Register = () => {
     : null;
   const initialTeamRange = initialPrimaryComp ? parseTeamRange(initialPrimaryComp) : null;
 
+  const initialAccomId = VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none';
+  const initialAccomFlags = deriveFlagsFromAccommodationId(initialAccomId);
+
   const [formData, setFormData] = useState({
     fullName: '',
     rollNumber: '',
@@ -108,7 +114,10 @@ const Register = () => {
     primaryArena: hasRequestedArena ? requestedArena : '',
     teamSize: initialTeamRange ? String(initialTeamRange.min) : '',
     additionalArenas: [],
-    accommodation: VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none',
+    accommodation: initialAccomId,
+    accommodationPaymentMode: 'team',
+    leaderWantsMess: initialAccomFlags.wantsMess,
+    leaderWantsStay: initialAccomFlags.wantsStay,
   });
   const [teamNameCheck, setTeamNameCheck] = useState({
     status: 'idle', // 'idle' | 'checking' | 'available' | 'taken' | 'error'
@@ -389,7 +398,8 @@ const Register = () => {
   const parsedTeamSize = Math.min(teamRange.max, Math.max(teamRange.min, parseInt(formData.teamSize, 10) || teamRange.min));
   const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
   const additionalCost = formData.additionalArenas.length * pricingSettings.repeat_team_fee_inr;
-  const accomCost = (accomRates[formData.accommodation] ?? 0) * parsedTeamSize;
+  const leaderAccomCost = computeAccommodationCharge(formData.leaderWantsMess, formData.leaderWantsStay, accomRates);
+  const accomCost = formData.accommodationPaymentMode === 'team' ? leaderAccomCost : 0;
   const previewTotal = passFee + additionalCost + accomCost;
 
   const authoritativeTotal = serverRegistration ? Number(serverRegistration.computed_total_inr) : previewTotal;
@@ -785,7 +795,10 @@ const Register = () => {
           team_size: parsedTeamSize,
           additional_arena_ids: formData.additionalArenas,
           ...(structuredAdditionalArenas.length > 0 ? { additional_arenas: structuredAdditionalArenas } : {}),
-          accommodation_id: formData.accommodation,
+          accommodation_id: deriveAccommodationId(formData.leaderWantsMess, formData.leaderWantsStay),
+          accommodation_payment_mode: formData.accommodationPaymentMode,
+          leader_wants_mess: Boolean(formData.leaderWantsMess),
+          leader_wants_stay: Boolean(formData.leaderWantsStay),
           idempotency_key: idempotencyKeyRef.current,
         },
       });
@@ -1655,65 +1668,118 @@ const Register = () => {
                           <span className="visually-hidden"> 03 // Campus Accommodation</span>
                         </QuestionnaireTitle>
                         <QuestionnaireDescription className="text-white-75 small mb-3">
-                          Optional add-on per team member.
+                          Mess &amp; Stay are optional per person. Choose how your team pays, then select your own stay/mess preferences.
                         </QuestionnaireDescription>
+
+                        {parsedTeamSize > 1 && (
+                          <div className="mb-3">
+                            <div className="small fw-semibold text-white mb-2">Accommodation Payment Mode</div>
+                            <div className="d-flex flex-column flex-sm-row gap-2">
+                              <button
+                                type="button"
+                                className={`btn btn-sm flex-fill text-start p-3 rounded-3 border ${
+                                  formData.accommodationPaymentMode === 'team'
+                                    ? 'border-primary bg-primary bg-opacity-10 text-white'
+                                    : 'border-secondary bg-transparent text-white-75'
+                                }`}
+                                onClick={() => setFormData((prev) => ({ ...prev, accommodationPaymentMode: 'team' }))}
+                              >
+                                <div className="fw-semibold">Team Mode (Leader pays combined)</div>
+                                <div className="small opacity-75">
+                                  Leader pays entry + opted-in members&apos; mess/stay in one UTR until locked.
+                                </div>
+                              </button>
+                              <button
+                                type="button"
+                                className={`btn btn-sm flex-fill text-start p-3 rounded-3 border ${
+                                  formData.accommodationPaymentMode === 'individual'
+                                    ? 'border-primary bg-primary bg-opacity-10 text-white'
+                                    : 'border-secondary bg-transparent text-white-75'
+                                }`}
+                                onClick={() => setFormData((prev) => ({ ...prev, accommodationPaymentMode: 'individual' }))}
+                              >
+                                <div className="fw-semibold">Individual Mode (Each member pays own)</div>
+                                <div className="small opacity-75">
+                                  Leader pays entry only; each person pays their own mess/stay separately.
+                                </div>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="small fw-semibold text-white mb-2">
+                          Your Own Mess &amp; Stay Selection (Leader)
+                        </div>
                         <Row className="gy-3">
-                          <Col md={12}>
-                            <QuestionnaireChoices className="accommodation-options-grid">
-                              <QuestionnaireChoice
-                                value="none"
-                                checked={formData.accommodation === 'none'}
-                                onChange={(e) => handleFieldChange('accommodation', e.target.value)}
-                                className="option-card"
-                              >
-                                <div className="option-title">No Stay Needed</div>
-                                <div className="option-price">₹{accomRates.none}</div>
-                                <QuestionnaireChoiceDescription className="option-desc">
-                                  Day scholar / local commute
-                                </QuestionnaireChoiceDescription>
-                              </QuestionnaireChoice>
-
-                              <QuestionnaireChoice
-                                value="lodging"
-                                checked={formData.accommodation === 'lodging'}
-                                onChange={(e) => handleFieldChange('accommodation', e.target.value)}
-                                className="option-card"
-                              >
-                                <div className="option-title">Lodging Only</div>
-                                <div className="option-price">₹{accomRates.lodging} / member</div>
-                                <QuestionnaireChoiceDescription className="option-desc">
-                                  Bedding &amp; 24/7 security
-                                </QuestionnaireChoiceDescription>
-                              </QuestionnaireChoice>
-
-                              <QuestionnaireChoice
-                                value="mess"
-                                checked={formData.accommodation === 'mess'}
-                                onChange={(e) => handleFieldChange('accommodation', e.target.value)}
-                                className="option-card"
-                              >
-                                <div className="option-title">Mess Dining Only</div>
-                                <div className="option-price">₹{accomRates.mess} / member</div>
-                                <QuestionnaireChoiceDescription className="option-desc">
-                                  Breakfast, Lunch &amp; Dinner
-                                </QuestionnaireChoiceDescription>
-                              </QuestionnaireChoice>
-
-                              <QuestionnaireChoice
-                                value="both"
-                                checked={formData.accommodation === 'both'}
-                                onChange={(e) => handleFieldChange('accommodation', e.target.value)}
-                                className="option-card"
-                              >
-                                <div className="option-title">Full All-Inclusive</div>
-                                <div className="option-price text-purple">₹{accomRates.both} / member</div>
-                                <QuestionnaireChoiceDescription className="option-desc">
-                                  Hostel + 3 Meals Combo
-                                </QuestionnaireChoiceDescription>
-                              </QuestionnaireChoice>
-                            </QuestionnaireChoices>
+                          <Col xs={12} sm={6}>
+                            <label
+                              className={`d-flex align-items-start gap-3 p-3 rounded-3 border w-100 cursor-pointer ${
+                                formData.leaderWantsStay
+                                  ? 'border-primary bg-primary bg-opacity-10 text-white'
+                                  : 'border-secondary bg-transparent text-white-75'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="form-check-input mt-1 flex-shrink-0"
+                                checked={Boolean(formData.leaderWantsStay)}
+                                onChange={(e) => {
+                                  const nextStay = e.target.checked;
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    leaderWantsStay: nextStay,
+                                    accommodation: deriveAccommodationId(prev.leaderWantsMess, nextStay),
+                                  }));
+                                }}
+                              />
+                              <div className="min-w-0">
+                                <div className="fw-semibold text-white">Stay (Lodging) — ₹{accomRates.lodging}</div>
+                                <div className="small opacity-75">Campus bedding &amp; 24/7 security</div>
+                              </div>
+                            </label>
+                          </Col>
+                          <Col xs={12} sm={6}>
+                            <label
+                              className={`d-flex align-items-start gap-3 p-3 rounded-3 border w-100 cursor-pointer ${
+                                formData.leaderWantsMess
+                                  ? 'border-primary bg-primary bg-opacity-10 text-white'
+                                  : 'border-secondary bg-transparent text-white-75'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                className="form-check-input mt-1 flex-shrink-0"
+                                checked={Boolean(formData.leaderWantsMess)}
+                                onChange={(e) => {
+                                  const nextMess = e.target.checked;
+                                  setFormData((prev) => ({
+                                    ...prev,
+                                    leaderWantsMess: nextMess,
+                                    accommodation: deriveAccommodationId(nextMess, prev.leaderWantsStay),
+                                  }));
+                                }}
+                              />
+                              <div className="min-w-0">
+                                <div className="fw-semibold text-white">Mess Dining — ₹{accomRates.mess}</div>
+                                <div className="small opacity-75">Breakfast, Lunch &amp; Dinner (Both: ₹{accomRates.both})</div>
+                              </div>
+                            </label>
                           </Col>
                         </Row>
+
+                        <div className="mt-3 p-3 rounded-3 border border-secondary border-opacity-50 small text-white-75">
+                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <span>Leader choice: <strong className="text-white">{formatAccommodationChoiceLabel(formData.leaderWantsMess, formData.leaderWantsStay)}</strong></span>
+                            <span>Leader Stay/Mess: <strong className="text-purple">₹{leaderAccomCost}</strong></span>
+                          </div>
+                          {parsedTeamSize > 1 && (
+                            <div className="mt-1 opacity-75">
+                              {formData.accommodationPaymentMode === 'team'
+                                ? 'Teammates joining before you submit UTR can opt into Mess/Stay and their total will be added to your team bill.'
+                                : 'Each teammate will choose and pay for their own Mess/Stay separately after joining.'}
+                            </div>
+                          )}
+                        </div>
                         <QuestionnaireError />
                       </QuestionnaireItem>
                     )}
@@ -1800,7 +1866,9 @@ const Register = () => {
                             <div className="small text-white-75 mt-1">
                               {!hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee'}: ₹{passFee}
                               {additionalCost > 0 ? ` · Extra Arenas (${formData.additionalArenas.length}): ₹${additionalCost}` : ''}
-                              {' · '}Stay: ₹{accomCost}
+                              {formData.accommodationPaymentMode === 'individual'
+                                ? ` · Mode: Individual (your own Stay/Mess ₹${leaderAccomCost} paid separately)`
+                                : ` · Leader Stay/Mess: ₹${accomCost}`}
                             </div>
                           </div>
                           <div className="w-100 mt-1">
@@ -1949,8 +2017,8 @@ const Register = () => {
                   <span className="text-white">{serverRegistration?.team_size ?? parsedTeamSize}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between small py-1">
-                  <span className="text-white-75">Campus Stay:</span>
-                  <span className="text-white text-capitalize">{serverRegistration?.accommodation_id || formData.accommodation}</span>
+                  <span className="text-white-75">Campus Stay ({serverRegistration?.accommodation_payment_mode || formData.accommodationPaymentMode}):</span>
+                  <span className="text-white">{formatAccommodationChoiceLabel(serverRegistration?.leader_wants_mess ?? formData.leaderWantsMess, serverRegistration?.leader_wants_stay ?? formData.leaderWantsStay, serverRegistration?.accommodation_id || formData.accommodation)}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between fw-bold pt-2 border-top border-secondary mt-2">
                   <span>Payable Total (Verified)</span>

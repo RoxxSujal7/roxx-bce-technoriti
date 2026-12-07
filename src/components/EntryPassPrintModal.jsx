@@ -4,6 +4,7 @@ import QRCode from 'qrcode';
 import { CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
 import bceLogo from '../assets/bce-logo.webp';
 import { formatDateTime } from './RegistrationDetailsPanel';
+import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 import './EntryPassPrintModal.scss';
 
 /**
@@ -78,6 +79,11 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     totalFeeInr,
     passEntryFeeInr,
     stayFeeInr,
+    stayId,
+    accommodationPaymentMode,
+    leaderAccomLabel,
+    leaderAccomFeeInr,
+    leaderAccomStatus,
   } = passData;
 
   const verifiedStr = formatDateTime(verifiedAt);
@@ -322,6 +328,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                       <th>Member Name</th>
                       <th>Roll No. / ID</th>
                       <th>Role</th>
+                      <th>Mess / Stay</th>
                       <th>Status</th>
                     </tr>
                   </thead>
@@ -331,17 +338,33 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                       <td className="fw-semibold pass-col-nowrap">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
                       <td className="font-monospace pass-col-nowrap">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
                       <td className="pass-col-nowrap">Team Leader</td>
+                      <td className="pass-col-nowrap">
+                        {leaderAccomLabel || stayLabel}
+                        {leaderAccomFeeInr > 0 ? ` (₹${leaderAccomFeeInr})` : ''}
+                        {accommodationPaymentMode === 'individual' && leaderAccomFeeInr > 0
+                          ? ` · ${getAccommodationStatusMeta(leaderAccomStatus).label}`
+                          : ''}
+                      </td>
                       <td className="pass-status-ok pass-col-nowrap">VERIFIED</td>
                     </tr>
-                    {members.map((m, idx) => (
-                      <tr key={m.id || idx}>
-                        <td className="pass-col-nowrap">{idx + 2}</td>
-                        <td className="fw-semibold pass-col-nowrap">{m.full_name || 'Member'}</td>
-                        <td className="font-monospace pass-col-nowrap">{m.roll_number || '—'}</td>
-                        <td className="pass-col-nowrap">Team Member</td>
-                        <td className="pass-col-nowrap">{(m.payment_status || 'JOINED').replace(/_/g, ' ')}</td>
-                      </tr>
-                    ))}
+                    {members.map((m, idx) => {
+                      const mLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, stayId);
+                      const mFee = Number(m.accommodation_fee_inr ?? 0);
+                      const mAccomStatus = getAccommodationStatusMeta(m.accommodation_payment_status);
+                      return (
+                        <tr key={m.id || idx}>
+                          <td className="pass-col-nowrap">{idx + 2}</td>
+                          <td className="fw-semibold pass-col-nowrap">{m.full_name || 'Member'}</td>
+                          <td className="font-monospace pass-col-nowrap">{m.roll_number || '—'}</td>
+                          <td className="pass-col-nowrap">Team Member</td>
+                          <td className="pass-col-nowrap">
+                            {mLabel}
+                            {mFee > 0 ? ` (₹${mFee} · ${mAccomStatus.label})` : ''}
+                          </td>
+                          <td className="pass-col-nowrap">{(m.payment_status || 'JOINED').replace(/_/g, ' ')}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

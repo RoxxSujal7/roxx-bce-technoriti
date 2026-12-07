@@ -217,6 +217,9 @@ AS $$
       OR EXISTS (SELECT 1 FROM public.registrations WHERE leader_accommodation_utr_number = p_utr);
 $$;
 
+-- Drop old 14-arg overload so PostgREST has a single unambiguous signature with DEFAULTs
+DROP FUNCTION IF EXISTS public.create_registration_tx(UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER, TEXT[], TEXT, TEXT, TEXT, TEXT, JSONB);
+
 -- Updated create_registration_tx with optional payment mode and leader flags
 CREATE OR REPLACE FUNCTION public.create_registration_tx(
   p_user_id UUID,
@@ -547,6 +550,9 @@ BEGIN
   RETURN v_created;
 END;
 $$;
+
+-- Drop old 14-arg overload so PostgREST has a single unambiguous signature with DEFAULTs
+DROP FUNCTION IF EXISTS public.update_registration_tx(UUID, UUID, TEXT, TEXT, TEXT, TEXT, TEXT, TEXT, INTEGER, TEXT[], TEXT, TEXT, TEXT, JSONB);
 
 -- Updated update_registration_tx
 CREATE OR REPLACE FUNCTION public.update_registration_tx(
@@ -915,6 +921,9 @@ BEGIN
   RETURN v_updated;
 END;
 $$;
+
+-- Drop old 2-arg overload so PostgREST has a single unambiguous signature with DEFAULTs
+DROP FUNCTION IF EXISTS public.join_registration_by_code_tx(UUID, TEXT);
 
 -- Updated join_registration_by_code_tx with optional per-member mess/stay flags
 CREATE OR REPLACE FUNCTION public.join_registration_by_code_tx(

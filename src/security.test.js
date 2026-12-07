@@ -1639,8 +1639,10 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     // Step 2 -> Step 3: verify ?plan=both pre-selection, then Step 4 and submit
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
-    const bothRadio = document.querySelector('input[name="accommodation"][value="both"]');
-    expect(bothRadio?.checked).toBe(true);
+    const stayCheckbox = screen.getByLabelText(/Stay \(Lodging\)/i);
+    const messCheckbox = screen.getByLabelText(/Mess Dining/i);
+    expect(stayCheckbox.checked).toBe(true);
+    expect(messCheckbox.checked).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     const submitBtn = await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i });

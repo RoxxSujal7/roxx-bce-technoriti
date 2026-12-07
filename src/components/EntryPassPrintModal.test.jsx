@@ -4,6 +4,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import QRCode from 'qrcode';
 import Dashboard from '../screens/Dashboard';
+import RegistrationDetailsPanel, { buildPassDisplayData } from '../components/RegistrationDetailsPanel';
+import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import * as AuthContext from '../context/AuthContext';
 import * as ThemeContext from '../context/ThemeContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
@@ -349,5 +351,52 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     await waitFor(() => {
       expect(screen.queryByText('Aashu Mishra')).not.toBeInTheDocument();
     });
+  });
+
+  test('renders per-member mess/stay choices, fees, and accommodation payment status in details panel and print pass', () => {
+    const passData = buildPassDisplayData({
+      reg: {
+        id: 'reg-ind-1',
+        pass_code: 'TR27-INDIV01',
+        team_name: 'Solo & Team',
+        full_name: 'Leader Name',
+        roll_number: '24001',
+        primary_arena_id: 'generalquiz',
+        primary_competition: { title: 'General Quiz Challenge' },
+        team_size: 2,
+        accommodation_id: 'both',
+        accommodation_payment_mode: 'individual',
+        leader_wants_mess: true,
+        leader_wants_stay: true,
+        leader_accommodation_fee_inr: 175,
+        leader_accommodation_payment_status: 'verified',
+        computed_total_inr: 250,
+        status: 'VERIFIED',
+        members: [
+          {
+            id: 'm1',
+            full_name: 'Member Stay',
+            roll_number: '24002',
+            payment_status: 'VERIFIED',
+            wants_mess: false,
+            wants_stay: true,
+            accommodation_fee_inr: 50,
+            accommodation_payment_status: 'submitted',
+          },
+        ],
+      },
+      isJoined: false,
+    });
+
+    render(
+      <>
+        <RegistrationDetailsPanel details={passData} />
+        <EntryPassPrintModal passData={passData} onClose={jest.fn()} />
+      </>,
+    );
+
+    expect(screen.getAllByText(/Stay \(Lodging\) Only/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/₹50/i).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/Submitted/i).length).toBeGreaterThanOrEqual(1);
   });
 });
