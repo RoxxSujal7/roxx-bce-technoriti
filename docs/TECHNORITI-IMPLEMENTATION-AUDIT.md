@@ -4,7 +4,7 @@
 **Auditor:** Antigravity AI Engineering Assistant
 **Repository:** `c:\Users\sujal\syn`
 **Local Dev Server:** `http://localhost:3000`
-**Authoritative Source Website:** https://technoriti-nine.vercel.app/
+**Authoritative Source Website:** https://roxx-bce-technoriti-7.vercel.app/
 **Transformation Status:** COMPLETE & VERIFIED
 
 ---
@@ -1109,7 +1109,7 @@ Automated verification conducted using the `roxx-engineering_playwright` MCP int
 ---
 
 ## 1. Investigation of Original Reference Design
-- **Authoritative Reference Inspection (`https://technoriti-nine.vercel.app/`):**
+- **Authoritative Reference Inspection (`https://roxx-bce-technoriti-7.vercel.app/`):**
   - Confirmed the live Technoriti reference portal uses dedicated modular panels.
   - The accommodation section features a dark accordion FAQ list (`#room-faq-list`) with expandable question rows.
 - **Original GitHub Source (`synergy-iiitb/synergy-iiitb.github.io`):**

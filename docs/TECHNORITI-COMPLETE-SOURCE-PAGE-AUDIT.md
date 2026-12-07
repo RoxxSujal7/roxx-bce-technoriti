@@ -1,6 +1,6 @@
 # TECHNORITI '26 — Comprehensive Source Website Inventory & Content Audit
 
-**Source Website:** https://technoriti-nine.vercel.app/
+**Source Website:** https://roxx-bce-technoriti-7.vercel.app/
 **Local Project:** `c:\Users\sujal\syn` (`http://localhost:3000`)
 **Audit Date:** November 24, 2026
 **Auditor:** Antigravity AI Engineering Assistant
@@ -10,7 +10,7 @@
 
 ## 1. Executive Overview
 
-An exhaustive forensic analysis of the authoritative source website at `https://technoriti-nine.vercel.app/` was performed. The source application is built as a single-page immersive web experience with slide-over modals/panels, integrated with Supabase client-side scripts, dynamic UPI checkout generation, and separate login/dashboard entry points.
+An exhaustive forensic analysis of the authoritative source website at `https://roxx-bce-technoriti-7.vercel.app/` was performed. The source application is built as a single-page immersive web experience with slide-over modals/panels, integrated with Supabase client-side scripts, dynamic UPI checkout generation, and separate login/dashboard entry points.
 
 This document inventories every section, interaction, data field, and workflow discovered on the source website, comparing them directly against the local React 18 repository.
 

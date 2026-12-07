@@ -3,7 +3,7 @@
 **Audit Date:** November 24, 2026
 **Auditor:** Antigravity AI Engineering Assistant
 **Repository:** `c:\Users\sujal\syn`
-**Live Source Benchmark:** https://technoriti-nine.vercel.app/
+**Live Source Benchmark:** https://roxx-bce-technoriti-7.vercel.app/
 **Local Dev Server:** `http://localhost:3000`
 **Status:** ALL PAGES, WORKFLOWS, SHARED FOOTER & WORDMARK FULLY INTEGRATED & VERIFIED
 
@@ -11,7 +11,7 @@
 
 ## 1. Executive Summary
 
-This audit establishes the full recovery and integration of all missing pages, sections, and workflows from the authoritative Technoriti source website (`https://technoriti-nine.vercel.app/`) into the local React 18 repository (`c:\Users\sujal\syn`).
+This audit establishes the full recovery and integration of all missing pages, sections, and workflows from the authoritative Technoriti source website (`https://roxx-bce-technoriti-7.vercel.app/`) into the local React 18 repository (`c:\Users\sujal\syn`).
 
 The original Synergy visual architecture, dark aesthetic (`#000000` / `#1d1c1c` / `#BE00D7`), animations, carousels (Halo Reel, CinematicList, Curved Lens), and authoritative 29 competitions dataset have been preserved verbatim. Additionally, the newly supplied **TECHNORITI '26 futuristic typographic wordmark** has been integrated into the shared global footer across all public festival routes.
 
