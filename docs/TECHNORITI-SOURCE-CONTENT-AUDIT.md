@@ -1,6 +1,6 @@
 # Technoriti Source Content Audit
 
-**Source Website:** https://technoriti-nine.vercel.app/
+**Source Website:** https://roxx-bce-technoriti-7.vercel.app/
 **Source Provenance:** Inspected live DOM, Supabase DB interface (`window.TechnoritiDB`), scripts (`script.js`), and assets via Playwright MCP on November 24, 2026.
 **Auditor:** Antigravity AI Engineer
 **Status:** Verified Authoritative Source of Truth

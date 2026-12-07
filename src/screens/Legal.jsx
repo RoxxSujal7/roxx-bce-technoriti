@@ -24,6 +24,11 @@ const Legal = () => {
               credentials, college/registration number details, contact phone numbers, competition selections, and 12-digit UPI UTR references
               solely for event registration, pass issuance, on-campus verification, and competition coordination.
             </p>
+            <p className="text-white-75 small mb-2">
+              When a delegate signs in with Google, the platform receives only their Google account name, email address, and profile photo from Google,
+              uses the email address for their account, and does not read any other Google data. Email sign-in codes are sent to the delegate&apos;s email
+              address only for signing in.
+            </p>
             <p className="text-white-75 small mb-0">
               Authentication and role-based access are strictly enforced on the server. Assigned competition
               coordinators can view non-financial participant rosters only for their assigned arenas.

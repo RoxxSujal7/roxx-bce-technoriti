@@ -3974,4 +3974,21 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       }
     }
   });
+
+  test('Legal (/policies) preserves existing privacy notice and discloses Google OAuth & email sign-in code scope', () => {
+    const Legal = require('./screens/Legal').default;
+    const { unmount } = render(
+      <MemoryRouter>
+        <Legal />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByRole('heading', { name: /01 \/\/ Participant Data & Privacy Notice/i })).toBeInTheDocument();
+    expect(screen.getByText(/collects delegate account credentials/i)).toBeInTheDocument();
+    expect(screen.getByText(/receives only their Google account name, email address, and profile photo from Google/i)).toBeInTheDocument();
+    expect(screen.getByText(/does not read any other Google data/i)).toBeInTheDocument();
+    expect(screen.getByText(/Email sign-in codes are sent to the delegate's email address only for signing in/i)).toBeInTheDocument();
+    expect(screen.getByText(/Authentication and role-based access are strictly enforced on the server/i)).toBeInTheDocument();
+    unmount();
+  });
 });

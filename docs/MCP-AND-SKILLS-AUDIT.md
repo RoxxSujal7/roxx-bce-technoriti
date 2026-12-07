@@ -44,7 +44,7 @@ A critical distinction is maintained between:
 - **Location**: `C:\Users\sujal\.gemini\antigravity\mcp\roxx-engineering_playwright`
 - **Capabilities**: `browser_navigate`, `browser_resize`, `browser_take_screenshot`, `browser_evaluate`, `browser_click`, `browser_press_key`.
 - **Usage**: Extensively leveraged to:
-  1. Inspect authoritative DOM data and extract authentic patron photographs from `https://technoriti-nine.vercel.app/`.
+  1. Inspect authoritative DOM data and extract authentic patron photographs from `https://roxx-bce-technoriti-7.vercel.app/`.
   2. Perform cross-viewport visual audits on `http://localhost:3000` at Desktop (1440x900), Tablet (768x1024), and Mobile (375x812).
   3. Validate keyboard navigation (`ArrowLeft` / `ArrowRight`), Next/Prev buttons, and filter synchronization.
 
