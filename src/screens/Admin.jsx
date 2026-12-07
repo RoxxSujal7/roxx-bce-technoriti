@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import App1 from '../components/ui/app-1';
 import { Badge } from '../components/ui/badge';
@@ -80,7 +81,39 @@ function getStatusBadgeVariant(status) {
   }
 }
 
-function AdminNotice({ variant = 'info', children, roleAttr }) {
+function useTransientMessage(autoHideMs = 4500) {
+  const [msg, setMsg] = useState('');
+  const [nonce, setNonce] = useState(0);
+
+  const showMsg = useCallback((nextValue) => {
+    const val = typeof nextValue === 'function' ? nextValue('') : nextValue;
+    setMsg(val);
+    if (val) {
+      setNonce((n) => n + 1);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!msg || !autoHideMs) return undefined;
+    const timer = window.setTimeout(() => {
+      setMsg('');
+    }, autoHideMs);
+    return () => window.clearTimeout(timer);
+  }, [msg, nonce, autoHideMs]);
+
+  return [msg, showMsg, nonce];
+}
+
+function AdminNotice({ variant = 'info', children, roleAttr, onDismiss, autoFadeMs = 0, nonce = 0 }) {
+  const [fadingOut, setFadingOut] = useState(false);
+
+  useEffect(() => {
+    setFadingOut(false);
+    if (!autoFadeMs || autoFadeMs <= 300) return undefined;
+    const fadeTimer = window.setTimeout(() => setFadingOut(true), autoFadeMs - 280);
+    return () => window.clearTimeout(fadeTimer);
+  }, [children, autoFadeMs, nonce]);
+
   const styles =
     variant === 'error'
       ? 'border-[hsl(var(--status-danger-border))] bg-[hsl(var(--status-danger-bg))] text-[hsl(var(--status-danger-fg))]'
@@ -94,10 +127,22 @@ function AdminNotice({ variant = 'info', children, roleAttr }) {
   return (
     <div
       role={roleAttr || (variant === 'error' ? 'alert' : 'status')}
-      className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm ${styles}`}
+      className={`flex items-start gap-2.5 rounded-lg border px-4 py-3 text-sm transition-all duration-300 ${
+        fadingOut ? 'opacity-0 -translate-y-1 pointer-events-none' : 'opacity-100 translate-y-0'
+      } ${styles}`}
     >
       <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
       <div className="min-w-0 flex-1">{children}</div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss notification"
+          className="ml-1 rounded p-0.5 opacity-70 transition-opacity hover:opacity-100 focus:outline-none focus:ring-2 focus:ring-current"
+        >
+          <X className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      )}
     </div>
   );
 }
@@ -270,7 +315,7 @@ const Admin = () => {
     coordinator_id: '',
     competition_id: competitionsList[0]?.id || 'hackathon',
   });
-  const [staffMsg, setStaffMsg] = useState('');
+  const [staffMsg, setStaffMsg, staffMsgNonce] = useTransientMessage();
   const [staffError, setStaffError] = useState('');
 
   // Catalog tariffs & bank settings state
@@ -295,11 +340,11 @@ const Admin = () => {
     account_number: '',
     ifsc_code: '',
   });
-  const [bankMsg, setBankMsg] = useState('');
+  const [bankMsg, setBankMsg, bankMsgNonce] = useTransientMessage();
   const [bankError, setBankError] = useState('');
-  const [regGateMsg, setRegGateMsg] = useState('');
+  const [regGateMsg, setRegGateMsg, regGateMsgNonce] = useTransientMessage();
   const [regGateError, setRegGateError] = useState('');
-  const [tariffMsg, setTariffMsg] = useState('');
+  const [tariffMsg, setTariffMsg, tariffMsgNonce] = useTransientMessage();
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
   const [compSearch, setCompSearch] = useState('');
@@ -316,7 +361,7 @@ const Admin = () => {
   });
   const [docFile, setDocFile] = useState(null);
   const [docFileKey, setDocFileKey] = useState(0);
-  const [docMsg, setDocMsg] = useState('');
+  const [docMsg, setDocMsg, docMsgNonce] = useTransientMessage();
   const [docError, setDocError] = useState('');
 
   // MFA Enrollment & Challenge state
@@ -328,7 +373,7 @@ const Admin = () => {
   const [mfaEnrollData, setMfaEnrollData] = useState(null);
   const [mfaEnrollQr, setMfaEnrollQr] = useState('');
   const [mfaEnrollCode, setMfaEnrollCode] = useState('');
-  const [mfaMsg, setMfaMsg] = useState('');
+  const [mfaMsg, setMfaMsg, mfaMsgNonce] = useTransientMessage();
   const [mfaErr, setMfaErr] = useState('');
   const [mfaBusy, setMfaBusy] = useState(false);
 
@@ -2102,8 +2147,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {bankError && <AdminNotice variant="error">{bankError}</AdminNotice>}
-                    {bankMsg && <AdminNotice variant="success">{bankMsg}</AdminNotice>}
+                    {bankError && <AdminNotice variant="error" onDismiss={() => setBankError('')}>{bankError}</AdminNotice>}
+                    {bankMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={bankMsgNonce} onDismiss={() => setBankMsg('')}>
+                        {bankMsg}
+                      </AdminNotice>
+                    )}
 
                     {role === 'super_admin' ? (
                       <form onSubmit={handleSaveBankSettings} className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 md:grid-cols-12 items-end">
@@ -2201,8 +2250,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {tariffError && <AdminNotice variant="error">{tariffError}</AdminNotice>}
-                    {tariffMsg && <AdminNotice variant="success">{tariffMsg}</AdminNotice>}
+                    {tariffError && <AdminNotice variant="error" onDismiss={() => setTariffError('')}>{tariffError}</AdminNotice>}
+                    {tariffMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={tariffMsgNonce} onDismiss={() => setTariffMsg('')}>
+                        {tariffMsg}
+                      </AdminNotice>
+                    )}
 
                     {role === 'super_admin' ? (
                       <form onSubmit={handleSavePricingSettings} className="grid gap-4 rounded-lg border border-border bg-muted/30 p-4 md:grid-cols-12 items-end">
@@ -2470,8 +2523,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {docError && <AdminNotice variant="error">{docError}</AdminNotice>}
-                    {docMsg && <AdminNotice variant="success">{docMsg}</AdminNotice>}
+                    {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                    {docMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
+                        {docMsg}
+                      </AdminNotice>
+                    )}
 
                     <form onSubmit={handlePublishDocument} className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
                       <div className="grid gap-4 md:grid-cols-12">
@@ -2691,8 +2748,12 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-6">
-                    {staffError && <AdminNotice variant="error">{staffError}</AdminNotice>}
-                    {staffMsg && <AdminNotice variant="success">{staffMsg}</AdminNotice>}
+                    {staffError && <AdminNotice variant="error" onDismiss={() => setStaffError('')}>{staffError}</AdminNotice>}
+                    {staffMsg && (
+                      <AdminNotice variant="success" autoFadeMs={4500} nonce={staffMsgNonce} onDismiss={() => setStaffMsg('')}>
+                        {staffMsg}
+                      </AdminNotice>
+                    )}
 
                     <div className="grid gap-4 md:grid-cols-2">
                       <form onSubmit={handleRoleUpdate} className="space-y-3 rounded-lg border border-border bg-muted/30 p-4">
@@ -2976,8 +3037,12 @@ const Admin = () => {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                  {mfaErr && <AdminNotice variant="error">{mfaErr}</AdminNotice>}
-                  {mfaMsg && <AdminNotice variant="success">{mfaMsg}</AdminNotice>}
+                  {mfaErr && <AdminNotice variant="error" onDismiss={() => setMfaErr('')}>{mfaErr}</AdminNotice>}
+                  {mfaMsg && (
+                    <AdminNotice variant="success" autoFadeMs={4500} nonce={mfaMsgNonce} onDismiss={() => setMfaMsg('')}>
+                      {mfaMsg}
+                    </AdminNotice>
+                  )}
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="rounded-lg border border-border bg-muted/40 p-4 space-y-1.5">
@@ -3163,12 +3228,24 @@ const Admin = () => {
                   </CardHeader>
                   {(regGateError || regGateMsg || tariffError || tariffMsg || docError || docMsg) && (
                     <CardContent className="pt-0 space-y-2">
-                      {regGateError && <AdminNotice variant="error">{regGateError}</AdminNotice>}
-                      {regGateMsg && <AdminNotice variant="success">{regGateMsg}</AdminNotice>}
-                      {tariffError && <AdminNotice variant="error">{tariffError}</AdminNotice>}
-                      {tariffMsg && <AdminNotice variant="success">{tariffMsg}</AdminNotice>}
-                      {docError && <AdminNotice variant="error">{docError}</AdminNotice>}
-                      {docMsg && <AdminNotice variant="success">{docMsg}</AdminNotice>}
+                      {regGateError && <AdminNotice variant="error" onDismiss={() => setRegGateError('')}>{regGateError}</AdminNotice>}
+                      {regGateMsg && (
+                        <AdminNotice variant="success" autoFadeMs={4500} nonce={regGateMsgNonce} onDismiss={() => setRegGateMsg('')}>
+                          {regGateMsg}
+                        </AdminNotice>
+                      )}
+                      {tariffError && <AdminNotice variant="error" onDismiss={() => setTariffError('')}>{tariffError}</AdminNotice>}
+                      {tariffMsg && (
+                        <AdminNotice variant="success" autoFadeMs={4500} nonce={tariffMsgNonce} onDismiss={() => setTariffMsg('')}>
+                          {tariffMsg}
+                        </AdminNotice>
+                      )}
+                      {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                      {docMsg && (
+                        <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
+                          {docMsg}
+                        </AdminNotice>
+                      )}
                     </CardContent>
                   )}
                 </Card>
