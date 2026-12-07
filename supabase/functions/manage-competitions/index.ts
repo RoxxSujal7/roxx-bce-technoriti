@@ -27,7 +27,7 @@ Deno.serve((req) => {
       return {
         competitions: cRes.data ?? [],
         accommodationPlans: aRes.data ?? [],
-        pricingSettings: pRes.data ?? { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+        pricingSettings: pRes.data ?? { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
         paymentSettings: bRes.data ?? { id: "default", bank_name: "", account_number: "", ifsc_code: "" },
         error: null,
       };
@@ -46,6 +46,13 @@ Deno.serve((req) => {
         p_actor_id: actorId,
         p_first_team_fee_inr: firstTeamFeeInr,
         p_repeat_team_fee_inr: repeatTeamFeeInr,
+      });
+      return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
+    },
+    async updateRegistrationOpen(registrationOpen, actorId) {
+      const { data, error } = await admin.rpc("admin_set_registration_open_tx", {
+        p_actor_id: actorId,
+        p_registration_open: registrationOpen,
       });
       return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },

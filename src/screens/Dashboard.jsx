@@ -14,7 +14,15 @@ import PaymentScreenshotField, {
   attachPaymentScreenshot,
   uploadPaymentScreenshot,
 } from '../components/ui/PaymentScreenshotField';
-import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS } from '../lib/profileRequirements';
+import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRequirements';
+import {
+  buildDefaultAdditionalEntry,
+  clampTeamSize,
+  formatTeamModeSummary,
+  getTeamSizeOptions,
+  normalizeTeamName,
+  parseTeamRange,
+} from '../lib/competitionSelection';
 import {
   callEdgeFunction,
   checkTeamNameAvailability,
@@ -42,15 +50,6 @@ import {
   AnimatedSidebarTrigger,
 } from '../components/ui/animated-sidebar';
 import './Register.scss';
-
-function parseTeamRange(comp) {
-  if (!comp) return { min: 1, max: 4 };
-  if (typeof comp.min_team_size === 'number' && typeof comp.max_team_size === 'number') {
-    return { min: comp.min_team_size, max: comp.max_team_size };
-  }
-  const nums = String(comp.team_size || '1-4').match(/\d+/g)?.map(Number) || [1, 4];
-  return { min: nums[0], max: nums.length > 1 ? nums[1] : nums[0] };
-}
 
 const STATUS_BADGE = {
   PENDING_PAYMENT: 'warning',
@@ -124,6 +123,7 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
+    year_of_study: '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -157,6 +157,7 @@ const Dashboard = () => {
     phone: '',
     college: '',
     branch: '',
+    year_of_study: '',
     team_name: '',
     primary_arena_id: competitionsList[0]?.id || 'hackathon',
     team_size: 1,
@@ -165,6 +166,8 @@ const Dashboard = () => {
   });
   const [isEditOtherCollege, setIsEditOtherCollege] = useState(false);
   const [editAdditionalSelection, setEditAdditionalSelection] = useState('');
+  const [editAdditionalConfigs, setEditAdditionalConfigs] = useState({});
+  const [editAdditionalNameChecks, setEditAdditionalNameChecks] = useState({});
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
   const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
@@ -200,29 +203,27 @@ const Dashboard = () => {
   }, []);
 
   useEffect(() => {
-    if (!editingReg?.id) {
+    if (!editingReg?.id || !editForm.primary_arena_id) {
       setEditTeamNameCheck({ status: 'idle', conflicts: [] });
       return;
     }
-    const cleaned = editForm.team_name.trim().replace(/\s+/g, ' ');
+    const cleaned = normalizeTeamName(editForm.team_name);
     if (cleaned.length < 2) {
       setEditTeamNameCheck({ status: 'idle', conflicts: [] });
       return;
     }
 
-    const compIds = Array.from(
-      new Set([editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean))
-    );
+    const compId = editForm.primary_arena_id;
     let cancelled = false;
     setEditTeamNameCheck({ status: 'checking', conflicts: [] });
     const timer = window.setTimeout(() => {
-      checkTeamNameAvailability(cleaned, compIds, editingReg.id)
+      checkTeamNameAvailability(cleaned, [compId], editingReg.id)
         .then((res) => {
           if (cancelled) return;
           if (res?.available === false) {
             setEditTeamNameCheck({
               status: 'taken',
-              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [],
+              conflicts: Array.isArray(res.conflicting_competition_ids) ? res.conflicting_competition_ids : [compId],
             });
           } else {
             setEditTeamNameCheck({ status: 'available', conflicts: [] });
@@ -239,7 +240,71 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id, editForm.additional_arena_ids]);
+  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id]);
+
+  const editAdditionalCheckKey = useMemo(
+    () =>
+      JSON.stringify(
+        (editForm.additional_arena_ids || []).map((id) => ({
+          id,
+          teamName: normalizeTeamName(editAdditionalConfigs[id]?.teamName),
+        })),
+      ),
+    [editForm.additional_arena_ids, editAdditionalConfigs],
+  );
+
+  useEffect(() => {
+    if (!editingReg?.id) {
+      setEditAdditionalNameChecks({});
+      return;
+    }
+    const entries = JSON.parse(editAdditionalCheckKey);
+    if (!entries.length) {
+      setEditAdditionalNameChecks({});
+      return;
+    }
+
+    const immediate = {};
+    const pending = [];
+    for (const entry of entries) {
+      if (entry.teamName.length < 2) {
+        immediate[entry.id] = { status: 'idle' };
+      } else {
+        immediate[entry.id] = { status: 'checking' };
+        pending.push(entry);
+      }
+    }
+    setEditAdditionalNameChecks(immediate);
+    if (!pending.length) return;
+
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      Promise.all(
+        pending.map(async (entry) => {
+          try {
+            const res = await checkTeamNameAvailability(entry.teamName, [entry.id], editingReg.id);
+            return [entry.id, { status: res?.available === false ? 'taken' : 'available' }];
+          } catch {
+            return [entry.id, { status: 'idle' }];
+          }
+        }),
+      ).then((results) => {
+        if (cancelled) return;
+        setEditAdditionalNameChecks((prev) => {
+          const next = { ...prev };
+          for (const [id, state] of results) {
+            next[id] = state;
+          }
+          return next;
+        });
+      });
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [editingReg?.id, editAdditionalCheckKey]);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
@@ -257,6 +322,7 @@ const Dashboard = () => {
         phone: profile.phone || '',
         college: collegeVal,
         branch: profile.branch || '',
+        year_of_study: profile.year_of_study || '',
       });
       setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
       if (typeof profile.has_paid_first_pass === 'boolean') {
@@ -474,6 +540,7 @@ const Dashboard = () => {
       phone: cleanPhone,
       college: profileForm.college.trim(),
       branch: profileForm.branch.trim(),
+      year_of_study: profileForm.year_of_study.trim(),
     };
 
     const missing = getMissingProfileFields(normalizedValues);
@@ -738,12 +805,8 @@ const Dashboard = () => {
   );
 
   const editTeamSizeOptions = useMemo(
-    () =>
-      editTeamOptions.map((n) => ({
-        value: String(n),
-        label: n === 1 ? '1 (Solo)' : `${n} Members`,
-      })),
-    [editTeamOptions],
+    () => getTeamSizeOptions(editPrimaryComp),
+    [editPrimaryComp],
   );
 
   const editAdditionalGroups = useMemo(
@@ -780,9 +843,19 @@ const Dashboard = () => {
 
   const hydrateEditForm = useCallback((reg) => {
     if (!reg) return;
-    const additionalIds = Array.isArray(reg.arenas)
-      ? reg.arenas.filter((a) => !a.is_primary && a.competition_id).map((a) => a.competition_id)
+    const rawExtras = Array.isArray(reg.arenas)
+      ? reg.arenas.filter((a) => !a.is_primary && a.competition_id && a.competition_id !== reg.primary_arena_id)
       : [];
+    const additionalIds = rawExtras.map((a) => a.competition_id);
+    const nextAdditionalConfigs = {};
+    for (const a of rawExtras) {
+      const comp = catalog.find((c) => c.id === a.competition_id) || a.competition || null;
+      const size = clampTeamSize(comp, a.team_size ?? reg.team_size);
+      nextAdditionalConfigs[a.competition_id] = {
+        teamSize: String(size),
+        teamName: normalizeTeamName(a.team_name || reg.team_name || ''),
+      };
+    }
     const collegeVal = reg.college || '';
     const comp = catalog.find((c) => c.id === reg.primary_arena_id) || catalog[0];
     const range = parseTeamRange(comp);
@@ -793,18 +866,82 @@ const Dashboard = () => {
       phone: reg.phone || profileForm.phone || '',
       college: collegeVal,
       branch: reg.branch || profileForm.branch || '',
+      year_of_study: reg.year_of_study || profileForm.year_of_study || '',
       team_name: reg.team_name || '',
       primary_arena_id: reg.primary_arena_id || catalog[0]?.id || 'hackathon',
       team_size: clampedTeam,
-      additional_arena_ids: additionalIds.filter((id) => id !== reg.primary_arena_id),
+      additional_arena_ids: additionalIds,
       accommodation_id: reg.accommodation_id || 'none',
     });
+    setEditAdditionalConfigs(nextAdditionalConfigs);
+    setEditAdditionalNameChecks({});
     setIsEditOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
     setEditAdditionalSelection('');
     setEditError('');
     setEditTeamNameCheck({ status: 'idle', conflicts: [] });
     setEditingReg(reg);
-  }, [catalog, profileForm.branch, profileForm.full_name, profileForm.phone, profileForm.roll_number]);
+  }, [catalog, profileForm.branch, profileForm.full_name, profileForm.phone, profileForm.roll_number, profileForm.year_of_study]);
+
+  const handleAddEditArena = (overrideId) => {
+    const targetId = typeof overrideId === 'string' ? overrideId : editAdditionalSelection;
+    if (!targetId || targetId === editForm.primary_arena_id || editForm.additional_arena_ids.includes(targetId)) {
+      return;
+    }
+    const comp = catalog.find((c) => c.id === targetId) || null;
+    setEditForm((p) => ({
+      ...p,
+      additional_arena_ids: [...p.additional_arena_ids, targetId],
+    }));
+    setEditAdditionalConfigs((prev) => ({
+      ...prev,
+      [targetId]: buildDefaultAdditionalEntry(comp, editForm.team_name),
+    }));
+    setEditAdditionalSelection('');
+  };
+
+  const handleRemoveEditArena = (id) => {
+    setEditForm((p) => ({
+      ...p,
+      additional_arena_ids: p.additional_arena_ids.filter((x) => x !== id),
+    }));
+    setEditAdditionalConfigs((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    setEditAdditionalNameChecks((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
+
+  const updateEditAdditionalConfig = (id, patch) => {
+    setEditAdditionalConfigs((prev) => {
+      const comp = catalog.find((c) => c.id === id) || null;
+      const cur = prev[id] || buildDefaultAdditionalEntry(comp, '');
+      return {
+        ...prev,
+        [id]: { ...cur, ...patch },
+      };
+    });
+  };
+
+  const editStructuredAdditionalArenas = useMemo(
+    () =>
+      (editForm.additional_arena_ids || []).map((aId) => {
+        const comp = catalog.find((c) => c.id === aId) || null;
+        const cfg = editAdditionalConfigs[aId];
+        return {
+          competition_id: aId,
+          team_size: clampTeamSize(comp, cfg?.teamSize),
+          team_name: normalizeTeamName(cfg?.teamName) || normalizeTeamName(editForm.team_name),
+        };
+      }),
+    [editForm.additional_arena_ids, editForm.team_name, editAdditionalConfigs, catalog],
+  );
 
   useEffect(() => {
     if (!editRouteId) {
@@ -838,8 +975,14 @@ const Dashboard = () => {
       setEditError('Mobile number must be exactly 10 digits.');
       return;
     }
-    if (!editForm.full_name.trim() || !editForm.roll_number.trim() || !editForm.college.trim() || !editForm.branch.trim()) {
-      setEditError('Please complete all participant details.');
+    if (
+      !editForm.full_name.trim() ||
+      !editForm.roll_number.trim() ||
+      !editForm.college.trim() ||
+      !editForm.branch.trim() ||
+      !YEAR_OF_STUDY_OPTIONS.includes(editForm.year_of_study.trim())
+    ) {
+      setEditError('Please complete all participant details including Year of Study.');
       return;
     }
     if (editForm.team_name.trim().length < 2) {
@@ -847,8 +990,20 @@ const Dashboard = () => {
       return;
     }
     if (editTeamNameCheck.status === 'taken') {
-      setEditError('This Team Name is Not Available for one or more of your selected competitions.');
+      setEditError('This Team Name is Not Available for your selected primary competition.');
       return;
+    }
+    for (const addEntry of editStructuredAdditionalArenas) {
+      if (addEntry.team_name.length < 2) {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setEditError(`Please enter a Team / Entry Name (at least 2 characters) for ${compTitle}.`);
+        return;
+      }
+      if (editAdditionalNameChecks[addEntry.competition_id]?.status === 'taken') {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setEditError(`The chosen Team Name is already taken in ${compTitle}.`);
+        return;
+      }
     }
 
     setSavingEdit(true);
@@ -862,10 +1017,12 @@ const Dashboard = () => {
           phone: cleanPhone,
           college: editForm.college.trim(),
           branch: editForm.branch.trim(),
+          year_of_study: editForm.year_of_study.trim(),
           team_name: editForm.team_name.trim(),
           primary_arena_id: editForm.primary_arena_id,
           team_size: Number(editForm.team_size),
           additional_arena_ids: editForm.additional_arena_ids,
+          ...(editStructuredAdditionalArenas.length > 0 ? { additional_arenas: editStructuredAdditionalArenas } : {}),
           accommodation_id: editForm.accommodation_id,
         },
       });
@@ -1199,40 +1356,10 @@ const Dashboard = () => {
                   {editError && <div role="alert" className="alert alert-danger small mb-4">{editError}</div>}
 
                   <Form id="edit-registration-form" onSubmit={handleSaveEdit}>
-                    {/* Section 1: Team & Event Selection */}
+                    {/* Section 1: Team & Event Selection (Competition -> Solo/Team Size -> Team Name -> Additional) */}
                     <div className="edit-section-card p-3 p-sm-4 mb-4">
                       <div className="edit-section-heading mb-3">Team &amp; Event Details</div>
                       <Row className="gy-3">
-                        <Col xs={12}>
-                          <Form.Group controlId="edit-reg-team-name">
-                            <Form.Label className="register-field-label text-white">Team Name *</Form.Label>
-                            <Form.Control
-                              className="dark-input"
-                              required
-                              minLength={2}
-                              maxLength={80}
-                              placeholder="Enter a unique team name for your selected event(s)"
-                              value={editForm.team_name}
-                              onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
-                            />
-                            <div className="mt-1 small" aria-live="polite">
-                              {editTeamNameCheck.status === 'checking' && (
-                                <span className="text-white-50">Checking team name availability...</span>
-                              )}
-                              {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
-                                <span className="text-success fw-semibold">✓ Team name available for selected event(s).</span>
-                              )}
-                              {editTeamNameCheck.status === 'taken' && (
-                                <span className="text-danger fw-semibold" role="alert">
-                                  ✕ Not Available — already taken in{' '}
-                                  {editTeamNameCheck.conflicts
-                                    .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
-                                    .join(', ') || 'your selected event'}.
-                                </span>
-                              )}
-                            </div>
-                          </Form.Group>
-                        </Col>
                         <Col xs={12} md={8}>
                           <Form.Group controlId="edit-reg-primary">
                             <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
@@ -1254,13 +1381,46 @@ const Dashboard = () => {
                                   team_size: Math.min(Math.max(Number(p.team_size) || range.min, range.min), range.max),
                                   additional_arena_ids: p.additional_arena_ids.filter((id) => id !== nextId),
                                 }));
+                                setEditAdditionalConfigs((prev) => {
+                                  if (!prev[nextId]) return prev;
+                                  const next = { ...prev };
+                                  delete next[nextId];
+                                  return next;
+                                });
                               }}
                             />
+                            {editPrimaryComp && (
+                              <Form.Text className="text-white-50 small d-block mt-1">
+                                {formatTeamModeSummary(editPrimaryComp, editForm.team_size)}
+                              </Form.Text>
+                            )}
                           </Form.Group>
                         </Col>
                         <Col xs={12} md={4}>
                           <Form.Group controlId="edit-reg-team-size">
-                            <Form.Label className="register-field-label text-white">Team Size *</Form.Label>
+                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                              <Form.Label className="register-field-label text-white mb-0">Team Size *</Form.Label>
+                              {editPrimaryComp && editTeamRange.min === 1 && editTeamRange.max > 1 && (
+                                <div className="d-inline-flex gap-1" role="group" aria-label="Primary participation mode">
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm py-0 px-2 rounded-pill ${Number(editForm.team_size) === 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                    style={{ fontSize: '0.7rem', lineHeight: '1.5' }}
+                                    onClick={() => setEditForm((p) => ({ ...p, team_size: 1 }))}
+                                  >
+                                    Solo
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`btn btn-sm py-0 px-2 rounded-pill ${Number(editForm.team_size) > 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                    style={{ fontSize: '0.7rem', lineHeight: '1.5' }}
+                                    onClick={() => setEditForm((p) => ({ ...p, team_size: Math.max(2, Number(p.team_size) || 2) }))}
+                                  >
+                                    Team
+                                  </button>
+                                </div>
+                              )}
+                            </div>
                             <ThemedSelect
                               id="edit-reg-team-size"
                               ariaLabel="Team Size *"
@@ -1272,8 +1432,49 @@ const Dashboard = () => {
                           </Form.Group>
                         </Col>
                         <Col xs={12}>
+                          <Form.Group controlId="edit-reg-team-name">
+                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                              <Form.Label className="register-field-label text-white mb-0">Team Name *</Form.Label>
+                              <span className="register-label-hint small">
+                                {Number(editForm.team_size) === 1 ? 'Solo Entry / Handle' : `Team of ${editForm.team_size} Members`}
+                              </span>
+                            </div>
+                            <Form.Control
+                              className="dark-input"
+                              required
+                              minLength={2}
+                              maxLength={80}
+                              placeholder={
+                                Number(editForm.team_size) === 1
+                                  ? `Enter unique solo entry name for ${editPrimaryComp?.title || 'this event'}`
+                                  : `Enter unique team name for ${editPrimaryComp?.title || 'this event'}`
+                              }
+                              value={editForm.team_name}
+                              onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
+                            />
+                            <div className="mt-1 small" aria-live="polite">
+                              {editTeamNameCheck.status === 'checking' && (
+                                <span className="text-white-50">Checking team name availability...</span>
+                              )}
+                              {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
+                                <span className="text-success fw-semibold">
+                                  ✓ Available in {editPrimaryComp?.title || 'selected event'}.
+                                </span>
+                              )}
+                              {editTeamNameCheck.status === 'taken' && (
+                                <span className="text-danger fw-semibold" role="alert">
+                                  ✕ Not Available — already taken in{' '}
+                                  {editTeamNameCheck.conflicts
+                                    .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                                    .join(', ') || 'your selected event'}.
+                                </span>
+                              )}
+                            </div>
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12}>
                           <Form.Label htmlFor="edit-reg-additional" className="register-field-label text-white">
-                            Additional Competitions <span className="register-label-hint">(Optional)</span>
+                            Additional Competitions <span className="register-label-hint">(Optional · ₹{pricingSettings.repeat_team_fee_inr} each)</span>
                           </Form.Label>
                           <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
                             <ThemedSelect
@@ -1281,51 +1482,151 @@ const Dashboard = () => {
                               ariaLabel="Additional Competitions (Optional)"
                               searchable
                               className="flex-grow-1 min-w-0"
-                              placeholder="Add another competition..."
+                              placeholder="Select another competition to add..."
                               searchPlaceholder="Search extra competition..."
                               value={editAdditionalSelection}
                               groups={editAdditionalGroups}
-                              onChange={(nextVal) => setEditAdditionalSelection(nextVal)}
+                              onChange={(nextVal) => {
+                                if (nextVal) {
+                                  handleAddEditArena(nextVal);
+                                } else {
+                                  setEditAdditionalSelection('');
+                                }
+                              }}
                             />
                             <Button
                               type="button"
                               variant="purple"
                               disabled={!editAdditionalSelection}
                               className="btn-mobile-full d-inline-flex align-items-center justify-content-center gap-1 px-4 flex-shrink-0"
-                              onClick={() => {
-                                if (!editAdditionalSelection) return;
-                                setEditForm((p) => ({
-                                  ...p,
-                                  additional_arena_ids: [...p.additional_arena_ids, editAdditionalSelection],
-                                }));
-                                setEditAdditionalSelection('');
-                              }}
+                              onClick={() => handleAddEditArena()}
                             >
                               <Plus size={15} aria-hidden="true" />
                               <span>Add</span>
                             </Button>
                           </div>
                           {editForm.additional_arena_ids.length > 0 && (
-                            <div className="mt-3 d-flex gap-2 flex-wrap">
+                            <div className="mt-3 d-flex flex-column gap-3">
                               {editForm.additional_arena_ids.map((aId) => {
-                                const comp = catalog.find((c) => c.id === aId);
+                                const comp = catalog.find((c) => c.id === aId) || null;
+                                const compRange = parseTeamRange(comp);
+                                const cfg = editAdditionalConfigs[aId] || buildDefaultAdditionalEntry(comp, editForm.team_name);
+                                const sizeNum = clampTeamSize(comp, cfg.teamSize);
+                                const sizeOpts = getTeamSizeOptions(comp);
+                                const checkState = editAdditionalNameChecks[aId] || { status: 'idle' };
+
                                 return (
-                                  <Badge key={aId} bg="secondary" className="register-arena-chip px-3 py-2 d-inline-flex align-items-center gap-2">
-                                    <span>{comp?.title || aId} (+₹{pricingSettings.repeat_team_fee_inr})</span>
-                                    <button
-                                      type="button"
-                                      aria-label={`Remove ${comp?.title || aId}`}
-                                      className="bg-transparent border-0 text-white p-0 lh-1 d-inline-flex align-items-center"
-                                      onClick={() =>
-                                        setEditForm((p) => ({
-                                          ...p,
-                                          additional_arena_ids: p.additional_arena_ids.filter((id) => id !== aId),
-                                        }))
-                                      }
-                                    >
-                                      <X size={13} aria-hidden="true" />
-                                    </button>
-                                  </Badge>
+                                  <div key={aId} className="edit-section-card p-3 rounded-3">
+                                    <div className="d-flex justify-content-between align-items-start gap-2 mb-3 flex-wrap">
+                                      <div>
+                                        <div className="text-white fw-semibold d-flex align-items-center flex-wrap gap-2">
+                                          <span>{comp?.title || aId}</span>
+                                          <Badge bg="secondary" className="register-arena-chip">
+                                            +₹{pricingSettings.repeat_team_fee_inr}
+                                          </Badge>
+                                        </div>
+                                        <div className="text-white-50 small">
+                                          {formatTeamModeSummary(comp, sizeNum)}
+                                        </div>
+                                      </div>
+                                      <button
+                                        type="button"
+                                        aria-label={`Remove ${comp?.title || aId}`}
+                                        className="btn btn-outline-light btn-sm rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1"
+                                        onClick={() => handleRemoveEditArena(aId)}
+                                      >
+                                        <X size={13} aria-hidden="true" />
+                                        <span className="small">Remove</span>
+                                      </button>
+                                    </div>
+                                    <Row className="gy-3">
+                                      <Col xs={12} md={5}>
+                                        <Form.Group controlId={`edit-add-size-${aId}`}>
+                                          <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                            <Form.Label className="register-field-label text-white mb-0">
+                                              Team Size *
+                                            </Form.Label>
+                                            {compRange.min === 1 && compRange.max > 1 && (
+                                              <div className="d-inline-flex gap-1">
+                                                <button
+                                                  type="button"
+                                                  className={`btn btn-sm py-0 px-2 rounded-pill ${sizeNum === 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                                  style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                  onClick={() => updateEditAdditionalConfig(aId, { teamSize: '1' })}
+                                                >
+                                                  Solo
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  className={`btn btn-sm py-0 px-2 rounded-pill ${sizeNum > 1 ? 'btn-purple' : 'btn-outline-light'}`}
+                                                  style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                  onClick={() => updateEditAdditionalConfig(aId, { teamSize: String(Math.max(2, sizeNum)) })}
+                                                >
+                                                  Team
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+                                          <ThemedSelect
+                                            id={`edit-add-size-${aId}`}
+                                            ariaLabel={`Team Size for ${comp?.title || aId}`}
+                                            value={String(sizeNum)}
+                                            options={sizeOpts}
+                                            onChange={(nextVal) => updateEditAdditionalConfig(aId, { teamSize: nextVal })}
+                                          />
+                                        </Form.Group>
+                                      </Col>
+                                      <Col xs={12} md={7}>
+                                        <Form.Group controlId={`edit-add-name-${aId}`}>
+                                          <div className="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
+                                            <Form.Label className="register-field-label text-white mb-0">
+                                              {sizeNum === 1 ? 'Entry / Solo Name *' : 'Team Name for this Competition *'}
+                                            </Form.Label>
+                                            {editForm.team_name.trim().length >= 2 &&
+                                              normalizeTeamName(cfg.teamName) !== normalizeTeamName(editForm.team_name) && (
+                                              <button
+                                                type="button"
+                                                className="btn btn-outline-light btn-sm py-0 px-2 rounded-pill"
+                                                style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                onClick={() =>
+                                                  updateEditAdditionalConfig(aId, {
+                                                    teamName: normalizeTeamName(editForm.team_name),
+                                                  })
+                                                }
+                                              >
+                                                Same as Primary
+                                              </button>
+                                            )}
+                                          </div>
+                                          <Form.Control
+                                            type="text"
+                                            required
+                                            minLength={2}
+                                            maxLength={80}
+                                            className="dark-input"
+                                            aria-label={`Team or entry name for ${comp?.title || aId}`}
+                                            value={cfg.teamName}
+                                            onChange={(e) => updateEditAdditionalConfig(aId, { teamName: e.target.value })}
+                                          />
+                                          <div className="mt-1 small" aria-live="polite">
+                                            {checkState.status === 'checking' && (
+                                              <span className="text-white-50">Checking availability in {comp?.title || aId}...</span>
+                                            )}
+                                            {checkState.status === 'available' && normalizeTeamName(cfg.teamName).length >= 2 && (
+                                              <span className="text-success fw-semibold">
+                                                ✓ Available in {comp?.title || aId}.
+                                              </span>
+                                            )}
+                                            {checkState.status === 'taken' && (
+                                              <span className="text-danger fw-semibold" role="alert">
+                                                ✕ Not Available — already taken in {comp?.title || aId}.
+                                              </span>
+                                            )}
+                                          </div>
+                                        </Form.Group>
+                                      </Col>
+                                    </Row>
+                                  </div>
                                 );
                               })}
                             </div>
@@ -1406,7 +1707,21 @@ const Dashboard = () => {
                             />
                           </Form.Group>
                         </Col>
-                        <Col xs={12}>
+                        <Col xs={12} md={6}>
+                          <Form.Group controlId="edit-reg-year">
+                            <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
+                            <ThemedSelect
+                              id="edit-reg-year"
+                              ariaLabel="Year of Study *"
+                              required
+                              value={editForm.year_of_study}
+                              placeholder="Select your year"
+                              options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
+                              onChange={(nextYear) => setEditForm((p) => ({ ...p, year_of_study: nextYear }))}
+                            />
+                          </Form.Group>
+                        </Col>
+                        <Col xs={12} md={6}>
                           <Form.Group controlId="edit-reg-college">
                             <Form.Label className="register-field-label text-white">College / University Name *</Form.Label>
                             <CollegeSelect
@@ -1830,7 +2145,7 @@ const Dashboard = () => {
 
                   {isProfileIncomplete && !pendingJoinCode && !profileError && (
                     <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
-                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, and College before creating a new registration or joining any team.
+                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, and College before creating a new registration or joining any team.
                     </div>
                   )}
                   {pendingJoinCode && !profileError && (
@@ -1906,7 +2221,25 @@ const Dashboard = () => {
                           />
                         </Form.Group>
                       </Col>
-                      <Col xs={12}>
+                      <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-year-of-study">
+                          <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
+                          <ThemedSelect
+                            id="dash-year-of-study"
+                            ariaLabel="Year of Study *"
+                            required={Boolean(pendingJoinCode)}
+                            inputClassName={profileMissingKeys.includes('year_of_study') ? 'is-missing-field' : ''}
+                            value={profileForm.year_of_study}
+                            placeholder="Select your year"
+                            options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
+                            onChange={(nextYear) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'year_of_study'));
+                              setProfileForm((p) => ({ ...p, year_of_study: nextYear }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12} md={6}>
                         <Form.Group controlId="dash-college">
                           <Form.Label className="register-field-label text-white">College *</Form.Label>
                           <CollegeSelect
@@ -2142,7 +2475,11 @@ const Dashboard = () => {
                                   key={a.competition_id}
                                   className="dash-comp-pill"
                                 >
-                                  <span>+ {a.competition?.title || a.competition_id}</span>
+                                  <span>
+                                    + {a.competition?.title || a.competition_id}
+                                    {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
+                                    {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
+                                  </span>
                                 </span>
                               ))}
                             </div>
@@ -2354,7 +2691,11 @@ const Dashboard = () => {
                               </span>
                               {extraArenas.map((a) => (
                                 <span key={a.competition_id} className="dash-comp-pill">
-                                  <span>+ {a.competition?.title || a.competition_id}</span>
+                                  <span>
+                                    + {a.competition?.title || a.competition_id}
+                                    {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
+                                    {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
+                                  </span>
                                 </span>
                               ))}
                             </div>

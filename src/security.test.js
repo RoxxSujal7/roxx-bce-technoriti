@@ -128,6 +128,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
   const fillDelegateStepAndAdvance = async ({
     fullName = 'Test User',
     rollNumber = '24103123001',
+    yearOfStudy = '2nd Year',
     teamName = 'Team Phoenix',
   } = {}) => {
     fireEvent.change(screen.getByPlaceholderText(/Sujal Kumar/i), { target: { value: fullName } });
@@ -135,6 +136,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     fireEvent.change(screen.getByPlaceholderText(/9876543210/i), { target: { value: '9876543210' } });
     fireEvent.change(screen.getByLabelText(/College \/ University Name/i), { target: { value: 'Bhagalpur College of Engineering, Bhagalpur' } });
     fireEvent.change(screen.getByPlaceholderText(/Electronics & Communication/i), { target: { value: 'CSE' } });
+    fireEvent.change(screen.getByLabelText(/Year of Study \*/i), { target: { value: yearOfStudy } });
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/02 \/\/ Arena Selection/i);
     if (teamName !== '') {
@@ -207,6 +209,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '2nd Year',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -276,6 +279,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const regCall = callEdgeSpy.mock.calls.find(([name]) => name === 'create-registration');
     expect(regCall).toBeDefined();
     expect(regCall[1].body.team_name).toBe('Team Phoenix');
+    expect(regCall[1].body.year_of_study).toBe('2nd Year');
     expect(regCall[1].body).not.toHaveProperty('totalPayable');
     expect(regCall[1].body).not.toHaveProperty('computed_total_inr');
     expect(regCall[1].body).not.toHaveProperty('role');
@@ -320,6 +324,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '2nd Year',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -1829,6 +1834,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '3rd Year',
       },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
@@ -1853,6 +1859,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           phone: '9876543210',
           college: 'Bhagalpur College of Engineering, Bhagalpur',
           branch: 'CSE',
+          year_of_study: '3rd Year',
           team_name: 'Alpha Squad',
           primary_arena_id: 'hackathon',
           primary_competition: { title: 'The Limited-AI Hackathon' },
@@ -1956,6 +1963,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '9876543210',
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
+        year_of_study: '1st Year',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -3259,6 +3267,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       phone: '9876543210',
       college: 'Bhagalpur College of Engineering, Bhagalpur',
       branch: 'CSE',
+      year_of_study: '2nd Year',
       has_paid_first_pass: false,
     };
 
@@ -3747,6 +3756,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(await screen.findByLabelText(/Registration Number \*/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Phone \(10 digits\) \*/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
     expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
   });
@@ -3766,6 +3776,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         phone: '',
         college: '',
         branch: '',
+        year_of_study: '',
         has_paid_first_pass: false,
       },
       isPasswordRecovery: false,
@@ -3790,6 +3801,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     // Account Profile auto-opens right after login when required fields are missing
     expect(await screen.findByText(/Profile Setup Required:/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Account Profile/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /New Registration/i }));
     expect(screen.getByText(/save your profile before creating a new registration/i)).toBeInTheDocument();
@@ -3802,8 +3814,105 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     expect(await screen.findByText(/Complete Your Account Profile First:/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Profile & Continue/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).not.toBeInTheDocument();
+  });
+
+  test('Missing Year of Study alone prompts user right after login and persists 1st-4th Year selection to profiles', async () => {
+    const updatePayloads = [];
+    const eqMock = jest.fn(() => ({
+      select: jest.fn(() => ({
+        maybeSingle: jest.fn().mockResolvedValue({ data: { id: 'u-year-1' }, error: null }),
+      })),
+    }));
+    const updateMock = jest.fn((payload) => {
+      updatePayloads.push(payload);
+      return { eq: eqMock };
+    });
+
+    supabaseClientModule.__setMockSupabase({
+      from: jest.fn((table) => {
+        if (table === 'profiles') {
+          return {
+            update: updateMock,
+            select: jest.fn().mockReturnThis(),
+            eq: jest.fn().mockReturnThis(),
+            maybeSingle: jest.fn().mockResolvedValue({ data: { has_paid_first_pass: false }, error: null }),
+          };
+        }
+        return {
+          select: jest.fn().mockReturnThis(),
+          eq: jest.fn().mockReturnThis(),
+          maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+        };
+      }),
+      auth: {},
+    });
+
+    const refreshProfileMock = jest.fn().mockResolvedValue(null);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-year-1', email: 'yr@bce.ac.in' } },
+      user: { id: 'u-year-1', email: 'yr@bce.ac.in' },
+      profile: {
+        id: 'u-year-1',
+        role: 'participant',
+        email: 'yr@bce.ac.in',
+        full_name: 'Sujal Kumar',
+        roll_number: '24103123001',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        year_of_study: '',
+        has_paid_first_pass: false,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: refreshProfileMock,
+      signOut: jest.fn(),
+    });
+
+    jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      registrations: [],
+      joined_registrations: [],
+      has_paid_first_pass: false,
+      pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+      payment_details: { configured: false, bank_name: null, account_number: null, ifsc_code: null },
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText(/Profile Setup Required:/i)).toBeInTheDocument();
+    const yearInput = screen.getByLabelText(/Year of Study \*/i);
+    expect(yearInput).toHaveClass('is-missing-field');
+
+    fireEvent.click(yearInput);
+    expect(await screen.findByRole('option', { name: '1st Year' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '2nd Year' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '3rd Year' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '4th Year' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('option', { name: '3rd Year' }));
+    fireEvent.click(screen.getByRole('button', { name: /Save Account Profile/i }));
+
+    await waitFor(() => {
+      expect(updatePayloads.length).toBeGreaterThanOrEqual(1);
+    });
+    expect(updatePayloads[0]).toEqual(
+      expect.objectContaining({
+        year_of_study: '3rd Year',
+        full_name: 'Sujal Kumar',
+        branch: 'CSE',
+      }),
+    );
+    expect(eqMock).toHaveBeenCalledWith('id', 'u-year-1');
+    expect(refreshProfileMock).toHaveBeenCalled();
   });
 
   test('Footer Developers menu expands Developer 1 (Sujal) and Developer 2 (Aashutosh) with bracketed roles and DevelopersHub/Aashutosh pages render cleanly', () => {
@@ -3973,5 +4082,124 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         process.env.REACT_APP_REGISTRATION_OPEN = prevRegOpen;
       }
     }
+  });
+
+  test('Register Step 2 enforces Competition -> Solo/Team -> Team Name order and independent per-arena config for Additional Competitions', async () => {
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-order-1', email: 'order@bce.ac.in' } },
+      user: { id: 'u-order-1', email: 'order@bce.ac.in' },
+      profile: {
+        id: 'u-order-1',
+        role: 'participant',
+        email: 'order@bce.ac.in',
+        full_name: 'Order Tester',
+        roll_number: '24103123042',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'ECE',
+        year_of_study: '3rd Year',
+        is_active: true,
+      },
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(null),
+      signOut: jest.fn(),
+    });
+
+    const checkSpy = jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockImplementation(async (name, compIds) => {
+      const clean = String(name || '').toLowerCase();
+      if (Array.isArray(compIds) && compIds.includes('rcplane') && clean === 'alpha squad') {
+        return { available: false, conflicting_competition_ids: ['rcplane'] };
+      }
+      return { available: true, conflicting_competition_ids: [] };
+    });
+
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName) => {
+      if (fnName === 'create-registration') {
+        return {
+          registration: {
+            id: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+            pass_code: 'TR27-MULTI1',
+            full_name: 'Order Tester',
+            computed_total_inr: 350,
+            status: 'PENDING_PAYMENT',
+          },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '111122223333', ifsc_code: 'SBIN0000037' },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Register />
+      </MemoryRouter>
+    );
+
+    // Advance from Delegate Info to Arenas
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/02 \/\/ Arena Selection/i);
+
+    // Primary Competition appears before Team Name, and typing Team Name before selecting competition does not fake availability
+    const primaryInput = screen.getByLabelText(/Primary Competition \*/i);
+    const teamSizeInput = screen.getByLabelText(/Team Size \*/i);
+    const primaryTeamInput = screen.getByLabelText(/^Team Name \*$/i);
+    expect(primaryInput.compareDocumentPosition(teamSizeInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(teamSizeInput.compareDocumentPosition(primaryTeamInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(teamSizeInput).toBeDisabled();
+
+    fireEvent.change(primaryTeamInput, { target: { value: 'Alpha Squad' } });
+    expect(screen.getByText(/Select a primary competition above to verify name availability/i)).toBeInTheDocument();
+    expect(checkSpy).not.toHaveBeenCalled();
+
+    // Pick Hackathon -> checks primary availability for ['hackathon'] and shows Solo/Team controls
+    fireEvent.change(primaryInput, { target: { value: 'hackathon' } });
+    await waitFor(() => {
+      expect(checkSpy).toHaveBeenCalledWith('Alpha Squad', ['hackathon']);
+    });
+    expect(await screen.findByText(/Available in The Limited-AI Hackathon/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Solo$/i })).toBeInTheDocument();
+
+    // Select RC Plane in Additional Competitions -> opens per-competition card immediately
+    fireEvent.change(screen.getByLabelText(/Additional Competitions \(Optional\)/i), { target: { value: 'rcplane' } });
+
+    const addNameInput = await screen.findByLabelText(/Team or entry name for The RC Plane Challenge/i);
+    expect(addNameInput).toHaveValue('Alpha Squad');
+
+    // Pre-filled 'Alpha Squad' is rejected ONLY for RC Plane -> Next is disabled until unique RC Plane team name is entered
+    expect(await screen.findByText(/Not Available — already registered in The RC Plane Challenge/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Next/i })).toBeDisabled();
+
+    // Update RC Plane team size to 3 and enter unique name 'Sky Hawks'
+    fireEvent.change(screen.getByLabelText(/Team Size for The RC Plane Challenge/i), { target: { value: '3' } });
+    fireEvent.change(addNameInput, { target: { value: 'Sky Hawks' } });
+    await waitFor(() => {
+      expect(checkSpy).toHaveBeenCalledWith('Sky Hawks', ['rcplane']);
+    });
+    expect(await screen.findByText(/Available in The RC Plane Challenge/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+
+    expect(await screen.findByText(/Sky Hawks/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
+
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith(
+        'create-registration',
+        expect.objectContaining({
+          method: 'POST',
+          body: expect.objectContaining({
+            primary_arena_id: 'hackathon',
+            team_name: 'Alpha Squad',
+            additional_arena_ids: ['rcplane'],
+            additional_arenas: [{ competition_id: 'rcplane', team_size: 3, team_name: 'Sky Hawks' }],
+          }),
+        }),
+      );
+    });
   });
 });

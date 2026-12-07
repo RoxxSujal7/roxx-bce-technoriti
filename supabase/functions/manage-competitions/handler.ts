@@ -29,6 +29,10 @@ export interface ManageCompetitionsDeps {
     repeatTeamFeeInr: number,
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
+  updateRegistrationOpen?(
+    registrationOpen: boolean,
+    actorId: string,
+  ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   updatePaymentSettings?(
     bankName: string,
     accountNumber: string,
@@ -133,6 +137,28 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
         });
       }
       return jsonResponse({ payment_settings: res.data }, 200, corsHeaders);
+    }
+
+    if (body.target === "registration_status") {
+      if (typeof body.registration_open !== "boolean") {
+        return errorResponse(400, "VALIDATION_ERROR", "registration_open must be a boolean.", corsHeaders);
+      }
+      if (!deps.updateRegistrationOpen) {
+        return errorResponse(500, "UNCONFIGURED", "Registration gate updater is not configured.", corsHeaders);
+      }
+      const res = await deps.updateRegistrationOpen(body.registration_open, actor.id);
+      if (res.error) return errorResponse(400, "UPDATE_FAILED", "Could not update registration gate.", corsHeaders);
+      if (!res.audited) {
+        await deps.writeAuditLog({
+          actor_id: actor.id,
+          actor_role: actor.role,
+          action: "REGISTRATION_GATE_UPDATED",
+          target_table: "pricing_settings",
+          target_id: "default",
+          details: { registration_open: body.registration_open },
+        });
+      }
+      return jsonResponse({ pricing_settings: res.data }, 200, corsHeaders);
     }
 
     if (body.target === "pricing_settings") {

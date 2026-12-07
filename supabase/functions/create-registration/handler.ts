@@ -1,14 +1,15 @@
 import { authenticateRequest, type AuthLookup } from "../_shared/auth.ts";
-import { createEdgeHandler, requireRegistrationOpen } from "../_shared/edge.ts";
+import { createEdgeHandler, requireDbRegistrationOpen } from "../_shared/edge.ts";
 import { sendTransactionalEmail, escapeHtml, type EmailOutcome } from "../_shared/email.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanPhone10, cleanText, isValidCompetitionId, parseStrictInt } from "../_shared/validation.ts";
+import { cleanPhone10, cleanText, isValidCompetitionId, parseAdditionalArenas, parseStrictInt } from "../_shared/validation.ts";
 
 export interface RegistrationDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
   isRegistrationOpen?(): boolean;
+  checkRegistrationOpen?(): Promise<boolean | null>;
   createRegistrationRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   getPaymentSettings?(): Promise<Record<string, unknown> | null>;
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
@@ -29,6 +30,7 @@ const FORBIDDEN_CLIENT_FIELDS = [
 ];
 
 const VALID_ACCOMMODATIONS = new Set(["none", "lodging", "mess", "both"]);
+const VALID_STUDY_YEARS = new Set(["1st Year", "2nd Year", "3rd Year", "4th Year"]);
 
 export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOrigins?: string[]) {
   return createEdgeHandler(["POST"], async (req, corsHeaders) => {
@@ -45,7 +47,11 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     );
     if (rateLimited) return rateLimited;
 
-    const closedRes = requireRegistrationOpen(corsHeaders, deps.isRegistrationOpen);
+    const closedRes = await requireDbRegistrationOpen(
+      corsHeaders,
+      deps.checkRegistrationOpen,
+      deps.isRegistrationOpen,
+    );
     if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
@@ -76,6 +82,11 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     const phone = cleanPhone10(body.phone);
     const college = cleanText(body.college, 2, 160);
     const branch = cleanText(body.branch, 2, 120);
+    const rawYear = typeof body.year_of_study === "string" ? body.year_of_study.trim() : "";
+    if (rawYear && !VALID_STUDY_YEARS.has(rawYear)) {
+      return errorResponse(400, "VALIDATION_ERROR", "Year of study must be 1st Year, 2nd Year, 3rd Year, or 4th Year.", corsHeaders);
+    }
+    const yearOfStudy = rawYear || undefined;
     const primaryArenaId = isValidCompetitionId(body.primary_arena_id) ? body.primary_arena_id.trim() : null;
     const accommodationId = typeof body.accommodation_id === "string" && VALID_ACCOMMODATIONS.has(body.accommodation_id)
       ? body.accommodation_id
@@ -90,21 +101,16 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       return errorResponse(400, "VALIDATION_ERROR", "Team size must be a whole number between 1 and 20.", corsHeaders);
     }
 
-    const rawAdditional = body.additional_arena_ids ?? [];
-    if (!Array.isArray(rawAdditional) || rawAdditional.length > 10) {
-      return errorResponse(400, "VALIDATION_ERROR", "Additional arenas must be an array of at most 10 competition IDs.", corsHeaders);
+    const parsedArenas = parseAdditionalArenas(
+      body.additional_arenas,
+      body.additional_arena_ids,
+      primaryArenaId,
+      teamName,
+    );
+    if (!parsedArenas.ok) {
+      return errorResponse(400, "VALIDATION_ERROR", parsedArenas.message, corsHeaders);
     }
-
-    const additionalArenaIds: string[] = [];
-    for (const item of rawAdditional) {
-      if (!isValidCompetitionId(item)) {
-        return errorResponse(400, "VALIDATION_ERROR", "Invalid competition ID in additional_arena_ids.", corsHeaders);
-      }
-      const cleanId = item.trim();
-      if (cleanId !== primaryArenaId && !additionalArenaIds.includes(cleanId)) {
-        additionalArenaIds.push(cleanId);
-      }
-    }
+    const additionalArenaIds = parsedArenas.ids;
 
     const headerIdemp = req.headers.get("x-idempotency-key");
     const idempotencyKey = cleanText(body.idempotency_key ?? headerIdemp, 8, 100);
@@ -119,9 +125,11 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       p_primary_arena_id: primaryArenaId,
       p_team_size: teamSize,
       p_additional_arena_ids: additionalArenaIds,
+      ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
       p_accommodation_id: accommodationId,
       p_idempotency_key: idempotencyKey,
       p_team_name: teamName,
+      ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),
     });
 
     if (error || !data) {

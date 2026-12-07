@@ -48,6 +48,7 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "primary_arena_id",
   "team_size",
   "accommodation_id",
+  "year_of_study",
   "computed_total_inr",
   "amount_inr",
   "decision",
@@ -192,6 +193,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
         "Phone",
         "College",
         "Branch",
+        "Year of Study",
         "Primary Arena",
         "Team Size",
         "Accommodation",
@@ -214,6 +216,8 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
             r.phone,
             r.college,
             r.branch,
+            // deno-lint-ignore no-explicit-any
+            r.year_of_study ?? (r as any).profile?.year_of_study ?? "",
             // deno-lint-ignore no-explicit-any
             (r as any).primary_competition?.title ?? r.primary_arena_id,
             r.team_size,

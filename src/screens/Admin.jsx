@@ -1592,7 +1592,10 @@ const Admin = () => {
                         <tr key={r.id} className={ROW_HOVER_CLASS}>
                           <td className={`${TD_CLASS} font-mono text-xs font-medium`}>{r.pass_code}</td>
                           <td className={`${TD_CLASS} font-medium`}>{r.full_name}</td>
-                          <td className={`${TD_CLASS} text-muted-foreground`}>{r.college}</td>
+                          <td className={`${TD_CLASS} text-muted-foreground`}>
+                            {r.college}
+                            {r.year_of_study ? ` • ${r.year_of_study}` : ''}
+                          </td>
                           <td className={`${TD_CLASS} tabular-nums`}>{r.phone}</td>
                           <td className={TD_CLASS}>{r.primary_competition?.title || r.primary_arena_id}</td>
                           <td className={`${TD_CLASS} tabular-nums`}>{r.team_size}</td>
@@ -1736,7 +1739,12 @@ const Admin = () => {
                                     {reg.team_name && (
                                       <div className="text-xs font-medium text-primary">Team: {reg.team_name}</div>
                                     )}
-                                    <div className="text-xs text-muted-foreground">{reg.phone} • {reg.college}</div>
+                                    <div className="text-xs text-muted-foreground">
+                                      {reg.phone} • {reg.college}
+                                      {reg.year_of_study || reg.profile?.year_of_study
+                                        ? ` • ${reg.year_of_study || reg.profile?.year_of_study}`
+                                        : ''}
+                                    </div>
                                   </td>
                                   <td className={TD_CLASS}>{reg.primary_competition?.title || reg.primary_arena_id}</td>
                                   <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
@@ -1845,7 +1853,8 @@ const Admin = () => {
                                 <td className={TD_CLASS}>
                                   <div className="font-semibold text-foreground">{m.full_name}</div>
                                   <div className="text-xs text-muted-foreground">
-                                    {m.roll_number || '—'} • {m.profile?.email || ''}
+                                    {m.roll_number || '—'}
+                                    {m.profile?.year_of_study ? ` • ${m.profile.year_of_study}` : ''} • {m.profile?.email || ''}
                                   </div>
                                 </td>
                                 <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
@@ -2945,6 +2954,18 @@ const Admin = () => {
                     <span className="text-muted-foreground">Member:</span>{' '}
                     <strong className="text-foreground">{selectedMemberPay.full_name}</strong> ({selectedMemberPay.roll_number || '—'})
                   </div>
+                  {(selectedMemberPay.profile?.college || selectedMemberPay.profile?.branch || selectedMemberPay.profile?.year_of_study) && (
+                    <div>
+                      <span className="text-muted-foreground">Academic:</span>{' '}
+                      {[
+                        selectedMemberPay.profile?.college,
+                        selectedMemberPay.profile?.branch,
+                        selectedMemberPay.profile?.year_of_study,
+                      ]
+                        .filter(Boolean)
+                        .join(' • ')}
+                    </div>
+                  )}
                   <div>
                     <span className="text-muted-foreground">Email:</span> {selectedMemberPay.profile?.email || '—'}
                   </div>
@@ -3058,6 +3079,9 @@ const Admin = () => {
                   )}
                   <div>
                     <span className="text-muted-foreground">College:</span> {selectedReg.college} • {selectedReg.branch}
+                    {selectedReg.year_of_study || selectedReg.profile?.year_of_study
+                      ? ` • ${selectedReg.year_of_study || selectedReg.profile?.year_of_study}`
+                      : ''}
                   </div>
                   <div>
                     <span className="text-muted-foreground">Phone:</span>{' '}

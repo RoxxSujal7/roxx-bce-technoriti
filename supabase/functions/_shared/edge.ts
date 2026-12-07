@@ -10,11 +10,54 @@ export function isServerRegistrationOpen(): boolean {
   return Deno.env.get("REGISTRATION_OPEN") === "true";
 }
 
+export async function fetchDbRegistrationOpen(
+  adminClient: {
+    from: (table: string) => {
+      select: (cols: string) => {
+        eq: (col: string, val: string) => {
+          maybeSingle: () => Promise<{ data: Record<string, unknown> | null; error: { message: string } | null }>;
+        };
+      };
+    };
+  },
+): Promise<boolean | null> {
+  try {
+    const { data, error } = await adminClient
+      .from("pricing_settings")
+      .select("registration_open")
+      .eq("id", "default")
+      .maybeSingle();
+    if (error || !data || typeof data.registration_open !== "boolean") {
+      return null;
+    }
+    return data.registration_open;
+  } catch {
+    return null;
+  }
+}
+
 export function requireRegistrationOpen(
   corsHeaders: Record<string, string>,
   isOpenOverride?: () => boolean,
 ): Response | null {
   const open = isOpenOverride ? isOpenOverride() : isServerRegistrationOpen();
+  if (!open) {
+    logSecurityEvent("registration_closed_blocked");
+    return errorResponse(403, "REGISTRATION_CLOSED", "Registrations open soon.", corsHeaders);
+  }
+  return null;
+}
+
+export async function requireDbRegistrationOpen(
+  corsHeaders: Record<string, string>,
+  checkDbOpen?: () => Promise<boolean | null>,
+  isOpenOverride?: () => boolean,
+): Promise<Response | null> {
+  if (isOpenOverride) {
+    return requireRegistrationOpen(corsHeaders, isOpenOverride);
+  }
+  const dbOpen = checkDbOpen ? await checkDbOpen() : null;
+  const open = dbOpen === null ? isServerRegistrationOpen() : dbOpen;
   if (!open) {
     logSecurityEvent("registration_closed_blocked");
     return errorResponse(403, "REGISTRATION_CLOSED", "Registrations open soon.", corsHeaders);

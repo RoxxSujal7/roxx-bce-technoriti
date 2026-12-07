@@ -1,5 +1,5 @@
 import { authenticateRequest, type AuthLookup } from "../_shared/auth.ts";
-import { createEdgeHandler, requireRegistrationOpen } from "../_shared/edge.ts";
+import { createEdgeHandler, requireDbRegistrationOpen } from "../_shared/edge.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
 import { cleanText } from "../_shared/validation.ts";
@@ -8,6 +8,7 @@ export interface JoinRegistrationDeps {
   authLookup: AuthLookup;
   rateLimiter: RateLimiter;
   isRegistrationOpen?(): boolean;
+  checkRegistrationOpen?(): Promise<boolean | null>;
   joinByCodeRpc(params: { p_user_id: string; p_pass_code: string }): Promise<{
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
@@ -30,7 +31,11 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
     );
     if (rateLimited) return rateLimited;
 
-    const closedRes = requireRegistrationOpen(corsHeaders, deps.isRegistrationOpen);
+    const closedRes = await requireDbRegistrationOpen(
+      corsHeaders,
+      deps.checkRegistrationOpen,
+      deps.isRegistrationOpen,
+    );
     if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);

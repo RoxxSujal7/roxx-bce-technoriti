@@ -1,3 +1,5 @@
+export const YEAR_OF_STUDY_OPTIONS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
+
 export const PROFILE_REQUIRED_FIELDS = [
   {
     key: 'full_name',
@@ -22,6 +24,12 @@ export const PROFILE_REQUIRED_FIELDS = [
     inputId: 'dash-branch',
     label: 'Branch',
     check: (v) => String(v || '').trim().length >= 2,
+  },
+  {
+    key: 'year_of_study',
+    inputId: 'dash-year-of-study',
+    label: 'Year of Study',
+    check: (v) => YEAR_OF_STUDY_OPTIONS.includes(String(v || '').trim()),
   },
   {
     key: 'college',
