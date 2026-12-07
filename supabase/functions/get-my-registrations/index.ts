@@ -8,7 +8,7 @@ const SCREENSHOT_BUCKET = "payment-screenshots";
 Deno.serve((req) => {
   const admin = createServiceClient();
   const handler = makeGetMyRegistrationsHandler({
-    authLookup: createSupabaseAuthLookup(admin),
+    authLookup: createSupabaseAuthLookup(admin, { includeMfa: false }),
     rateLimiter: createDbRateLimiter(admin),
     async fetchUserDashboard(userId: string) {
       const [profileRes, regRes, memberRes, coordRes, pricingRes, paymentRes] = await Promise.all([

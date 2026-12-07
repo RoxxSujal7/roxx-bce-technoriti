@@ -9,7 +9,7 @@ const SCREENSHOT_BUCKET = "payment-screenshots";
 Deno.serve((req) => {
   const admin = createServiceClient();
   const handler = makeJoinRegistrationHandler({
-    authLookup: createSupabaseAuthLookup(admin),
+    authLookup: createSupabaseAuthLookup(admin, { includeMfa: false }),
     rateLimiter: createDbRateLimiter(admin),
     checkRegistrationOpen: () => fetchDbRegistrationOpen(admin),
     previewByCodeRpc: async (params) => {

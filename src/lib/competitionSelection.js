@@ -53,3 +53,48 @@ export function buildDefaultAdditionalEntry(comp, fallbackTeamName = '') {
     teamName: cleanName.length >= 2 ? cleanName : '',
   };
 }
+
+/**
+ * Builds a Map<competitionId, { passCode, role, title }> representing every
+ * competition the current user already leads or has joined as a team member.
+ */
+export function collectUserParticipatingArenas({
+  registrations = [],
+  joinedRegistrations = [],
+  excludeRegistrationId = '',
+} = {}) {
+  const map = new Map();
+  const excluded = excludeRegistrationId ? String(excludeRegistrationId) : '';
+
+  const recordFromList = (list, role) => {
+    if (!Array.isArray(list)) return;
+    for (const reg of list) {
+      if (!reg) continue;
+      if (excluded && String(reg.id) === excluded) continue;
+
+      const passCode = reg.pass_code || '';
+      if (reg.primary_arena_id && !map.has(reg.primary_arena_id)) {
+        map.set(reg.primary_arena_id, {
+          passCode,
+          role,
+          title: reg.primary_competition?.title || reg.primary_arena_id,
+        });
+      }
+      if (Array.isArray(reg.arenas)) {
+        for (const arena of reg.arenas) {
+          if (arena?.competition_id && !map.has(arena.competition_id)) {
+            map.set(arena.competition_id, {
+              passCode,
+              role,
+              title: arena.competition?.title || arena.competition_id,
+            });
+          }
+        }
+      }
+    }
+  };
+
+  recordFromList(registrations, 'leader');
+  recordFromList(joinedRegistrations, 'member');
+  return map;
+}

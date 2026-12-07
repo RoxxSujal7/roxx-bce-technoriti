@@ -4567,4 +4567,89 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/112233445566/i)).toBeInTheDocument();
     expect(screen.getByText(/SBIN0001234/i)).toBeInTheDocument();
   });
+
+  test('Dashboard top Refresh button re-fetches live registrations, profile, and registration status seamlessly', async () => {
+    const refreshProfileMock = jest.fn().mockResolvedValue(null);
+    const refreshRegStatusMock = jest.fn().mockResolvedValue(true);
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'tok-refresh', user: { id: 'u-ref', email: 'refresh@bce.edu' } },
+      user: { id: 'u-ref', email: 'refresh@bce.edu' },
+      profile: {
+        id: 'u-ref',
+        role: 'participant',
+        email: 'refresh@bce.edu',
+        full_name: 'Refresh Tester',
+        roll_number: '24103123099',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        year_of_study: '3rd Year',
+        is_active: true,
+      },
+      registrationOpen: true,
+      signupOpen: true,
+      signinOpen: true,
+      registrationStatusLoading: false,
+      clearAuthError: jest.fn(),
+      refreshProfile: refreshProfileMock,
+      refreshRegistrationStatus: refreshRegStatusMock,
+      signOut: jest.fn(),
+    });
+
+    let fetchCount = 0;
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn) => {
+      if (fn === 'get-my-registrations') {
+        fetchCount += 1;
+        const isUpdated = fetchCount >= 2;
+        return {
+          registrations: [],
+          joined_registrations: [
+            {
+              id: 'reg-ref-1',
+              member_id: 'mem-ref-1',
+              pass_code: 'TR27-D0FB33424F',
+              team_name: 'rox',
+              full_name: 'ravi kumar',
+              primary_arena_id: 'rcplane',
+              primary_competition: { id: 'rcplane', title: 'The RC Plane Challenge' },
+              team_size: 3,
+              accommodation_id: 'none',
+              member_fee_inr: 250,
+              member_payment_status: isUpdated ? 'VERIFIED' : 'REJECTED',
+              member_utr_number: '555555555555',
+              member_rejection_reason: isUpdated ? null : 'utr not accepted',
+              arenas: [],
+              members: [],
+            },
+          ],
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '112233445566', ifsc_code: 'SBIN0001234' },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    expect(await screen.findByText(/Rejection Reason: utr not accepted/i)).toBeInTheDocument();
+
+    const refreshBtn = screen.getByRole('button', { name: /Refresh dashboard/i });
+    fireEvent.click(refreshBtn);
+
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledTimes(2);
+      expect(refreshProfileMock).toHaveBeenCalledTimes(1);
+      expect(refreshRegStatusMock).toHaveBeenCalledTimes(1);
+    });
+
+    expect(await screen.findByText(/^VERIFIED$/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Rejection Reason: utr not accepted/i)).not.toBeInTheDocument();
+  });
 });

@@ -14,6 +14,7 @@ import { getMissingProfileFields, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRe
 import {
   buildDefaultAdditionalEntry,
   clampTeamSize,
+  collectUserParticipatingArenas,
   formatTeamModeSummary,
   getTeamSizeOptions,
   normalizeTeamName,
@@ -82,6 +83,7 @@ const Register = () => {
   const [accomRates, setAccomRates] = useState({ none: 0, lodging: 50, mess: 125, both: 175 });
   const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
   const [hasPaidFirstPass, setHasPaidFirstPass] = useState(Boolean(profile?.has_paid_first_pass));
+  const [existingRegs, setExistingRegs] = useState({ registrations: [], joinedRegistrations: [] });
   const [catalogWarning, setCatalogWarning] = useState('');
 
   // Form State (supports ?arena=...&plan=... deep links)
@@ -315,10 +317,58 @@ const Register = () => {
         }
       })
       .catch(() => {});
+
     return () => {
       active = false;
     };
   }, [session?.user?.id, profile?.has_paid_first_pass]);
+
+  useEffect(() => {
+    if (!configured || !session?.user?.id) {
+      setExistingRegs({ registrations: [], joinedRegistrations: [] });
+      return;
+    }
+    let active = true;
+    callEdgeFunction('get-my-registrations', { method: 'GET' })
+      .then((res) => {
+        if (!active || !res) return;
+        setExistingRegs({
+          registrations: Array.isArray(res.registrations) ? res.registrations : [],
+          joinedRegistrations: Array.isArray(res.joined_registrations) ? res.joined_registrations : [],
+        });
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [configured, session?.user?.id]);
+
+  const alreadyParticipatingMap = useMemo(
+    () => collectUserParticipatingArenas(existingRegs),
+    [existingRegs],
+  );
+
+  useEffect(() => {
+    if (!alreadyParticipatingMap.size) return;
+    if (formData.primaryArena && alreadyParticipatingMap.has(formData.primaryArena)) {
+      const info = alreadyParticipatingMap.get(formData.primaryArena);
+      setFormError(
+        `You are already registered or part of a team for ${info?.title || formData.primaryArena} (${info?.passCode || 'Existing Pass'}). Please choose a different event.`,
+      );
+      setFormData((prev) => ({
+        ...prev,
+        primaryArena: '',
+        teamSize: '',
+        additionalArenas: prev.additionalArenas.filter((id) => !alreadyParticipatingMap.has(id)),
+      }));
+    } else if (formData.additionalArenas.some((id) => alreadyParticipatingMap.has(id))) {
+      setFormData((prev) => ({
+        ...prev,
+        additionalArenas: prev.additionalArenas.filter((id) => !alreadyParticipatingMap.has(id)),
+      }));
+    }
+  }, [alreadyParticipatingMap, formData.primaryArena, formData.additionalArenas]);
 
   const primaryComp = useMemo(
     () => (formData.primaryArena ? catalog.find((c) => c.id === formData.primaryArena) || null : null),
@@ -413,12 +463,14 @@ const Register = () => {
       case 1: {
         const primaryValid =
           Boolean(formData.primaryArena) &&
+          !alreadyParticipatingMap.has(formData.primaryArena) &&
           parsedTeamSize >= teamRange.min &&
           formData.teamName.trim().length >= 2 &&
           teamNameCheck.status !== 'taken' &&
           teamNameCheck.status !== 'checking';
         if (!primaryValid) return false;
         return formData.additionalArenas.every((aId) => {
+          if (alreadyParticipatingMap.has(aId)) return false;
           const { teamName } = getAdditionalConfig(aId);
           const checkStatus = additionalNameChecks[aId]?.status;
           return (
@@ -449,6 +501,14 @@ const Register = () => {
 
   const handleAddArena = (overrideId) => {
     const targetId = typeof overrideId === 'string' ? overrideId : additionalSelection;
+    if (targetId && alreadyParticipatingMap.has(targetId)) {
+      const info = alreadyParticipatingMap.get(targetId);
+      setFormError(
+        `You are already registered or part of a team for ${info?.title || targetId}. You cannot register again for the same event.`,
+      );
+      setAdditionalSelection('');
+      return;
+    }
     if (
       targetId &&
       targetId !== formData.primaryArena &&
@@ -692,6 +752,16 @@ const Register = () => {
       return;
     }
 
+    const selectedArenas = [formData.primaryArena, ...formData.additionalArenas].filter(Boolean);
+    const conflictId = selectedArenas.find((id) => alreadyParticipatingMap.has(id));
+    if (conflictId) {
+      const info = alreadyParticipatingMap.get(conflictId);
+      setFormError(
+        `You are already registered or part of a team for ${info?.title || conflictId}. You cannot register again for the same event.`,
+      );
+      return;
+    }
+
     setCreatingReg(true);
     try {
       if (!idempotencyKeyRef.current) {
@@ -798,12 +868,18 @@ const Register = () => {
     () =>
       groupCompetitionsByCategory(catalog).map((group) => ({
         label: `${group.code} — ${group.label.toUpperCase()}`,
-        options: group.items.map((comp) => ({
-          value: comp.id,
-          label: `${comp.title} (${comp.team_size})`,
-        })),
+        options: group.items.map((comp) => {
+          const joinedInfo = alreadyParticipatingMap.get(comp.id);
+          return {
+            value: comp.id,
+            label: joinedInfo
+              ? `${comp.title} — Already Joined`
+              : `${comp.title} (${comp.team_size})`,
+            disabled: Boolean(joinedInfo),
+          };
+        }),
       })),
-    [catalog],
+    [catalog, alreadyParticipatingMap],
   );
 
   const teamSizeSelectOptions = useMemo(
@@ -817,12 +893,18 @@ const Register = () => {
         catalog.filter((c) => c.id !== formData.primaryArena && !formData.additionalArenas.includes(c.id)),
       ).map((group) => ({
         label: `${group.code} — ${group.label.toUpperCase()}`,
-        options: group.items.map((c) => ({
-          value: c.id,
-          label: `${c.title} (+₹${pricingSettings.repeat_team_fee_inr})`,
-        })),
+        options: group.items.map((c) => {
+          const joinedInfo = alreadyParticipatingMap.get(c.id);
+          return {
+            value: c.id,
+            label: joinedInfo
+              ? `${c.title} — Already Joined`
+              : `${c.title} (+₹${pricingSettings.repeat_team_fee_inr})`,
+            disabled: Boolean(joinedInfo),
+          };
+        }),
       })),
-    [catalog, formData.primaryArena, formData.additionalArenas, pricingSettings.repeat_team_fee_inr],
+    [catalog, formData.primaryArena, formData.additionalArenas, pricingSettings.repeat_team_fee_inr, alreadyParticipatingMap],
   );
 
   return (
@@ -1237,11 +1319,18 @@ const Register = () => {
                           Competition Selection
                           <span className="visually-hidden"> 02 // Arena Selection</span>
                         </h5>
+                        {alreadyParticipatingMap.size > 0 && (
+                          <div className="alert alert-info py-2 px-3 small mb-3" role="status">
+                            Events you already registered or joined ({alreadyParticipatingMap.size}) are locked so you cannot register twice for the same competition.
+                          </div>
+                        )}
                         <Row className="gy-3 mb-4">
                           {/* 1. Primary Competition FIRST */}
                           <Col md={8}>
                             <Form.Group controlId="reg-primary-arena">
-                              <Form.Label className="register-field-label text-white">Primary Competition *</Form.Label>
+                              <div className="register-field-header">
+                                <Form.Label className="register-field-label text-white mb-0">Primary Competition *</Form.Label>
+                              </div>
                               <ThemedSelect
                                 id="reg-primary-arena"
                                 name="primaryArena"
@@ -1254,40 +1343,28 @@ const Register = () => {
                                 groups={primaryCompGroups}
                                 onChange={(nextVal) => handleFieldChange('primaryArena', nextVal)}
                               />
-                              <Form.Text className="text-white-50 small d-block mt-1">
-                                {primaryComp ? (
-                                  <>
-                                    {formatTeamModeSummary(primaryComp, parsedTeamSize)} · Prize: {primaryComp.prize_pool} · Venue: {primaryComp.venue} ·{' '}
-                                    {!hasPaidFirstPass
-                                      ? `First pass: ₹${pricingSettings.first_team_fee_inr} (₹${pricingSettings.repeat_team_fee_inr} once 1st payment is verified)`
-                                      : `First pass verified ✓ · Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
-                                  </>
-                                ) : (
-                                  '1) Choose your primary competition first to unlock Solo / Team mode and live team name check.'
-                                )}
-                              </Form.Text>
                             </Form.Group>
                           </Col>
 
                           {/* 2. Participation Mode (Solo vs Team) & Team Size SECOND */}
                           <Col md={4}>
                             <Form.Group controlId="reg-team-size">
-                              <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                              <div className="register-field-header">
                                 <Form.Label className="register-field-label text-white mb-0">Team Size *</Form.Label>
                                 {primaryComp && teamRange.min === 1 && teamRange.max > 1 && (
-                                  <div className="d-inline-flex gap-1" role="group" aria-label="Participation mode">
+                                  <div className="register-mode-toggle" role="group" aria-label="Participation mode">
                                     <button
                                       type="button"
-                                      className={`btn btn-sm py-0 px-2 rounded-pill ${parsedTeamSize === 1 ? 'btn-purple' : 'btn-outline-light'}`}
-                                      style={{ fontSize: '0.7rem', lineHeight: '1.5' }}
+                                      aria-pressed={parsedTeamSize === 1}
+                                      className={`register-mode-pill ${parsedTeamSize === 1 ? 'is-active' : ''}`}
                                       onClick={() => handleFieldChange('teamSize', '1')}
                                     >
                                       Solo
                                     </button>
                                     <button
                                       type="button"
-                                      className={`btn btn-sm py-0 px-2 rounded-pill ${parsedTeamSize > 1 ? 'btn-purple' : 'btn-outline-light'}`}
-                                      style={{ fontSize: '0.7rem', lineHeight: '1.5' }}
+                                      aria-pressed={parsedTeamSize > 1}
+                                      className={`register-mode-pill ${parsedTeamSize > 1 ? 'is-active' : ''}`}
                                       onClick={() => handleFieldChange('teamSize', String(Math.max(2, parsedTeamSize)))}
                                     >
                                       Team
@@ -1307,6 +1384,30 @@ const Register = () => {
                                 onChange={(nextVal) => handleFieldChange('teamSize', nextVal)}
                               />
                             </Form.Group>
+                          </Col>
+
+                          <Col xs={12}>
+                            {primaryComp ? (
+                              <div className="register-meta-strip">
+                                <span className="register-meta-pill">
+                                  {formatTeamModeSummary(primaryComp, parsedTeamSize)}
+                                </span>
+                                {primaryComp.venue && (
+                                  <span className="register-meta-pill">
+                                    Venue: {primaryComp.venue}
+                                  </span>
+                                )}
+                                <span className="register-meta-pill is-accent">
+                                  {!hasPaidFirstPass
+                                    ? `First pass: ₹${pricingSettings.first_team_fee_inr} (₹${pricingSettings.repeat_team_fee_inr} once 1st payment is verified)`
+                                    : `First pass verified ✓ · Repeat pass applied: ₹${pricingSettings.repeat_team_fee_inr}`}
+                                </span>
+                              </div>
+                            ) : (
+                              <Form.Text className="text-white-50 small d-block mt-0">
+                                1) Choose your primary competition first to unlock Solo / Team mode and live team name check.
+                              </Form.Text>
+                            )}
                           </Col>
 
                           {/* 3. Team / Entry Name THIRD (verified against selected competition) */}
@@ -1445,24 +1546,24 @@ const Register = () => {
                                       <Row className="gy-3">
                                         <Col md={5}>
                                           <Form.Group controlId={`reg-add-size-${aId}`}>
-                                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1">
+                                            <div className="register-field-header">
                                               <Form.Label className="register-field-label text-white mb-0">
                                                 Team Size *
                                               </Form.Label>
                                               {compRange.min === 1 && compRange.max > 1 && (
-                                                <div className="d-inline-flex gap-1">
+                                                <div className="register-mode-toggle" role="group" aria-label={`Participation mode for ${comp?.title || aId}`}>
                                                   <button
                                                     type="button"
-                                                    className={`btn btn-sm py-0 px-2 rounded-pill ${addSizeNum === 1 ? 'btn-purple' : 'btn-outline-light'}`}
-                                                    style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                    aria-pressed={addSizeNum === 1}
+                                                    className={`register-mode-pill ${addSizeNum === 1 ? 'is-active' : ''}`}
                                                     onClick={() => updateAdditionalArenaConfig(aId, { teamSize: '1' })}
                                                   >
                                                     Solo
                                                   </button>
                                                   <button
                                                     type="button"
-                                                    className={`btn btn-sm py-0 px-2 rounded-pill ${addSizeNum > 1 ? 'btn-purple' : 'btn-outline-light'}`}
-                                                    style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                    aria-pressed={addSizeNum > 1}
+                                                    className={`register-mode-pill ${addSizeNum > 1 ? 'is-active' : ''}`}
                                                     onClick={() => updateAdditionalArenaConfig(aId, { teamSize: String(Math.max(2, addSizeNum)) })}
                                                   >
                                                     Team
@@ -1482,7 +1583,7 @@ const Register = () => {
 
                                         <Col md={7}>
                                           <Form.Group controlId={`reg-add-name-${aId}`}>
-                                            <div className="d-flex justify-content-between align-items-center gap-2 mb-1 flex-wrap">
+                                            <div className="register-field-header flex-wrap">
                                               <Form.Label className="register-field-label text-white mb-0">
                                                 {addSizeNum === 1 ? 'Entry / Solo Name *' : 'Team Name for this Competition *'}
                                               </Form.Label>
@@ -1490,8 +1591,7 @@ const Register = () => {
                                                 normalizeTeamName(cfg.teamName) !== normalizeTeamName(formData.teamName) && (
                                                 <button
                                                   type="button"
-                                                  className="btn btn-outline-light btn-sm py-0 px-2 rounded-pill"
-                                                  style={{ fontSize: '0.68rem', lineHeight: '1.4' }}
+                                                  className="register-inline-action-pill"
                                                   onClick={() =>
                                                     updateAdditionalArenaConfig(aId, {
                                                       teamName: normalizeTeamName(formData.teamName),

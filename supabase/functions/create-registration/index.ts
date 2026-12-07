@@ -1,6 +1,6 @@
 import { createSupabaseAuthLookup } from "../_shared/auth.ts";
 import { fetchDbRegistrationOpen } from "../_shared/edge.ts";
-import { sendTransactionalEmail } from "../_shared/email.ts";
+import { sendTransactionalEmailNonBlocking } from "../_shared/email.ts";
 import { createDbRateLimiter } from "../_shared/rateLimit.ts";
 import { createServiceClient } from "../_shared/supabaseAdmin.ts";
 import { makeCreateRegistrationHandler } from "./handler.ts";
@@ -8,7 +8,7 @@ import { makeCreateRegistrationHandler } from "./handler.ts";
 Deno.serve((req) => {
   const admin = createServiceClient();
   const handler = makeCreateRegistrationHandler({
-    authLookup: createSupabaseAuthLookup(admin),
+    authLookup: createSupabaseAuthLookup(admin, { includeMfa: false }),
     rateLimiter: createDbRateLimiter(admin),
     checkRegistrationOpen: () => fetchDbRegistrationOpen(admin),
     createRegistrationRpc: async (params) => {
@@ -24,7 +24,7 @@ Deno.serve((req) => {
       if (error || !data) return null;
       return data;
     },
-    sendEmail: (opts) => sendTransactionalEmail(admin, opts),
+    sendEmail: (opts) => sendTransactionalEmailNonBlocking(admin, opts),
   });
   return handler(req);
 });

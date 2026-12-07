@@ -144,11 +144,17 @@
   white-space: normal;
   transition: background-color 140ms ease, color 140ms ease;
 
-  &:hover,
-  &:focus-visible {
+  &:hover:not(:disabled),
+  &:focus-visible:not(:disabled) {
     background: rgba(168, 56, 189, 0.22);
     color: #ffffff;
     outline: none;
+  }
+
+  &.is-disabled,
+  &:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
   }
 
   &.is-selected {
@@ -252,10 +258,15 @@ html.site-theme-light {
   .college-select-option {
     color: #1e1b2e;
 
-    &:hover,
-    &:focus-visible {
+    &:hover:not(:disabled),
+    &:focus-visible:not(:disabled) {
       background: rgba(147, 38, 168, 0.1);
       color: #581c87;
+    }
+
+    &.is-disabled,
+    &:disabled {
+      color: #64748b;
     }
 
     &.is-selected {

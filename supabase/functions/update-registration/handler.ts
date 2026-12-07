@@ -37,20 +37,21 @@ export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allo
     if (!authResult.ok) return authResult.response;
     const actor = authResult.actor;
 
-    const rateLimited = await enforceRateLimit(
-      deps.rateLimiter,
-      `update_reg:${actor.id}`,
-      25,
-      300,
-      corsHeaders,
-    );
+    const [rateLimited, closedRes] = await Promise.all([
+      enforceRateLimit(
+        deps.rateLimiter,
+        `update_reg:${actor.id}`,
+        25,
+        300,
+        corsHeaders,
+      ),
+      requireDbRegistrationOpen(
+        corsHeaders,
+        deps.checkRegistrationOpen,
+        deps.isRegistrationOpen,
+      ),
+    ]);
     if (rateLimited) return rateLimited;
-
-    const closedRes = await requireDbRegistrationOpen(
-      corsHeaders,
-      deps.checkRegistrationOpen,
-      deps.isRegistrationOpen,
-    );
     if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);

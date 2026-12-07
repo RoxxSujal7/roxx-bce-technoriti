@@ -1984,6 +1984,75 @@ Deno.test("join-registration preview returns safe matching team suggestions and 
     makeJsonReq("http://localhost/fn", "POST", "tok-participant", { pass_code: "TR27-D0FB33424F" }),
   );
   assertEquals(joinRes.status, 200);
+});
+
+Deno.test("join-registration and create-registration return 400 when user already joined or registered in the same event", async () => {
+  const joinHandler = makeJoinRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async joinByCodeRpc() {
+        return {
+          data: null,
+          error: {
+            code: "22023",
+            message: "You are already registered or part of a team for The Limited-AI Hackathon. You cannot join another team for the same event.",
+          },
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const joinDupRes = await joinHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", { pass_code: "TR27-OTHER99" }),
+  );
+  assertEquals(joinDupRes.status, 400);
+  const joinDupJson = await joinDupRes.json();
+  assertMatch(joinDupJson.error.message, /already registered or part of a team/i);
+
+  const createHandler = makeCreateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async createRegistrationRpc() {
+        return {
+          data: null,
+          error: {
+            code: "22023",
+            message: "You are already registered or part of a team for The Limited-AI Hackathon. You cannot register again for the same event.",
+          },
+        };
+      },
+      async sendEmail() {
+        return { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const createDupRes = await createHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Participant One",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "Bhagalpur College of Engineering, Bhagalpur",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "New Team",
+      primary_arena_id: "hackathon",
+      team_size: 2,
+      additional_arena_ids: [],
+      accommodation_id: "none",
+    }),
+  );
+  assertEquals(createDupRes.status, 400);
+  const createDupJson = await createDupRes.json();
+  assertMatch(createDupJson.error.message, /already registered or part of a team/i);
+});
+  assertEquals(joinRes.status, 200);
   const joinJson = await joinRes.json();
   assertEquals(joinJson.membership.team_name, "Rocket Squad");
   assertEquals(joinJson.payment_details.account_number, "112233445566");

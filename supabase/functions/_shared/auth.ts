@@ -165,8 +165,13 @@ export function requirePrivilegedMfa(
 
 const INTERACTIVE_MFA_FACTOR_TYPES = new Set(["totp", "webauthn", "phone"]);
 
+export interface AuthLookupOptions {
+  includeMfa?: boolean;
+}
+
 // deno-lint-ignore no-explicit-any
-export function createSupabaseAuthLookup(adminClient: any): AuthLookup {
+export function createSupabaseAuthLookup(adminClient: any, options: AuthLookupOptions = {}): AuthLookup {
+  const includeMfa = options.includeMfa !== false;
   return {
     async getUserByToken(token: string) {
       const { data, error } = await adminClient.auth.getUser(token);
@@ -180,49 +185,57 @@ export function createSupabaseAuthLookup(adminClient: any): AuthLookup {
       }
       if (!data?.user) return null;
       let hasVerifiedMfaFactor = false;
-      if (Array.isArray(data.user.factors)) {
-        hasVerifiedMfaFactor = data.user.factors.some(
-          // deno-lint-ignore no-explicit-any
-          (f: any) => f && f.status === "verified" && INTERACTIVE_MFA_FACTOR_TYPES.has(String(f.factor_type ?? "")),
-        );
-      } else if (typeof adminClient.auth.admin?.mfa?.listFactors === "function") {
-        // Explicit server-side factor lookup so omitted factors field never fails open
-        try {
-          const { data: fData, error: fErr } = await adminClient.auth.admin.mfa.listFactors({
-            userId: data.user.id,
-          });
-          if (fErr) {
-            logSecurityEvent("mfa_factor_lookup_failed", { userId: data.user.id });
-            hasVerifiedMfaFactor = true;
-          } else {
-            const allFactors = Array.isArray(fData?.factors) ? fData.factors : [];
-            hasVerifiedMfaFactor = allFactors.some(
+      let enforcePrivilegedMfa = false;
+
+      if (includeMfa) {
+        const factorLookup = async () => {
+          if (Array.isArray(data.user.factors)) {
+            return data.user.factors.some(
               // deno-lint-ignore no-explicit-any
               (f: any) => f && f.status === "verified" && INTERACTIVE_MFA_FACTOR_TYPES.has(String(f.factor_type ?? "")),
             );
           }
-        } catch {
-          logSecurityEvent("mfa_factor_lookup_failed", { userId: data.user.id });
-          hasVerifiedMfaFactor = true;
-        }
-      }
-      let enforcePrivilegedMfa = false;
-      if (typeof adminClient.rpc === "function") {
-        try {
-          const { data: strictFlag, error: rpcErr } = await adminClient.rpc("get_privileged_mfa_policy");
-          if (rpcErr) {
-            const code = String(rpcErr.code ?? "");
-            // Tolerate pre-Migration-006 missing RPC cleanly; fail closed on unexpected DB errors
-            if (code !== "PGRST202" && code !== "42883") {
-              enforcePrivilegedMfa = true;
+          if (typeof adminClient.auth.admin?.mfa?.listFactors === "function") {
+            // Explicit server-side factor lookup so omitted factors field never fails open
+            try {
+              const { data: fData, error: fErr } = await adminClient.auth.admin.mfa.listFactors({
+                userId: data.user.id,
+              });
+              if (fErr) {
+                logSecurityEvent("mfa_factor_lookup_failed", { userId: data.user.id });
+                return true;
+              }
+              const allFactors = Array.isArray(fData?.factors) ? fData.factors : [];
+              return allFactors.some(
+                // deno-lint-ignore no-explicit-any
+                (f: any) => f && f.status === "verified" && INTERACTIVE_MFA_FACTOR_TYPES.has(String(f.factor_type ?? "")),
+              );
+            } catch {
+              logSecurityEvent("mfa_factor_lookup_failed", { userId: data.user.id });
+              return true;
             }
-          } else if (strictFlag === true) {
-            enforcePrivilegedMfa = true;
           }
-        } catch {
-          enforcePrivilegedMfa = true;
-        }
+          return false;
+        };
+
+        const policyLookup = async () => {
+          if (typeof adminClient.rpc !== "function") return false;
+          try {
+            const { data: strictFlag, error: rpcErr } = await adminClient.rpc("get_privileged_mfa_policy");
+            if (rpcErr) {
+              const code = String(rpcErr.code ?? "");
+              // Tolerate pre-Migration-006 missing RPC cleanly; fail closed on unexpected DB errors
+              return code !== "PGRST202" && code !== "42883";
+            }
+            return strictFlag === true;
+          } catch {
+            return true;
+          }
+        };
+
+        [hasVerifiedMfaFactor, enforcePrivilegedMfa] = await Promise.all([factorLookup(), policyLookup()]);
       }
+
       return {
         id: data.user.id,
         email: data.user.email ?? undefined,

@@ -38,20 +38,21 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     if (!authResult.ok) return authResult.response;
     const actor = authResult.actor;
 
-    const rateLimited = await enforceRateLimit(
-      deps.rateLimiter,
-      `create_reg:${actor.id}`,
-      15,
-      300,
-      corsHeaders,
-    );
+    const [rateLimited, closedRes] = await Promise.all([
+      enforceRateLimit(
+        deps.rateLimiter,
+        `create_reg:${actor.id}`,
+        15,
+        300,
+        corsHeaders,
+      ),
+      requireDbRegistrationOpen(
+        corsHeaders,
+        deps.checkRegistrationOpen,
+        deps.isRegistrationOpen,
+      ),
+    ]);
     if (rateLimited) return rateLimited;
-
-    const closedRes = await requireDbRegistrationOpen(
-      corsHeaders,
-      deps.checkRegistrationOpen,
-      deps.isRegistrationOpen,
-    );
     if (closedRes) return closedRes;
 
     const parsed = await parseJsonBody<Record<string, unknown>>(req);
@@ -115,22 +116,25 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     const headerIdemp = req.headers.get("x-idempotency-key");
     const idempotencyKey = cleanText(body.idempotency_key ?? headerIdemp, 8, 100);
 
-    const { data, error } = await deps.createRegistrationRpc({
-      p_user_id: actor.id,
-      p_full_name: fullName,
-      p_roll_number: rollNumber,
-      p_phone: phone,
-      p_college: college,
-      p_branch: branch,
-      p_primary_arena_id: primaryArenaId,
-      p_team_size: teamSize,
-      p_additional_arena_ids: additionalArenaIds,
-      ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
-      p_accommodation_id: accommodationId,
-      p_idempotency_key: idempotencyKey,
-      p_team_name: teamName,
-      ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),
-    });
+    const [{ data, error }, paymentRow] = await Promise.all([
+      deps.createRegistrationRpc({
+        p_user_id: actor.id,
+        p_full_name: fullName,
+        p_roll_number: rollNumber,
+        p_phone: phone,
+        p_college: college,
+        p_branch: branch,
+        p_primary_arena_id: primaryArenaId,
+        p_team_size: teamSize,
+        p_additional_arena_ids: additionalArenaIds,
+        ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
+        p_accommodation_id: accommodationId,
+        p_idempotency_key: idempotencyKey,
+        p_team_name: teamName,
+        ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),
+      }),
+      deps.getPaymentSettings ? deps.getPaymentSettings().catch(() => null) : Promise.resolve(null),
+    ]);
 
     if (error || !data) {
       const code = error?.code ?? "";
@@ -144,7 +148,6 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
       return errorResponse(500, "REGISTRATION_FAILED", "Could not create registration.", corsHeaders);
     }
 
-    const paymentRow = deps.getPaymentSettings ? await deps.getPaymentSettings().catch(() => null) : null;
     const bankName = String(paymentRow?.bank_name ?? "").trim();
     const accountNumber = String(paymentRow?.account_number ?? "").trim();
     const ifscCode = String(paymentRow?.ifsc_code ?? "").trim().toUpperCase();
