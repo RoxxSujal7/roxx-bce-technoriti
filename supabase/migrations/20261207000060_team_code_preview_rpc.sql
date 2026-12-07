@@ -108,7 +108,7 @@ BEGIN
     LEFT JOIN public.competitions c ON c.id = r.primary_arena_id
     WHERE r.pass_code = v_prefixed
        OR r.pass_code = v_clean
-       OR r.pass_code LIKE v_prefixed || '%'
+       OR starts_with(r.pass_code, v_prefixed)
     ORDER BY (r.pass_code = v_prefixed OR r.pass_code = v_clean) DESC, r.created_at DESC
     LIMIT 3
   ) sub;
@@ -117,5 +117,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.preview_registration_by_code(UUID, TEXT) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.preview_registration_by_code(UUID, TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.preview_registration_by_code(UUID, TEXT) TO service_role;
