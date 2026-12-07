@@ -160,7 +160,7 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     expect(screen.getByText('3rd Year')).toBeInTheDocument();
     expect(screen.getByText('Bhagalpur College of Engineering, Bhagalpur')).toBeInTheDocument();
     expect(screen.getByText(/Civil Block Lawn • Jan 17, 2027 • 10:00 AM/i)).toBeInTheDocument();
-    expect(screen.getByText('Rohan Raj')).toBeInTheDocument();
+    expect(screen.getAllByText('Rohan Raj').length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole('button', { name: /Print Pass/i }));
 

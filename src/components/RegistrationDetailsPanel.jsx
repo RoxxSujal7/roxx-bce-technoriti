@@ -115,7 +115,14 @@ export function buildPassDisplayData({
   const totalFeeInr = isJoined ? joinFee : Number(reg.computed_total_inr ?? 0);
   const primaryFeeInr = reg.primary_fee_snapshot_inr != null ? Number(reg.primary_fee_snapshot_inr) : null;
   const additionalFeeInr = reg.additional_fee_snapshot_inr != null ? Number(reg.additional_fee_snapshot_inr) : null;
+  const teamEntryFeeInr = reg.team_entry_fee_snapshot_inr != null ? Number(reg.team_entry_fee_snapshot_inr) : null;
   const stayFeeInr = reg.accommodation_fee_snapshot_inr != null ? Number(reg.accommodation_fee_snapshot_inr) : null;
+  const passEntryFeeInr =
+    teamEntryFeeInr !== null && teamEntryFeeInr > 0
+      ? teamEntryFeeInr
+      : primaryFeeInr !== null || additionalFeeInr !== null
+        ? (primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)
+        : null;
 
   const roleLabel = isJoined
     ? 'Team Member'
@@ -145,6 +152,8 @@ export function buildPassDisplayData({
     totalFeeInr,
     primaryFeeInr,
     additionalFeeInr,
+    teamEntryFeeInr,
+    passEntryFeeInr,
     stayFeeInr,
   };
 }
@@ -168,6 +177,7 @@ const RegistrationDetailsPanel = ({ details }) => {
     totalFeeInr,
     primaryFeeInr,
     additionalFeeInr,
+    passEntryFeeInr,
     stayFeeInr,
     utrNumber,
     verifiedAt,
@@ -191,7 +201,7 @@ const RegistrationDetailsPanel = ({ details }) => {
   const submittedDateStr = formatDateTime(submittedAt);
 
   const hasFeeBreakdown =
-    !isJoined && (primaryFeeInr !== null || additionalFeeInr !== null || stayFeeInr !== null);
+    !isJoined && (passEntryFeeInr !== null || stayFeeInr !== null);
 
   return (
     <div className="dash-filled-details mt-3">
@@ -260,7 +270,9 @@ const RegistrationDetailsPanel = ({ details }) => {
                     )}
                   </div>
                   {arena.feeInr != null && (
-                    <span className="dash-arena-fee flex-shrink-0">₹{arena.feeInr}</span>
+                    <span className="dash-arena-fee flex-shrink-0">
+                      {Number(arena.feeInr) > 0 ? `₹${arena.feeInr}` : 'Included'}
+                    </span>
                   )}
                 </div>
               );
@@ -284,11 +296,11 @@ const RegistrationDetailsPanel = ({ details }) => {
             </span>
           </div>
 
-          {hasFeeBreakdown && (
+          {hasFeeBreakdown && passEntryFeeInr !== null && (
             <div className="dash-detail-item">
-              <span className="dash-detail-label">Pass / Arena Fee</span>
+              <span className="dash-detail-label">Pass / Entry Fee</span>
               <span className="dash-detail-value">
-                ₹{(primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)}
+                ₹{passEntryFeeInr}
                 {additionalFeeInr ? ` (Primary ₹${primaryFeeInr ?? 0} + Extra ₹${additionalFeeInr})` : ''}
               </span>
             </div>

@@ -1,8 +1,10 @@
 .entry-pass-print-modal {
   z-index: 1080 !important;
 
-  .modal-dialog {
-    max-width: 820px;
+  .modal-dialog,
+  .modal-dialog.modal-lg {
+    --bs-modal-width: 920px;
+    max-width: 920px;
   }
 
   .modal-content {
@@ -322,31 +324,62 @@
   font-weight: 800 !important;
 }
 
+.pass-table-scroll {
+  width: 100%;
+  overflow: visible;
+}
+
 .pass-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.77rem;
+  font-size: 0.72rem;
 
   th {
     text-align: left;
-    font-size: 0.67rem;
+    font-size: 0.62rem;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.05em;
+    letter-spacing: 0.04em;
     color: #64748b;
-    padding: 0.32rem 0.4rem;
+    padding: 0.35rem 0.38rem;
     border-bottom: 1px solid #cbd5e1;
+    white-space: nowrap;
   }
 
   td {
-    padding: 0.38rem 0.4rem;
+    padding: 0.4rem 0.38rem;
     color: #0f172a;
     border-bottom: 1px solid #f1f5f9;
-    vertical-align: top;
+    vertical-align: middle;
   }
 
   tbody tr:last-child td {
     border-bottom: none;
+  }
+}
+
+.pass-col-nowrap,
+.pass-col-schedule {
+  white-space: nowrap;
+}
+
+@media (max-width: 767px) {
+  .pass-table {
+    font-size: 0.7rem;
+
+    th,
+    td {
+      padding: 0.34rem 0.3rem;
+    }
+
+    th {
+      white-space: normal;
+    }
+  }
+
+  .pass-col-nowrap,
+  .pass-col-schedule {
+    white-space: normal;
   }
 }
 
@@ -461,6 +494,33 @@
     border-radius: 10px !important;
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  body.printing-entry-pass .pass-table-scroll {
+    overflow: visible !important;
+  }
+
+  body.printing-entry-pass .pass-panel-full {
+    margin: 0.65rem 1rem 0 !important;
+  }
+
+  body.printing-entry-pass .pass-table {
+    font-size: 0.65rem !important;
+
+    th {
+      font-size: 0.56rem !important;
+      padding: 0.28rem 0.3rem !important;
+      white-space: nowrap !important;
+    }
+
+    td {
+      padding: 0.32rem 0.3rem !important;
+    }
+  }
+
+  body.printing-entry-pass .pass-col-nowrap,
+  body.printing-entry-pass .pass-col-schedule {
+    white-space: nowrap !important;
   }
 
   .no-print {

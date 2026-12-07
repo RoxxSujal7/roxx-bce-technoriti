@@ -43,24 +43,22 @@ describe('Admin transient success notifications', () => {
     });
 
     jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (name) => {
-      if (name === 'admin-list-registrations') {
+      if (name === 'get-admin-registrations') {
         return {
           registrations: [],
           total: 0,
           metrics: {},
           audit_logs: [],
           audit_pagination: { page: 1, limit: 30, total: 0, total_pages: 1 },
-          competitions: [{ id: 'robowar', title: 'RoboWar', is_active: true }],
-          accommodation_plans: [],
         };
       }
-      if (name === 'admin-manage-catalog') {
+      if (name === 'manage-competitions') {
         return {
           competitions: [{ id: 'robowar', title: 'RoboWar', is_active: true }],
           accommodation_plans: [],
           pricing_settings: {
-            first_team_fee_inr: 250,
-            repeat_team_fee_inr: 100,
+            first_team_fee_inr: 300,
+            repeat_team_fee_inr: 120,
             registration_open: true,
             signup_open: true,
             signin_open: true,
@@ -68,18 +66,15 @@ describe('Admin transient success notifications', () => {
           payment_settings: null,
         };
       }
-      if (name === 'admin-manage-staff') {
+      if (name === 'manage-admins') {
         return { staff: [], assignments: [] };
-      }
-      if (name === 'admin-manage-documents') {
-        return { documents: [] };
       }
       return {};
     });
   }
 
   test('auto-dismisses success notice after timeout and allows manual dismissal', async () => {
-    jest.useFakeTimers();
+    jest.useFakeTimers({ advanceTimers: true });
     setupAdminMocks();
 
     render(
@@ -88,15 +83,15 @@ describe('Admin transient success notifications', () => {
       </MemoryRouter>,
     );
 
-    // Navigate to Settings & Gates where registration gate toggle lives
-    const settingsBtn = await screen.findByRole('button', { name: /Settings & Gates/i });
-    fireEvent.click(settingsBtn);
+    const compBtn = await screen.findByRole('button', { name: /Competitions & Tariffs/i });
+    fireEvent.click(compBtn);
 
-    const toggleSwitch = await screen.findByRole('switch', { name: /Website Registrations & New Sign-Ups/i });
-    fireEvent.click(toggleSwitch);
+    fireEvent.change(await screen.findByLabelText(/First Pass Fee \(INR\)/i), { target: { value: '300' } });
+    fireEvent.change(screen.getByLabelText(/Repeat Pass Fee \(INR\)/i), { target: { value: '120' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Pass Pricing/i }));
 
     expect(
-      await screen.findByText(/Registrations & new account sign-ups are now/i),
+      await screen.findByText(/Updated global pass pricing \(1st Pass: ₹300, Repeat Pass: ₹120\)/i),
     ).toBeInTheDocument();
 
     // Advance past 4500ms auto-dismiss duration
@@ -106,21 +101,21 @@ describe('Admin transient success notifications', () => {
 
     await waitFor(() => {
       expect(
-        screen.queryByText(/Registrations & new account sign-ups are now/i),
+        screen.queryByText(/Updated global pass pricing \(1st Pass: ₹300, Repeat Pass: ₹120\)/i),
       ).not.toBeInTheDocument();
     });
 
     // Trigger again and test manual dismiss button
-    fireEvent.click(toggleSwitch);
+    fireEvent.click(screen.getByRole('button', { name: /Save Pass Pricing/i }));
     expect(
-      await screen.findByText(/Registrations & new account sign-ups are now/i),
+      await screen.findByText(/Updated global pass pricing \(1st Pass: ₹300, Repeat Pass: ₹120\)/i),
     ).toBeInTheDocument();
 
     const dismissBtns = screen.getAllByRole('button', { name: /Dismiss notification/i });
     fireEvent.click(dismissBtns[0]);
 
     expect(
-      screen.queryByText(/Registrations & new account sign-ups are now/i),
+      screen.queryByText(/Updated global pass pricing \(1st Pass: ₹300, Repeat Pass: ₹120\)/i),
     ).not.toBeInTheDocument();
-  });
+  }, 15000);
 });

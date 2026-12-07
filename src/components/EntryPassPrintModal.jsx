@@ -76,8 +76,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     createdAt,
     joinedAt,
     totalFeeInr,
-    primaryFeeInr,
-    additionalFeeInr,
+    passEntryFeeInr,
     stayFeeInr,
   } = passData;
 
@@ -248,11 +247,11 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                   <dt>{isJoined ? 'Join Pass Fee' : 'Total Fee Paid'}</dt>
                   <dd className="pass-fee-strong">₹{totalFeeInr}</dd>
                 </div>
-                {!isJoined && (primaryFeeInr !== null || additionalFeeInr !== null || stayFeeInr !== null) && (
+                {!isJoined && (passEntryFeeInr !== null || stayFeeInr !== null) && (
                   <div>
                     <dt>Fee Breakdown</dt>
                     <dd>
-                      Arena ₹{(primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)}
+                      Pass ₹{passEntryFeeInr ?? 0}
                       {stayFeeInr ? ` + Stay ₹${stayFeeInr}` : ''}
                     </dd>
                   </div>
@@ -272,35 +271,41 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
           {/* Registered Competitions Table */}
           <section className="pass-panel pass-panel-full">
             <h3 className="pass-panel-title">Registered Competitions &amp; Schedule ({arenas.length})</h3>
-            <table className="pass-table">
-              <thead>
-                <tr>
-                  <th>Competition Arena</th>
-                  <th>Type</th>
-                  <th>Team Name</th>
-                  <th>Mode</th>
-                  <th>Venue &amp; Schedule</th>
-                  <th className="text-end">Fee</th>
-                </tr>
-              </thead>
-              <tbody>
-                {arenas.map((arena) => {
-                  const schedule = [arena.venue, arena.eventDate, arena.eventTime].filter(Boolean).join(' • ');
-                  return (
-                    <tr key={arena.id}>
-                      <td className="fw-semibold">{arena.title}</td>
-                      <td>{arena.isPrimary ? 'Primary' : 'Additional'}</td>
-                      <td className="font-monospace">{arena.teamName || '—'}</td>
-                      <td>{arena.teamSize > 1 ? `Team (${arena.teamSize})` : 'Solo'}</td>
-                      <td>{schedule || 'As per festival schedule'}</td>
-                      <td className="text-end fw-semibold">
-                        {arena.feeInr != null ? `₹${arena.feeInr}` : '—'}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <div className="pass-table-scroll">
+              <table className="pass-table">
+                <thead>
+                  <tr>
+                    <th>Competition Arena</th>
+                    <th>Type</th>
+                    <th>Team Name</th>
+                    <th>Mode</th>
+                    <th>Venue &amp; Schedule</th>
+                    <th className="text-end">Fee</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {arenas.map((arena) => {
+                    const schedule = [arena.venue, arena.eventDate, arena.eventTime].filter(Boolean).join(' • ');
+                    return (
+                      <tr key={arena.id}>
+                        <td className="fw-semibold pass-col-nowrap">{arena.title}</td>
+                        <td className="pass-col-nowrap">{arena.isPrimary ? 'Primary' : 'Additional'}</td>
+                        <td className="font-monospace pass-col-nowrap">{arena.teamName || '—'}</td>
+                        <td className="pass-col-nowrap">{arena.teamSize > 1 ? `Team (${arena.teamSize})` : 'Solo'}</td>
+                        <td className="pass-col-schedule">{schedule || 'As per festival schedule'}</td>
+                        <td className="text-end fw-semibold pass-col-nowrap">
+                          {arena.feeInr != null
+                            ? Number(arena.feeInr) > 0
+                              ? `₹${arena.feeInr}`
+                              : 'Included'
+                            : '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </section>
 
           {/* Team Roster Table */}
@@ -309,35 +314,37 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
               <h3 className="pass-panel-title">
                 Team Roster ({1 + members.length} / {teamSize} Members)
               </h3>
-              <table className="pass-table">
-                <thead>
-                  <tr>
-                    <th>#</th>
-                    <th>Member Name</th>
-                    <th>Roll No. / ID</th>
-                    <th>Role</th>
-                    <th>Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>1</td>
-                    <td className="fw-semibold">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
-                    <td className="font-monospace">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
-                    <td>Team Leader</td>
-                    <td className="pass-status-ok">VERIFIED</td>
-                  </tr>
-                  {members.map((m, idx) => (
-                    <tr key={m.id || idx}>
-                      <td>{idx + 2}</td>
-                      <td className="fw-semibold">{m.full_name || 'Member'}</td>
-                      <td className="font-monospace">{m.roll_number || '—'}</td>
-                      <td>Team Member</td>
-                      <td>{(m.payment_status || 'JOINED').replace(/_/g, ' ')}</td>
+              <div className="pass-table-scroll">
+                <table className="pass-table">
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th>Member Name</th>
+                      <th>Roll No. / ID</th>
+                      <th>Role</th>
+                      <th>Status</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td className="pass-col-nowrap">1</td>
+                      <td className="fw-semibold pass-col-nowrap">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
+                      <td className="font-monospace pass-col-nowrap">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
+                      <td className="pass-col-nowrap">Team Leader</td>
+                      <td className="pass-status-ok pass-col-nowrap">VERIFIED</td>
+                    </tr>
+                    {members.map((m, idx) => (
+                      <tr key={m.id || idx}>
+                        <td className="pass-col-nowrap">{idx + 2}</td>
+                        <td className="fw-semibold pass-col-nowrap">{m.full_name || 'Member'}</td>
+                        <td className="font-monospace pass-col-nowrap">{m.roll_number || '—'}</td>
+                        <td className="pass-col-nowrap">Team Member</td>
+                        <td className="pass-col-nowrap">{(m.payment_status || 'JOINED').replace(/_/g, ' ')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </section>
           )}
 
