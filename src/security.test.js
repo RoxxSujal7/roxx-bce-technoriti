@@ -4202,4 +4202,121 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       );
     });
   });
+
+  test('Admin panel registration gate toggles registration_status and triggers context refresh', async () => {
+    const refreshRegistrationStatus = jest.fn().mockResolvedValue(false);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { user: { id: 'admin-1', email: 'admin@example.com' } },
+      user: { id: 'admin-1', email: 'admin@example.com' },
+      profile: {
+        id: 'admin-1',
+        email: 'admin@example.com',
+        full_name: 'Event Admin',
+        role: 'admin',
+        is_active: true,
+      },
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      aal: { currentLevel: 'aal2', nextLevel: 'aal2' },
+      mfaFactors: [{ id: 'f1', status: 'verified', factor_type: 'totp' }],
+      needsMfaChallenge: false,
+      registrationOpen: true,
+      registrationStatusLoading: false,
+      refreshRegistrationStatus,
+      refreshMfaStatus: jest.fn(),
+      refreshProfile: jest.fn(),
+      signOut: jest.fn(),
+    });
+
+    let gateOpen = true;
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts = {}) => {
+      if (fn === 'get-admin-registrations') {
+        return { registrations: [], pagination: { page: 1, total: 0, total_pages: 1 }, summary: {} };
+      }
+      if (fn === 'manage-competitions' && opts.method === 'GET') {
+        return {
+          competitions: [],
+          accommodation_plans: [],
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: gateOpen },
+          payment_settings: { id: 'default', bank_name: 'SBI', account_number: '111122223333', ifsc_code: 'SBIN0000037' },
+        };
+      }
+      if (fn === 'manage-competitions' && opts.method === 'PATCH' && opts.body?.target === 'registration_status') {
+        gateOpen = opts.body.registration_open;
+        return {
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: gateOpen },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter>
+        <Admin />
+      </MemoryRouter>,
+    );
+
+    const closeBtn = await screen.findByRole('button', { name: /Close Registrations/i });
+    expect(screen.getByText(/OPEN · Live/i)).toBeInTheDocument();
+
+    fireEvent.click(closeBtn);
+
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
+        method: 'PATCH',
+        body: { target: 'registration_status', registration_open: false },
+      });
+    });
+    await waitFor(() => {
+      expect(refreshRegistrationStatus).toHaveBeenCalled();
+    });
+    expect(await screen.findByText(/PAUSED · Coming Soon/i)).toBeInTheDocument();
+  });
+
+  test('AuthUI honors AuthContext live registrationOpen over env var fallback', () => {
+    delete process.env.REACT_APP_REGISTRATION_OPEN;
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      registrationOpen: true,
+      registrationStatusLoading: false,
+      clearAuthError: jest.fn(),
+    });
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/Registrations open soon/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Email$/i)).toBeEnabled();
+    unmount();
+
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      registrationOpen: false,
+      registrationStatusLoading: false,
+      clearAuthError: jest.fn(),
+    });
+
+    render(
+      <MemoryRouter>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Registrations open soon/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^Email$/i)).toBeDisabled();
+  });
 });

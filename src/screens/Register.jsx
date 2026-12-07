@@ -62,7 +62,17 @@ const Register = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isLight } = useTheme();
-  const { configured, session, profile, refreshProfile } = useAuth();
+  const {
+    configured,
+    session,
+    profile,
+    refreshProfile,
+    registrationOpen: ctxRegOpen,
+    registrationStatusLoading: ctxRegLoading,
+  } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
+  const showClosedNotice = !ctxRegLoading && !registrationOpen;
+  const registrationLocked = Boolean(ctxRegLoading) || !registrationOpen;
 
   const [catalog, setCatalog] = useState(competitionsList);
   const [accomRates, setAccomRates] = useState({ none: 0, lodging: 50, mess: 125, both: 175 });
@@ -658,8 +668,8 @@ const Register = () => {
       }
     }
 
-    if (!isRegistrationOpen()) {
-      setFormError('Registrations open soon.');
+    if (registrationLocked) {
+      setFormError(ctxRegLoading ? 'Checking registration status...' : 'Registrations open soon.');
       return;
     }
 
@@ -739,8 +749,8 @@ const Register = () => {
   const handleFinalVerify = async (e) => {
     e.preventDefault();
     setModalError('');
-    if (!isRegistrationOpen()) {
-      setModalError('Registrations open soon.');
+    if (registrationLocked) {
+      setModalError(ctxRegLoading ? 'Checking registration status...' : 'Registrations open soon.');
       return;
     }
     const cleanUtr = utrNumber.trim();
@@ -779,15 +789,6 @@ const Register = () => {
       setSubmittingUtr(false);
     }
   };
-
-  const teamOptions = useMemo(() => {
-    if (!formData.primaryArena || !primaryComp) return [];
-    const opts = [];
-    for (let i = teamRange.min; i <= teamRange.max; i += 1) {
-      opts.push(i);
-    }
-    return opts;
-  }, [formData.primaryArena, primaryComp, teamRange.min, teamRange.max]);
 
   const primaryCompGroups = useMemo(
     () =>
@@ -836,7 +837,13 @@ const Register = () => {
               <div className="card-header-badge mb-4">
                 <span className="register-status-pill">
                   <span className="register-status-dot" aria-hidden="true" />
-                  <span>{isRegistrationOpen() ? 'Registrations Open · Jan 2027' : 'Registrations open soon'}</span>
+                  <span>
+                    {ctxRegLoading
+                      ? 'Checking registration status...'
+                      : registrationOpen
+                        ? 'Registrations Open · Jan 2027'
+                        : 'Registrations open soon'}
+                  </span>
                 </span>
                 <h2 className="register-form-title text-white fw-bold mt-3 mb-1">
                   Participant Registration
@@ -852,7 +859,7 @@ const Register = () => {
                 </p>
               </div>
 
-              {!isRegistrationOpen() && (
+              {showClosedNotice && (
                 <div role="status" className="alert alert-warning mb-4 small">
                   Registrations open soon. Registration and payment submissions are currently paused.
                 </div>
@@ -869,7 +876,7 @@ const Register = () => {
                     </span>
                   </div>
                   <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                    {isRegistrationOpen() && (
+                    {registrationOpen && (
                       <Link to="/signup?redirect=/register" className="btn btn-outline-light btn-sm rounded-pill px-3 py-2 flex-shrink-0">
                         Create Account
                       </Link>
@@ -1727,7 +1734,7 @@ const Register = () => {
                       type="button"
                       variant="purple"
                       onClick={nextStep}
-                      disabled={!isRegistrationOpen() || !isStepValid()}
+                      disabled={registrationLocked || !isStepValid()}
                       className="d-inline-flex align-items-center gap-1 rounded-pill px-4"
                     >
                       <span>Next</span>
@@ -1737,7 +1744,7 @@ const Register = () => {
                     <Button
                       type="submit"
                       variant="purple"
-                      disabled={!isRegistrationOpen() || !isStepValid() || creatingReg}
+                      disabled={registrationLocked || !isStepValid() || creatingReg}
                       data-slot="questionnaire-submit"
                       aria-label={creatingReg ? 'Creating Registration' : 'Proceed to Payment Gateway'}
                       className="d-inline-flex align-items-center gap-2 rounded-pill px-4"
@@ -1958,7 +1965,7 @@ const Register = () => {
                   <Button
                     variant="purple"
                     type="submit"
-                    disabled={submittingUtr || !isBankConfigured || !isRegistrationOpen()}
+                    disabled={submittingUtr || !isBankConfigured || registrationLocked}
                     aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
                     className="flex-fill rounded-pill"
                   >

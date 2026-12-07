@@ -271,6 +271,62 @@ export async function fetchPublicCompetitionsCatalog() {
 }
 
 /**
+ * Fetches whether registration & sign-up are publicly open from pricing_settings.
+ * Falls back to isRegistrationOpen() env default when unconfigured or offline.
+ */
+export async function fetchPublicRegistrationStatus() {
+  const envFallback = isRegistrationOpen();
+  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
+    return { registrationOpen: envFallback, fromServer: false, error: null };
+  }
+
+  try {
+    const { data, error } = await supabase
+      .from('pricing_settings')
+      .select('registration_open')
+      .eq('id', 'default')
+      .maybeSingle();
+
+    if (!error && data && typeof data.registration_open === 'boolean') {
+      return { registrationOpen: data.registration_open, fromServer: true, error: null };
+    }
+  } catch {
+    // Fall through to anonymous REST fallback below
+  }
+
+  try {
+    const restUrl =
+      `${supabaseUrl}/rest/v1/pricing_settings` +
+      `?select=registration_open&id=eq.default`;
+
+    const response = await fetch(restUrl, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+    });
+
+    if (!response.ok) {
+      return {
+        registrationOpen: envFallback,
+        fromServer: false,
+        error: new Error(`Failed to fetch registration status (${response.status})`),
+      };
+    }
+
+    const rows = await response.json();
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (row && typeof row.registration_open === 'boolean') {
+      return { registrationOpen: row.registration_open, fromServer: true, error: null };
+    }
+    return { registrationOpen: envFallback, fromServer: false, error: null };
+  } catch (err) {
+    return { registrationOpen: envFallback, fromServer: false, error: err };
+  }
+}
+
+/**
  * Checks whether a team name is available across all given competition IDs.
  * Returns { available: boolean, conflicting_competition_ids: string[] }.
  */

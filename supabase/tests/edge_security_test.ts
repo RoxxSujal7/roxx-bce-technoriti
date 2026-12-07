@@ -1733,3 +1733,74 @@ Deno.test("submit-utr attach_screenshot forwards RPC params and maps SQLSTATE 22
     }
   }
 });
+
+Deno.test("manage-competitions lets admin/super_admin toggle registration_status and DB gate overrides env", async () => {
+  let dbRegOpen = false;
+  let auditCalls = 0;
+
+  const compHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return {
+          competitions: [],
+          accommodationPlans: [],
+          pricingSettings: { id: "default", first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: dbRegOpen },
+          error: null,
+        };
+      },
+      async updateCompetition(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updateAccommodationPlan(id, updates) {
+        return { data: { id, ...updates }, error: null };
+      },
+      async updateRegistrationOpen(nextOpen) {
+        dbRegOpen = nextOpen;
+        return { data: { id: "default", registration_open: dbRegOpen }, error: null, audited: false };
+      },
+      async writeAuditLog() {
+        auditCalls += 1;
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Participant rejected
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-participant", { target: "registration_status", registration_open: true }))).status,
+    403,
+  );
+  // Non-boolean rejected
+  assertEquals(
+    (await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "registration_status", registration_open: "true" }))).status,
+    400,
+  );
+
+  const createHandler = makeCreateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      checkRegistrationOpen: async () => dbRegOpen,
+      createRegistrationRpc: async () => ({ data: { id: "reg-1" }, error: null }),
+      sendEmail: async () => ({ sent: false, status: "SKIPPED_UNCONFIGURED" }),
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Closed in DB -> blocked even if env is unset
+  const closedRes = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
+  assertEquals(closedRes.status, 403);
+
+  // Admin opens registration -> create-registration advances past gate to validation (400)
+  const openToggle = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "registration_status", registration_open: true }));
+  assertEquals(openToggle.status, 200);
+  const openJson = await openToggle.json();
+  assertEquals(openJson.pricing_settings.registration_open, true);
+  assertEquals(dbRegOpen, true);
+  assertEquals(auditCalls, 1);
+
+  const openRes = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
+  assertEquals(openRes.status, 400);
+});

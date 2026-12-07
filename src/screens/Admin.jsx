@@ -144,6 +144,8 @@ const Admin = () => {
     aal,
     mfaFactors = [],
     needsMfaChallenge = false,
+    registrationOpen: ctxRegistrationOpen,
+    refreshRegistrationStatus,
     refreshMfaStatus,
     signOut,
   } = useAuth();
@@ -201,7 +203,7 @@ const Admin = () => {
   const [catalog, setCatalog] = useState({
     competitions: [],
     accommodation_plans: [],
-    pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+    pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
     payment_settings: null,
   });
   const [pricingForm, setPricingForm] = useState({
@@ -215,6 +217,8 @@ const Admin = () => {
   });
   const [bankMsg, setBankMsg] = useState('');
   const [bankError, setBankError] = useState('');
+  const [regGateMsg, setRegGateMsg] = useState('');
+  const [regGateError, setRegGateError] = useState('');
   const [tariffMsg, setTariffMsg] = useState('');
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
@@ -399,7 +403,11 @@ const Admin = () => {
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
       if (!mountedRef.current) return;
-      const nextPricing = res.pricing_settings || { first_team_fee_inr: 250, repeat_team_fee_inr: 100 };
+      const nextPricing = res.pricing_settings || {
+        first_team_fee_inr: 250,
+        repeat_team_fee_inr: 100,
+        registration_open: true,
+      };
       const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
         competitions: res.competitions || [],
@@ -656,6 +664,54 @@ const Admin = () => {
       await Promise.all([loadCatalog(), loadAdminRegs()]);
     } catch (err) {
       if (mountedRef.current) setTariffError(err.message || 'Unable to update competition status.');
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const currentRegistrationOpen =
+    typeof catalog.pricing_settings?.registration_open === 'boolean'
+      ? catalog.pricing_settings.registration_open
+      : typeof ctxRegistrationOpen === 'boolean'
+        ? ctxRegistrationOpen
+        : true;
+
+  const handleToggleRegistrationOpen = async () => {
+    setRegGateError('');
+    setRegGateMsg('');
+    const nextOpen = !currentRegistrationOpen;
+    const key = 'toggle_registration_gate';
+    startBusy(key);
+    try {
+      const res = await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'registration_status',
+          registration_open: nextOpen,
+        },
+      });
+      if (!mountedRef.current) return;
+      const updatedPricing = res?.pricing_settings || {
+        ...(catalog.pricing_settings || {}),
+        registration_open: nextOpen,
+      };
+      setCatalog((prev) => ({
+        ...prev,
+        pricing_settings: updatedPricing,
+      }));
+      setRegGateMsg(
+        nextOpen
+          ? 'Registrations & new account sign-ups are now OPEN across the website.'
+          : 'Registrations & new account sign-ups are now PAUSED ("Registrations open soon"). Existing accounts & staff can still sign in.',
+      );
+      await Promise.all([
+        loadCatalog(),
+        typeof refreshRegistrationStatus === 'function' ? refreshRegistrationStatus() : Promise.resolve(null),
+      ]);
+    } catch (err) {
+      if (mountedRef.current) {
+        setRegGateError(err.message || 'Unable to update public registration gate.');
+      }
     } finally {
       if (mountedRef.current) stopBusy(key);
     }
@@ -1645,6 +1701,44 @@ const Admin = () => {
           </Card>
         ) : (
           <>
+            {(activeSection === 'overview' || activeSection === 'competitions') &&
+              (role === 'admin' || role === 'super_admin') && (
+                <Card className="min-w-0 mb-6">
+                  <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <CardTitle className="text-lg">Public Registration &amp; Sign-Up Gate</CardTitle>
+                        <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
+                          {currentRegistrationOpen ? 'OPEN · Live' : 'PAUSED · Coming Soon'}
+                        </Badge>
+                      </div>
+                      <CardDescription>
+                        Control whether visitors can create new accounts (/signup), submit new team registrations (/register), join teams, or submit payment UTRs. Existing staff and registered delegates can always sign in.
+                      </CardDescription>
+                    </div>
+                    <Button
+                      type="button"
+                      variant={currentRegistrationOpen ? 'destructive' : 'default'}
+                      disabled={isBusy('toggle_registration_gate')}
+                      onClick={handleToggleRegistrationOpen}
+                      className="shrink-0"
+                    >
+                      {isBusy('toggle_registration_gate')
+                        ? 'Updating...'
+                        : currentRegistrationOpen
+                          ? 'Close Registrations'
+                          : 'Open Registrations'}
+                    </Button>
+                  </CardHeader>
+                  {(regGateError || regGateMsg) && (
+                    <CardContent className="pt-0 space-y-2">
+                      {regGateError && <AdminNotice variant="error">{regGateError}</AdminNotice>}
+                      {regGateMsg && <AdminNotice variant="success">{regGateMsg}</AdminNotice>}
+                    </CardContent>
+                  )}
+                </Card>
+              )}
+
             {(activeSection === 'overview' ||
               activeSection === 'registrations' ||
               activeSection === 'pending-verification') && (

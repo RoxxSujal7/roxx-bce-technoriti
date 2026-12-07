@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, LogOut, Pencil, Plus, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
-import TitleJumbotron from '../components/Title_Jumbotron';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -88,9 +87,11 @@ const Dashboard = () => {
     profile,
     profileLoadError,
     mfaLoadError,
+    registrationOpen: ctxRegOpen,
     refreshProfile,
     signOut,
   } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
 
   const initialJoinCode = useMemo(() => {
     const raw = new URLSearchParams(location.search).get('join') || '';
@@ -645,7 +646,7 @@ const Dashboard = () => {
   const handleSubmitUtr = async (e) => {
     e.preventDefault();
     setUtrError('');
-    if (!isRegistrationOpen()) {
+    if (!registrationOpen) {
       setUtrError('Registrations open soon.');
       return;
     }
@@ -758,7 +759,7 @@ const Dashboard = () => {
 
   const handleJoinByCode = async (e) => {
     e.preventDefault();
-    if (!isRegistrationOpen()) {
+    if (!registrationOpen) {
       setJoinError('Registrations open soon.');
       return;
     }
@@ -784,13 +785,6 @@ const Dashboard = () => {
     [catalog, editForm.primary_arena_id],
   );
   const editTeamRange = useMemo(() => parseTeamRange(editPrimaryComp), [editPrimaryComp]);
-  const editTeamOptions = useMemo(() => {
-    const opts = [];
-    for (let i = editTeamRange.min; i <= editTeamRange.max; i += 1) {
-      opts.push(i);
-    }
-    return opts;
-  }, [editTeamRange.min, editTeamRange.max]);
 
   const editPrimaryGroups = useMemo(
     () =>
@@ -965,7 +959,7 @@ const Dashboard = () => {
   const handleSaveEdit = async (e) => {
     e.preventDefault();
     if (!editingReg?.id) return;
-    if (!isRegistrationOpen()) {
+    if (!registrationOpen) {
       setEditError('Registrations open soon.');
       return;
     }
@@ -1050,7 +1044,6 @@ const Dashboard = () => {
     profile?.role &&
     ['super_admin', 'admin', 'coordinator'].includes(profile.role),
   );
-  const registrationOpen = isRegistrationOpen();
   const effectiveSavedProfile = useMemo(
     () => serverProfile || profile || null,
     [profile, serverProfile],
@@ -1167,19 +1160,9 @@ const Dashboard = () => {
   const editExistingProofUrl = editLatestPay?.screenshot_url || editTargetReg?.pending_screenshot_url || null;
 
   return (
-    <div className="register-page-wrapper">
-      <TitleJumbotron
-        bigHeader={isEditPage ? 'Edit' : 'Delegate'}
-        bigHeaderCaps={isEditPage ? 'Registration' : 'Dashboard'}
-        subtitle={
-          isEditPage
-            ? 'Update your team, competition arenas & participant details'
-            : 'Event passes, payment verification & profile'
-        }
-      />
-
+    <div className="register-page-wrapper dashboard-no-hero">
       <ThemedGravityStars count={180}>
-      <Container className="py-4 py-sm-5 px-3 px-sm-4">
+      <Container className="dashboard-no-hero-container pb-4 pb-sm-5 px-3 px-sm-4">
         {!configured ? (
           <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
             <h4 className="text-white">Service Temporarily Unavailable</h4>

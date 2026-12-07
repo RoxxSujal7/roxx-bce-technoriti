@@ -7,6 +7,12 @@
   z-index: 20;
   overflow-x: clip;
 
+  &.dashboard-no-hero {
+    .dashboard-no-hero-container {
+      padding-top: clamp(78px, 10.5vh, 96px);
+    }
+  }
+
   .title_tex {
     margin-left: 0;
     margin-right: 0;
