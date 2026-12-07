@@ -17,6 +17,10 @@ Deno.serve((req) => {
       const { data, error } = await admin.rpc("verify_member_payment_tx", params);
       return { data, error };
     },
+    verifyAccommodationPaymentRpc: async (params) => {
+      const { data, error } = await admin.rpc("verify_accommodation_payment_tx", params);
+      return { data, error };
+    },
     async fetchPaymentOwnerContext(registrationId: string) {
       const { data, error } = await admin
         .from("registrations")

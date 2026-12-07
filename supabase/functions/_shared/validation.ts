@@ -114,3 +114,48 @@ export function parseAdditionalArenas(
   }
   return { ok: true, ids, structured: null };
 }
+
+const VALID_ACCOMMODATION_MODES = new Set(["team", "individual"]);
+const VALID_ACCOMMODATIONS = new Set(["none", "lodging", "mess", "both"]);
+
+export function parseAccommodationSelection(
+  body: Record<string, unknown>,
+  defaultMode: "team" | "individual" | null = "team",
+):
+  | {
+      ok: true;
+      mode: "team" | "individual" | null;
+      accommodationId: string;
+      wantsMess: boolean | null;
+      wantsStay: boolean | null;
+    }
+  | { ok: false; message: string } {
+  let mode: "team" | "individual" | null = defaultMode;
+  if (body.accommodation_payment_mode !== undefined && body.accommodation_payment_mode !== null && body.accommodation_payment_mode !== "") {
+    if (typeof body.accommodation_payment_mode !== "string" || !VALID_ACCOMMODATION_MODES.has(body.accommodation_payment_mode.trim())) {
+      return { ok: false, message: "accommodation_payment_mode must be 'team' or 'individual'." };
+    }
+    mode = body.accommodation_payment_mode.trim() as "team" | "individual";
+  }
+
+  const hasMessFlag = typeof body.leader_wants_mess === "boolean";
+  const hasStayFlag = typeof body.leader_wants_stay === "boolean";
+  const hasAnyFlag = hasMessFlag || hasStayFlag;
+
+  if ((body.leader_wants_mess !== undefined && !hasMessFlag) || (body.leader_wants_stay !== undefined && !hasStayFlag)) {
+    return { ok: false, message: "leader_wants_mess and leader_wants_stay must be booleans." };
+  }
+
+  if (hasAnyFlag) {
+    const wantsMess = hasMessFlag ? (body.leader_wants_mess as boolean) : false;
+    const wantsStay = hasStayFlag ? (body.leader_wants_stay as boolean) : false;
+    const accommodationId = wantsMess && wantsStay ? "both" : wantsMess ? "mess" : wantsStay ? "lodging" : "none";
+    return { ok: true, mode, accommodationId, wantsMess, wantsStay };
+  }
+
+  if (typeof body.accommodation_id === "string" && VALID_ACCOMMODATIONS.has(body.accommodation_id)) {
+    return { ok: true, mode, accommodationId: body.accommodation_id, wantsMess: null, wantsStay: null };
+  }
+
+  return { ok: false, message: "All delegate, team name (2..80 chars), arena, phone (10 digits), and accommodation fields are required." };
+}

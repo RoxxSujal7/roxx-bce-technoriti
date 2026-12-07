@@ -12,6 +12,7 @@ export interface SubmitUtrDeps {
   checkRegistrationOpen?(): Promise<boolean | null>;
   submitUtrRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   submitMemberUtrRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
+  submitAccommodationUtrRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   prepareScreenshotUpload?(params: {
     userId: string;
     targetType: "registration" | "member";
@@ -26,7 +27,19 @@ export interface SubmitUtrDeps {
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
 }
 
-const FORBIDDEN_FIELDS = ["status", "payment_status", "amount_inr", "fee_inr", "verified_by", "verified_at", "user_id"];
+const FORBIDDEN_FIELDS = [
+  "status",
+  "payment_status",
+  "amount_inr",
+  "fee_inr",
+  "verified_by",
+  "verified_at",
+  "user_id",
+  "accommodation_fee_inr",
+  "accommodation_payment_status",
+  "leader_accommodation_fee_inr",
+  "leader_accommodation_payment_status",
+];
 const MAX_SCREENSHOT_BYTES = 2_097_152; // 2 MB
 const MIME_TO_EXT: Record<string, string> = {
   "image/webp": "webp",
@@ -172,6 +185,70 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
         200,
         corsHeaders,
       );
+    }
+
+    if (action === "submit_accommodation_utr") {
+      if (!deps.submitAccommodationUtrRpc) {
+        return errorResponse(500, "UNCONFIGURED", "Accommodation UTR submission is not configured.", corsHeaders);
+      }
+      const targetType = body.target_type === "member" ? "member" : body.target_type === "leader" ? "leader" : null;
+      const targetId = isValidUuid(body.target_id) ? body.target_id.trim() : null;
+      const accomUtr = cleanUtr12(body.utr_number);
+      if (!targetType || !targetId) {
+        return errorResponse(400, "VALIDATION_ERROR", "Valid target_type ('leader' or 'member') and target_id UUID are required.", corsHeaders);
+      }
+      if (!accomUtr) {
+        return errorResponse(400, "INVALID_UTR", "UTR must be exactly 12 numeric digits with no spaces or letters.", corsHeaders);
+      }
+      let accomShot: string | null = null;
+      if (body.screenshot_path !== undefined && body.screenshot_path !== null && body.screenshot_path !== "") {
+        accomShot = cleanScreenshotPath(body.screenshot_path, actor.id);
+        if (!accomShot) {
+          return errorResponse(400, "VALIDATION_ERROR", "Invalid payment screenshot path.", corsHeaders);
+        }
+      }
+
+      const { data, error } = await deps.submitAccommodationUtrRpc({
+        p_user_id: actor.id,
+        p_target_type: targetType,
+        p_target_id: targetId,
+        p_utr_number: accomUtr,
+        ...(accomShot ? { p_screenshot_path: accomShot } : {}),
+      });
+
+      if (error || !data) {
+        const code = error?.code ?? "";
+        if (code === "23505") {
+          return errorResponse(
+            409,
+            "DUPLICATE_UTR",
+            "This UTR number has already been submitted or rejected earlier and cannot be reused.",
+            corsHeaders,
+          );
+        }
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", error?.message ?? "You can only submit UTRs for your own stay/mess record.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", error?.message ?? "Accommodation record not found.", corsHeaders);
+        }
+        if (code === "22023") {
+          return errorResponse(400, "INVALID_STATE", error?.message ?? "Accommodation payment cannot accept UTR in current state.", corsHeaders);
+        }
+        logSecurityEvent("submit_accommodation_utr_rpc_failed", { userId: actor.id, code });
+        return errorResponse(500, "SUBMISSION_FAILED", "Could not record accommodation UTR submission.", corsHeaders);
+      }
+
+      const emailOutcome = await deps.sendEmail({
+        registrationId: String(data.registration_id),
+        eventType: "UTR_SUBMITTED",
+        recipientEmail: actor.email,
+        subject: `TECHNORITI '27 Stay/Mess UTR Received — Pending Verification`,
+        html: `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>We received UTR ending in <strong>${escapeHtml(accomUtr.slice(-4))}</strong> for your stay/mess fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong>.</p><p>Current Status: <strong>SUBMITTED</strong>.</p>`,
+        idempotencyKey: `accom_utr_submitted:${targetType}:${targetId}:${accomUtr}`,
+      });
+
+      return jsonResponse({ accommodation_payment: data, notification: emailOutcome }, 201, corsHeaders);
     }
 
     const registrationId = body.registration_id;

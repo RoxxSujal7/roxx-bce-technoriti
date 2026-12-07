@@ -21,6 +21,10 @@ Deno.serve((req) => {
       const { data, error } = await admin.rpc("submit_member_utr_tx", params);
       return { data, error };
     },
+    submitAccommodationUtrRpc: async (params) => {
+      const { data, error } = await admin.rpc("submit_accommodation_utr_tx", params);
+      return { data, error };
+    },
     async prepareScreenshotUpload({ userId, targetType, targetId, ext }) {
       if (targetType === "member") {
         const { data: row, error } = await admin

@@ -13,7 +13,17 @@ export interface JoinRegistrationDeps {
     data: unknown;
     error: { code?: string; message: string } | null;
   }>;
-  joinByCodeRpc(params: { p_user_id: string; p_pass_code: string }): Promise<{
+  joinByCodeRpc(params: { p_user_id: string; p_pass_code: string; p_wants_mess?: boolean; p_wants_stay?: boolean }): Promise<{
+    data: Record<string, unknown> | null;
+    error: { code?: string; message: string } | null;
+  }>;
+  updateMemberAccommodationRpc?(params: {
+    p_actor_id: string;
+    p_registration_id: string;
+    p_member_id: string | null;
+    p_wants_mess: boolean;
+    p_wants_stay: boolean;
+  }): Promise<{
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
   }>;
@@ -46,7 +56,7 @@ function buildPaymentDetails(paymentRow: Record<string, unknown> | null) {
 }
 
 export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedOrigins?: string[]) {
-  return createEdgeHandler(["POST", "DELETE"], async (req, corsHeaders) => {
+  return createEdgeHandler(["POST", "PATCH", "DELETE"], async (req, corsHeaders) => {
     const authResult = await authenticateRequest(req, deps.authLookup, corsHeaders);
     if (!authResult.ok) return authResult.response;
     const actor = authResult.actor;
@@ -114,6 +124,47 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
     }
 
     const action = typeof parsed.data.action === "string" ? parsed.data.action.trim() : "";
+    if (req.method === "PATCH" || action === "update_accommodation") {
+      if (!deps.updateMemberAccommodationRpc) {
+        return errorResponse(500, "UNCONFIGURED", "Accommodation update is not configured.", corsHeaders);
+      }
+      const regId = isValidUuid(parsed.data.registration_id) ? parsed.data.registration_id.trim() : null;
+      const rawMemberId = parsed.data.member_id;
+      const memberId = rawMemberId === undefined || rawMemberId === null || rawMemberId === ""
+        ? null
+        : isValidUuid(rawMemberId)
+          ? rawMemberId.trim()
+          : undefined;
+      if (!regId || memberId === undefined) {
+        return errorResponse(400, "VALIDATION_ERROR", "Valid registration_id and optional member_id UUID are required.", corsHeaders);
+      }
+      if (typeof parsed.data.wants_mess !== "boolean" || typeof parsed.data.wants_stay !== "boolean") {
+        return errorResponse(400, "VALIDATION_ERROR", "wants_mess and wants_stay booleans are required.", corsHeaders);
+      }
+      const { data: updatedAccom, error: accomErr } = await deps.updateMemberAccommodationRpc({
+        p_actor_id: actor.id,
+        p_registration_id: regId,
+        p_member_id: memberId,
+        p_wants_mess: parsed.data.wants_mess,
+        p_wants_stay: parsed.data.wants_stay,
+      });
+      if (accomErr || !updatedAccom) {
+        const code = accomErr?.code ?? "";
+        if (code === "22023") {
+          return errorResponse(400, "VALIDATION_ERROR", accomErr?.message ?? "Accommodation choice cannot be updated.", corsHeaders);
+        }
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", accomErr?.message ?? "You can only update your own stay/mess choice.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", accomErr?.message ?? "Record not found.", corsHeaders);
+        }
+        logSecurityEvent("update_member_accommodation_rpc_failed", { userId: actor.id, code });
+        return errorResponse(500, "UPDATE_FAILED", "Could not update stay/mess choice.", corsHeaders);
+      }
+      return jsonResponse({ accommodation: updatedAccom }, 200, corsHeaders);
+    }
+
     if (action === "preview") {
       const rawPreviewCode = cleanText(parsed.data.pass_code, 4, 32);
       if (!rawPreviewCode || !deps.previewByCodeRpc) {
@@ -148,10 +199,14 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return errorResponse(400, "VALIDATION_ERROR", "Please enter a valid team code (e.g. TR27-...).", corsHeaders);
     }
 
+    const wantsMess = parsed.data.wants_mess === true;
+    const wantsStay = parsed.data.wants_stay === true;
     const normalizedCode = rawCode.toUpperCase();
     const { data, error } = await deps.joinByCodeRpc({
       p_user_id: actor.id,
       p_pass_code: normalizedCode,
+      p_wants_mess: wantsMess,
+      p_wants_stay: wantsStay,
     });
 
     if (error || !data) {
