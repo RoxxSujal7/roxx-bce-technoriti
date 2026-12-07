@@ -283,16 +283,22 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(screen.queryByText('DASHBOARD_TARGET')).not.toBeInTheDocument();
     unmount();
 
-    // 2. Disabled account (authError) shows alert and stays on /signin
+    // 2. Disabled account (real profile.is_active === false) refuses navigation and shows alert on /signin
     setupAuthMocks({
-      authError: 'Your account has been deactivated. Contact the Technoriti organizing team.',
+      session: { access_token: 'tok', user: { id: 'u-disabled', email: 'disabled@bce.ac.in' } },
+      profile: { id: 'u-disabled', role: 'participant', is_active: false },
+      needsMfaChallenge: false,
     });
     const { unmount: unmount2 } = render(
       <MemoryRouter initialEntries={['/signin']}>
-        <Auth />
+        <Routes>
+          <Route path="/signin" element={<Auth />} />
+          <Route path="/dashboard" element={<div>DASHBOARD_TARGET</div>} />
+        </Routes>
       </MemoryRouter>,
     );
     expect(screen.getByRole('alert')).toHaveTextContent(/deactivated/i);
+    expect(screen.queryByText('DASHBOARD_TARGET')).not.toBeInTheDocument();
     unmount2();
 
     // 3. Authenticated participant with external ?redirect=https://evil.example is sanitized to /dashboard

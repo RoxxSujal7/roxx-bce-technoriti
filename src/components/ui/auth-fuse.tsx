@@ -340,9 +340,11 @@ function EmailStepField({
 function SelectedEmailBar({
   email,
   onChangeEmail,
+  disabled = false,
 }: {
   email: string;
   onChangeEmail: () => void;
+  disabled?: boolean;
 }) {
   return (
     <div className="auth-email-chip flex items-center justify-between gap-2 rounded-lg border border-white/20 bg-white/5 px-3 py-2 text-xs text-white">
@@ -351,8 +353,9 @@ function SelectedEmailBar({
       </span>
       <button
         type="button"
+        disabled={disabled}
         onClick={onChangeEmail}
-        className="shrink-0 bg-transparent border-0 p-0 text-xs font-semibold text-[#e879f9] hover:text-[#f5d0fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+        className="shrink-0 bg-transparent border-0 p-0 text-xs font-semibold text-[#e879f9] hover:text-[#f5d0fe] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
       >
         Change
       </button>
@@ -863,6 +866,7 @@ export function EmailOtpForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const [lastSentEmail, setLastSentEmail] = useState("");
   const [failedAttempts, setFailedAttempts] = useState(0);
   const emailId = useId();
   const codeId = useId();
@@ -903,6 +907,10 @@ export function EmailOtpForm({
       setErrorMsg("Please enter a valid email address.");
       return;
     }
+    if (cooldown > 0 && cleanEmail === lastSentEmail) {
+      setErrorMsg(`Please wait ${cooldown}s before requesting another code.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.signInWithOtp({
@@ -915,6 +923,7 @@ export function EmailOtpForm({
         return;
       }
       setEmail(cleanEmail);
+      setLastSentEmail(cleanEmail);
       setCode("");
       setFailedAttempts(0);
       setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
@@ -1055,7 +1064,7 @@ export function EmailOtpForm({
               </>
             ) : (
               <>
-                <SelectedEmailBar email={email.trim().toLowerCase()} onChangeEmail={handleChangeEmail} />
+                <SelectedEmailBar email={email.trim().toLowerCase()} onChangeEmail={handleChangeEmail} disabled={submitting} />
                 <div className="grid gap-1.5">
                   <Label htmlFor={codeId} className="text-white">Verification code</Label>
                   <Input
@@ -1098,7 +1107,8 @@ export function EmailOtpForm({
                   <button
                     type="button"
                     onClick={handleChangeEmail}
-                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+                    disabled={submitting}
+                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
                   >
                     Use different email
                   </button>
@@ -1108,7 +1118,7 @@ export function EmailOtpForm({
           </div>
         </AuthSlideTransition>
       </div>
-      <Button type="button" variant="link" onClick={onBack} className="mx-auto">
+      <Button type="button" variant="link" onClick={onBack} disabled={submitting} className="mx-auto">
         Back to Sign In
       </Button>
     </form>
@@ -1359,7 +1369,7 @@ function AuthFormContainer({
   onAuthSuccess?: () => void;
   onVisualSwitch?: (direction: 1 | -1) => void;
 }) {
-  const { configured, session, isPasswordRecovery, needsMfaChallenge, mfaLoadError, clearAuthError, signOut } = useAuth();
+  const { configured, session, profile, isPasswordRecovery, needsMfaChallenge, mfaLoadError, clearAuthError, signOut } = useAuth();
   const prefersReducedMotion = useReducedMotion();
   const mountedRef = useRef(true);
   useEffect(() => {
@@ -1439,6 +1449,19 @@ function AuthFormContainer({
       <div className="w-full grid gap-4 text-center">
         <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
           Unable to verify your multi-factor authentication status. Please sign out and try again.
+        </div>
+        <Button type="button" variant="outline" onClick={() => signOut()} className="mx-auto">
+          Sign out
+        </Button>
+      </div>
+    );
+  }
+
+  if (session && profile?.is_active === false) {
+    return (
+      <div className="w-full grid gap-4 text-center">
+        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/40 px-4 py-3 text-sm text-red-200">
+          Your account has been deactivated. Contact the Technoriti organizing team.
         </div>
         <Button type="button" variant="outline" onClick={() => signOut()} className="mx-auto">
           Sign out
