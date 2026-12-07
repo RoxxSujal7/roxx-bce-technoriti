@@ -867,7 +867,7 @@ Deno.test("get-admin-registrations validates audit_action, returns audit_paginat
 });
 
 Deno.test("get-admin-registrations?view=users enforces RBAC, validates role filter, and returns paginated users", async () => {
-  let lastUsersQuery = null as { page: number; limit: number; role: string | null; q?: string | null } | null;
+  let lastUsersQuery = null as { page: number; limit: number; role: string | null; search?: string | null } | null;
   const handler = makeGetAdminRegistrationsHandler(
     {
       authLookup,
@@ -941,7 +941,7 @@ Deno.test("get-admin-registrations?view=users enforces RBAC, validates role filt
   assertEquals(body.pagination.limit, 100);
   assertEquals(body.summary.verified_first_pass, 1);
   assertEquals(lastUsersQuery?.role, "participant");
-  assertEquals(lastUsersQuery?.q, "Ravi Kumar");
+  assertEquals(lastUsersQuery?.search, "Ravi Kumar");
 });
 
 Deno.test("authenticateRequest returns 503 on auth backend failure and atomic manage-competitions avoids duplicate audit writes", async () => {
@@ -1932,6 +1932,7 @@ Deno.test("join-registration DELETE allows team leader to remove unverified memb
     {
       authLookup,
       rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
       async joinByCodeRpc() {
         return { data: { registration_id: regId }, error: null };
       },
