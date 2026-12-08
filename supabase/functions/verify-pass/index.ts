@@ -25,6 +25,12 @@ function hasHostelAccess(accommodationId: string): boolean {
   return accommodationId === "lodging" || accommodationId === "both";
 }
 
+function isLeaderStayPaid(mode: unknown, status: unknown): boolean {
+  if (String(mode || "team").toLowerCase() !== "individual") return true;
+  const norm = String(status ?? "").trim().toLowerCase();
+  return norm === "verified" || norm === "not_required";
+}
+
 // deno-lint-ignore no-explicit-any
 function extractArenas(regAny: any): Array<{ id: string; title: string; is_primary: boolean }> {
   if (Array.isArray(regAny.arenas) && regAny.arenas.length > 0) {
@@ -134,7 +140,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
           "id, pass_code, full_name, college, team_name, team_size, status, accommodation_id, accommodation_days, accommodation_payment_mode, leader_accommodation_payment_status, primary_arena_id, primary_competition:competitions!registrations_primary_arena_id_fkey(id, title), arenas:registration_arenas(competition_id, is_primary, competition:competitions(id, title)), members:registration_members(id, full_name, payment_status, accommodation_id, accommodation_days, accommodation_payment_status)",
         )
         .eq("status", "VERIFIED")
-        .order("created_at", { ascending: false })
+        .order("id", { ascending: true })
         .range(offset, offset + PAGE_SIZE - 1);
 
       if (regsErr) {
@@ -153,7 +159,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
         .from("pass_checkins")
         .select("id, registration_id, registration_member_id, pass_code, checkpoint, day_label, competition_id, checked_in_at, staff:profiles!pass_checkins_checked_in_by_fkey(full_name)")
         .eq("checkpoint", effectiveCheckpoint)
-        .order("checked_in_at", { ascending: false })
+        .order("id", { ascending: true })
         .range(offset, offset + CI_PAGE_SIZE - 1);
 
       if (reqDay) checkinsQuery = checkinsQuery.eq("day_label", reqDay);
@@ -202,10 +208,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
           role: Number(r.team_size || 1) > 1 ? "Team Leader" : "Solo Entry",
           accomId: String(r.accommodation_id || "none").toLowerCase(),
           accomDays: Math.max(1, Number(r.accommodation_days || 1)),
-          stayVerified:
-            accomMode === "individual"
-              ? ["verified", "not_required", ""].includes(String(r.leader_accommodation_payment_status || "").toLowerCase())
-              : true,
+          stayVerified: isLeaderStayPaid(accomMode, r.leader_accommodation_payment_status),
         },
         // deno-lint-ignore no-explicit-any
         ...members
@@ -420,9 +423,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
   const leaderAccomDays = leaderAccomId === "none" ? 0 : Math.max(1, Number(regAny.accommodation_days || 1));
   const leaderVerified = regAny.status === "VERIFIED";
   const leaderStayVerified =
-    leaderVerified &&
-    (accomMode !== "individual" ||
-      ["verified", "not_required", ""].includes(String(regAny.leader_accommodation_payment_status || "").toLowerCase()));
+    leaderVerified && isLeaderStayPaid(accomMode, regAny.leader_accommodation_payment_status);
 
   const buildPersonRows = (
     memberId: string | null,
@@ -600,10 +601,10 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
       : Math.max(1, Number((rawMemberId !== null ? targetMember?.accommodation_days : regAny.accommodation_days) || 1));
   const targetStayOk =
     targetPassOk &&
-    (accomMode !== "individual" ||
-      (rawMemberId !== null
-        ? String(targetMember?.accommodation_payment_status || "").toLowerCase() === "verified"
-        : ["verified", "not_required", ""].includes(String(regAny.leader_accommodation_payment_status || "").toLowerCase())));
+    (rawMemberId !== null
+      ? accomMode !== "individual" ||
+        String(targetMember?.accommodation_payment_status || "").toLowerCase() === "verified"
+      : isLeaderStayPaid(accomMode, regAny.leader_accommodation_payment_status));
 
   if (checkpoint === "mess" || checkpoint === "hostel") {
     const planOk = checkpoint === "mess" ? hasMessAccess(targetAccomId) : hasHostelAccess(targetAccomId);
