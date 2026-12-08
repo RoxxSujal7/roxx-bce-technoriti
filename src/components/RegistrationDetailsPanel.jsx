@@ -358,7 +358,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
             <span>Team Roster ({1 + members.length} / {teamSize})</span>
           </div>
           <div className="dash-roster-list">
-            <div className="dash-roster-row is-leader">
+            <div className="dash-roster-row is-leader flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
               <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
                 <span className="dash-roster-name">{teamLeaderName || delegate.fullName || 'Team Leader'}</span>
                 {!isJoined && delegate.rollNumber && (
@@ -387,7 +387,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
               const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);
               const memberAccomMeta = getAccommodationStatusMeta(m.accommodation_payment_status);
               return (
-                <div key={m.id || idx} className="dash-roster-row">
+                <div key={m.id || idx} className="dash-roster-row flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
                   <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
                     <span className="dash-roster-name">{m.full_name || 'Member'}</span>
                     {m.roll_number && (
