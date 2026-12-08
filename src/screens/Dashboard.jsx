@@ -135,6 +135,7 @@ function StayPlanSelector({
                 onClick={() => onChange({ accommodation_id: planId, accommodation_days: planId === 'none' ? 1 : days })}
                 className="w-100 h-100 text-start p-2.5 rounded-3"
                 style={{
+                  minHeight: '44px',
                   background: active ? 'rgba(190, 0, 215, 0.2)' : 'rgba(255, 255, 255, 0.04)',
                   border: active ? '1px solid rgba(217, 70, 239, 0.85)' : '1px solid rgba(255, 255, 255, 0.14)',
                   color: '#fff',
