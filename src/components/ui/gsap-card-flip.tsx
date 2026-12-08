@@ -161,7 +161,7 @@ export default function GsapFlipCard({
   backgroundColor = "transparent",
   textColor = "var(--site-fg, #ffffff)",
   mutedColor = "var(--site-fg-secondary, rgba(255, 255, 255, 0.72))",
-  accentColor = "var(--site-accent-bright, #e879f9)",
+  accentColor = "var(--site-accent-bright, #93a6ff)",
   rounded = 20,
   thumbWidth = 80,
   thumbHeight = 96,
@@ -765,7 +765,7 @@ export default function GsapFlipCard({
                 style={{
                   ...cardStyle(itemIndex),
                   background: "var(--site-surface, #161519)",
-                  border: "1px solid var(--site-accent-border, rgba(190, 0, 215, 0.35))",
+                  border: "1px solid var(--site-accent-border, rgba(133, 151, 247, 0.36))",
                 }}
               >
                 <img

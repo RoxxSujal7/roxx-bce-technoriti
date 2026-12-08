@@ -9,7 +9,7 @@
     transition: transform 0.25s ease, border-color 0.25s ease;
 
     &:hover {
-        border-color: var(--site-accent-border, rgba(190, 0, 215, 0.4));
+        border-color: var(--site-accent-border, rgba(96, 113, 228, 0.4));
     }
 
     &.EventCard--inline {
@@ -52,8 +52,8 @@
     font-weight: 700;
     letter-spacing: 1px;
     text-transform: uppercase;
-    background: var(--site-accent-soft, rgba(190, 0, 215, 0.2));
-    border: 1px solid var(--site-accent, #BE00D7);
+    background: var(--site-accent-soft, rgba(96, 113, 228, 0.2));
+    border: 1px solid var(--site-accent, #6071e4);
     color: var(--site-cyan, #00ffff);
     vertical-align: middle;
 
@@ -128,7 +128,7 @@
 .btn-purple:active,
 .btn-purple:focus,
 .btn-purple {
-    background-color: #BE00D7 !important;
+    background-color: #6071e4 !important;
     color: white !important;
     border: none !important;
     min-width: 0;
@@ -140,12 +140,12 @@
     font-size: 1.05rem !important;
     font-weight: 600 !important;
     border-radius: 9999px !important;
-    box-shadow: 0 4px 20px rgba(190, 0, 215, 0.4);
+    box-shadow: 0 4px 20px rgba(96, 113, 228, 0.4);
     transition: transform 0.2s ease, box-shadow 0.2s ease;
 
     &:hover {
         transform: translateY(-2px);
-        box-shadow: 0 6px 26px rgba(190, 0, 215, 0.65);
+        box-shadow: 0 6px 26px rgba(96, 113, 228, 0.65);
     }
 
     @media(max-width: 767px) {
@@ -174,7 +174,7 @@
     min-height: 280px;
     border-radius: 4vmin;
     background: radial-gradient(circle at center, #23122c 0%, #0b0b0f 100%);
-    border: 2px solid rgba(190, 0, 215, 0.35);
+    border: 2px solid rgba(96, 113, 228, 0.35);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -187,7 +187,7 @@
         width: 72px;
         height: 72px;
         margin-bottom: 16px;
-        filter: drop-shadow(0 0 10px #BE00D7);
+        filter: drop-shadow(0 0 10px #6071e4);
     }
 
     .sideimg-tag {
@@ -196,7 +196,7 @@
         font-size: 1.25rem;
         color: #ffffff;
         letter-spacing: 2px;
-        text-shadow: 0 0 10px #BE00D7;
+        text-shadow: 0 0 10px #6071e4;
     }
 
     .sideimg-sub {

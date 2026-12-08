@@ -179,7 +179,7 @@
     padding: 0;
     overflow: hidden;
     border-radius: 20px;
-    border-color: var(--site-accent, rgba(190, 0, 215, 0.45));
+    border-color: var(--site-accent, rgba(96, 113, 228, 0.45));
     box-shadow: var(--site-shadow, 0 18px 46px rgba(0, 0, 0, 0.35));
 }
 
@@ -190,9 +190,9 @@
     &:hover,
     &:focus-visible {
         transform: translateY(-2px);
-        border-color: var(--site-accent, #be00d7);
-        box-shadow: 0 10px 28px rgba(190, 0, 215, 0.16);
-        outline: 2px solid var(--site-accent-bright, #e879f9);
+        border-color: var(--site-accent, #6071e4);
+        box-shadow: 0 10px 28px rgba(96, 113, 228, 0.16);
+        outline: 2px solid var(--site-accent-bright, #93a6ff);
         outline-offset: 2px;
     }
 

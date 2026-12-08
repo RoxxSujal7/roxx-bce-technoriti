@@ -30,7 +30,7 @@ const getCategoryIconSvg = (categoryId) => {
             );
         case "gaming":
             return (
-                <svg viewBox="0 0 24 24" fill="none" stroke="#BE00D7" strokeWidth="1.8" className="sideimg-icon">
+                <svg viewBox="0 0 24 24" fill="none" stroke="var(--site-accent, #6071e4)" strokeWidth="1.8" className="sideimg-icon">
                     <rect x="2" y="6" width="20" height="12" rx="6" />
                     <line x1="6" y1="12" x2="10" y2="12" />
                     <line x1="8" y1="10" x2="8" y2="14" />

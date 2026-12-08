@@ -76,11 +76,11 @@
     box-sizing: border-box;
 
     &:hover {
-      color: var(--site-accent-bright, #e879f9);
+      color: var(--site-accent-bright, #93a6ff);
     }
 
     &:focus-visible {
-      outline: 2px solid var(--site-accent, #be00d7);
+      outline: 2px solid var(--site-accent, #6071e4);
       outline-offset: 2px;
       border-radius: 4px;
     }
@@ -114,7 +114,7 @@
 
   .selected-works-link:hover .selected-works-icon,
   .selected-works-link:focus-visible .selected-works-icon {
-    color: var(--site-accent-bright, #e879f9);
+    color: var(--site-accent-bright, #93a6ff);
     transform: translate(2px, -2px);
   }
 }

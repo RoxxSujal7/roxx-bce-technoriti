@@ -338,8 +338,8 @@ export function TechnoritiWordmark({
           <stop offset="100%" stopColor={useLightPalette ? '#0891B2' : '#56D4D8'} />
         </linearGradient>
         <linearGradient id={dotGradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor={useLightPalette ? '#4338CA' : '#A8B8FF'} />
-          <stop offset="52%" stopColor={useLightPalette ? '#6D28D9' : '#7C3AED'} />
+          <stop offset="0%" stopColor={useLightPalette ? '#312E81' : '#A8B8FF'} />
+          <stop offset="52%" stopColor={useLightPalette ? '#4338CA' : '#6071E4'} />
           <stop offset="100%" stopColor={useLightPalette ? '#0891B2' : '#56D4D8'} />
         </linearGradient>
         <linearGradient id={bevelGradId} x1="15%" y1="0%" x2="85%" y2="100%">

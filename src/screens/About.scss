@@ -6,7 +6,7 @@
 
   .official-notice-banner {
     background: var(--site-card-grad, linear-gradient(135deg, rgba(29, 28, 28, 0.95), rgba(45, 20, 60, 0.9)));
-    border: 1px solid var(--site-accent-border, rgba(190, 0, 215, 0.35));
+    border: 1px solid var(--site-accent-border, rgba(96, 113, 228, 0.35));
     box-shadow: var(--site-shadow, 0 10px 30px rgba(0, 0, 0, 0.6));
 
     .notice-title {
@@ -33,13 +33,13 @@
   }
 
   .text-purple {
-    color: var(--site-accent-bright, #e879f9) !important;
+    color: var(--site-accent-bright, #93a6ff) !important;
   }
 
   .bg-purple-glow {
-    background-color: var(--site-accent, #BE00D7);
+    background-color: var(--site-accent, #6071e4);
     color: #ffffff;
-    box-shadow: 0 0 12px rgba(190, 0, 215, 0.4);
+    box-shadow: 0 0 12px rgba(96, 113, 228, 0.4);
   }
 
   .stats-box-grid {
@@ -58,7 +58,7 @@
       border: 1px solid var(--site-border, rgba(255, 255, 255, 0.05));
 
       .stat-number {
-        color: var(--site-accent, #BE00D7);
+        color: var(--site-accent, #6071e4);
         font-weight: 800;
         font-size: 1.8rem;
         margin-bottom: 4px;
@@ -75,7 +75,7 @@
   }
 
   .btn-purple {
-    background-color: var(--site-accent, #BE00D7);
+    background-color: var(--site-accent, #6071e4);
     color: #ffffff;
     font-weight: 600;
     border: none;
@@ -85,7 +85,7 @@
     transition: all 0.2s ease;
 
     &:hover {
-      background-color: var(--site-accent-deep, #9e00b2);
+      background-color: var(--site-accent-deep, #485ce0);
       color: #ffffff;
       transform: translateY(-1px);
     }

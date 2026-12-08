@@ -255,8 +255,8 @@ const Footer = () => {
           backToTop={false}
           palette={
             isLight
-              ? { background: "#faf8fc", ink: "#1b1424", warm: "#9300a8" }
-              : { background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }
+              ? { background: "#faf8fc", ink: "#1b1424", warm: "#4338ca" }
+              : { background: "#000000", ink: "#F0EBF3", warm: "#6071e4" }
           }
           dotGap={halftoneDotGap}
           radius={85}

@@ -49,7 +49,7 @@ const FaqPage = () => {
           <div className="mb-4 text-center">
             <span
               style={{
-                color: 'var(--site-accent, #BE00D7)',
+                color: 'var(--site-accent, #6071e4)',
                 fontWeight: 700,
                 letterSpacing: '2px',
                 fontSize: '0.78rem',
@@ -84,7 +84,7 @@ const FaqPage = () => {
                       : '/signin'
                 }
                 className="btn btn-purple rounded-pill px-4"
-                style={{ backgroundColor: 'var(--site-accent, #BE00D7)', color: '#fff', border: 'none' }}
+                style={{ backgroundColor: 'var(--site-accent, #6071e4)', color: '#fff', border: 'none' }}
               >
                 {session
                   ? registrationOpen

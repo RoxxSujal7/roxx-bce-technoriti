@@ -212,7 +212,7 @@ function Events() {
                 <div className="events-count-badge" aria-live="polite">
                     Showing {filteredCompetitions.length} of {liveCompetitions.length} Competitions
                     {viewMode === "cinematic" && (
-                        <span className="cinematic-view-hint" style={{ color: "var(--site-accent-bright, #e879f9)", fontWeight: 600 }}> • Expandable Rows • Hover / Tap to preview</span>
+                        <span className="cinematic-view-hint" style={{ color: "var(--site-accent-bright, #93a6ff)", fontWeight: 600 }}> • Expandable Rows • Hover / Tap to preview</span>
                     )}
                     {viewMode === "carousel" && filteredCompetitions.length > 0 && (
                         <span className="carousel-view-hint"> • Curved Lens WebGL • Drag / Flick / Scroll wheel</span>

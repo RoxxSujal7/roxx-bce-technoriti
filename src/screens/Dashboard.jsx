@@ -105,7 +105,7 @@ function StayPlanSelector({
       className="p-3 rounded-3 mt-3"
       style={{
         background: 'rgba(18, 12, 28, 0.72)',
-        border: '1px solid rgba(190, 0, 215, 0.28)',
+        border: '1px solid rgba(133, 151, 247, 0.28)',
       }}
     >
       <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2 mb-2">
@@ -137,7 +137,7 @@ function StayPlanSelector({
                 className="w-100 h-100 text-start p-2.5 rounded-3"
                 style={{
                   minHeight: '44px',
-                  background: active ? 'rgba(190, 0, 215, 0.2)' : 'rgba(255, 255, 255, 0.04)',
+                  background: active ? 'rgba(96, 113, 228, 0.2)' : 'rgba(255, 255, 255, 0.04)',
                   border: active ? '1px solid rgba(217, 70, 239, 0.85)' : '1px solid rgba(255, 255, 255, 0.14)',
                   color: '#fff',
                   transition: 'border-color 0.15s ease, background 0.15s ease',
@@ -3037,8 +3037,8 @@ const Dashboard = () => {
                                 key={match.registration_id || match.pass_code}
                                 className="p-3 rounded-3 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
                                 style={{
-                                  background: 'rgba(190, 0, 215, 0.08)',
-                                  border: '1px solid rgba(190, 0, 215, 0.35)',
+                                  background: 'rgba(96, 113, 228, 0.08)',
+                                  border: '1px solid rgba(133, 151, 247, 0.35)',
                                 }}
                               >
                                 <div className="min-w-0">

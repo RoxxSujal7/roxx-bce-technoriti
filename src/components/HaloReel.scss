@@ -2,9 +2,9 @@
 .halo-reel-wrapper {
   position: relative;
   background-color: var(--site-bg, #000000);
-  background-image: radial-gradient(circle at center, rgba(190, 0, 215, 0.14) 0%, transparent 70%);
-  border-top: 1px solid rgba(190, 0, 215, 0.2);
-  border-bottom: 1px solid rgba(190, 0, 215, 0.2);
+  background-image: radial-gradient(circle at center, rgba(96, 113, 228, 0.14) 0%, transparent 70%);
+  border-top: 1px solid rgba(96, 113, 228, 0.2);
+  border-bottom: 1px solid rgba(96, 113, 228, 0.2);
   padding: 2rem 0;
   transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 520ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -42,14 +42,14 @@
   .object-cover { object-fit: cover; }
 
   .shadow-xl {
-    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 20px rgba(190, 0, 215, 0.35);
+    box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8), 0 0 20px rgba(96, 113, 228, 0.35);
     border-radius: 18px;
-    border: 1px solid rgba(190, 0, 215, 0.45);
+    border: 1px solid rgba(96, 113, 228, 0.45);
     background-color: #121016;
 
     @media (max-width: 639px) {
       border-radius: 14px;
-      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.78), 0 0 14px rgba(190, 0, 215, 0.3);
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.78), 0 0 14px rgba(96, 113, 228, 0.3);
     }
   }
 
@@ -86,7 +86,7 @@
   }
 
   .focus-visible\:ring-2:focus-visible {
-    outline: 2px solid var(--site-accent, #BE00D7);
+    outline: 2px solid var(--site-accent, #6071e4);
     outline-offset: 2px;
   }
 
@@ -149,16 +149,16 @@
     width: 34px;
     height: 34px;
     border-radius: 9999px;
-    background: rgba(190, 0, 215, 0.14);
-    border: 1px solid rgba(190, 0, 215, 0.38);
+    background: rgba(96, 113, 228, 0.14);
+    border: 1px solid rgba(96, 113, 228, 0.38);
     color: var(--site-fg, #ffffff);
     cursor: pointer;
     transition: background-color 180ms ease, border-color 180ms ease, transform 150ms ease;
 
     &:hover,
     &:focus-visible {
-      background: rgba(190, 0, 215, 0.3);
-      border-color: rgba(232, 121, 249, 0.72);
+      background: rgba(96, 113, 228, 0.3);
+      border-color: rgba(147, 166, 255, 0.72);
       outline: none;
     }
 
@@ -178,16 +178,16 @@
 
 html.site-theme-light .halo-reel-wrapper {
   background-color: var(--site-bg, #faf8fc);
-  background-image: radial-gradient(circle at center, rgba(147, 0, 168, 0.08) 0%, transparent 72%);
-  border-top: 1px solid rgba(147, 0, 168, 0.22);
-  border-bottom: 1px solid rgba(147, 0, 168, 0.22);
+  background-image: radial-gradient(circle at center, rgba(67, 56, 202, 0.08) 0%, transparent 72%);
+  border-top: 1px solid rgba(67, 56, 202, 0.22);
+  border-bottom: 1px solid rgba(67, 56, 202, 0.22);
 }
 
 html.site-theme-light .halo-stage-wrapper,
 html.site-theme-light .halo-reel-wrapper {
   .shadow-xl {
-    box-shadow: 0 14px 32px rgba(38, 16, 58, 0.14), 0 0 18px rgba(147, 0, 168, 0.16);
-    border: 1px solid rgba(147, 0, 168, 0.35);
+    box-shadow: 0 14px 32px rgba(38, 16, 58, 0.14), 0 0 18px rgba(67, 56, 202, 0.16);
+    border: 1px solid rgba(67, 56, 202, 0.35);
     background-color: #ffffff;
   }
 
@@ -204,14 +204,14 @@ html.site-theme-light .halo-reel-wrapper {
   }
 
   .halo-mobile-nav-btn {
-    background: rgba(147, 0, 168, 0.08);
-    border-color: rgba(147, 0, 168, 0.28);
+    background: rgba(67, 56, 202, 0.08);
+    border-color: rgba(67, 56, 202, 0.28);
     color: #14111a;
 
     &:hover,
     &:focus-visible {
-      background: rgba(147, 0, 168, 0.18);
-      border-color: rgba(147, 0, 168, 0.52);
+      background: rgba(67, 56, 202, 0.18);
+      border-color: rgba(67, 56, 202, 0.52);
     }
   }
 }

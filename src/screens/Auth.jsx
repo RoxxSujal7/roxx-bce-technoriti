@@ -64,8 +64,8 @@ const DemoOne = () => {
         title={isLight ? "Switch to dark mode" : "Switch to light mode"}
         className={
           isLight
-            ? "absolute top-5 right-6 z-50 inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#9300a8]/30 bg-white/90 text-[#14111a] shadow-sm hover:border-[#9300a8] hover:text-[#9300a8] transition-colors cursor-pointer"
-            : "absolute top-5 right-6 z-50 inline-flex items-center justify-center w-9 h-9 rounded-full border border-white/25 bg-[#121115]/80 text-white hover:border-[#e879f9] hover:text-[#e879f9] transition-colors cursor-pointer"
+            ? "absolute top-5 right-6 z-50 inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#4338ca]/30 bg-white/90 text-[#14111a] shadow-sm hover:border-[#4338ca] hover:text-[#4338ca] transition-colors cursor-pointer"
+            : "absolute top-5 right-6 z-50 inline-flex items-center justify-center w-9 h-9 rounded-full border border-white/25 bg-[#121115]/80 text-white hover:border-[#93a6ff] hover:text-[#93a6ff] transition-colors cursor-pointer"
         }
       >
         {isLight ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}

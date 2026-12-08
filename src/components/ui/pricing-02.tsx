@@ -231,7 +231,7 @@ const Pricing: React.FC<PricingProps> = ({
                         style={{
                           background: isDemo
                             ? undefined
-                            : "conic-gradient(from 0deg, #BE00D7, #ff2df0, #7b008b, #ff70f5, #BE00D7)",
+                            : "conic-gradient(from 0deg, #6071e4, #56d4d8, #4338ca, #93a6ff, #6071e4)",
                         }}
                       />
 
@@ -244,7 +244,7 @@ const Pricing: React.FC<PricingProps> = ({
                   <Card
                     className={cn(
                       "relative flex-1 flex flex-col rounded-2xl p-8 gap-8 transition-colors bg-card text-card-foreground shadow-sm",
-                      isFeatured ? "border-0 ring-0 shadow-2xl shadow-purple-900/20" : "border border-border hover:border-primary/40",
+                      isFeatured ? "border-0 ring-0 shadow-2xl shadow-indigo-900/25" : "border border-border hover:border-primary/40",
                     )}
                   >
                     <CardHeader className="p-0">
@@ -262,7 +262,7 @@ const Pricing: React.FC<PricingProps> = ({
                           {isFeatured && (
                             <Badge
                               className="py-1 px-3 text-xs font-bold uppercase tracking-wider leading-5 w-fit h-7 flex items-center gap-1.5 border-0 text-white keep-white"
-                              style={{ backgroundColor: "#9e00b2" }}
+                              style={{ backgroundColor: "#485ce0" }}
                             >
                               <Flame size={15} /> RECOMMENDED
                             </Badge>
@@ -308,10 +308,10 @@ const Pricing: React.FC<PricingProps> = ({
                         className={cn(
                           "w-full h-12 cursor-pointer font-semibold rounded-xl text-base transition-all",
                           isFeatured
-                            ? "text-white keep-white shadow-lg shadow-purple-900/30 hover:opacity-95"
+                            ? "text-white keep-white shadow-lg shadow-indigo-900/30 hover:opacity-95"
                             : "bg-secondary border border-border text-secondary-foreground hover:bg-accent hover:border-primary/40"
                         )}
-                        style={isFeatured ? { backgroundColor: "#9e00b2" } : undefined}
+                        style={isFeatured ? { backgroundColor: "#485ce0" } : undefined}
                         asChild
                       >
                         <Link to={plan.cta_link || "/register"}>

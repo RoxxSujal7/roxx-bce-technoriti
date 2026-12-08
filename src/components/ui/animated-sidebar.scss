@@ -5,10 +5,10 @@
   --sb-fg: var(--site-fg, #ffffff);
   --sb-fg-muted: var(--site-fg-muted, rgba(255, 255, 255, 0.78));
   --sb-border: var(--site-border, rgba(255, 255, 255, 0.24));
-  --sb-muted: rgba(232, 121, 249, 0.16);
+  --sb-muted: rgba(147, 166, 255, 0.16);
   --sb-hover: rgba(255, 255, 255, 0.08);
-  --sb-accent: var(--site-accent-bright, #e879f9);
-  --sb-ring: var(--site-accent-bright, #e879f9);
+  --sb-accent: var(--site-accent-bright, #93a6ff);
+  --sb-ring: var(--site-accent-bright, #93a6ff);
   color: var(--sb-fg);
 }
 
@@ -19,8 +19,8 @@ html.site-theme-light .animated-sidebar-wrapper {
   --sb-border: var(--site-border, rgba(139, 0, 160, 0.35));
   --sb-muted: rgba(139, 0, 160, 0.12);
   --sb-hover: rgba(20, 17, 26, 0.06);
-  --sb-accent: var(--site-accent-bright, #8b00a0);
-  --sb-ring: var(--site-accent-bright, #8b00a0);
+  --sb-accent: var(--site-accent-bright, #4f46e5);
+  --sb-ring: var(--site-accent-bright, #4f46e5);
 }
 
 .animated-sidebar-panel {

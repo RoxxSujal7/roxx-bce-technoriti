@@ -8,7 +8,7 @@
   --site-surface: #121115;
   --site-surface-alt: #161519;
   --site-card-bg: #1d1c1c;
-  --site-card-grad: linear-gradient(135deg, rgba(29, 28, 28, 0.95), rgba(45, 20, 60, 0.9));
+  --site-card-grad: linear-gradient(135deg, rgba(29, 28, 28, 0.95), rgba(20, 26, 58, 0.92));
   --site-input-bg: #0c0c0e;
   --site-fg: #ffffff;
   --site-fg-secondary: rgba(255, 255, 255, 0.82);
@@ -17,11 +17,11 @@
   --site-placeholder: rgba(255, 255, 255, 0.46);
   --site-border: rgba(255, 255, 255, 0.14);
   --site-border-strong: rgba(255, 255, 255, 0.28);
-  --site-accent: #be00d7;
-  --site-accent-bright: #e879f9;
-  --site-accent-deep: #9e00b2;
-  --site-accent-soft: rgba(190, 0, 215, 0.15);
-  --site-accent-border: rgba(190, 0, 215, 0.35);
+  --site-accent: #6071e4;
+  --site-accent-bright: #93a6ff;
+  --site-accent-deep: #485ce0;
+  --site-accent-soft: rgba(96, 113, 228, 0.16);
+  --site-accent-border: rgba(133, 151, 247, 0.36);
   --site-cyan: #00ffff;
   --site-success-text: #00ff88;
   --site-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
@@ -36,7 +36,7 @@
   --card-foreground: 0 0% 98%;
   --popover: 240 10% 5%;
   --popover-foreground: 0 0% 98%;
-  --primary: 293 100% 42%;
+  --primary: 232 72% 64%;
   --primary-foreground: 0 0% 100%;
   --secondary: 240 4% 16%;
   --secondary-foreground: 0 0% 98%;
@@ -48,18 +48,18 @@
   --destructive-foreground: 0 0% 98%;
   --border: 240 4% 20%;
   --input: 240 4% 24%;
-  --ring: 293 100% 42%;
+  --ring: 232 72% 64%;
   --radius: 0.5rem;
-  --chart-1: 293 90% 62%;
+  --chart-1: 232 82% 68%;
   --chart-2: 142 71% 45%;
   --sidebar-background: 240 8% 5%;
   --sidebar-foreground: 0 0% 96%;
-  --sidebar-primary: 293 100% 42%;
+  --sidebar-primary: 232 72% 64%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 240 5% 15%;
   --sidebar-accent-foreground: 0 0% 98%;
   --sidebar-border: 240 4% 18%;
-  --sidebar-ring: 293 100% 42%;
+  --sidebar-ring: 232 72% 64%;
   --status-success-bg: 142 70% 14%;
   --status-success-fg: 142 76% 70%;
   --status-success-border: 142 60% 28%;
@@ -82,7 +82,7 @@ html:not(.admin-theme-light) .technoriti-admin-sheet {
   --card-foreground: 240 10% 90%;
   --popover: 240 10% 9%;
   --popover-foreground: 240 10% 90%;
-  --primary: 284 62% 58%;
+  --primary: 232 74% 64%;
   --primary-foreground: 0 0% 98%;
   --secondary: 240 7% 15%;
   --secondary-foreground: 240 8% 88%;
@@ -95,17 +95,17 @@ html:not(.admin-theme-light) .technoriti-admin-sheet {
   --border: 240 7% 18%;
   --input: 240 7% 21%;
   --admin-placeholder: rgba(244, 244, 248, 0.34);
-  --ring: 284 62% 58%;
-  --chart-1: 284 68% 62%;
+  --ring: 232 74% 64%;
+  --chart-1: 232 78% 66%;
   --chart-2: 152 52% 48%;
   --sidebar-background: 240 11% 5.5%;
   --sidebar-foreground: 240 8% 82%;
-  --sidebar-primary: 284 62% 58%;
+  --sidebar-primary: 232 74% 64%;
   --sidebar-primary-foreground: 0 0% 98%;
   --sidebar-accent: 240 8% 14%;
   --sidebar-accent-foreground: 240 10% 94%;
   --sidebar-border: 240 7% 16%;
-  --sidebar-ring: 284 62% 58%;
+  --sidebar-ring: 232 74% 64%;
   --status-success-bg: 148 38% 13%;
   --status-success-fg: 148 56% 68%;
   --status-success-border: 148 36% 24%;
@@ -130,7 +130,7 @@ html.admin-theme-light .technoriti-admin-sheet {
   --card-foreground: 240 10% 15%;
   --popover: 0 0% 100%;
   --popover-foreground: 240 10% 15%;
-  --primary: 284 62% 46%;
+  --primary: 243 58% 50%;
   --primary-foreground: 0 0% 100%;
   --secondary: 240 8% 93%;
   --secondary-foreground: 240 10% 18%;
@@ -143,17 +143,17 @@ html.admin-theme-light .technoriti-admin-sheet {
   --border: 240 8% 88%;
   --input: 240 8% 86%;
   --admin-placeholder: rgba(24, 24, 32, 0.36);
-  --ring: 284 62% 46%;
-  --chart-1: 284 64% 48%;
+  --ring: 243 58% 50%;
+  --chart-1: 243 60% 52%;
   --chart-2: 152 56% 36%;
   --sidebar-background: 240 12% 95%;
   --sidebar-foreground: 240 10% 20%;
-  --sidebar-primary: 284 62% 46%;
+  --sidebar-primary: 243 58% 50%;
   --sidebar-primary-foreground: 0 0% 100%;
   --sidebar-accent: 240 8% 90%;
   --sidebar-accent-foreground: 240 10% 14%;
   --sidebar-border: 240 8% 88%;
-  --sidebar-ring: 284 62% 46%;
+  --sidebar-ring: 243 58% 50%;
   --status-success-bg: 148 52% 92%;
   --status-success-fg: 148 64% 26%;
   --status-success-border: 148 40% 78%;
@@ -416,7 +416,7 @@ html.site-theme-light {
   --site-surface: #ffffff;
   --site-surface-alt: #f3eff8;
   --site-card-bg: #ffffff;
-  --site-card-grad: linear-gradient(135deg, #ffffff 0%, #f5ecfb 100%);
+  --site-card-grad: linear-gradient(135deg, #ffffff 0%, #eef2ff 100%);
   --site-input-bg: #ffffff;
   --site-fg: #110e18;
   --site-fg-secondary: #2e283b;
@@ -425,14 +425,14 @@ html.site-theme-light {
   --site-placeholder: rgba(17, 14, 24, 0.48);
   --site-border: rgba(20, 17, 26, 0.12);
   --site-border-strong: rgba(20, 17, 26, 0.24);
-  --site-accent: #9300a8;
-  --site-accent-bright: #8b00a0;
-  --site-accent-deep: #7a008c;
-  --site-accent-soft: rgba(147, 0, 168, 0.09);
-  --site-accent-border: rgba(147, 0, 168, 0.28);
+  --site-accent: #4338ca;
+  --site-accent-bright: #4f46e5;
+  --site-accent-deep: #312e81;
+  --site-accent-soft: rgba(67, 56, 202, 0.09);
+  --site-accent-border: rgba(67, 56, 202, 0.28);
   --site-cyan: #0e7490;
   --site-success-text: #047857;
-  --site-shadow: 0 10px 30px rgba(38, 16, 58, 0.08);
+  --site-shadow: 0 10px 30px rgba(30, 27, 75, 0.08);
   --site-navbar-bg: rgba(250, 248, 252, 0.92);
   --site-navbar-fg: #14111a;
   --site-navbar-muted: #524a61;
@@ -454,7 +454,7 @@ html.site-theme-light .site-public-shell {
   --card-foreground: 260 22% 9%;
   --popover: 0 0% 100%;
   --popover-foreground: 260 22% 9%;
-  --primary: 293 100% 33%;
+  --primary: 243 58% 51%;
   --primary-foreground: 0 0% 100%;
   --secondary: 268 25% 94%;
   --secondary-foreground: 260 22% 14%;
@@ -464,7 +464,7 @@ html.site-theme-light .site-public-shell {
   --accent-foreground: 260 22% 14%;
   --border: 262 14% 85%;
   --input: 262 14% 82%;
-  --ring: 293 100% 33%;
+  --ring: 243 58% 51%;
 }
 
 html.site-theme-light .site-public-shell .text-white:not(.on-media-dark):not(.keep-white):not(.btn-purple):not(.bg-purple-glow),
@@ -805,7 +805,7 @@ html.site-theme-light .auth-fuse-shell .text-white\/60 {
   color: var(--site-fg-muted) !important;
 }
 
-html.site-theme-light .auth-fuse-shell .text-\[\#e879f9\] {
+html.site-theme-light .auth-fuse-shell .text-\[\#93a6ff\] {
   color: var(--site-accent) !important;
 }
 

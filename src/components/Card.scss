@@ -15,8 +15,8 @@
     width: 100%;
     border-radius: 20px;
     margin-bottom: 12px;
-    background: radial-gradient(circle at center, #26102d 0%, #0b0b0f 100%);
-    border: 2px solid rgba(190, 0, 215, 0.5);
+    background: radial-gradient(circle at center, #141936 0%, #0b0b0f 100%);
+    border: 2px solid rgba(96, 113, 228, 0.5);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -28,7 +28,7 @@
         font-weight: 800;
         font-size: 2.8rem;
         color: #ffffff;
-        text-shadow: 0 0 15px #BE00D7;
+        text-shadow: 0 0 15px #6071e4;
         letter-spacing: 2px;
     }
 
@@ -44,7 +44,7 @@
 }
 
 .card-main {
-    background-color: #BE00D7;
+    background-color: #6071e4;
     border-radius: 26px;
     padding: 15px 18px 20px 18px;
     min-height: 340px;
@@ -55,12 +55,12 @@
     width: 100%;
     max-width: 260px;
     margin-bottom: 24px;
-    box-shadow: 0 8px 24px rgba(190, 0, 215, 0.35);
+    box-shadow: 0 8px 24px rgba(96, 113, 228, 0.35);
     transition: transform 0.3s ease, box-shadow 0.3s ease;
 
     &:hover {
         transform: translateY(-6px);
-        box-shadow: 0 12px 32px rgba(190, 0, 215, 0.55);
+        box-shadow: 0 12px 32px rgba(96, 113, 228, 0.55);
     }
 }
 

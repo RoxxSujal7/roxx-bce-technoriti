@@ -2,7 +2,7 @@
   --mercury-bg: #050408;
   --mercury-surface: rgba(14, 13, 20, 0.78);
   --mercury-topbar-bg: rgba(14, 13, 20, 0.55);
-  --mercury-silver: #e879f9;
+  --mercury-silver: #93a6ff;
   --mercury-accent: #ffffff;
   --mercury-btn-fg: #ffffff;
   --mercury-text-dim: rgba(255, 255, 255, 0.68);
@@ -18,7 +18,7 @@
 
   background-color: var(--mercury-bg);
   background-image:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(190, 0, 215, 0.14), transparent 70%),
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(96, 113, 228, 0.14), transparent 70%),
     linear-gradient(to right, var(--mercury-grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--mercury-grid-line) 1px, transparent 1px);
   background-size: 100% 100%, 48px 48px, 48px 48px;
@@ -72,7 +72,7 @@
   }
 
   .mercury-blob-0 {
-    background: radial-gradient(circle, rgba(190, 0, 215, 0.72), rgba(147, 51, 234, 0.2) 60%, transparent 75%);
+    background: radial-gradient(circle, rgba(96, 113, 228, 0.72), rgba(79, 70, 229, 0.2) 60%, transparent 75%);
   }
 
   .mercury-blob-1 {
@@ -80,7 +80,7 @@
   }
 
   .mercury-blob-2 {
-    background: radial-gradient(circle, rgba(232, 121, 249, 0.45), rgba(190, 0, 215, 0.12) 60%, transparent 75%);
+    background: radial-gradient(circle, rgba(147, 166, 255, 0.45), rgba(96, 113, 228, 0.12) 60%, transparent 75%);
   }
 
   .mercury-topbar {
@@ -115,7 +115,7 @@
 
     &:hover {
       color: var(--mercury-accent);
-      border-color: rgba(232, 121, 249, 0.45);
+      border-color: rgba(147, 166, 255, 0.45);
     }
 
     &:focus-visible {
@@ -226,8 +226,8 @@
     width: 7px;
     height: 7px;
     border-radius: 50%;
-    background: #e879f9;
-    box-shadow: 0 0 8px rgba(232, 121, 249, 0.85);
+    background: #93a6ff;
+    box-shadow: 0 0 8px rgba(147, 166, 255, 0.85);
   }
 
   .mercury-subtitle {
@@ -285,8 +285,8 @@
     }
 
     &:focus {
-      border-color: #e879f9;
-      box-shadow: 0 0 0 3px rgba(190, 0, 215, 0.2);
+      border-color: #93a6ff;
+      box-shadow: 0 0 0 3px rgba(96, 113, 228, 0.2);
     }
 
     &:disabled {
@@ -350,7 +350,7 @@
   }
 
   .mercury-btn-base {
-    background: linear-gradient(135deg, #be00d7 0%, #9333ea 100%);
+    background: linear-gradient(135deg, #6071e4 0%, #4f46e5 100%);
     color: var(--mercury-btn-fg);
     border: none;
     border-radius: 10px;
@@ -362,12 +362,12 @@
     letter-spacing: 0.02em;
     cursor: pointer;
     width: 100%;
-    box-shadow: 0 10px 24px -6px rgba(190, 0, 215, 0.45);
+    box-shadow: 0 10px 24px -6px rgba(96, 113, 228, 0.45);
     transition: transform 0.16s ease, box-shadow 0.2s ease, filter 0.2s ease, opacity 0.2s ease;
 
     &:hover:not(:disabled) {
       filter: brightness(1.08);
-      box-shadow: 0 14px 28px -6px rgba(190, 0, 215, 0.6);
+      box-shadow: 0 14px 28px -6px rgba(96, 113, 228, 0.6);
       transform: translateY(-1px);
     }
 
@@ -376,7 +376,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid #e879f9;
+      outline: 2px solid #93a6ff;
       outline-offset: 3px;
     }
 
@@ -425,7 +425,7 @@
     transition: border-color 0.2s ease, background-color 0.2s ease;
 
     &:hover:not(:disabled) {
-      border-color: rgba(232, 121, 249, 0.55);
+      border-color: rgba(147, 166, 255, 0.55);
       background: rgba(255, 255, 255, 0.08);
     }
 
@@ -458,7 +458,7 @@
     transition: border-color 0.2s ease, background-color 0.2s ease;
 
     &:hover:not(:disabled) {
-      border-color: rgba(232, 121, 249, 0.55);
+      border-color: rgba(147, 166, 255, 0.55);
       background: rgba(255, 255, 255, 0.08);
       color: var(--mercury-accent);
     }
@@ -576,7 +576,7 @@ html.site-theme-light .mercury-neural-wrapper {
   --mercury-bg: #f8f6fc;
   --mercury-surface: rgba(255, 255, 255, 0.88);
   --mercury-topbar-bg: rgba(255, 255, 255, 0.85);
-  --mercury-silver: #9300a8;
+  --mercury-silver: #4338ca;
   --mercury-accent: #14111a;
   --mercury-btn-fg: #ffffff;
   --mercury-text-dim: rgba(20, 17, 26, 0.68);
@@ -588,10 +588,10 @@ html.site-theme-light .mercury-neural-wrapper {
   --mercury-select-bg: #ffffff;
   --mercury-notice-bg: #f3eff8;
   --mercury-notice-fg: #14111a;
-  --mercury-grid-line: rgba(147, 0, 168, 0.045);
+  --mercury-grid-line: rgba(67, 56, 202, 0.045);
 
   background-image:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(147, 0, 168, 0.1), transparent 70%),
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(67, 56, 202, 0.1), transparent 70%),
     linear-gradient(to right, var(--mercury-grid-line) 1px, transparent 1px),
     linear-gradient(to bottom, var(--mercury-grid-line) 1px, transparent 1px);
 
@@ -602,14 +602,14 @@ html.site-theme-light .mercury-neural-wrapper {
   }
 
   .mercury-node-dot {
-    background: #9300a8;
-    box-shadow: 0 0 8px rgba(147, 0, 168, 0.45);
+    background: #4338ca;
+    box-shadow: 0 0 8px rgba(67, 56, 202, 0.45);
   }
 
   .mercury-oauth-btn:hover:not(:disabled),
   .mercury-secondary-btn:hover:not(:disabled) {
     background: #f5f0fa;
-    border-color: rgba(147, 0, 168, 0.45);
+    border-color: rgba(67, 56, 202, 0.45);
   }
 
   .mercury-toggle-visibility:hover {

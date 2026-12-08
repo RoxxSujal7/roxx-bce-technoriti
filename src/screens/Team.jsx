@@ -115,7 +115,7 @@ const Teams = () => {
                                                 backgroundColor="transparent"
                                                 textColor="var(--site-fg, #ffffff)"
                                                 mutedColor="var(--site-fg-secondary, rgba(255, 255, 255, 0.72))"
-                                                accentColor="var(--site-accent-bright, #e879f9)"
+                                                accentColor="var(--site-accent-bright, #93a6ff)"
                                                 rounded={18}
                                             />
                                         </article>
