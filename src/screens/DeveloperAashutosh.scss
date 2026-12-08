@@ -13,6 +13,57 @@
     padding-top: 59px;
   }
 
+  .dev-aashutosh-elias-wrap {
+    position: relative;
+    width: 100%;
+    overflow-x: clip;
+
+    a {
+      text-decoration: none;
+    }
+
+    .ea-nav-link {
+      color: var(--color-ea-ink, #171412);
+    }
+
+    .ea-nav-link[aria-current="page"],
+    .ea-nav-logo {
+      color: var(--color-ea-accent, #0891b2);
+    }
+  }
+
+  .dev-aashutosh-elias-wrap [data-slot="elias"].dev-aashutosh-elias,
+  .dev-aashutosh-elias-wrap [data-slot="elias"].dev-aashutosh-elias .ea-hero {
+    --color-ea-accent: #0891b2;
+    scroll-margin-top: 84px;
+  }
+
+  .dev-aashutosh-elias-wrap [data-slot="elias"].dev-aashutosh-elias {
+    .ea-intro {
+      display: none;
+    }
+
+    .ea-book {
+      grid-area: intro;
+    }
+
+    .ea-portrait {
+      object-fit: cover;
+      object-position: 42% 24%;
+      border-radius: 18px;
+    }
+
+    @media (min-width: 960px) {
+      .ea-book {
+        top: calc(var(--ea-last-top) + 44 * var(--ea-u));
+        right: auto;
+        left: 0;
+        z-index: 3;
+        width: calc(252 * var(--ea-u));
+      }
+    }
+  }
+
   .dev-aashutosh-stars {
     min-height: calc(100svh - 63px);
   }
