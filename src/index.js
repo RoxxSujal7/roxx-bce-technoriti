@@ -2,7 +2,7 @@ import React, { Suspense, lazy } from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
-import { Routes, Route, HashRouter, useLocation } from 'react-router-dom';
+import { Routes, Route, BrowserRouter, useLocation } from 'react-router-dom';
 import NavigationBar from './components/Navbar';
 import Footer from './components/Footer';
 import IntroOverlay from './components/IntroOverlay';
@@ -139,16 +139,30 @@ function AppLayout() {
   );
 }
 
+function normalizeLegacyHashRoute() {
+  if (typeof window === 'undefined' || typeof window.history?.replaceState !== 'function') return;
+  const { pathname, hash } = window.location;
+  if (
+    pathname === '/' &&
+    hash.startsWith('#/') &&
+    !/^#\/?(?:access_token|refresh_token|error|error_code|error_description|type=(?:recovery|magiclink|signup))=/i.test(hash)
+  ) {
+    window.history.replaceState({}, document.title, hash.slice(1));
+  }
+}
+
+normalizeLegacyHashRoute();
+
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <React.StrictMode>
-    <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
       <ThemeProvider>
         <AuthProvider>
           <AppLayout />
         </AuthProvider>
       </ThemeProvider>
-    </HashRouter>
+    </BrowserRouter>
   </React.StrictMode>
 );
 

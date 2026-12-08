@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import Container from 'react-bootstrap/Container';
 import Nav from 'react-bootstrap/Nav';
 import Navbar from 'react-bootstrap/Navbar';
@@ -7,7 +7,7 @@ import './Navbar.scss';
 import { TwitterIcon, InstagramIcon, LinkedinIcon, YoutubeIcon } from "./ui/SocialIcons";
 import { Moon, Sun } from "lucide-react";
 
-import logo from "../assets/synergy-nav.svg";
+import { TechnoritiEmblem, TechnoritiWordmark } from "./TechnoritiLogo";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { prefetchRoute } from "../lib/routePrefetch";
@@ -69,12 +69,10 @@ const NavigationBar = () => {
                 fixed="top"
             >
                 <Container fluid className="navbar-inner-container">
-                    <Navbar.Brand href="#/" onClick={closeMenu} className="nav-item d-flex align-items-center" id="nav-logo">
-                        <img src={logo} className="navlogo me-2" alt="TECHNORITI '27 Logo" />
-                        <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.1" }}>
-                            <span className="brand-title">
-                                TECHNORITI <span className="brand-year">'27</span>
-                            </span>
+                    <Navbar.Brand as={Link} to="/" onClick={() => handleNavClick("/")} className="nav-item d-flex align-items-center" id="nav-logo">
+                        <TechnoritiEmblem className="navlogo me-2" ariaLabel="TECHNORITI '27 Logo" ariaHidden={false} />
+                        <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.05" }}>
+                            <TechnoritiWordmark className="brand-wordmark" />
                             <span className="brand-subtitle">
                                 BCE BHAGALPUR
                             </span>
@@ -97,15 +95,15 @@ const NavigationBar = () => {
                             className="mx-lg-auto my-2 my-lg-0 nav-links-group"
                             navbarScroll
                         >
-                            <Nav.Link href="#/" onClick={() => handleNavClick("/")} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
-                            <Nav.Link href="#/events" {...prefetchProps("/events")} onClick={() => handleNavClick("/events")} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
-                            <Nav.Link href="#/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
-                            <Nav.Link href="#/downloads" {...prefetchProps("/downloads")} onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
-                            <Nav.Link href="#/team" {...prefetchProps("/team")} onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
-                            <Nav.Link href={session ? "#/register" : "#/signup"} {...prefetchProps(session ? "/register" : "/signup")} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>{session ? "Participate" : "Register"}</Nav.Link>
-                            {!session && <Nav.Link href="#/signin" {...prefetchProps("/signin")} onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
-                            {session && <Nav.Link href="#/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
-                            {isStaff && <Nav.Link href="#/admin" {...prefetchProps("/admin")} onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
+                            <Nav.Link as={Link} to="/" onClick={() => handleNavClick("/")} className={`nav-item${isPathActive("/") ? " active" : ""}`}>Home</Nav.Link>
+                            <Nav.Link as={Link} to="/events" {...prefetchProps("/events")} onClick={() => handleNavClick("/events")} className={`nav-item${isPathActive("/events") ? " active" : ""}`}>Events</Nav.Link>
+                            <Nav.Link as={Link} to="/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
+                            <Nav.Link as={Link} to="/downloads" {...prefetchProps("/downloads")} onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
+                            <Nav.Link as={Link} to="/team" {...prefetchProps("/team")} onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
+                            <Nav.Link as={Link} to={session ? "/register" : "/signup"} {...prefetchProps(session ? "/register" : "/signup")} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>{session ? "Participate" : "Register"}</Nav.Link>
+                            {!session && <Nav.Link as={Link} to="/signin" {...prefetchProps("/signin")} onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
+                            {session && <Nav.Link as={Link} to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
+                            {isStaff && <Nav.Link as={Link} to="/admin" {...prefetchProps("/admin")} onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
                         </Nav>
                         <div className="d-flex align-items-center">
                             <span className="nav-icons">

@@ -179,11 +179,34 @@ html.site-theme-light .title_background {
 }
 
 .hero_text_column {
+    --hero-wordmark-height: clamp(3.3rem, 9.6vw, 15.2vmin);
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     padding-left: clamp(20px, 5vw, 72px);
     padding-right: clamp(20px, 5vw, 40px);
+
+    @media (max-width: 767px) {
+        --hero-wordmark-height: clamp(3.15rem, 14.5vw, 5.1rem);
+    }
+}
+
+.hero_brand_wordmark {
+    display: block;
+    height: var(--hero-wordmark-height);
+    width: auto;
+    max-width: 100%;
+    overflow: visible;
+    flex-shrink: 0;
+
+    &--title {
+        width: min(100%, calc(var(--hero-wordmark-height) * 5.2));
+        height: auto;
+    }
+
+    &--year {
+        margin-top: clamp(-14px, -1vw, -4px);
+    }
 }
 
 .synergy_is,
@@ -196,30 +219,82 @@ html.site-theme-light .title_background {
 
 .synergy_is_text,
 .back_dot_text {
+    width: 100%;
     white-space: pre-line;
+    font-family: 'Space Grotesk', 'Poppins', sans-serif;
+    letter-spacing: -0.02em;
     color: var(--site-fg, white);
     text-align: left;
     font-size: clamp(2.3rem, 8.6vw, 13.5vmin);
-    line-height: 1.04;
-    font-weight: 800;
+    line-height: 1.15;
+    font-weight: 700;
     margin: 0;
     padding: 0;
     overflow-wrap: break-word;
 
     @media (max-width: 767px) {
-        font-size: clamp(2.05rem, 8.8vw, 3.05rem);
-        line-height: 1.04;
+        font-size: clamp(1.9rem, 8.2vw, 3.05rem);
+        line-height: 1.15;
     }
 }
 
 .back_dot_text {
-    font-weight: 800;
-    line-height: 0.95;
-    margin-top: 0;
+    font-weight: 700;
+    line-height: 1.15;
+    margin-top: -0.04em;
     margin-bottom: 0;
+}
 
-    @media (max-width: 1400px) {
-        line-height: 1.05;
+.title_background {
+    .synergy_is_label,
+    .back_dot_label {
+        display: inline-block;
+        max-width: 100%;
+        white-space: normal;
+        padding: 0.14em 0.04em;
+        margin: -0.14em -0.04em;
+        vertical-align: baseline;
+        background-image: linear-gradient(180deg, #ffffff 16%, #eef2ff 40%, #a8b8ff 66%, #6071e4 86%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .hero_college_line {
+        display: inline-block;
+        padding: 0.12em 0.03em;
+        margin: -0.12em -0.03em;
+        vertical-align: baseline;
+        background-image: linear-gradient(180deg, #ffffff 16%, #eef2ff 40%, #a8b8ff 66%, #6071e4 86%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+    }
+
+    .dot_color {
+        display: inline-block;
+        padding: 0.12em 0.03em;
+        margin: -0.12em -0.03em;
+        vertical-align: baseline;
+        background-image: linear-gradient(135deg, #a8b8ff 0%, #6071e4 52%, #56d4d8 100%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+    }
+}
+
+html.site-theme-light .title_background {
+    .synergy_is_label,
+    .back_dot_label,
+    .hero_college_line {
+        background-image: linear-gradient(180deg, #0f172a 16%, #1e1b4b 40%, #3730a3 66%, #4f46e5 86%);
+    }
+
+    .dot_color {
+        background-image: linear-gradient(135deg, #312e81 0%, #4338ca 52%, #0891b2 100%);
     }
 }
 
@@ -227,7 +302,7 @@ html.site-theme-light .title_background {
 .title_background--home .back_dot_text {
     @media (max-width: 767px) {
         font-size: clamp(2.65rem, 11.8vw, 3.85rem);
-        line-height: 0.96;
+        line-height: 1.15;
         letter-spacing: -0.02em;
     }
 }
@@ -244,7 +319,9 @@ html.site-theme-light .title_background {
     flex-direction: column;
     align-items: flex-start;
     gap: 0.15rem;
-    font-weight: 800;
+    font-family: 'Space Grotesk', 'Poppins', sans-serif;
+    font-weight: 700;
+    letter-spacing: -0.02em;
     font-size: clamp(1.05rem, 2.6vw, 4.2vmin);
     line-height: 1.2;
     color: var(--site-fg, #ffffff);
@@ -277,7 +354,7 @@ html.site-theme-light .title_background {
 }
 
 .dot_color {
-    color: var(--site-accent, #BE00D7);
+    color: var(--site-accent, #6071e4);
 }
 
 .intro_text {
@@ -301,6 +378,24 @@ html.site-theme-light .title_background {
     text-align: left;
     margin: 0;
     padding: 0;
+}
+
+.title_background .introtextpara {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-weight: 500;
+    letter-spacing: -0.005em;
+    padding: 0.12em 0.03em;
+    margin: -0.12em -0.03em;
+    color: #c7d2fe;
+    background-image: linear-gradient(90deg, #eef2ff 0%, #c7d2fe 58%, #8ea2f8 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+html.site-theme-light .title_background .introtextpara {
+    color: #312e81;
+    background-image: linear-gradient(90deg, #1e1b4b 0%, #3730a3 58%, #4f46e5 100%);
 }
 
 .navlogo {

@@ -34,13 +34,13 @@
 
     &:hover,
     &.is-active {
-      border-color: var(--site-accent-bright, #e879f9);
+      border-color: var(--site-accent-bright, #93a6ff);
       color: var(--site-fg, #ffffff);
-      background: var(--site-accent-soft, rgba(190, 0, 215, 0.15));
+      background: var(--site-accent-soft, rgba(96, 113, 228, 0.15));
     }
 
     &:focus-visible {
-      outline: 2px solid var(--site-accent, #be00d7);
+      outline: 2px solid var(--site-accent, #6071e4);
       outline-offset: 2px;
     }
   }
@@ -69,14 +69,14 @@
     &:hover {
       transform: translateY(-1px);
       color: var(--site-fg, #ffffff);
-      border-color: var(--site-accent-bright, #e879f9);
+      border-color: var(--site-accent-bright, #93a6ff);
     }
 
     &.is-active {
       color: var(--site-fg, #ffffff);
-      border-color: var(--site-accent, #be00d7);
-      background: var(--site-accent-soft, rgba(190, 0, 215, 0.16));
-      box-shadow: 0 0 0 1px var(--site-accent-border, rgba(190, 0, 215, 0.3));
+      border-color: var(--site-accent, #6071e4);
+      background: var(--site-accent-soft, rgba(96, 113, 228, 0.16));
+      box-shadow: 0 0 0 1px var(--site-accent-border, rgba(96, 113, 228, 0.3));
     }
 
     &.dev-switcher-tab--cyan.is-active {
@@ -86,7 +86,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--site-accent, #be00d7);
+      outline: 2px solid var(--site-accent, #6071e4);
       outline-offset: 2px;
     }
   }
@@ -96,7 +96,7 @@
     font-size: 0.7rem;
     font-weight: 700;
     text-transform: uppercase;
-    color: var(--site-accent-bright, #e879f9);
+    color: var(--site-accent-bright, #93a6ff);
   }
 
   .dev-switcher-tab--cyan .dev-switcher-tab-slot {

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import './Title_Jumbotron.scss';
 import { useMotion } from '../context/MotionContext';
 import { useTheme } from '../context/ThemeContext';
+import { TechnoritiWordmark } from './TechnoritiLogo';
 
 const DARK_MP4 = '/140733-775596128_medium.mp4';
 const DARK_WEBM = '/140733-775596128_medium.webm';
@@ -168,18 +169,47 @@ const Title_Jumbotron = (props) => {
                 </div>
                 <div className="synergy_is">
                     <h1 className='synergy_is_text'>
-                        {props.bigHeader}
-                        {props.bigHeaderCaps ? <span className='visually-hidden'> {props.bigHeaderCaps}</span> : null}
-                        {props.collegeLabel ? <span className='visually-hidden'> {props.collegeLabel}</span> : null}
+                        {props.useBrandWordmark ? (
+                            <>
+                                <span className='visually-hidden'>
+                                    {props.bigHeader}
+                                    {props.bigHeaderCaps ? ` ${props.bigHeaderCaps}` : ''}
+                                    {props.collegeLabel ? ` ${props.collegeLabel}` : ''}
+                                </span>
+                                <TechnoritiWordmark
+                                    segment="title"
+                                    className="hero_brand_wordmark hero_brand_wordmark--title"
+                                    ariaHidden
+                                />
+                            </>
+                        ) : (
+                            <>
+                                <span className='synergy_is_label'>{props.bigHeader}</span>
+                                {props.bigHeaderCaps ? <span className='visually-hidden'> {props.bigHeaderCaps}</span> : null}
+                                {props.collegeLabel ? <span className='visually-hidden'> {props.collegeLabel}</span> : null}
+                            </>
+                        )}
                     </h1>
                 </div>
                 <div className="back_dot" aria-hidden="true">
                     <div className="d-flex flex-column align-items-start hero_title_row">
-                        <div className='back_dot_text'>{props.bigHeaderCaps}<span className='dot_color'>.</span></div>
+                        {props.useBrandWordmark ? (
+                            <TechnoritiWordmark
+                                segment="year"
+                                showDot
+                                className="hero_brand_wordmark hero_brand_wordmark--year"
+                                ariaHidden
+                            />
+                        ) : (
+                            <div className='back_dot_text'>
+                                <span className='back_dot_label'>{props.bigHeaderCaps}</span>
+                                <span className='dot_color'>.</span>
+                            </div>
+                        )}
                         {props.collegeLabel && (
                             <div className='hero_college_block'>
-                                <span><span className='dot_color'>At</span> Bhagalpur College</span>
-                                <span>Of Engineering</span>
+                                <span><span className='dot_color'>At</span> <span className='hero_college_line'>Bhagalpur College</span></span>
+                                <span className='hero_college_line'>Of Engineering</span>
                             </div>
                         )}
                     </div>

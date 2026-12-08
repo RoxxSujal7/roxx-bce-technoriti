@@ -378,92 +378,115 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
       </div>
 
       {/* Team Roster (for team registrations) */}
-      {(teamSize > 1 || members.length > 0) && (
-        <div className="dash-details-section">
-          <div className="dash-details-section-label">
-            <Users size={12} aria-hidden="true" />
-            <span>Team Roster ({1 + members.length} / {teamSize})</span>
-          </div>
-          <div className="dash-roster-list">
-            <div className="dash-roster-row is-leader flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
+      {(teamSize > 1 || members.length > 0) && (() => {
+        const verifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
+        const unverifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() !== 'VERIFIED');
+        const leaderConfirmed = isJoined || status === 'VERIFIED';
+        const confirmedCount = (leaderConfirmed ? 1 : 0) + verifiedMembers.length;
+
+        const renderMemberRow = (m, idx, isVerifiedMember) => {
+          const isMemberVerified = String(m.payment_status || '').toUpperCase() === 'VERIFIED';
+          const isAccomVerified = m.accommodation_payment_status === 'verified';
+          const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified && !isAccomVerified);
+          const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
+          const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, details.stayId);
+          const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);
+          const memberAccomMeta = getAccommodationStatusMeta(m.accommodation_payment_status);
+          return (
+            <div key={m.id || idx} className="dash-roster-row flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
               <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
-                <span className="dash-roster-name">{teamLeaderName || delegate.fullName || 'Team Leader'}</span>
-                {!isJoined && delegate.rollNumber && (
-                  <span className="dash-roster-meta font-monospace">{delegate.rollNumber}</span>
+                <span className="dash-roster-name">{m.full_name || 'Member'}</span>
+                {m.roll_number && (
+                  <span className="dash-roster-meta font-monospace">{m.roll_number}</span>
                 )}
-                <span className="dash-roster-meta">
-                  {details.leaderAccomLabel || stayLabel}
-                  {details.leaderAccomFeeInr > 0 ? ` (₹${details.leaderAccomFeeInr})` : ''}
-                </span>
+                {(m.accommodation_id && m.accommodation_id !== 'none') ? (
+                  <span className="dash-roster-meta">
+                    • {formatStayWithDays(m.accommodation_id, m.accommodation_days)}
+                    {memberAccomFee > 0 ? ` (₹${memberAccomFee})` : ''}
+                  </span>
+                ) : (
+                  <span className="dash-roster-meta">
+                    {memberAccomLabel}
+                    {memberAccomFee > 0 ? ` (₹${memberAccomFee})` : ''}
+                  </span>
+                )}
               </div>
-              <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                {details.accommodationPaymentMode === 'individual' && details.leaderAccomFeeInr > 0 && (
-                  <Badge bg={details.leaderAccomStatus === 'verified' ? 'success' : details.leaderAccomStatus === 'rejected' ? 'danger' : 'secondary'} className="dash-roster-badge">
-                    Stay: {getAccommodationStatusMeta(details.leaderAccomStatus).label}
+              <div className="d-flex align-items-center flex-wrap gap-2 flex-shrink-0">
+                {memberAccomFee > 0 && m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required' && (
+                  <Badge bg={isAccomVerified ? 'success' : m.accommodation_payment_status === 'rejected' ? 'danger' : 'secondary'} className="dash-roster-badge">
+                    Stay: {memberAccomMeta.label}
                   </Badge>
                 )}
-                <Badge bg="secondary" className="dash-roster-badge">Leader</Badge>
+                <Badge
+                  bg={isVerifiedMember ? 'success' : m.payment_status === 'REJECTED' ? 'danger' : 'secondary'}
+                  className="dash-roster-badge"
+                >
+                  {(m.payment_status || 'PENDING_PAYMENT').replace(/_/g, ' ')}
+                </Badge>
+                {canRemove && (
+                  <button
+                    type="button"
+                    className="dash-remove-member-btn"
+                    aria-label={`Remove ${m.full_name || 'member'}`}
+                    title="Remove unverified request from team"
+                    disabled={isRemoving}
+                    onClick={() => onRemoveMember(m)}
+                  >
+                    <Trash2 size={12} aria-hidden="true" />
+                    <span>{isRemoving ? 'Removing...' : 'Remove'}</span>
+                  </button>
+                )}
               </div>
             </div>
-            {members.map((m, idx) => {
-              const isMemberVerified = m.payment_status === 'VERIFIED';
-              const isAccomVerified = m.accommodation_payment_status === 'verified';
-              const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified && !isAccomVerified);
-              const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
-              const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, details.stayId);
-              const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);
-              const memberAccomMeta = getAccommodationStatusMeta(m.accommodation_payment_status);
-              return (
-                <div key={m.id || idx} className="dash-roster-row flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
-                  <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
-                    <span className="dash-roster-name">{m.full_name || 'Member'}</span>
-                    {m.roll_number && (
-                      <span className="dash-roster-meta font-monospace">{m.roll_number}</span>
-                    )}
-                    {(m.accommodation_id && m.accommodation_id !== 'none') ? (
-                      <span className="dash-roster-meta">
-                        • {formatStayWithDays(m.accommodation_id, m.accommodation_days)}
-                        {memberAccomFee > 0 ? ` (₹${memberAccomFee})` : ''}
-                      </span>
-                    ) : (
-                      <span className="dash-roster-meta">
-                        {memberAccomLabel}
-                        {memberAccomFee > 0 ? ` (₹${memberAccomFee})` : ''}
-                      </span>
-                    )}
-                  </div>
-                  <div className="d-flex align-items-center flex-wrap gap-2 flex-shrink-0">
-                    {memberAccomFee > 0 && m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required' && (
-                      <Badge bg={isAccomVerified ? 'success' : m.accommodation_payment_status === 'rejected' ? 'danger' : 'secondary'} className="dash-roster-badge">
-                        Stay: {memberAccomMeta.label}
-                      </Badge>
-                    )}
-                    <Badge
-                      bg={isMemberVerified ? 'success' : m.payment_status === 'REJECTED' ? 'danger' : 'secondary'}
-                      className="dash-roster-badge"
-                    >
-                      {(m.payment_status || 'JOINED').replace(/_/g, ' ')}
-                    </Badge>
-                    {canRemove && (
-                      <button
-                        type="button"
-                        className="dash-remove-member-btn"
-                        aria-label={`Remove ${m.full_name || 'member'}`}
-                        title="Remove unverified member from team"
-                        disabled={isRemoving}
-                        onClick={() => onRemoveMember(m)}
-                      >
-                        <Trash2 size={12} aria-hidden="true" />
-                        <span>{isRemoving ? 'Removing...' : 'Remove'}</span>
-                      </button>
-                    )}
-                  </div>
+          );
+        };
+
+        return (
+          <div className="dash-details-section">
+            <div className="dash-details-section-label">
+              <Users size={12} aria-hidden="true" />
+              <span>Confirmed Team Roster ({confirmedCount} / {teamSize})</span>
+            </div>
+            <div className="dash-roster-list">
+              <div className="dash-roster-row is-leader flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
+                <div className="d-flex align-items-center flex-wrap gap-2 min-w-0">
+                  <span className="dash-roster-name">{teamLeaderName || delegate.fullName || 'Team Leader'}</span>
+                  {!isJoined && delegate.rollNumber && (
+                    <span className="dash-roster-meta font-monospace">{delegate.rollNumber}</span>
+                  )}
+                  <span className="dash-roster-meta">
+                    {details.leaderAccomLabel || stayLabel}
+                    {details.leaderAccomFeeInr > 0 ? ` (₹${details.leaderAccomFeeInr})` : ''}
+                  </span>
                 </div>
-              );
-            })}
+                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                  {details.accommodationPaymentMode === 'individual' && details.leaderAccomFeeInr > 0 && (
+                    <Badge bg={details.leaderAccomStatus === 'verified' ? 'success' : details.leaderAccomStatus === 'rejected' ? 'danger' : 'secondary'} className="dash-roster-badge">
+                      Stay: {getAccommodationStatusMeta(details.leaderAccomStatus).label}
+                    </Badge>
+                  )}
+                  <Badge bg={leaderConfirmed ? 'secondary' : 'warning'} text={leaderConfirmed ? undefined : 'dark'} className="dash-roster-badge">
+                    {leaderConfirmed ? 'Leader' : 'Leader (Unverified)'}
+                  </Badge>
+                </div>
+              </div>
+              {verifiedMembers.map((m, idx) => renderMemberRow(m, idx, true))}
+            </div>
+
+            {!isJoined && unverifiedMembers.length > 0 && (
+              <div className="mt-3">
+                <div className="dash-details-section-label">
+                  <Users size={12} aria-hidden="true" />
+                  <span>Unverified Join Requests — Not Part of Team Until Verified ({unverifiedMembers.length})</span>
+                </div>
+                <div className="dash-roster-list">
+                  {unverifiedMembers.map((m, idx) => renderMemberRow(m, idx, false))}
+                </div>
+              </div>
+            )}
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

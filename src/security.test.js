@@ -473,6 +473,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(vercelCfg).toContain('Strict-Transport-Security');
     expect(vercelCfg).toContain('Content-Security-Policy');
     expect(vercelCfg).toContain("frame-ancestors 'none'");
+    expect(vercelCfg).toContain('/index.html');
+
+    const indexSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'index.js'), 'utf8');
+    expect(indexSrc).toContain('BrowserRouter');
+    expect(indexSrc).not.toContain('HashRouter');
 
     const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
     expect(htaccess).toContain('RewriteEngine On');
@@ -483,6 +488,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(htaccess).toContain('Content-Security-Policy');
     expect(htaccess).toContain('Cache-Control');
     expect(htaccess).toContain('official-documents');
+    expect(htaccess).toContain('RewriteRule ^ /index.html [L]');
 
     const supabaseClientSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'lib', 'supabaseClient.js'), 'utf8');
     expect(supabaseClientSrc).not.toContain('SERVICE_ROLE');
@@ -1142,7 +1148,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
   });
 
-  test('AdminLogin and Admin enforce strict server-profile RBAC fail-closed rules and entry points route to #/admin-login', async () => {
+  test('AdminLogin and Admin enforce strict server-profile RBAC fail-closed rules and entry points route to /admin-login', async () => {
     const baseAuth = {
       configured: true,
       loading: false,
@@ -1259,7 +1265,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       });
     }
 
-    // 6. Entry points exist in Footer and #/signin (Navbar Admin Login link was removed in commit a91e4b3)
+    // 6. Entry points exist in Footer and /signin (Navbar Admin Login link was removed in commit a91e4b3)
     AuthContext.useAuth.mockReturnValue(baseAuth);
     rerender(
       <MemoryRouter>
@@ -1270,6 +1276,10 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     const adminLoginLinks = screen.getAllByRole('link', { name: /Admin Login/i });
     expect(adminLoginLinks.length).toBeGreaterThanOrEqual(2);
+    adminLoginLinks.forEach((linkEl) => {
+      expect(linkEl).toHaveAttribute('href', '/admin-login');
+    });
+    expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
   });
 
   test('AuthProvider resolves missing profile fail-closed as profileLoadError without infinite spinner, and Admin blocks sole-factor removal in UI', async () => {
@@ -1904,11 +1914,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('button', { name: /Save Changes/i })).toBeEnabled();
   });
 
-  test('REACT_APP_REGISTRATION_OPEN defaults to false, shows "Registrations open soon", and blocks sign-up, register, join, and payment', async () => {
+  test('Registration gate defaults open for DB-controlled pricing_settings, and closing registration shows "Registrations open soon" and blocks sign-up, register, join, and payment', async () => {
     delete process.env.REACT_APP_REGISTRATION_OPEN;
+    expect(supabaseClientModule.isRegistrationOpen()).toBe(true);
+
+    process.env.REACT_APP_REGISTRATION_OPEN = 'false';
     expect(supabaseClientModule.isRegistrationOpen()).toBe(false);
 
-    // 1. AuthUI Sign Up blocked, Sign In still allowed
+    // 1. AuthUI Sign Up blocked, Sign In still allowed when DB registrationOpen is false
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       loading: false,
@@ -2189,24 +2202,43 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
   test('IntroOverlay renders animated emblem and restores body overflow on Escape, Skip, or fallback timer', () => {
     const { IntroOverlay } = require('./components/IntroOverlay');
     const { MotionProvider } = require('./context/MotionContext');
+    const { ThemeProvider } = require('./context/ThemeContext');
 
     jest.useFakeTimers();
     try {
       const { unmount: uDisabled } = render(
-        <MotionProvider>
-          <IntroOverlay disabled />
-        </MotionProvider>,
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay disabled />
+          </MotionProvider>
+        </ThemeProvider>,
       );
       expect(screen.queryByRole('button', { name: /Skip intro/i })).not.toBeInTheDocument();
       expect(document.body.style.overflow).toBe('');
       uDisabled();
 
       const { container: escContainer, unmount: uEsc } = render(
-        <MotionProvider>
-          <IntroOverlay />
-        </MotionProvider>,
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay />
+          </MotionProvider>
+        </ThemeProvider>,
       );
       expect(document.body.style.overflow).toBe('hidden');
+      const introRoot = escContainer.querySelector('#technoriti-intro');
+      expect(introRoot).toHaveClass('is-dark');
+      expect(introRoot).not.toHaveClass('is-light');
+      expect(escContainer.querySelector('#ti-tMainGrad stop')?.getAttribute('stop-color')).toBe('#FFFFFF');
+
+      const themeBtn = screen.getByRole('button', { name: /Switch to light mode/i });
+      fireEvent.click(themeBtn);
+      expect(introRoot).toHaveClass('is-light');
+      expect(escContainer.querySelector('#ti-tMainGrad stop')?.getAttribute('stop-color')).toBe('#1E1B4B');
+
+      fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode/i }));
+      expect(introRoot).toHaveClass('is-dark');
+      expect(escContainer.querySelector('#ti-tMainGrad stop')?.getAttribute('stop-color')).toBe('#FFFFFF');
+
       expect(escContainer.querySelectorAll('.glyph-item').length).toBe(13);
       expect(screen.getByText(/EST\. 1960/i)).toBeInTheDocument();
       expect(screen.getByText(/Annual Technical Festival/i)).toBeInTheDocument();
@@ -2219,9 +2251,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       uEsc();
 
       const { unmount: uTimer } = render(
-        <MotionProvider>
-          <IntroOverlay />
-        </MotionProvider>,
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay />
+          </MotionProvider>
+        </ThemeProvider>,
       );
       expect(document.body.style.overflow).toBe('hidden');
       act(() => {
@@ -2232,6 +2266,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       uTimer();
     } finally {
       jest.useRealTimers();
+      window.localStorage.removeItem('technoriti_site_theme');
+      document.documentElement.classList.remove('site-theme-light', 'site-theme-transitioning');
       document.body.style.overflow = '';
     }
   });
@@ -2306,6 +2342,30 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       playSpy.mockRestore();
       pauseSpy.mockRestore();
     }
+  });
+
+  test('TitleJumbotron renders stacked TechnoritiWordmark SVGs with preserved heading text when useBrandWordmark is enabled', () => {
+    const { container } = render(
+      <TitleJumbotron
+        bigHeader="TECHNORITI"
+        bigHeaderCaps="'27"
+        collegeLabel="At Bhagalpur College Of Engineering"
+        subtitle="Test subtitle"
+        useBrandWordmark
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent("TECHNORITI '27 At Bhagalpur College Of Engineering");
+
+    const titleSvg = container.querySelector('svg.hero_brand_wordmark--title');
+    const yearSvg = container.querySelector('svg.hero_brand_wordmark--year');
+    expect(titleSvg).not.toBeNull();
+    expect(yearSvg).not.toBeNull();
+    expect(titleSvg.getAttribute('viewBox')).toBe('138 748 572 110');
+    expect(yearSvg.getAttribute('viewBox')).toBe('714 748 148 110');
+    expect(yearSvg.querySelector('circle')).not.toBeNull();
+    expect(container.querySelector('.back_dot_text')).toBeNull();
   });
 
   test('ButtonWithIcon hover keeps 10px vertical padding, Events shows notice in Curved Lens, Developers count matches, and closed banner has light-mode contrast', async () => {
@@ -3046,7 +3106,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent(/Sign-in was cancelled\. Please try again\./i);
       });
-      await waitFor(() => expect(window.location.hash).toBe('#/'));
+      await waitFor(() => expect(window.location.hash).toBe(''));
       u2();
 
       // 3. /signup error return under StrictMode

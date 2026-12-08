@@ -10,7 +10,7 @@ export default function HalftoneWordmarkFooterDemo() {
         wordmark="technoriti '27"
         label="TECHNORITI '27"
         meta="BCE BHAGALPUR · INDIA · 2027"
-        palette={{ background: "#000000", ink: "#F0EBF3", warm: "#BE00D7" }}
+        palette={{ background: "#000000", ink: "#F0EBF3", warm: "#6071e4" }}
       />
     </div>
   )

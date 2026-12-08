@@ -52,13 +52,13 @@ html.site-theme-transitioning .site-public-shell *:not(canvas):not(video):not(.h
 }
 
 ::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, rgba(190, 0, 215, 0.68), rgba(139, 92, 246, 0.68));
+    background: linear-gradient(180deg, rgba(96, 113, 228, 0.68), rgba(139, 92, 246, 0.68));
     border-radius: 9999px;
     border: 2px solid #06050a;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, #e879f9, #8b5cf6);
+    background: linear-gradient(180deg, #93a6ff, #6071e4);
 }
 
 ::-webkit-scrollbar-corner {
@@ -72,13 +72,13 @@ html.site-theme-light::-webkit-scrollbar-track {
 
 html.site-theme-light ::-webkit-scrollbar-thumb,
 html.site-theme-light::-webkit-scrollbar-thumb {
-    background: linear-gradient(180deg, rgba(147, 0, 168, 0.5), rgba(124, 58, 237, 0.5));
+    background: linear-gradient(180deg, rgba(67, 56, 202, 0.5), rgba(124, 58, 237, 0.5));
     border: 2px solid #f4f1f8;
 }
 
 html.site-theme-light ::-webkit-scrollbar-thumb:hover,
 html.site-theme-light::-webkit-scrollbar-thumb:hover {
-    background: linear-gradient(180deg, #9300a8, #7c3aed);
+    background: linear-gradient(180deg, #4338ca, #4f46e5);
 }
 
 html.site-theme-light ::-webkit-scrollbar-corner,
@@ -89,11 +89,11 @@ html.site-theme-light::-webkit-scrollbar-corner {
 @supports not selector(::-webkit-scrollbar) {
     html {
         scrollbar-width: thin;
-        scrollbar-color: rgba(190, 0, 215, 0.72) #06050a;
+        scrollbar-color: rgba(96, 113, 228, 0.72) #06050a;
     }
 
     html.site-theme-light {
-        scrollbar-color: rgba(147, 0, 168, 0.58) #f4f1f8;
+        scrollbar-color: rgba(67, 56, 202, 0.58) #f4f1f8;
     }
 }
 
@@ -113,7 +113,7 @@ html.site-theme-light::-webkit-scrollbar-corner {
     &:focus,
     &:focus-visible {
         left: 12px;
-        outline: 3px solid #e879f9;
+        outline: 3px solid #93a6ff;
         outline-offset: 2px;
     }
 }

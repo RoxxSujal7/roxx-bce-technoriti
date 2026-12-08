@@ -9,6 +9,9 @@
   --intro-periwinkle: #8597f7;
   --intro-violet: #7848f2;
   --intro-cyan: #56d4d8;
+  --intro-btn-hover-fg: #ffffff;
+  --intro-track-bg: rgba(255, 255, 255, 0.14);
+  --intro-logo-shadow: drop-shadow(0 0 26px rgba(105, 124, 242, 0.16));
 
   position: fixed;
   inset: 0;
@@ -36,8 +39,42 @@
   opacity: 1;
   transform: scale3d(1, 1, 1);
   transition: opacity 0.62s cubic-bezier(0.22, 1, 0.36, 1),
-    transform 0.62s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.62s cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 0.38s ease,
+    color 0.38s ease;
   will-change: opacity, transform;
+
+  &.is-light {
+    --intro-bg: #f6f7ff;
+    --intro-card: rgba(255, 255, 255, 0.88);
+    --intro-border-subtle: rgba(79, 70, 229, 0.28);
+    --intro-border-muted: rgba(30, 27, 75, 0.16);
+    --intro-fg: #0f172a;
+    --intro-fg-secondary: #1e293b;
+    --intro-fg-muted: #475569;
+    --intro-periwinkle: #4338ca;
+    --intro-violet: #6d28d9;
+    --intro-cyan: #0891b2;
+    --intro-btn-hover-fg: #312e81;
+    --intro-track-bg: rgba(30, 27, 75, 0.12);
+    --intro-logo-shadow: drop-shadow(0 12px 28px rgba(67, 56, 202, 0.18));
+
+    background-image: radial-gradient(
+      circle at 50% 44%,
+      rgba(79, 70, 229, 0.13) 0%,
+      rgba(124, 58, 237, 0.06) 38%,
+      rgba(246, 247, 255, 0.96) 72%,
+      #f6f7ff 100%
+    );
+
+    .intro-hud-dot {
+      box-shadow: 0 0 10px rgba(67, 56, 202, 0.45);
+    }
+
+    .intro-hud-btn {
+      box-shadow: 0 4px 14px rgba(30, 27, 75, 0.07);
+    }
+  }
 
   &.intro-exit {
     opacity: 0;
@@ -147,7 +184,7 @@
 
     &:hover {
       transform: scale3d(1.04, 1.04, 1);
-      color: #ffffff;
+      color: var(--intro-btn-hover-fg);
       border-color: var(--intro-periwinkle);
     }
 
@@ -195,7 +232,7 @@
     max-width: 100%;
     max-height: 100%;
     overflow: visible;
-    filter: drop-shadow(0 0 26px rgba(105, 124, 242, 0.16));
+    filter: var(--intro-logo-shadow);
   }
 
   .anim-star {
@@ -279,7 +316,7 @@
     width: 100%;
     height: 2px;
     border-radius: 9999px;
-    background: rgba(255, 255, 255, 0.14);
+    background: var(--intro-track-bg);
     overflow: hidden;
   }
 

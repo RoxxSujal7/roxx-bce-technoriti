@@ -614,7 +614,7 @@
       }
 
       &:focus-visible {
-        outline: 2px solid var(--site-accent-bright, #e879f9);
+        outline: 2px solid var(--site-accent-bright, #93a6ff);
         outline-offset: 4px;
         border-radius: 6px;
       }
@@ -963,7 +963,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--site-accent-bright, #e879f9);
+      outline: 2px solid var(--site-accent-bright, #93a6ff);
       outline-offset: 1px;
     }
   }
@@ -990,7 +990,7 @@
     }
 
     &:focus-visible {
-      outline: 2px solid var(--site-accent-bright, #e879f9);
+      outline: 2px solid var(--site-accent-bright, #93a6ff);
       outline-offset: 1px;
     }
   }
@@ -1571,7 +1571,7 @@ html.site-theme-light .register-page-wrapper {
   .dash-arena-fee {
     font-size: 0.84rem;
     font-weight: 700;
-    color: var(--site-accent-bright, #e879f9);
+    color: var(--site-accent-bright, #93a6ff);
   }
 
   .dash-roster-badge {
@@ -2062,7 +2062,7 @@ html.site-theme-light .technoriti-payment-modal {
 
 .payment-amount-banner {
   background: linear-gradient(135deg, rgba(162, 50, 179, 0.2) 0%, rgba(79, 10, 92, 0.16) 100%);
-  border: 1px solid rgba(192, 132, 252, 0.35);
+  border: 1px solid rgba(168, 184, 255, 0.35);
   border-radius: 14px;
   padding: 0.9rem 1rem;
   display: flex;
@@ -2119,7 +2119,7 @@ html.site-theme-light .payment-amount-banner .amount-figure {
     border-radius: 999px;
     background: rgba(162, 50, 179, 0.16);
     color: #e9d5ff;
-    border: 1px solid rgba(192, 132, 252, 0.28);
+    border: 1px solid rgba(168, 184, 255, 0.28);
   }
 }
 

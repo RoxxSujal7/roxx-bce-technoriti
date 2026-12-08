@@ -3,6 +3,7 @@ import { Button, Modal } from 'react-bootstrap';
 import QRCode from 'qrcode';
 import { CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
 import bceLogo from '../assets/bce-logo.webp';
+import { TechnoritiEmblem, TechnoritiWordmark } from './TechnoritiLogo';
 import { formatDateTime } from './RegistrationDetailsPanel';
 import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 import { formatStayWithDays } from '../lib/competitionSelection';
@@ -145,15 +146,20 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
           {/* Institutional Header */}
           <header className="pass-header">
             <div className="pass-brand">
-              <img
-                src={bceLogo}
-                alt="Bhagalpur College of Engineering Seal"
-                className="pass-bce-seal"
-              />
-              <div>
+              <div className="pass-seal-pair">
+                <img
+                  src={bceLogo}
+                  alt="Bhagalpur College of Engineering Seal"
+                  className="pass-bce-seal"
+                />
+                <span className="pass-seal-divider" aria-hidden="true" />
+                <TechnoritiEmblem className="pass-technoriti-emblem" variant="light" />
+              </div>
+              <div className="pass-brand-copy">
                 <div className="pass-festival-eyebrow">BHAGALPUR COLLEGE OF ENGINEERING • ESTD. 1960</div>
                 <h2 className="pass-festival-title">
-                  TECHNORITI &apos;27 <span>OFFICIAL ENTRY PASS</span>
+                  <TechnoritiWordmark className="pass-technoriti-wordmark" variant="light" />
+                  <span className="pass-official-badge">OFFICIAL ENTRY PASS</span>
                 </h2>
                 <div className="pass-festival-sub">
                   Sabour, Bhagalpur, Bihar – 813210 • East India&apos;s Premier Technical Festival
@@ -316,68 +322,74 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
           </section>
 
           {/* Team Roster Table */}
-          {(teamSize > 1 || members.length > 0) && (
-            <section className="pass-panel pass-panel-full">
-              <h3 className="pass-panel-title">
-                Team Roster ({1 + members.length} / {teamSize} Members)
-              </h3>
-              <div className="pass-table-scroll">
-                <table className="pass-table">
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Member Name</th>
-                      <th>Roll No. / ID</th>
-                      <th>Role</th>
-                      <th>Mess / Stay</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    <tr>
-                      <td className="pass-col-nowrap">1</td>
-                      <td className="fw-semibold pass-col-nowrap">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
-                      <td className="font-monospace pass-col-nowrap">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
-                      <td className="pass-col-nowrap">Team Leader</td>
-                      <td className="pass-col-nowrap">
-                        {leaderAccomLabel || stayLabel}
-                        {leaderAccomFeeInr > 0 ? ` (₹${leaderAccomFeeInr})` : ''}
-                        {accommodationPaymentMode === 'individual' && leaderAccomFeeInr > 0
-                          ? ` · ${getAccommodationStatusMeta(leaderAccomStatus).label}`
-                          : ''}
-                      </td>
-                      <td className="pass-status-ok pass-col-nowrap">VERIFIED</td>
-                    </tr>
-                    {members.map((m, idx) => {
-                      const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
-                      const mLabel = hasDaysStay
-                        ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
-                        : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, stayId);
-                      const mFee = Number(m.accommodation_fee_inr ?? m.accommodation_fee_snapshot_inr ?? 0);
-                      const mAccomStatus = getAccommodationStatusMeta(m.accommodation_payment_status);
-                      return (
-                        <tr key={m.id || idx}>
-                          <td className="pass-col-nowrap">{idx + 2}</td>
-                          <td className="fw-semibold pass-col-nowrap">{m.full_name || 'Member'}</td>
-                          <td className="font-monospace pass-col-nowrap">{m.roll_number || '—'}</td>
-                          <td className="pass-col-nowrap">Team Member</td>
-                          <td className="pass-col-nowrap">
-                            {mLabel}
-                            {mFee > 0
-                              ? (m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required'
-                                  ? ` (₹${mFee} · ${mAccomStatus.label})`
-                                  : ` (₹${mFee})`)
-                              : ''}
-                          </td>
-                          <td className="pass-col-nowrap">{(m.payment_status || 'JOINED').replace(/_/g, ' ')}</td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+          {(() => {
+            const verifiedMembers = (Array.isArray(members) ? members : []).filter(
+              (m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED',
+            );
+            if (!(teamSize > 1 || verifiedMembers.length > 0)) return null;
+            return (
+              <section className="pass-panel pass-panel-full">
+                <h3 className="pass-panel-title">
+                  Team Roster ({1 + verifiedMembers.length} / {teamSize} Members)
+                </h3>
+                <div className="pass-table-scroll">
+                  <table className="pass-table">
+                    <thead>
+                      <tr>
+                        <th>#</th>
+                        <th>Member Name</th>
+                        <th>Roll No. / ID</th>
+                        <th>Role</th>
+                        <th>Mess / Stay</th>
+                        <th>Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td className="pass-col-nowrap">1</td>
+                        <td className="fw-semibold pass-col-nowrap">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
+                        <td className="font-monospace pass-col-nowrap">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
+                        <td className="pass-col-nowrap">Team Leader</td>
+                        <td className="pass-col-nowrap">
+                          {leaderAccomLabel || stayLabel}
+                          {leaderAccomFeeInr > 0 ? ` (₹${leaderAccomFeeInr})` : ''}
+                          {accommodationPaymentMode === 'individual' && leaderAccomFeeInr > 0
+                            ? ` · ${getAccommodationStatusMeta(leaderAccomStatus).label}`
+                            : ''}
+                        </td>
+                        <td className="pass-status-ok pass-col-nowrap">VERIFIED</td>
+                      </tr>
+                      {verifiedMembers.map((m, idx) => {
+                        const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
+                        const mLabel = hasDaysStay
+                          ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
+                          : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, stayId);
+                        const mFee = Number(m.accommodation_fee_inr ?? m.accommodation_fee_snapshot_inr ?? 0);
+                        const mAccomStatus = getAccommodationStatusMeta(m.accommodation_payment_status);
+                        return (
+                          <tr key={m.id || idx}>
+                            <td className="pass-col-nowrap">{idx + 2}</td>
+                            <td className="fw-semibold pass-col-nowrap">{m.full_name || 'Member'}</td>
+                            <td className="font-monospace pass-col-nowrap">{m.roll_number || '—'}</td>
+                            <td className="pass-col-nowrap">Team Member</td>
+                            <td className="pass-col-nowrap">
+                              {mLabel}
+                              {mFee > 0
+                                ? (m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required'
+                                    ? ` (₹${mFee} · ${mAccomStatus.label})`
+                                    : ` (₹${mFee})`)
+                                : ''}
+                            </td>
+                            <td className="pass-col-nowrap">{(m.payment_status || 'VERIFIED').replace(/_/g, ' ')}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+            );
+          })()}
 
           {/* Perforation & Gate Instructions Footer */}
           <footer className="pass-footer">

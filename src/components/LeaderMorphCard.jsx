@@ -188,7 +188,7 @@ const LeaderMorphCard = ({
                         style={{
                           fontSize: '0.72rem',
                           letterSpacing: '0.08em',
-                          color: 'var(--site-accent-bright, #e879f9)',
+                          color: 'var(--site-accent-bright, #93a6ff)',
                         }}
                       >
                         {roleTitle}

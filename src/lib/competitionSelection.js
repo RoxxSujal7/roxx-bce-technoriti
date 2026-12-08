@@ -95,7 +95,8 @@ export function formatStayWithDays(accommodationId, stayDays, customPlanName = '
 
 /**
  * Builds a Map<competitionId, { passCode, role, title }> representing every
- * competition the current user already leads or has joined as a team member.
+ * competition where the current user already holds a VERIFIED registration
+ * or VERIFIED team membership. Unverified/rejected attempts do not lock events.
  */
 export function collectUserParticipatingArenas({
   registrations = [],
@@ -110,6 +111,12 @@ export function collectUserParticipatingArenas({
     for (const reg of list) {
       if (!reg) continue;
       if (excluded && String(reg.id) === excluded) continue;
+
+      const isVerifiedParticipation =
+        role === 'member'
+          ? String(reg.member_payment_status || '').toUpperCase() === 'VERIFIED'
+          : String(reg.status || '').toUpperCase() === 'VERIFIED';
+      if (!isVerifiedParticipation) continue;
 
       const passCode = reg.pass_code || '';
       if (reg.primary_arena_id && !map.has(reg.primary_arena_id)) {

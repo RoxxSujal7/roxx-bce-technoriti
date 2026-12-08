@@ -1,20 +1,58 @@
-<svg viewBox="0 0 36 36" width="36" height="36" fill="none" xmlns="http://www.w3.org/2000/svg">
+<svg viewBox="130 90 770 610" width="64" height="64" xmlns="http://www.w3.org/2000/svg">
   <defs>
-    <linearGradient id="cyberHexGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#BE00D7"></stop>
-      <stop offset="50%" stop-color="#00ffff"></stop>
-      <stop offset="100%" stop-color="#7928ca"></stop>
+    <linearGradient id="favMainGrad" x1="25%" y1="26%" x2="64%" y2="66%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="38%" stop-color="#F6F8FF" />
+      <stop offset="72%" stop-color="#BAC8FF" />
+      <stop offset="100%" stop-color="#7A8CF2" />
     </linearGradient>
-    <linearGradient id="coreEnergyGrad" x1="10" y1="8" x2="26" y2="28" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ffffff"></stop>
-      <stop offset="60%" stop-color="#00ffff"></stop>
-      <stop offset="100%" stop-color="#BE00D7"></stop>
+    <linearGradient id="favLeftGrad" x1="36%" y1="36%" x2="54%" y2="72%">
+      <stop offset="0%" stop-color="#E3EAFF" />
+      <stop offset="50%" stop-color="#EDF2FF" />
+      <stop offset="100%" stop-color="#8395F5" />
+    </linearGradient>
+    <linearGradient id="favSpearShade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#8A9CF8" />
+      <stop offset="100%" stop-color="#5869DE" />
+    </linearGradient>
+    <linearGradient id="favOrbitBackGrad" x1="56%" y1="36%" x2="62%" y2="62%">
+      <stop offset="0%" stop-color="#485CE0" />
+      <stop offset="48%" stop-color="#7949F2" />
+      <stop offset="82%" stop-color="#8C52EB" />
+      <stop offset="100%" stop-color="#56D4D8" />
+    </linearGradient>
+    <linearGradient id="favSwooshGrad" x1="22%" y1="60%" x2="78%" y2="24%">
+      <stop offset="0%" stop-color="#F2F6FF" />
+      <stop offset="45%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#E4ECFF" />
+    </linearGradient>
+    <linearGradient id="favRocketLit" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="70%" stop-color="#EDF2FF" />
+      <stop offset="100%" stop-color="#C8D4FF" />
+    </linearGradient>
+    <linearGradient id="favRocketShade" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CED9FF" />
+      <stop offset="55%" stop-color="#8F9FF8" />
+      <stop offset="100%" stop-color="#6475E2" />
     </linearGradient>
   </defs>
-  <polygon points="18,3 32,11 32,25 18,33 4,25 4,11" stroke="#BE00D7" stroke-width="1.5" fill="#0b0b0f"></polygon>
-  <polygon points="18,5 30,12 30,24 18,31 6,24 6,12" stroke="url(#cyberHexGrad)" stroke-width="2" fill="rgba(190, 0, 215, 0.2)"></polygon>
-  <path d="M12 14 L24 14 M18 14 L18 25 M14 25 L22 25" stroke="url(#coreEnergyGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
-  <circle cx="18" cy="14" r="2.2" fill="#ffffff"></circle>
-  <circle cx="12" cy="14" r="1.5" fill="#00ffff"></circle>
-  <circle cx="24" cy="14" r="1.5" fill="#BE00D7"></circle>
+  <rect x="135" y="95" width="760" height="600" rx="135" fill="#050714" stroke="#4F46E5" stroke-opacity="0.45" stroke-width="10" />
+  <path d="M 382 418 C 346 438, 312 464, 286 492 C 316 468, 348 446, 382 430 Z" fill="#6A7CEB" opacity="0.65" />
+  <path d="M 556 396 C 646 352, 738 350, 756 385 C 774 420, 706 506, 594 594 C 694 498, 740 426, 724 396 C 708 368, 634 374, 556 414 Z" fill="url(#favOrbitBackGrad)" />
+  <path d="M 341 166 Q 341 207 387 213 Q 341 219 341 260 Q 341 219 295 213 Q 341 207 341 166 Z" fill="#FFFFFF" />
+  <path d="M 415 355 L 496 355 L 496 576 L 516 596 L 516 610 L 485 641 L 454 610 L 454 388 L 382 388 Z" fill="url(#favLeftGrad)" />
+  <path d="M 485 576 L 496 576 L 516 596 L 516 610 L 485 641 Z" fill="url(#favSpearShade)" />
+  <path d="M 278 278 L 685 278 L 561 402 L 561 568 L 515 522 L 515 328 L 543 300 L 535 292 L 496 331 L 353 331 L 342 342 Z" fill="url(#favMainGrad)" />
+  <path d="M 346 436 C 286 478, 246 528, 246 554 C 246 572, 274 570, 336 546 C 444 502, 596 396, 760 232 L 768 240 C 606 408, 452 522, 334 572 C 252 606, 212 602, 212 572 C 212 538, 266 482, 346 436 Z" fill="url(#favSwooshGrad)" />
+  <g transform="translate(796, 200) rotate(44)">
+    <path d="M -13 13 L -34 36 L -30 44 L -11 31 Z" fill="url(#favRocketLit)" />
+    <path d="M 13 13 L 34 36 L 30 44 L 11 31 Z" fill="url(#favRocketShade)" />
+    <path d="M -9 34 L 9 34 L 12 42 L -12 42 Z" fill="#0D1128" />
+    <path d="M 0 -48 C -16 -24, -18 10, -11 35 L 0 35 Z" fill="url(#favRocketLit)" />
+    <path d="M 0 -48 C 16 -24, 18 10, 11 35 L 0 35 Z" fill="url(#favRocketShade)" />
+    <path d="M 0 15 L 3.5 43 L -3.5 43 Z" fill="#5F71DF" />
+    <circle cx="0" cy="-10" r="9.5" fill="#FFFFFF" />
+    <circle cx="0" cy="-10" r="7.2" fill="#060814" />
+  </g>
 </svg>

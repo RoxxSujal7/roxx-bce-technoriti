@@ -58,7 +58,7 @@
     cursor: pointer;
 
     &:focus-visible {
-      outline: 2px solid var(--site-accent-bright, #e879f9);
+      outline: 2px solid var(--site-accent-bright, #93a6ff);
       outline-offset: -3px;
     }
   }
@@ -108,7 +108,7 @@
 
     @media (min-width: 768px) {
       &.is-expanded {
-        border-color: var(--site-accent-border, rgba(190, 0, 215, 0.55));
+        border-color: var(--site-accent-border, rgba(96, 113, 228, 0.55));
         box-shadow: var(--site-shadow, 0 12px 36px rgba(0, 0, 0, 0.45));
 
         .cinematic-row-band {
@@ -198,7 +198,7 @@
             align-items: center;
             transform: none;
             opacity: 0.9;
-            color: var(--site-accent-bright, #e879f9);
+            color: var(--site-accent-bright, #93a6ff);
             font-size: 0.75rem;
             font-weight: 700;
             letter-spacing: 0.15em;
@@ -220,11 +220,11 @@
 
     &:hover {
       background-color: var(--site-surface-alt, rgba(28, 24, 35, 0.9));
-      border-color: var(--site-accent-border, rgba(232, 121, 249, 0.45));
+      border-color: var(--site-accent-border, rgba(147, 166, 255, 0.45));
 
       .cinematic-arrow-btn {
-        border-color: var(--site-accent-deep, #9e00b2);
-        background-color: var(--site-accent-deep, #9e00b2);
+        border-color: var(--site-accent-deep, #485ce0);
+        background-color: var(--site-accent-deep, #485ce0);
         color: #ffffff;
         transform: scale(1.08);
       }
@@ -232,7 +232,7 @@
 
     &.is-expanded {
       background-color: var(--site-surface-alt, rgba(24, 19, 31, 0.98));
-      border-color: var(--site-accent, rgba(190, 0, 215, 0.65));
+      border-color: var(--site-accent, rgba(96, 113, 228, 0.65));
       box-shadow: var(--site-shadow, 0 10px 30px rgba(0, 0, 0, 0.5));
 
       .cinematic-arrow-btn {
@@ -291,7 +291,7 @@
         color: var(--site-fg-secondary, rgba(255, 255, 255, 0.85));
         font-size: 0.92rem;
         line-height: 1.65;
-        border-left: 2px solid var(--site-accent, #BE00D7);
+        border-left: 2px solid var(--site-accent, #6071e4);
         padding-left: 14px;
         padding-bottom: 8px;
 
@@ -354,9 +354,9 @@
               font-size: 0.66rem;
               font-weight: 700;
               letter-spacing: 0.1em;
-              color: var(--site-accent-bright, #e879f9);
-              background: var(--site-accent-soft, rgba(190, 0, 215, 0.12));
-              border: 1px solid var(--site-accent-border, rgba(190, 0, 215, 0.28));
+              color: var(--site-accent-bright, #93a6ff);
+              background: var(--site-accent-soft, rgba(96, 113, 228, 0.12));
+              border: 1px solid var(--site-accent-border, rgba(96, 113, 228, 0.28));
             }
           }
         }
@@ -499,9 +499,9 @@
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.14em;
-        color: var(--site-accent-bright, #e879f9);
-        background: var(--site-accent-soft, rgba(190, 0, 215, 0.14));
-        border: 1px solid var(--site-accent-border, rgba(232, 121, 249, 0.32));
+        color: var(--site-accent-bright, #93a6ff);
+        background: var(--site-accent-soft, rgba(96, 113, 228, 0.14));
+        border: 1px solid var(--site-accent-border, rgba(147, 166, 255, 0.32));
         border-radius: 9999px;
         padding: 5px 14px;
         white-space: nowrap;
@@ -565,7 +565,7 @@
 
       .cinematic-pill {
         background: rgba(0, 0, 0, 0.65);
-        border: 1px solid rgba(190, 0, 215, 0.5);
+        border: 1px solid rgba(96, 113, 228, 0.5);
         border-radius: 20px;
         padding: 4px 12px;
         font-size: 0.75rem;

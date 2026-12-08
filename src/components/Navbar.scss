@@ -59,27 +59,22 @@
         min-width: 0;
     }
 
-    .brand-title {
-        font-family: 'Poppins', sans-serif;
-        font-weight: 800;
-        font-size: clamp(0.95rem, 3.4vw, 1.15rem);
-        letter-spacing: 0.06em;
-        color: var(--site-navbar-fg, #ffffff);
-        white-space: nowrap;
-        transition: color 240ms ease;
-    }
-
-    .brand-year {
-        color: var(--site-accent-bright, #e879f9);
+    .brand-wordmark {
+        display: block;
+        width: clamp(114px, 28vw, 152px);
+        height: auto;
+        max-width: 100%;
+        overflow: visible;
+        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .brand-subtitle {
         font-family: 'Space Grotesk', 'Inter', sans-serif;
-        font-size: clamp(0.62rem, 2vw, 0.72rem);
+        font-size: clamp(0.6rem, 1.9vw, 0.7rem);
         font-weight: 600;
         letter-spacing: 0.14em;
         color: var(--site-fg-secondary, rgba(255, 255, 255, 0.8));
-        margin-top: 2px;
+        margin-top: 3px;
         white-space: nowrap;
         transition: color 240ms ease;
     }
@@ -95,7 +90,7 @@
         transition: border-color 200ms ease, background-color 200ms ease, transform 180ms ease;
 
         &:hover {
-            border-color: var(--site-accent, #be00d7);
+            border-color: var(--site-accent, #6071e4);
         }
     }
 
@@ -144,7 +139,7 @@
             bottom: 0.24rem;
             height: 2px;
             border-radius: 9999px;
-            background: linear-gradient(90deg, var(--site-accent, #be00d7), var(--site-accent-bright, #e879f9));
+            background: linear-gradient(90deg, var(--site-accent, #6071e4), var(--site-accent-bright, #93a6ff));
             transform: scaleX(0);
             transform-origin: center;
             opacity: 0;
@@ -153,8 +148,8 @@
 
         &:hover,
         &:focus-visible {
-            color: var(--site-accent-bright, #f5d0fe) !important;
-            background: rgba(232, 121, 249, 0.12);
+            color: var(--site-accent-bright, #c7d2fe) !important;
+            background: rgba(147, 166, 255, 0.12);
             transform: translateY(-1px);
 
             &::after {
@@ -166,7 +161,7 @@
         &.active {
             color: #ffffff !important;
             font-weight: 700;
-            background: rgba(190, 0, 215, 0.22);
+            background: rgba(96, 113, 228, 0.22);
 
             &::after {
                 transform: scaleX(1);
@@ -212,7 +207,7 @@
     }
 
     .nav-item-admin {
-        color: var(--site-accent-bright, #e879f9) !important;
+        color: var(--site-accent-bright, #93a6ff) !important;
         font-weight: 600;
     }
 
@@ -253,7 +248,7 @@
         height: 36px;
         border-radius: 9999px;
         border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.25));
-        background: var(--site-accent-soft, rgba(190, 0, 215, 0.15));
+        background: var(--site-accent-soft, rgba(96, 113, 228, 0.15));
         color: var(--site-navbar-fg, #ffffff);
         cursor: pointer;
         margin-right: 0;
@@ -265,13 +260,13 @@
         }
 
         &:hover {
-            border-color: var(--site-accent, #be00d7);
-            color: var(--site-accent-bright, #e879f9);
+            border-color: var(--site-accent, #6071e4);
+            color: var(--site-accent-bright, #93a6ff);
             transform: translateY(-1px) rotate(12deg);
         }
 
         &:focus-visible {
-            outline: 2px solid var(--site-accent, #be00d7);
+            outline: 2px solid var(--site-accent, #6071e4);
             outline-offset: 2px;
         }
     }
@@ -294,11 +289,11 @@
         backdrop-filter: blur(8px);
 
         &:hover {
-            background: rgba(190, 0, 215, 0.24);
-            border-color: rgba(232, 121, 249, 0.55);
+            background: rgba(96, 113, 228, 0.24);
+            border-color: rgba(147, 166, 255, 0.55);
 
             .navbar-social-icons {
-                color: #f5d0fe;
+                color: #c7d2fe;
             }
         }
     }
@@ -308,7 +303,7 @@ html.site-theme-light .navbar-main {
     .nav-links-group {
         @media screen and (min-width: 992px) {
             background: rgba(255, 255, 255, 0.78);
-            border: 1px solid rgba(147, 0, 168, 0.14);
+            border: 1px solid rgba(67, 56, 202, 0.14);
             box-shadow: 0 4px 18px rgba(32, 16, 54, 0.07);
         }
     }
@@ -318,13 +313,13 @@ html.site-theme-light .navbar-main {
 
         &:hover,
         &:focus-visible {
-            color: #9300a8 !important;
-            background: rgba(147, 0, 168, 0.08);
+            color: #4338ca !important;
+            background: rgba(67, 56, 202, 0.08);
         }
 
         &.active {
             color: #7e0090 !important;
-            background: rgba(147, 0, 168, 0.12);
+            background: rgba(67, 56, 202, 0.12);
         }
     }
 }
@@ -346,23 +341,23 @@ html.site-theme-light .navbar-transparent {
     }
 
     .nav-icons a:hover {
-        background: rgba(147, 0, 168, 0.1);
-        border-color: rgba(147, 0, 168, 0.4);
+        background: rgba(67, 56, 202, 0.1);
+        border-color: rgba(67, 56, 202, 0.4);
 
         .navbar-social-icons {
-            color: #9300a8;
+            color: #4338ca;
         }
     }
 
     .navbar-theme-toggle {
         background: rgba(255, 255, 255, 0.92);
-        border-color: rgba(147, 0, 168, 0.32);
+        border-color: rgba(67, 56, 202, 0.32);
         color: #14111a;
         box-shadow: 0 2px 10px rgba(20, 17, 26, 0.08);
 
         &:hover {
-            color: #9300a8;
-            border-color: #9300a8;
+            color: #4338ca;
+            border-color: #4338ca;
         }
     }
 }
@@ -384,11 +379,11 @@ html.site-theme-light .navbar-transparent {
         border: 1px solid rgba(255, 255, 255, 0.1);
 
         &:hover {
-            background: rgba(190, 0, 215, 0.22);
-            border-color: rgba(232, 121, 249, 0.5);
+            background: rgba(96, 113, 228, 0.22);
+            border-color: rgba(147, 166, 255, 0.5);
 
             .navbar-social-icons {
-                color: #f5d0fe;
+                color: #c7d2fe;
             }
         }
     }
@@ -404,11 +399,11 @@ html.site-theme-light .navbar_black {
         border: 1px solid rgba(20, 17, 26, 0.12);
 
         &:hover {
-            background: rgba(147, 0, 168, 0.1);
-            border-color: rgba(147, 0, 168, 0.4);
+            background: rgba(67, 56, 202, 0.1);
+            border-color: rgba(67, 56, 202, 0.4);
 
             .navbar-social-icons {
-                color: #9300a8;
+                color: #4338ca;
             }
         }
     }

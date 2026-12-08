@@ -17,8 +17,8 @@ const Contact = () => {
         <Row className="gy-4 mb-5">
           {/* Principal & Convenor Desk */}
           <Col md={6}>
-            <Card style={{ backgroundColor: 'var(--site-surface-alt, #161519)', border: '1px solid var(--site-accent-border, rgba(190,0,215,0.3))', borderRadius: '16px', padding: '28px', height: '100%', boxShadow: 'var(--site-shadow, none)' }}>
-              <span style={{ color: 'var(--site-accent, #BE00D7)', fontWeight: 700, letterSpacing: '1.5px', fontSize: '0.78rem', textTransform: 'uppercase' }}>
+            <Card style={{ backgroundColor: 'var(--site-surface-alt, #161519)', border: '1px solid var(--site-accent-border, rgba(133, 151, 247, 0.36))', borderRadius: '16px', padding: '28px', height: '100%', boxShadow: 'var(--site-shadow, none)' }}>
+              <span style={{ color: 'var(--site-accent, #6071e4)', fontWeight: 700, letterSpacing: '1.5px', fontSize: '0.78rem', textTransform: 'uppercase' }}>
                 INSTITUTIONAL DESK
               </span>
               <h4 className="text-white fw-bold mt-2 mb-3">Head of Institution & Convenor</h4>
@@ -27,13 +27,13 @@ const Contact = () => {
               </p>
               <div className="mb-2">
                 <span className="text-white-50 small">Principal Desk: </span>
-                <a href="mailto:principal@bcebhagalpur.ac.in" style={{ color: 'var(--site-accent, #BE00D7)', textDecoration: 'none', fontWeight: 600 }}>
+                <a href="mailto:principal@bcebhagalpur.ac.in" style={{ color: 'var(--site-accent, #6071e4)', textDecoration: 'none', fontWeight: 600 }}>
                   principal@bcebhagalpur.ac.in
                 </a>
               </div>
               <div className="mb-3">
                 <span className="text-white-50 small">Technoriti Secretariat: </span>
-                <a href="mailto:technoriti@bcebhagalpur.ac.in" style={{ color: 'var(--site-accent, #BE00D7)', textDecoration: 'none', fontWeight: 600 }}>
+                <a href="mailto:technoriti@bcebhagalpur.ac.in" style={{ color: 'var(--site-accent, #6071e4)', textDecoration: 'none', fontWeight: 600 }}>
                   technoriti@bcebhagalpur.ac.in
                 </a>
               </div>
@@ -46,28 +46,28 @@ const Contact = () => {
           {/* Student Steering Committee Helplines */}
           <Col md={6}>
             <Card style={{ backgroundColor: 'var(--site-surface-alt, #161519)', border: '1px solid var(--site-border, rgba(255,255,255,0.12))', borderRadius: '16px', padding: '28px', height: '100%', boxShadow: 'var(--site-shadow, none)' }}>
-              <span style={{ color: 'var(--site-accent, #BE00D7)', fontWeight: 700, letterSpacing: '1.5px', fontSize: '0.78rem', textTransform: 'uppercase' }}>
+              <span style={{ color: 'var(--site-accent, #6071e4)', fontWeight: 700, letterSpacing: '1.5px', fontSize: '0.78rem', textTransform: 'uppercase' }}>
                 DIRECT DELEGATE HELPLINES
               </span>
               <h4 className="text-white fw-bold mt-2 mb-3">Student Coordinators Helpline</h4>
 
               <div className="mb-3 pb-2 border-bottom border-secondary">
                 <div className="text-white fw-bold">Shubham Thakur (Lead Coordinator)</div>
-                <a href="tel:9166344621" style={{ color: 'var(--site-accent, #BE00D7)', textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem' }}>
+                <a href="tel:9166344621" style={{ color: 'var(--site-accent, #6071e4)', textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem' }}>
                   📞 9166344621
                 </a>
               </div>
 
               <div className="mb-3 pb-2 border-bottom border-secondary">
                 <div className="text-white fw-bold">Prof. Kumar Jyotiraditya (Boys Hostel Logistics)</div>
-                <a href="tel:7004618331" style={{ color: 'var(--site-accent, #BE00D7)', textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem' }}>
+                <a href="tel:7004618331" style={{ color: 'var(--site-accent, #6071e4)', textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem' }}>
                   📞 7004618331
                 </a>
               </div>
 
               <div className="mb-2">
                 <div className="text-white fw-bold">Prof. Sarika Kushwaha (Girls Hostel Logistics)</div>
-                <a href="tel:7321018753" style={{ color: 'var(--site-accent, #BE00D7)', textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem' }}>
+                <a href="tel:7321018753" style={{ color: 'var(--site-accent, #6071e4)', textDecoration: 'none', fontWeight: 600, fontSize: '0.95rem' }}>
                   📞 7321018753
                 </a>
               </div>

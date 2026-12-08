@@ -50,22 +50,22 @@ const DeveloperAashutosh = () => {
       <div className="dev-aashutosh-elias-wrap">
         <Elias
           className="dev-aashutosh-elias"
-          brand={{ name: "Aashutosh", href: "#/developers/aashutosh" }}
+          brand={{ name: "Aashutosh", href: "/developers/aashutosh" }}
           navLinks={{
             left: [
-              { label: "Developers", href: "#/developers" },
-              { label: "Sujal", href: "#/developers/sujal" },
+              { label: "Developers", href: "/developers" },
+              { label: "Sujal", href: "/developers/sujal" },
             ],
             right: [
               {
                 label: "Aashutosh",
-                href: "#/developers/aashutosh",
+                href: "/developers/aashutosh",
                 active: true,
               },
-              { label: "Register", href: "#/register" },
+              { label: "Register", href: "/register" },
             ],
           }}
-          navCta={{ label: "Dashboard", href: "#/dashboard" }}
+          navCta={{ label: "Dashboard", href: "/dashboard" }}
           navStatus={{
             label: "Technoriti '27",
             detail: "BCE Bhagalpur",
@@ -84,7 +84,7 @@ const DeveloperAashutosh = () => {
           }}
           books={eliasBooks}
           bookCard={{
-            href: "#/developers/aashutosh",
+            href: "/developers/aashutosh",
             open: "Inspect",
             close: "Close and show the next layer",
             folio: "01",

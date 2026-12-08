@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
+import { TechnoritiEmblem, TechnoritiWordmark } from '../TechnoritiLogo';
 import {
   GoogleMarkIcon,
   getRedirectUrl,
@@ -916,7 +917,11 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
           <span>Back to Website</span>
         </Link>
         <div className="mercury-topbar-right">
-          <span className="mercury-portal-tag">TECHNORITI &apos;27 // ADMIN PORTAL</span>
+          <span className="mercury-portal-tag d-inline-flex align-items-center gap-2">
+            <TechnoritiEmblem className="h-5 w-auto shrink-0" />
+            <TechnoritiWordmark className="h-[13px] w-auto shrink-0" />
+            <span>{'// ADMIN PORTAL'}</span>
+          </span>
           <button
             type="button"
             onClick={toggleTheme}

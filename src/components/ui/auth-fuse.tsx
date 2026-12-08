@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Suspense, lazy, useState, useId, useEffect, useRef } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -14,11 +15,37 @@ import { SpotlightCard } from "./spotlight-card";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { isRegistrationOpen, supabase } from "../../lib/supabaseClient";
+import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
+import bceLogo from "../../assets/bce-logo.webp";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+function AuthRouteLink({
+  to,
+  className,
+  children,
+}: {
+  to: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return (
+      <Link to={to} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  );
 }
 
 export interface TypewriterProps {
@@ -136,12 +163,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-[#BE00D7] text-white hover:bg-[#a000b5] shadow-md shadow-[#BE00D7]/20 border border-transparent font-medium",
+        default: "bg-[#4f46e5] text-white hover:bg-[#4338ca] shadow-md shadow-[#6071e4]/20 border border-transparent font-medium",
         destructive: "bg-destructive text-destructive-foreground hover:bg-destructive/90",
-        outline: "border border-white/20 bg-[#121215] text-white hover:bg-[#BE00D7]/15 hover:border-[#BE00D7] hover:text-white shadow-sm font-medium",
+        outline: "border border-white/20 bg-[#121215] text-white hover:bg-[#6071e4]/15 hover:border-[#6071e4] hover:text-white shadow-sm font-medium",
         secondary: "bg-secondary text-secondary-foreground hover:bg-secondary/80",
         ghost: "bg-transparent text-white/80 hover:bg-white/10 hover:text-white",
-        link: "bg-transparent border-0 text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline p-0 h-auto font-medium shadow-none focus-visible:ring-2 focus-visible:ring-[#e879f9]",
+        link: "bg-transparent border-0 text-[#93a6ff] hover:text-[#c7d2fe] underline-offset-4 hover:underline p-0 h-auto font-medium shadow-none focus-visible:ring-2 focus-visible:ring-[#93a6ff]",
       },
       size: {
         default: "h-10 px-4 py-2",
@@ -173,7 +200,7 @@ const Input = React.forwardRef<HTMLInputElement, React.ComponentProps<"input">>(
       <input
         type={type}
         className={cn(
-          "flex h-10 w-full rounded-lg border border-white/25 bg-[#0d0d10] px-3.5 py-2 text-base md:text-sm text-white shadow-sm transition-colors placeholder:text-white/55 focus-visible:border-[#e879f9] focus-visible:ring-2 focus-visible:ring-[#e879f9] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
+          "flex h-10 w-full rounded-lg border border-white/25 bg-[#0d0d10] px-3.5 py-2 text-base md:text-sm text-white shadow-sm transition-colors placeholder:text-white/55 focus-visible:border-[#93a6ff] focus-visible:ring-2 focus-visible:ring-[#93a6ff] focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50",
           className
         )}
         ref={ref}
@@ -200,7 +227,7 @@ const PasswordInput = React.forwardRef<HTMLInputElement, PasswordInputProps>(
           <button
             type="button"
             onClick={togglePasswordVisibility}
-            className="absolute inset-y-0 end-0 flex h-full w-10 items-center justify-center bg-transparent border-0 text-white/70 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded-md disabled:pointer-events-none disabled:opacity-50 cursor-pointer shadow-none"
+            className="absolute inset-y-0 end-0 flex h-full w-10 items-center justify-center bg-transparent border-0 text-white/70 transition-colors hover:text-white focus-visible:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded-md disabled:pointer-events-none disabled:opacity-50 cursor-pointer shadow-none"
             aria-label={showPassword ? "Hide password" : "Show password"}
           >
             {showPassword ? (<EyeOff className="size-4" aria-hidden="true" />) : (<Eye className="size-4" aria-hidden="true" />)}
@@ -356,7 +383,7 @@ function SelectedEmailBar({
         type="button"
         disabled={disabled}
         onClick={onChangeEmail}
-        className="shrink-0 bg-transparent border-0 p-0 text-xs font-semibold text-[#e879f9] hover:text-[#f5d0fe] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+        className="shrink-0 bg-transparent border-0 p-0 text-xs font-semibold text-[#93a6ff] hover:text-[#c7d2fe] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
       >
         Change
       </button>
@@ -540,7 +567,7 @@ export function SignInForm({
                   <button
                     type="button"
                     onClick={onForgotPassword}
-                    className="bg-transparent border-0 p-0 text-xs text-[#e879f9] hover:text-[#f5d0fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+                    className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
                   >
                     {forgotLabel}
                   </button>
@@ -1171,7 +1198,7 @@ export function EmailOtpForm({
                     onClick={() => void sendOtpCode(email)}
                     disabled={submitting || cooldown > 0 || signinLocked}
                     className={cn(
-                      "bg-transparent border-0 p-0 text-xs font-medium text-[#e879f9] hover:text-[#f5d0fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer",
+                      "bg-transparent border-0 p-0 text-xs font-medium text-[#93a6ff] hover:text-[#c7d2fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer",
                       isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
                     )}
                   >
@@ -1181,7 +1208,7 @@ export function EmailOtpForm({
                     type="button"
                     onClick={handleChangeEmail}
                     disabled={submitting}
-                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
                   >
                     Use different email
                   </button>
@@ -1394,7 +1421,7 @@ export function MfaChallengeForm({
             id={factorSelectId}
             value={currentFactorId}
             onChange={(e) => setSelectedFactorId(e.target.value)}
-            className="h-11 w-full rounded-lg border border-white/25 bg-[#0d0d10] px-3 text-base md:text-sm text-white focus-visible:border-[#e879f9] focus-visible:ring-2 focus-visible:ring-[#e879f9] focus-visible:outline-none"
+            className="h-11 w-full rounded-lg border border-white/25 bg-[#0d0d10] px-3 text-base md:text-sm text-white focus-visible:border-[#93a6ff] focus-visible:ring-2 focus-visible:ring-[#93a6ff] focus-visible:outline-none"
           >
             {mfaFactors.map((f: { id: string; friendly_name?: string }, idx: number) => (
               <option key={f.id} value={f.id}>
@@ -1654,7 +1681,7 @@ function AuthFormContainer({
             <button
               type="button"
               onClick={onToggle}
-              className="ml-1.5 inline bg-transparent border-0 p-0 text-xs sm:text-sm font-semibold text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e879f9] rounded cursor-pointer"
+              className="ml-1.5 inline bg-transparent border-0 p-0 text-xs sm:text-sm font-semibold text-[#93a6ff] hover:text-[#c7d2fe] underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
             >
               {isSignIn ? "Sign up" : "Sign in"}
             </button>
@@ -1662,19 +1689,19 @@ function AuthFormContainer({
           {isSignIn && authStep === "email" && (
             <div className="text-xs text-white/75">
               Staff?{" "}
-              <a
-                href="#/admin-login"
-                className="font-medium text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline"
+              <AuthRouteLink
+                to="/admin-login"
+                className="font-medium text-[#93a6ff] hover:text-[#c7d2fe] underline-offset-4 hover:underline"
               >
                 Admin Login
-              </a>
+              </AuthRouteLink>
             </div>
           )}
           <p className="text-[11px] leading-snug text-white/70 m-0">
             By continuing, you agree to our{" "}
-            <a href="#/policies" className="text-[#e879f9] hover:text-[#f5d0fe] underline underline-offset-2">
+            <AuthRouteLink to="/policies" className="text-[#93a6ff] hover:text-[#c7d2fe] underline underline-offset-2">
               Policies &amp; Privacy
-            </a>
+            </AuthRouteLink>
             .
           </p>
         </div>
@@ -1769,8 +1796,8 @@ function AuthSceneLoader({ isLight }: { isLight: boolean }) {
         aria-hidden="true"
         className={
           isLight
-            ? "h-7 w-7 rounded-full border-2 border-[#9300a8]/20 border-t-[#9300a8] animate-spin"
-            : "h-7 w-7 rounded-full border-2 border-white/20 border-t-[#e879f9] animate-spin"
+            ? "h-7 w-7 rounded-full border-2 border-[#4338ca]/20 border-t-[#4338ca] animate-spin"
+            : "h-7 w-7 rounded-full border-2 border-white/20 border-t-[#93a6ff] animate-spin"
         }
       />
       <span
@@ -1783,6 +1810,47 @@ function AuthSceneLoader({ isLight }: { isLight: boolean }) {
         Loading...
       </span>
     </motion.div>
+  );
+}
+
+function AuthBrandLockup({ isLight }: { isLight: boolean }) {
+  return (
+    <div
+      className={
+        isLight
+          ? "mb-3.5 flex items-center justify-center gap-2.5 pb-3 border-0 border-b border-solid border-[#14111a]/15"
+          : "mb-3.5 flex items-center justify-center gap-2.5 pb-3 border-0 border-b border-solid border-white/10"
+      }
+    >
+      <img
+        src={bceLogo}
+        alt="Bhagalpur College of Engineering Seal"
+        className={
+          isLight
+            ? "h-8 w-8 shrink-0 rounded-full object-contain bg-white p-0.5 ring-1 ring-[#4338ca]/25 shadow-sm"
+            : "h-8 w-8 shrink-0 rounded-full object-contain bg-white p-0.5 ring-1 ring-[#93a6ff]/35 shadow-sm"
+        }
+      />
+      <span
+        aria-hidden="true"
+        className={isLight ? "h-5 w-px bg-[#14111a]/15" : "h-5 w-px bg-white/20"}
+      />
+      <div className="flex items-center gap-2">
+        <TechnoritiEmblem className="h-6 w-auto shrink-0" />
+        <div className="flex flex-col items-start leading-none">
+          <TechnoritiWordmark className="h-[13px] w-auto shrink-0" />
+          <span
+            className={
+              isLight
+                ? "mt-0.5 text-[9px] font-semibold tracking-[0.16em] text-[#4338ca] uppercase"
+                : "mt-0.5 text-[9px] font-semibold tracking-[0.16em] text-[#93a6ff] uppercase"
+            }
+          >
+            BCE BHAGALPUR
+          </span>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -1901,6 +1969,7 @@ export function AuthUI({
           size={340}
           className="auth-fuse-card w-full max-w-[390px] sm:max-w-[400px] pointer-events-auto bg-transparent text-inherit border-0 rounded-[18px]"
         >
+          <AuthBrandLockup isLight={isLight} />
           <AuthFormContainer
             isSignIn={isSignIn}
             onToggle={toggleForm}
@@ -1926,7 +1995,7 @@ export function AuthUI({
                 <span>{currentContent.quote.text}</span>
               )}”
             </p>
-            <cite className="auth-fuse-quote-author block text-sm font-semibold tracking-wider text-[#e879f9] not-italic">
+            <cite className="auth-fuse-quote-author block text-sm font-semibold tracking-wider text-[#93a6ff] not-italic">
               — {currentContent.quote.author}
             </cite>
           </blockquote>

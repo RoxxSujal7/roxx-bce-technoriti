@@ -12,6 +12,11 @@ Options -Indexes
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^files/(.*)$ https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/$1 [L,R=302]
+
+  # SPA BrowserRouter fallback for clean routes
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteCond %{REQUEST_FILENAME} !-d
+  RewriteRule ^ /index.html [L]
 </IfModule>
 
 <IfModule mod_headers.c>
