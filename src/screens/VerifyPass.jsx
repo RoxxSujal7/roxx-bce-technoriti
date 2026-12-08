@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, Search, ShieldAlert, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Search, ShieldAlert, ShieldCheck, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
@@ -17,7 +17,7 @@ const VerifyPass = () => {
   const normalizedCode = String(routeCode || '').trim().toUpperCase();
   const [searchInput, setSearchInput] = useState(normalizedCode);
   const [lookupLoading, setLookupLoading] = useState(false);
-  const [checkinLoading, setCheckinLoading] = useState(false);
+  const [checkingInKey, setCheckingInKey] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
   const [passInfo, setPassInfo] = useState(null);
 
@@ -72,20 +72,25 @@ const VerifyPass = () => {
     navigate(`/verify/${encodeURIComponent(clean)}`);
   };
 
-  const handleCheckIn = async () => {
-    if (!passInfo?.pass_code || checkinLoading) return;
-    setCheckinLoading(true);
+  const handleCheckIn = async (memberId) => {
+    if (!passInfo?.pass_code || checkingInKey !== null) return;
+    const key = memberId || 'leader';
+    setCheckingInKey(key);
     setErrorMsg('');
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
-        body: { pass_code: passInfo.pass_code, action: 'checkin' },
+        body: {
+          pass_code: passInfo.pass_code,
+          action: 'checkin',
+          member_id: memberId ?? null,
+        },
       });
       setPassInfo(res);
     } catch (err) {
       setErrorMsg(err?.message || 'Check-in failed.');
     } finally {
-      setCheckinLoading(false);
+      setCheckingInKey(null);
     }
   };
 
@@ -129,13 +134,30 @@ const VerifyPass = () => {
     );
   }
 
+  const people = Array.isArray(passInfo?.people) && passInfo.people.length > 0
+    ? passInfo.people
+    : passInfo
+      ? [
+          {
+            member_id: null,
+            full_name: passInfo.holder_name || 'Delegate',
+            roll_number: '',
+            role: passInfo.role || 'Solo Entry',
+            already_checked_in: Boolean(passInfo.already_checked_in),
+            checked_in_at: passInfo.checked_in_at || null,
+          },
+        ]
+      : [];
+
+  const allCheckedIn = people.length > 0 && people.every((p) => p.already_checked_in);
+
   const badgeMeta = !passInfo
     ? null
     : !passInfo.verified
       ? { label: 'NOT VERIFIED', bg: 'rgba(239,68,68,0.18)', color: '#fca5a5', border: 'rgba(239,68,68,0.45)', Icon: XCircle }
-      : passInfo.already_checked_in
+      : allCheckedIn
         ? {
-            label: `ALREADY CHECKED IN (${formatDateTime(passInfo.checked_in_at) || passInfo.checked_in_at})`,
+            label: 'ALREADY CHECKED IN',
             bg: 'rgba(245,158,11,0.18)',
             color: '#fcd34d',
             border: 'rgba(245,158,11,0.45)',
@@ -228,24 +250,71 @@ const VerifyPass = () => {
               <dd className="col-8 text-white mb-1">{passInfo.stay_summary || 'No Stay'}</dd>
             </dl>
 
-            <button
-              type="button"
-              onClick={handleCheckIn}
-              disabled={!passInfo.verified || passInfo.already_checked_in || checkinLoading}
-              className="btn btn-success w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2"
-              style={{ minHeight: 52, fontSize: '1.05rem' }}
-            >
-              <CheckCircle2 size={20} aria-hidden="true" />
-              <span>
-                {checkinLoading
-                  ? 'Checking in...'
-                  : passInfo.already_checked_in
-                    ? 'Already Checked In'
-                    : !passInfo.verified
-                      ? 'Payment Not Verified'
-                      : 'Check in'}
-              </span>
-            </button>
+            <div className="border-top pt-3" style={{ borderColor: 'var(--site-border, rgba(255,255,255,0.12))' }}>
+              <div className="d-flex align-items-center gap-2 text-white-50 small fw-semibold text-uppercase mb-3">
+                <Users size={15} aria-hidden="true" />
+                <span>{people.length > 1 ? `Team Check-In (${people.length})` : 'Participant Check-In'}</span>
+              </div>
+
+              <div className="d-flex flex-column gap-3">
+                {people.map((person) => {
+                  const key = person.member_id || 'leader';
+                  const isChecking = checkingInKey === key;
+                  const checkedInTime = person.checked_in_at
+                    ? formatDateTime(person.checked_in_at) || person.checked_in_at
+                    : '';
+                  return (
+                    <div
+                      key={key}
+                      className="rounded-3 border p-3"
+                      style={{
+                        borderColor: 'var(--site-border, rgba(255,255,255,0.12))',
+                        background: 'rgba(255,255,255,0.03)',
+                      }}
+                    >
+                      <div className="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
+                        <div>
+                          <div className="fw-bold text-white">{person.full_name}</div>
+                          <div className="text-white-50 small">
+                            {person.role}
+                            {person.roll_number ? ` · ${person.roll_number}` : ''}
+                          </div>
+                        </div>
+                        <span
+                          className="rounded-pill px-2 py-1 fw-semibold"
+                          style={{
+                            fontSize: '0.72rem',
+                            background: person.already_checked_in ? 'rgba(245,158,11,0.18)' : 'rgba(148,163,184,0.14)',
+                            color: person.already_checked_in ? '#fcd34d' : '#cbd5e1',
+                          }}
+                        >
+                          {person.already_checked_in ? `Checked in at ${checkedInTime}` : 'Not checked in'}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => void handleCheckIn(person.member_id)}
+                        disabled={!passInfo.verified || person.already_checked_in || checkingInKey !== null}
+                        className="btn btn-success w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2"
+                        style={{ minHeight: 48 }}
+                      >
+                        <CheckCircle2 size={18} aria-hidden="true" />
+                        <span>
+                          {isChecking
+                            ? 'Checking in...'
+                            : person.already_checked_in
+                              ? 'Checked In'
+                              : !passInfo.verified
+                                ? 'Payment Not Verified'
+                                : 'Check in'}
+                        </span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
       </div>

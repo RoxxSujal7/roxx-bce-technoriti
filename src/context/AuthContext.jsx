@@ -14,18 +14,21 @@ export const POST_AUTH_ORIGIN_KEY = 'technoriti_post_auth_origin';
 export const PASSWORD_RECOVERY_ORIGIN_KEY = 'technoriti_recovery_origin';
 const ALLOWED_REDIRECT_PATHS = new Set(['/', '/dashboard', '/register', '/admin', '/admin-login']);
 
-export function sanitizeInternalRedirect(raw) {
-  if (typeof raw !== 'string') return '/dashboard';
+export function sanitizeInternalRedirect(raw, fallback = '/dashboard') {
+  if (typeof raw !== 'string') return fallback;
   const trimmed = raw.trim();
   if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) {
-    return '/dashboard';
+    return fallback;
   }
   for (let i = 0; i < trimmed.length; i += 1) {
     const code = trimmed.charCodeAt(i);
-    if (code <= 31 || code === 127) return '/dashboard';
+    if (code <= 31 || code === 127) return fallback;
   }
   const basePath = trimmed.split('?')[0].split('#')[0];
-  return ALLOWED_REDIRECT_PATHS.has(basePath) ? trimmed : '/dashboard';
+  if (ALLOWED_REDIRECT_PATHS.has(basePath) || basePath === '/verify' || /^\/verify\/TR27-[0-9A-F]{10}$/i.test(basePath)) {
+    return trimmed;
+  }
+  return fallback;
 }
 
 const AuthContext = createContext({
