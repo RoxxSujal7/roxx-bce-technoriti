@@ -479,19 +479,19 @@
 @media (max-width: 767px) {
   .rmc-card {
     width: 100% !important;
-    max-width: 340px;
+    max-width: 312px;
     margin-inline: auto;
-    min-height: min(440px, 62vh) !important;
-    height: min(440px, 62vh) !important;
+    min-height: min(350px, 50vh) !important;
+    height: min(350px, 50vh) !important;
 
     @supports (height: 1svh) {
-      min-height: min(440px, 62svh) !important;
-      height: min(440px, 62svh) !important;
+      min-height: min(350px, 50svh) !important;
+      height: min(350px, 50svh) !important;
     }
   }
 
   .rmc-ghost-a {
-    padding: 16px;
+    padding: 14px;
   }
 
   .rmc-ghost-a .rmc-head {
@@ -507,9 +507,9 @@
   .rmc-ghost-a .rmc-gstats {
     order: 2;
     margin-top: auto;
-    padding-top: 12px;
+    padding-top: 10px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 10px;
+    gap: 6px 8px;
   }
 
   .rmc-ghost-a .rmc-gstat {
@@ -525,11 +525,13 @@
     width: 100%;
     min-height: 44px;
     height: 44px;
-    margin-top: 12px;
+    margin-top: 10px;
   }
 
   .rmc-t {
     display: block;
+    font-size: 19px !important;
+    line-height: 1.15;
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
@@ -538,22 +540,36 @@
 
   .rmc-a {
     display: block;
+    font-size: 12px;
+    line-height: 1.28;
+    margin-top: 2px;
     -webkit-line-clamp: unset;
     overflow: visible;
     white-space: normal;
   }
 
-  .rmc-sv,
-  .rmc-sl {
+  .rmc-sv {
+    font-size: 13px;
     white-space: normal;
     overflow: visible;
     text-overflow: clip;
   }
 
+  .rmc-sl {
+    font-size: 11px;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .rmc-ghost-b .rmc-gframe {
+    min-height: 84px;
+  }
+
   .rmc-ghost-b .rmc-gstats {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 10px;
+    gap: 6px 8px;
     width: 100%;
   }
 
