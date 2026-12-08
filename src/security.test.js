@@ -2331,6 +2331,30 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   });
 
+  test('TitleJumbotron renders stacked TechnoritiWordmark SVGs with preserved heading text when useBrandWordmark is enabled', () => {
+    const { container } = render(
+      <TitleJumbotron
+        bigHeader="TECHNORITI"
+        bigHeaderCaps="'27"
+        collegeLabel="At Bhagalpur College Of Engineering"
+        subtitle="Test subtitle"
+        useBrandWordmark
+      />,
+    );
+
+    const heading = screen.getByRole('heading', { level: 1 });
+    expect(heading).toHaveTextContent("TECHNORITI '27 At Bhagalpur College Of Engineering");
+
+    const titleSvg = container.querySelector('svg.hero_brand_wordmark--title');
+    const yearSvg = container.querySelector('svg.hero_brand_wordmark--year');
+    expect(titleSvg).not.toBeNull();
+    expect(yearSvg).not.toBeNull();
+    expect(titleSvg.getAttribute('viewBox')).toBe('138 748 572 110');
+    expect(yearSvg.getAttribute('viewBox')).toBe('714 748 148 110');
+    expect(yearSvg.querySelector('circle')).not.toBeNull();
+    expect(container.querySelector('.back_dot_text')).toBeNull();
+  });
+
   test('ButtonWithIcon hover keeps 10px vertical padding, Events shows notice in Curved Lens, Developers count matches, and closed banner has light-mode contrast', async () => {
     const btnScss = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'ui', 'ButtonWithIcon.scss'), 'utf8');
     expect(btnScss).not.toMatch(/padding:\s*4px\s+24px\s+4px\s+56px/);

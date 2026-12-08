@@ -266,19 +266,43 @@ export function TechnoritiEmblem({
   );
 }
 
+const WORDMARK_SEGMENTS = {
+  full: {
+    viewBox: '138 748 720 110',
+    clipRect: { x: 138, y: 748, width: 720, height: 110 },
+    filter: () => true,
+  },
+  title: {
+    viewBox: '138 748 572 110',
+    clipRect: { x: 138, y: 748, width: 572, height: 110 },
+    filter: (glyph) => glyph.idx < 10,
+  },
+  year: {
+    viewBox: '714 748 148 110',
+    clipRect: { x: 714, y: 748, width: 148, height: 110 },
+    filter: (glyph) => glyph.idx >= 10,
+  },
+};
+
 /**
  * Canonical TECHNORITI '27 vector wordmark matching the intro typography.
  * @param {object} [props]
  * @param {string} [props.className]
  * @param {import('react').CSSProperties} [props.style]
  * @param {'dark' | 'light'} [props.variant]
+ * @param {'full' | 'title' | 'year'} [props.segment]
+ * @param {boolean} [props.showDot]
  * @param {string} [props.ariaLabel]
+ * @param {boolean} [props.ariaHidden]
  */
 export function TechnoritiWordmark({
   className = '',
   style = undefined,
   variant = undefined,
+  segment = 'full',
+  showDot = false,
   ariaLabel = "TECHNORITI '27",
+  ariaHidden = false,
 }) {
   const { isLight } = useTheme();
   const useLightPalette = variant ? variant === 'light' : Boolean(isLight);
@@ -287,16 +311,19 @@ export function TechnoritiWordmark({
   const starGradId = `tw-star-${uid}`;
   const bevelGradId = `tw-bevel-${uid}`;
   const clipId = `tw-clip-${uid}`;
+  const segmentConfig = WORDMARK_SEGMENTS[segment] || WORDMARK_SEGMENTS.full;
+  const segmentGlyphs = WORDMARK_GLYPHS.filter(segmentConfig.filter);
 
   return (
     <svg
-      viewBox="138 748 720 110"
+      viewBox={segmentConfig.viewBox}
       xmlns="http://www.w3.org/2000/svg"
       shapeRendering="geometricPrecision"
       className={className}
       style={style}
-      role="img"
-      aria-label={ariaLabel}
+      role={ariaHidden ? undefined : 'img'}
+      aria-hidden={ariaHidden || undefined}
+      aria-label={ariaHidden ? undefined : ariaLabel}
     >
       <defs>
         <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -323,7 +350,7 @@ export function TechnoritiWordmark({
           <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
         <clipPath id={clipId}>
-          {WORDMARK_GLYPHS.flatMap((glyph) =>
+          {segmentGlyphs.flatMap((glyph) =>
             glyph.paths
               .filter((p) => !p.isStar)
               .map((p, pIdx) => (
@@ -333,7 +360,7 @@ export function TechnoritiWordmark({
         </clipPath>
       </defs>
       <g>
-        {WORDMARK_GLYPHS.map((glyph) =>
+        {segmentGlyphs.map((glyph) =>
           glyph.paths.map((p, pIdx) =>
             p.isStar ? (
               <path
@@ -353,8 +380,17 @@ export function TechnoritiWordmark({
         )}
       </g>
       <g clipPath={`url(#${clipId})`} pointerEvents="none">
-        <rect x="138" y="748" width="720" height="110" fill={`url(#${bevelGradId})`} />
+        <rect
+          x={segmentConfig.clipRect.x}
+          y={segmentConfig.clipRect.y}
+          width={segmentConfig.clipRect.width}
+          height={segmentConfig.clipRect.height}
+          fill={`url(#${bevelGradId})`}
+        />
       </g>
+      {segment === 'year' && showDot && (
+        <circle cx="846" cy="824" r="8" fill="var(--site-accent, #BE00D7)" />
+      )}
     </svg>
   );
 }
