@@ -7,6 +7,7 @@ import { TechnoritiEmblem, TechnoritiWordmark } from './TechnoritiLogo';
 import { formatDateTime } from './RegistrationDetailsPanel';
 import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 import { formatStayWithDays } from '../lib/competitionSelection';
+import { PUBLIC_SITE_URL } from '../lib/siteConfig';
 import './EntryPassPrintModal.scss';
 
 /**
@@ -26,8 +27,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     document.body.classList.add('printing-entry-pass');
     let active = true;
 
-    const origin = typeof window !== 'undefined' ? window.location.origin : '';
-    const qrPayload = `${origin}/verify/${passData.passCode}`;
+    const qrPayload = `${PUBLIC_SITE_URL}/verify/${passData.passCode}`;
 
     QRCode.toDataURL(qrPayload, {
       width: 220,

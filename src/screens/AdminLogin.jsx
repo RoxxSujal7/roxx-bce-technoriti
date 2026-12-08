@@ -1,12 +1,15 @@
 import React, { useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import NeuralAccessLogin from '../components/ui/neural-access-login';
-import { useAuth } from '../context/AuthContext';
+import { sanitizeInternalRedirect, useAuth } from '../context/AuthContext';
 
 const ALLOWED_ADMIN_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 
 const AdminLogin = () => {
+  const location = useLocation();
   const navigate = useNavigate();
+  const redirectParam = new URLSearchParams(location.search).get('redirect');
+  const postLoginTarget = redirectParam ? sanitizeInternalRedirect(redirectParam, '/admin') : '/admin';
   const {
     loading,
     session,
@@ -25,21 +28,21 @@ const AdminLogin = () => {
 
   useEffect(() => {
     if (!loading && isActiveStaff && !needsMfaChallenge && !isPasswordRecovery && !mfaLoadError) {
-      navigate('/admin', { replace: true });
+      navigate(postLoginTarget, { replace: true });
     }
-  }, [loading, isActiveStaff, needsMfaChallenge, isPasswordRecovery, mfaLoadError, navigate]);
+  }, [loading, isActiveStaff, needsMfaChallenge, isPasswordRecovery, mfaLoadError, navigate, postLoginTarget]);
 
   return (
     <NeuralAccessLogin
       isActiveStaff={isActiveStaff}
       onMfaVerified={(mfaState) => {
         if (mfaState?.currentLevel === 'aal2' && isActiveStaff && !isPasswordRecovery) {
-          navigate('/admin', { replace: true });
+          navigate(postLoginTarget, { replace: true });
         }
       }}
       onPasswordUpdated={() => {
         if (isActiveStaff && !needsMfaChallenge && !mfaLoadError) {
-          navigate('/admin', { replace: true });
+          navigate(postLoginTarget, { replace: true });
         }
       }}
     />

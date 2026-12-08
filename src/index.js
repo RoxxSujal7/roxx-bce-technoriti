@@ -83,7 +83,11 @@ function AppLayout() {
     !loading &&
     Boolean(session && profile?.is_active && ADMIN_STAFF_ROLES.has(profile?.role));
   const [disableIntro] = React.useState(
-    () => isAuthPage || location.pathname === '/admin' || location.pathname.startsWith('/developers')
+    () =>
+      isAuthPage ||
+      location.pathname === '/admin' ||
+      location.pathname.startsWith('/verify') ||
+      location.pathname.startsWith('/developers')
   );
 
   return (
