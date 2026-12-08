@@ -5,6 +5,7 @@ import { Camera, CheckCircle2, ListChecks, QrCode, Search, ShieldAlert, ShieldCh
 import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
+import './StaffAttendance.scss';
 
 const STAFF_ROLES = new Set(['admin', 'super_admin', 'coordinator']);
 const PASS_CODE_EXTRACT_RE = /TR27-[0-9A-F]{10}/;
@@ -192,6 +193,22 @@ const StaffAttendance = () => {
   }
 
   const people = Array.isArray(passInfo?.people) ? passInfo.people : [];
+  const allCheckpoints = people.flatMap((p) => (Array.isArray(p.checkpoints) ? p.checkpoints : []));
+  const allAlreadyCheckedIn =
+    allCheckpoints.length > 0 && allCheckpoints.every((c) => c.status === 'already_checked_in');
+  const scannerStatusText = scannerOpen
+    ? 'Point the camera at the pass QR'
+    : lookupLoading
+      ? 'Pass found, checking...'
+      : passInfo?.checked_in
+        ? 'Checked in'
+        : passInfo?.status === 'already_checked_in' || allAlreadyCheckedIn
+          ? 'Already checked in'
+          : errorMsg || (passInfo && !passInfo.verified)
+            ? 'Not allowed'
+            : passInfo?.verified
+              ? 'Pass verified · select checkpoint'
+              : 'Camera off, tap Scan QR';
 
   return (
     <div className="container px-3 pb-5" style={{ minHeight: '80vh', paddingTop: '96px' }}>
@@ -249,20 +266,36 @@ const StaffAttendance = () => {
             )}
           </div>
 
-          {scannerOpen && (
-            <div className="mb-3 rounded-3 overflow-hidden border position-relative bg-black">
+          <div className="mb-3">
+            <div className="staff-scan-frame">
+              <span className="staff-scan-bracket staff-scan-bracket--tl" aria-hidden="true" />
+              <span className="staff-scan-bracket staff-scan-bracket--tr" aria-hidden="true" />
+              <span className="staff-scan-bracket staff-scan-bracket--bl" aria-hidden="true" />
+              <span className="staff-scan-bracket staff-scan-bracket--br" aria-hidden="true" />
               <video
                 ref={videoRef}
                 playsInline
                 muted
-                style={{ width: '100%', maxHeight: 300, objectFit: 'cover', display: 'block' }}
+                className={scannerOpen ? 'staff-scan-video' : 'd-none'}
               />
-              <div className="p-2 text-center text-white-50 small d-flex align-items-center justify-content-center gap-2">
-                <Camera size={14} aria-hidden="true" />
-                <span>Point rear camera at Official Entry Pass QR</span>
-              </div>
+              {scannerOpen ? (
+                <span className="staff-scan-line" aria-hidden="true" />
+              ) : (
+                <div className="staff-scan-idle">
+                  <Camera size={32} aria-hidden="true" />
+                  <span className="small fw-medium">Camera off, tap Scan QR</span>
+                </div>
+              )}
             </div>
-          )}
+            <p
+              role="status"
+              aria-live="polite"
+              aria-atomic="true"
+              className="mt-2 mb-0 text-center text-white-50 small"
+            >
+              {scannerStatusText}
+            </p>
+          </div>
 
           {cameraError && (
             <div role="status" className="alert alert-warning rounded-3 py-2 small mb-3">
