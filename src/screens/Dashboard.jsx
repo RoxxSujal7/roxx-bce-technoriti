@@ -3409,7 +3409,7 @@ const Dashboard = () => {
                                 <Button
                                   size="sm"
                                   variant="outline-info"
-                                  className="rounded-pill px-3"
+                                  className="rounded-pill px-3 dash-action-wide-mobile"
                                   disabled={!registrationOpen}
                                   onClick={() => {
                                     setUtrError('');
