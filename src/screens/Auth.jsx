@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { AuthUI } from "../components/ui/auth-fuse";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../components/TechnoritiLogo";
+import bceLogo from "../assets/bce-logo.webp";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, sanitizeInternalRedirect, useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -54,8 +55,32 @@ const DemoOne = () => {
         style={{ textDecoration: "none", fontSize: "0.85rem", fontWeight: 700, letterSpacing: "1px" }}
       >
         <span style={{ fontSize: "1.1rem" }} aria-hidden="true">←</span>
+        <img
+          src={bceLogo}
+          alt="Bhagalpur College of Engineering Seal"
+          className={
+            isLight
+              ? "h-6 w-6 shrink-0 rounded-full object-contain bg-white p-0.5 ring-1 ring-[#4338ca]/25"
+              : "h-6 w-6 shrink-0 rounded-full object-contain bg-white p-0.5 ring-1 ring-white/25"
+          }
+        />
+        <span
+          aria-hidden="true"
+          className={isLight ? "h-4 w-px bg-[#14111a]/20" : "h-4 w-px bg-white/25"}
+        />
         <TechnoritiEmblem style={{ height: "24px", width: "auto" }} />
-        <TechnoritiWordmark style={{ height: "15px", width: "auto" }} />
+        <div className="flex flex-col items-start leading-none">
+          <TechnoritiWordmark style={{ height: "14px", width: "auto" }} />
+          <span
+            className={
+              isLight
+                ? "mt-0.5 text-[9px] font-semibold tracking-[0.14em] text-[#4338ca] uppercase"
+                : "mt-0.5 text-[9px] font-semibold tracking-[0.14em] text-[#93a6ff] uppercase"
+            }
+          >
+            BCE BHAGALPUR
+          </span>
+        </div>
       </Link>
       <button
         type="button"
