@@ -10,6 +10,7 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
+import { SpotlightCard } from "./spotlight-card";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, useAuth } from "../../context/AuthContext";
 import { useTheme } from "../../context/ThemeContext";
 import { isRegistrationOpen, supabase } from "../../lib/supabaseClient";
@@ -1895,7 +1896,11 @@ export function AuthUI({
         }
       `}</style>
       <div className="auth-fuse-form-wrap relative z-10 pointer-events-none flex min-h-screen items-end justify-center px-3.5 pt-44 pb-5 md:h-auto md:items-center md:p-8 md:py-12">
-        <div className="auth-fuse-card w-full max-w-[390px] sm:max-w-[400px] pointer-events-auto">
+        <SpotlightCard
+          color={isLight ? "rgba(168,85,247,0.18)" : "rgba(232,121,249,0.22)"}
+          size={340}
+          className="auth-fuse-card w-full max-w-[390px] sm:max-w-[400px] pointer-events-auto bg-transparent text-inherit border-0 rounded-[18px]"
+        >
           <AuthFormContainer
             isSignIn={isSignIn}
             onToggle={toggleForm}
@@ -1903,7 +1908,7 @@ export function AuthUI({
             onAuthSuccess={onAuthSuccess}
             onVisualSwitch={triggerPlanetRotate}
           />
-        </div>
+        </SpotlightCard>
       </div>
 
       <div className="hidden md:block relative z-10 pointer-events-none">

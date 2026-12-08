@@ -3967,8 +3967,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     expect(screen.getByRole('heading', { name: /Aashutosh Mishra/i })).toBeInTheDocument();
-    expect(screen.getByText(/Database, Edge Functions & Access Control/i)).toBeInTheDocument();
-    expect(screen.getByText(/Frontend UI & Portal Systems/i)).toBeInTheDocument();
+    expect(screen.getByText(/PostgreSQL, RLS & RPC Functions/i)).toBeInTheDocument();
+    expect(screen.getByText(/Core Layer 01/i)).toBeInTheDocument();
     unmountAashutosh();
 
     jest.doMock('@fontsource/anton/400.css', () => ({}));

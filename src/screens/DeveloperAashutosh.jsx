@@ -1,54 +1,8 @@
 import React from "react";
-import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
-import {
-  ArrowUpRight,
-  CheckCircle2,
-  ShieldCheck,
-  Workflow,
-} from "lucide-react";
-import { Container } from "react-bootstrap";
-import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import Elias from "../components/ui/elias-author-hero";
 import { FONT_CSS } from "../components/ui/elias-fonts";
-import {
-  AASHUTOSH_ARCHITECT_MODULES,
-  AASHUTOSH_PILLARS,
-  getDeveloperBySlug,
-} from "../content/developers";
-import { prefetchRoute } from "../lib/routePrefetch";
+import { getDeveloperBySlug } from "../content/developers";
 import "./DeveloperAashutosh.scss";
-
-const REVEAL_EASE = [0.22, 1, 0.36, 1];
-
-const STACK_GROUPS = [
-  {
-    title: "Backend, Database & Security",
-    items: [
-      "PostgreSQL Schema & Migrations",
-      "SQL RPC Functions",
-      "Row-Level Security (RLS)",
-      "Supabase Edge Functions (Deno)",
-      "Role-Based Access Control",
-      "Two-Factor Auth (2FA / TOTP)",
-      "Unique Team Name Constraints",
-      "UPI / UTR Payment Validation",
-    ],
-  },
-  {
-    title: "Frontend UI & Portal Systems",
-    items: [
-      "React 18",
-      "TypeScript & JSX",
-      "React Router & Route Prefetch",
-      "Multi-Step Registration Forms",
-      "Dashboard & Team Invite Flows",
-      "Admin Panel & Analytics Charts",
-      "Dark / Light Theme Support",
-      "Jest Automated Tests",
-    ],
-  },
-];
 
 const DeveloperAashutosh = () => {
   const developer = getDeveloperBySlug("aashutosh");
@@ -117,16 +71,12 @@ const DeveloperAashutosh = () => {
             detail: "BCE Bhagalpur",
           }}
           name={{ first: "Aashutosh", last: "Mishra" }}
-          portrait={
-            developer?.photo
-              ? {
-                  src: developer.photo,
-                  alt: developer.photoAlt || developer.name,
-                  width: 1000,
-                  height: 1200,
-                }
-              : undefined
-          }
+          portrait={{
+            src: `${process.env.PUBLIC_URL || ""}/developers/aashutosh-cutout.png`,
+            alt: developer?.photoAlt || developer?.name || "Aashutosh Kumar Mishra",
+            width: 1200,
+            height: 1176,
+          }}
           intro={{
             roles: [],
             headline: [],
@@ -156,151 +106,6 @@ const DeveloperAashutosh = () => {
           }}
         />
       </div>
-
-      <ThemedGravityStars count={100} className="dev-aashutosh-stars">
-        <Container className="dev-aashutosh-container">
-          {/* Two Core Engineering Pillars */}
-          <section className="dev2-pillars-section" aria-labelledby="dev2-pillars-heading">
-            <div className="dev2-section-head">
-              <span className="dev2-section-kicker">CORE WORK</span>
-              <h2 id="dev2-pillars-heading" className="dev2-section-title">
-                Backend &amp; Portal Engineering
-              </h2>
-            </div>
-
-            <div className="dev2-pillars-grid">
-              <motion.article
-                className="dev2-pillar-card"
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                transition={{ duration: 0.46, delay: 0.14, ease: REVEAL_EASE }}
-              >
-                <div className="dev2-pillar-top">
-                  <div className="dev2-pillar-icon" aria-hidden="true">
-                    <ShieldCheck size={20} />
-                  </div>
-                  <div>
-                    <div className="dev2-pillar-eyebrow">{AASHUTOSH_PILLARS.backend.eyebrow}</div>
-                    <h3 className="dev2-pillar-title">{AASHUTOSH_PILLARS.backend.title}</h3>
-                  </div>
-                </div>
-                <ul className="dev2-pillar-list">
-                  {AASHUTOSH_PILLARS.backend.points.map((point) => (
-                    <li key={point}>
-                      <CheckCircle2 size={15} aria-hidden="true" className="dev2-check-icon" />
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              </motion.article>
-
-              <motion.article
-                className="dev2-pillar-card"
-                initial={{ opacity: 0, y: 18 }}
-                animate={{ opacity: 1, y: 0 }}
-                whileHover={{ y: -4 }}
-                transition={{ duration: 0.46, delay: 0.22, ease: REVEAL_EASE }}
-              >
-                <div className="dev2-pillar-top">
-                  <div className="dev2-pillar-icon" aria-hidden="true">
-                    <Workflow size={20} />
-                  </div>
-                  <div>
-                    <div className="dev2-pillar-eyebrow">{AASHUTOSH_PILLARS.frontend.eyebrow}</div>
-                    <h3 className="dev2-pillar-title">{AASHUTOSH_PILLARS.frontend.title}</h3>
-                  </div>
-                </div>
-                <ul className="dev2-pillar-list">
-                  {AASHUTOSH_PILLARS.frontend.points.map((point) => (
-                    <li key={point}>
-                      <CheckCircle2 size={15} aria-hidden="true" className="dev2-check-icon" />
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-              </motion.article>
-            </div>
-          </section>
-
-          {/* Shipped Modules */}
-          <section
-            id="aashutosh-modules"
-            className="dev2-modules-section"
-            aria-labelledby="dev2-modules-heading"
-          >
-            <div className="dev2-section-head">
-              <span className="dev2-section-kicker">PORTAL MODULES</span>
-              <h2 id="dev2-modules-heading" className="dev2-section-title">
-                Live Modules Built for Technoriti &apos;27
-              </h2>
-            </div>
-
-            <div className="dev2-modules-grid">
-              {AASHUTOSH_ARCHITECT_MODULES.map((mod, idx) => (
-                <motion.article
-                  key={mod.id}
-                  className="dev2-module-card"
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  whileHover={{ y: -4 }}
-                  transition={{ duration: 0.44, delay: 0.08 + idx * 0.07, ease: REVEAL_EASE }}
-                >
-                  <div className="dev2-module-meta">{mod.category}</div>
-                  <h3 className="dev2-module-title">{mod.title}</h3>
-                  <p className="dev2-module-desc">{mod.description}</p>
-                  <ul className="dev2-module-highlights">
-                    {mod.highlights.map((hl) => (
-                      <li key={hl}>{hl}</li>
-                    ))}
-                  </ul>
-                  <Link
-                    to={mod.route}
-                    onMouseEnter={() => prefetchRoute(mod.route)}
-                    onFocus={() => prefetchRoute(mod.route)}
-                    className="dev2-module-link"
-                  >
-                    <span>{mod.ctaLabel}</span>
-                    <ArrowUpRight size={15} aria-hidden="true" />
-                  </Link>
-                </motion.article>
-              ))}
-            </div>
-          </section>
-
-          {/* Tech Stack Matrix */}
-          <section className="dev2-stack-section" aria-labelledby="dev2-stack-heading">
-            <div className="dev2-section-head">
-              <span className="dev2-section-kicker">TECHNOLOGY STACK</span>
-              <h2 id="dev2-stack-heading" className="dev2-section-title">
-                Tools &amp; Stack
-              </h2>
-            </div>
-
-            <div className="dev2-stack-grid">
-              {STACK_GROUPS.map((group, idx) => (
-                <motion.div
-                  key={group.title}
-                  className="dev2-stack-card"
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  whileHover={{ y: -3 }}
-                  transition={{ duration: 0.42, delay: 0.08 + idx * 0.09, ease: REVEAL_EASE }}
-                >
-                  <h3 className="dev2-stack-card-title">{group.title}</h3>
-                  <div className="dev2-stack-pills">
-                    {group.items.map((tech) => (
-                      <span key={tech} className="dev2-stack-pill">
-                        {tech}
-                      </span>
-                    ))}
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </section>
-        </Container>
-      </ThemedGravityStars>
     </div>
   );
 };

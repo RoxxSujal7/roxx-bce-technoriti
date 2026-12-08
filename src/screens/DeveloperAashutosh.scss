@@ -3,7 +3,6 @@
   background-color: var(--site-bg, #000000);
   color: var(--site-fg, #ffffff);
   padding-top: 63px;
-  padding-bottom: clamp(4rem, 7vw, 6rem);
 
   @media (max-width: 991px) {
     padding-top: 61px;
@@ -45,12 +44,6 @@
 
     .ea-book {
       grid-area: intro;
-    }
-
-    .ea-portrait {
-      object-fit: cover;
-      object-position: 42% 24%;
-      border-radius: 18px;
     }
 
     @media (min-width: 960px) {
