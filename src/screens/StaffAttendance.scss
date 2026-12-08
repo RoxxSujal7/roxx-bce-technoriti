@@ -95,8 +95,8 @@ html.site-theme-light .staff-scan-frame {
   height: 2px;
   z-index: 2;
   pointer-events: none;
+  border-radius: 9999px;
   background: var(--site-accent-bright, #93a6ff);
-  box-shadow: 0 0 12px var(--site-accent, #6071e4);
   animation: staff-scan-sweep 2.2s ease-in-out infinite;
 }
 

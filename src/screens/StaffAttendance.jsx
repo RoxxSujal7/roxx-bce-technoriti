@@ -241,34 +241,6 @@ const StaffAttendance = () => {
             borderColor: 'var(--site-border, rgba(255,255,255,0.14))',
           }}
         >
-          <div className="d-flex flex-wrap gap-2 mb-3">
-            <button
-              type="button"
-              onClick={() => setScannerOpen((prev) => !prev)}
-              className="btn btn-primary flex-grow-1 rounded-pill fw-bold d-inline-flex align-items-center justify-content-center gap-2"
-              style={{ minHeight: 48 }}
-            >
-              {scannerOpen ? <X size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />}
-              <span>{scannerOpen ? 'Close Scanner' : 'Scan QR'}</span>
-            </button>
-
-            {!isCoordinator && (
-              <select
-                aria-label="Focus checkpoint"
-                className="form-select w-auto"
-                value={focusCheckpoint}
-                onChange={(e) => handleFocusChange(e.target.value)}
-                style={{ minHeight: 48 }}
-              >
-                <option value="all">All checkpoints</option>
-                <option value="gate">Focus: Gate</option>
-                <option value="competition">Focus: Competition</option>
-                <option value="mess">Focus: Mess</option>
-                <option value="hostel">Focus: Hostel</option>
-              </select>
-            )}
-          </div>
-
           <div className="mb-3">
             <div className="staff-scan-frame">
               <span className="staff-scan-bracket staff-scan-bracket--tl" aria-hidden="true" />
@@ -285,8 +257,8 @@ const StaffAttendance = () => {
                 <span className="staff-scan-line" aria-hidden="true" />
               ) : (
                 <div className="staff-scan-idle">
-                  <Camera size={32} aria-hidden="true" />
-                  <span className="small fw-medium">Camera off, tap Scan QR</span>
+                  <Camera size={28} aria-hidden="true" />
+                  <span className="small">Camera off</span>
                 </div>
               )}
             </div>
@@ -306,9 +278,41 @@ const StaffAttendance = () => {
             </div>
           )}
 
-          <form onSubmit={handleManualSubmit}>
-            <label htmlFor="staff-pass-search" className="form-label text-white-50 small fw-semibold text-uppercase">
-              Manual Pass ID
+          <div className="d-flex flex-wrap gap-2 mb-3">
+            <button
+              type="button"
+              onClick={() => setScannerOpen((prev) => !prev)}
+              className="btn btn-primary flex-grow-1 rounded-pill fw-semibold d-inline-flex align-items-center justify-content-center gap-2"
+              style={{ minHeight: 48 }}
+            >
+              {scannerOpen ? <X size={18} aria-hidden="true" /> : <QrCode size={18} aria-hidden="true" />}
+              <span>{scannerOpen ? 'Close Scanner' : 'Scan QR'}</span>
+            </button>
+
+            {!isCoordinator && (
+              <select
+                aria-label="Focus checkpoint"
+                className="form-select"
+                value={focusCheckpoint}
+                onChange={(e) => handleFocusChange(e.target.value)}
+                style={{ minHeight: 48, flex: '1 1 140px' }}
+              >
+                <option value="all">All checkpoints</option>
+                <option value="gate">Focus: Gate</option>
+                <option value="competition">Focus: Competition</option>
+                <option value="mess">Focus: Mess</option>
+                <option value="hostel">Focus: Hostel</option>
+              </select>
+            )}
+          </div>
+
+          <form
+            onSubmit={handleManualSubmit}
+            className="pt-3 border-top"
+            style={{ borderColor: 'var(--site-border, rgba(255,255,255,0.12))' }}
+          >
+            <label htmlFor="staff-pass-search" className="form-label text-white-50 small fw-medium">
+              Manual pass ID
             </label>
             <div className="d-flex gap-2">
               <input
