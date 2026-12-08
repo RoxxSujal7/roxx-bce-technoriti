@@ -6,20 +6,21 @@ import CinematicList from '../components/CinematicList';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { isRegistrationOpen } from '../lib/supabaseClient';
-import faqs from '../content/faq';
+import { getVisibleFaqs } from '../content/faq';
 
 const FaqPage = () => {
-  const { session } = useAuth();
-  const registrationOpen = isRegistrationOpen();
+  const { session, registrationOpen: ctxRegOpen, prizesVisible } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
+  const showPrizes = Boolean(prizesVisible);
   const faqItems = useMemo(
     () =>
-      faqs.map((faq, idx) => ({
+      getVisibleFaqs(showPrizes).map((faq, idx) => ({
         id: faq.id || String(idx + 1).padStart(2, '0'),
         title: faq.question,
         location: faq.category || 'GENERAL',
         answer: <p>{faq.answer}</p>,
       })),
-    []
+    [showPrizes]
   );
 
   return (
@@ -36,7 +37,11 @@ const FaqPage = () => {
       <TitleJumbotron
         bigHeader="Frequently"
         bigHeaderCaps="Asked Questions"
-        subtitle="Answers on eligibility, competitions, prizes, and campus stay."
+        subtitle={
+          showPrizes
+            ? 'Answers on eligibility, competitions, prizes, and campus stay.'
+            : 'Answers on eligibility, competitions, registration, and campus stay.'
+        }
       />
 
       <ThemedGravityStars count={180}>

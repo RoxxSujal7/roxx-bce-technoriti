@@ -1882,9 +1882,10 @@ Deno.test("manage-competitions lets admin/super_admin toggle registration_status
   const openRes = await createHandler(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {}));
   assertEquals(openRes.status, 400);
 
-  // portal_gates supports independent signup_open / signin_open updates
+  // portal_gates supports independent signup_open / signin_open / prizes_visible updates
   let signupOpenState = true;
   let signinOpenState = true;
+  let prizesVisibleState = false;
   const portalGatesHandler = makeManageCompetitionsHandler(
     {
       authLookup,
@@ -1901,8 +1902,15 @@ Deno.test("manage-competitions lets admin/super_admin toggle registration_status
       async updatePortalGates(gates) {
         if (typeof gates.signup_open === "boolean") signupOpenState = gates.signup_open;
         if (typeof gates.signin_open === "boolean") signinOpenState = gates.signin_open;
+        if (typeof gates.prizes_visible === "boolean") prizesVisibleState = gates.prizes_visible;
         return {
-          data: { id: "default", registration_open: dbRegOpen, signup_open: signupOpenState, signin_open: signinOpenState },
+          data: {
+            id: "default",
+            registration_open: dbRegOpen,
+            signup_open: signupOpenState,
+            signin_open: signinOpenState,
+            prizes_visible: prizesVisibleState,
+          },
           error: null,
           audited: false,
         };
@@ -1913,12 +1921,23 @@ Deno.test("manage-competitions lets admin/super_admin toggle registration_status
   );
 
   const authToggleRes = await portalGatesHandler(
-    makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "portal_gates", signup_open: false, signin_open: false }),
+    makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+      target: "portal_gates",
+      signup_open: false,
+      signin_open: false,
+      prizes_visible: true,
+    }),
   );
   assertEquals(authToggleRes.status, 200);
   const authToggleJson = await authToggleRes.json();
   assertEquals(authToggleJson.pricing_settings.signup_open, false);
   assertEquals(authToggleJson.pricing_settings.signin_open, false);
+  assertEquals(authToggleJson.pricing_settings.prizes_visible, true);
+
+  const badPrizesToggle = await portalGatesHandler(
+    makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", { target: "portal_gates", prizes_visible: "yes" }),
+  );
+  assertEquals(badPrizesToggle.status, 400);
 });
 
 Deno.test("join-registration DELETE allows team leader to remove unverified members only and blocks verified removal", async () => {

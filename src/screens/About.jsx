@@ -12,8 +12,9 @@ import './About.scss';
 const FEATURED_SECTION_IDS = new Set(['patron', 'co-patrons', 'convenors']);
 
 const About = () => {
-  const { session } = useAuth();
-  const registrationOpen = isRegistrationOpen();
+  const { session, registrationOpen: ctxRegOpen, prizesVisible } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
+  const showPrizes = Boolean(prizesVisible);
   const [openMorphId, setOpenMorphId] = useState(null);
   const patronSections = (leadershipSections || []).filter((sec) =>
     FEATURED_SECTION_IDS.has(sec?.id),
@@ -108,8 +109,8 @@ const About = () => {
                 </Col>
                 <Col xs={6}>
                   <div className="stat-card p-3 rounded-3">
-                    <h3 className="stat-number">₹1L+</h3>
-                    <p className="stat-label">Prize Pool</p>
+                    <h3 className="stat-number">{showPrizes ? '₹1L+' : '5'}</h3>
+                    <p className="stat-label">{showPrizes ? 'Prize Pool' : 'Arena Categories'}</p>
                   </div>
                 </Col>
                 <Col xs={6}>

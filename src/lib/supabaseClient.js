@@ -18,6 +18,10 @@ export function isRegistrationOpen() {
   return String(process.env.REACT_APP_REGISTRATION_OPEN || '').trim().toLowerCase() === 'true';
 }
 
+export function isPrizesVisible() {
+  return String(process.env.REACT_APP_SHOW_PRIZES || '').trim().toLowerCase() === 'true';
+}
+
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
       auth: {
@@ -277,10 +281,12 @@ export async function fetchPublicCompetitionsCatalog() {
  */
 export async function fetchPublicRegistrationStatus() {
   const envFallback = isRegistrationOpen();
+  const envPrizesFallback = isPrizesVisible();
   const fallbackPayload = {
     registrationOpen: envFallback,
     signupOpen: envFallback,
     signinOpen: true,
+    prizesVisible: envPrizesFallback,
     fromServer: false,
     error: null,
   };
@@ -292,53 +298,63 @@ export async function fetchPublicRegistrationStatus() {
     registrationOpen: typeof row.registration_open === 'boolean' ? row.registration_open : envFallback,
     signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
     signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
+    prizesVisible: typeof row.prizes_visible === 'boolean' ? row.prizes_visible : envPrizesFallback,
     fromServer: true,
     error: null,
   });
 
-  try {
-    const { data, error } = await supabase
-      .from('pricing_settings')
-      .select('registration_open, signup_open, signin_open')
-      .eq('id', 'default')
-      .maybeSingle();
+  const selectVariants = [
+    'registration_open, signup_open, signin_open, prizes_visible',
+    'registration_open, signup_open, signin_open',
+  ];
 
-    if (!error && data && typeof data.registration_open === 'boolean') {
-      return normalizeRow(data);
+  for (const cols of selectVariants) {
+    try {
+      const { data, error } = await supabase
+        .from('pricing_settings')
+        .select(cols)
+        .eq('id', 'default')
+        .maybeSingle();
+
+      if (!error && data && typeof data.registration_open === 'boolean') {
+        return normalizeRow(data);
+      }
+    } catch {
+      // Fall through to next column set / anonymous REST fallback below
     }
-  } catch {
-    // Fall through to anonymous REST fallback below
   }
 
-  try {
-    const restUrl =
-      `${supabaseUrl}/rest/v1/pricing_settings` +
-      `?select=registration_open,signup_open,signin_open&id=eq.default`;
+  let lastError = null;
+  for (const cols of ['registration_open,signup_open,signin_open,prizes_visible', 'registration_open,signup_open,signin_open']) {
+    try {
+      const restUrl =
+        `${supabaseUrl}/rest/v1/pricing_settings` +
+        `?select=${cols}&id=eq.default`;
 
-    const response = await fetch(restUrl, {
-      method: 'GET',
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
-      },
-    });
+      const response = await fetch(restUrl, {
+        method: 'GET',
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
+      });
 
-    if (!response.ok) {
-      return {
-        ...fallbackPayload,
-        error: new Error(`Failed to fetch registration status (${response.status})`),
-      };
+      if (!response.ok) {
+        lastError = new Error(`Failed to fetch registration status (${response.status})`);
+        continue;
+      }
+
+      const rows = await response.json();
+      const row = Array.isArray(rows) ? rows[0] : rows;
+      if (row && typeof row.registration_open === 'boolean') {
+        return normalizeRow(row);
+      }
+      return fallbackPayload;
+    } catch (err) {
+      lastError = err;
     }
-
-    const rows = await response.json();
-    const row = Array.isArray(rows) ? rows[0] : rows;
-    if (row && typeof row.registration_open === 'boolean') {
-      return normalizeRow(row);
-    }
-    return fallbackPayload;
-  } catch (err) {
-    return { ...fallbackPayload, error: err };
   }
+  return { ...fallbackPayload, error: lastError };
 }
 
 /**

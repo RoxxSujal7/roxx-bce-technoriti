@@ -1,23 +1,32 @@
-const about_us_text = (
-  <div className="bs_rich_content">
-    <p className="bs_lead_highlight">
-      <strong className="bs_text_highlight">TECHNORITI &apos;27</strong> is the annual technical festival of{' '}
-      <strong className="bs_text_strong">Bhagalpur College of Engineering</strong>. Established in 1960, BCE Bhagalpur is
-      one of eastern India&apos;s oldest engineering institutions.
-    </p>
+export function getAboutUsText(showPrizes = false) {
+  return (
+    <div className="bs_rich_content">
+      <p className="bs_lead_highlight">
+        <strong className="bs_text_highlight">TECHNORITI &apos;27</strong> is the annual technical festival of{' '}
+        <strong className="bs_text_strong">Bhagalpur College of Engineering</strong>. Established in 1960, BCE Bhagalpur is
+        one of eastern India&apos;s oldest engineering institutions.
+      </p>
 
-    <p>
-      The festival hosts <strong className="bs_text_highlight">26 competitions</strong> spanning Coding &amp;
-      Cybersecurity, Robotics &amp; Hardware, Design, Civil &amp; Mechanical, Cultural &amp; Literary, and Esports, with a total prize pool exceeding{' '}
-      <strong className="bs_text_highlight">₹1,00,000</strong>.
-    </p>
+      <p>
+        The festival hosts <strong className="bs_text_highlight">26 competitions</strong> spanning Coding &amp;
+        Cybersecurity, Robotics &amp; Hardware, Design, Civil &amp; Mechanical, Cultural &amp; Literary, and Esports
+        {showPrizes ? (
+          <>
+            , with a total prize pool exceeding <strong className="bs_text_highlight">₹1,00,000</strong>
+          </>
+        ) : null}
+        .
+      </p>
 
-    <p>
-      Join us at the BCE Bhagalpur campus in <strong className="bs_text_accent">January 2027</strong> for three days of
-      engineering competitions, workshops, and technical showcases.
-    </p>
-  </div>
-);
+      <p>
+        Join us at the BCE Bhagalpur campus in <strong className="bs_text_accent">January 2027</strong> for three days of
+        engineering competitions, workshops, and technical showcases.
+      </p>
+    </div>
+  );
+}
+
+const about_us_text = getAboutUsText(false);
 
 export const about_college_text = (
   <div className="bs_rich_content">

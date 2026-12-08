@@ -34,7 +34,7 @@ export interface ManageCompetitionsDeps {
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   updatePortalGates?(
-    gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean },
+    gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean; prizes_visible?: boolean },
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   updatePaymentSettings?(
@@ -144,7 +144,7 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
     }
 
     if (body.target === "registration_status" || body.target === "portal_gates") {
-      const gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean } = {};
+      const gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean; prizes_visible?: boolean } = {};
       if (body.registration_open !== undefined) {
         if (typeof body.registration_open !== "boolean") {
           return errorResponse(400, "VALIDATION_ERROR", "registration_open must be a boolean.", corsHeaders);
@@ -162,6 +162,12 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
           return errorResponse(400, "VALIDATION_ERROR", "signin_open must be a boolean.", corsHeaders);
         }
         gates.signin_open = body.signin_open;
+      }
+      if (body.prizes_visible !== undefined) {
+        if (typeof body.prizes_visible !== "boolean") {
+          return errorResponse(400, "VALIDATION_ERROR", "prizes_visible must be a boolean.", corsHeaders);
+        }
+        gates.prizes_visible = body.prizes_visible;
       }
 
       if (Object.keys(gates).length === 0) {

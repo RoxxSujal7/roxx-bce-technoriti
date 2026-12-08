@@ -937,13 +937,14 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false } = {}
 };
 
 /** Formats competition list for CurvedLensCarousel */
-export const getLensSlides = (list = competitionsList) => {
+export const getLensSlides = (list = competitionsList, { showPrizes = false } = {}) => {
     return list.map((c) => {
         const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
+        const venue = c.venue || "BCE Bhagalpur";
         return {
             title: c.title,
             kicker: (c.category || "COMPETITION").toUpperCase(),
-            caption: `${c.prize_pool || "₹5,000"} Prize Pool • ${c.venue || "BCE Bhagalpur"}`,
+            caption: showPrizes ? `${c.prize_pool || "₹5,000"} Prize Pool • ${venue}` : venue,
             image: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
             alt: c.title,
             id: c.id
@@ -968,7 +969,7 @@ export const getHaloReelItems = (list = competitionsList) => {
 };
 
 /** Formats competition list for CinematicList */
-export const getCinematicItems = (list = competitionsList) => {
+export const getCinematicItems = (list = competitionsList, { showPrizes = false } = {}) => {
     return list.map((c, idx) => {
         const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
         return {
@@ -977,7 +978,7 @@ export const getCinematicItems = (list = competitionsList) => {
             location: c.category,
             src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
             alt: `${c.title} — ${c.category} Competition`,
-            prize: `${c.prize_pool || "₹5,000"} Prize Pool`,
+            prize: showPrizes ? `${c.prize_pool || "₹5,000"} Prize Pool` : undefined,
             venue: c.venue || "BCE Bhagalpur",
             teamSize: c.team_size || "1–4 Members",
             rawId: c.id

@@ -2,6 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { useNavigate } from 'react-router-dom';
 import {
   fetchPublicRegistrationStatus,
+  isPrizesVisible,
   isRegistrationOpen,
   isSupabaseConfigured,
   SESSION_EXPIRED_NOTICE_KEY,
@@ -43,6 +44,7 @@ const AuthContext = createContext({
   registrationOpen: undefined,
   signupOpen: undefined,
   signinOpen: undefined,
+  prizesVisible: false,
   registrationStatusLoading: false,
   clearAuthError: () => {},
   clearPasswordRecovery: () => {},
@@ -91,6 +93,7 @@ export function AuthProvider({ children }) {
   const [registrationOpen, setRegistrationOpen] = useState(() => isRegistrationOpen());
   const [signupOpen, setSignupOpen] = useState(() => isRegistrationOpen());
   const [signinOpen, setSigninOpen] = useState(true);
+  const [prizesVisible, setPrizesVisible] = useState(() => isPrizesVisible());
   const [registrationStatusLoading, setRegistrationStatusLoading] = useState(isSupabaseConfigured);
 
   const profileReqRef = useRef(0);
@@ -200,6 +203,9 @@ export function AuthProvider({ children }) {
       if (typeof res?.signinOpen === 'boolean') {
         setSigninOpen(res.signinOpen);
       }
+      if (typeof res?.prizesVisible === 'boolean') {
+        setPrizesVisible(res.prizesVisible);
+      }
       return res;
     } catch {
       return null;
@@ -219,6 +225,7 @@ export function AuthProvider({ children }) {
       setRegistrationOpen(envOpen);
       setSignupOpen(envOpen);
       setSigninOpen(true);
+      setPrizesVisible(isPrizesVisible());
       setRegistrationStatusLoading(false);
       setLoading(false);
       return () => {
@@ -560,6 +567,7 @@ export function AuthProvider({ children }) {
       registrationOpen,
       signupOpen,
       signinOpen,
+      prizesVisible,
       registrationStatusLoading,
       clearAuthError,
       clearPasswordRecovery,
@@ -568,7 +576,7 @@ export function AuthProvider({ children }) {
       refreshMfaStatus: loadMfaStatus,
       signOut,
     }),
-    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, registrationStatusLoading, clearAuthError, clearPasswordRecovery, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
+    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationStatusLoading, clearAuthError, clearPasswordRecovery, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
   );
 
   return (

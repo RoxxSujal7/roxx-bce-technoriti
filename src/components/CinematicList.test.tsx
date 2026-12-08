@@ -169,14 +169,14 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
     expect(firstTrigger).not.toHaveFocus();
 
-    // Live matchMedia resize to 768px+ switches cleanly to desktop drawer mode
+    // Live matchMedia resize to 768px+ keeps inline details directly below tapped row
     act(() => {
       mql.setMatches(false);
     });
     const desktopRow = screen.getByRole('button', { name: /The RC Plane Challenge/i });
     fireEvent.click(desktopRow);
     expect(desktopRow).toHaveAttribute('aria-expanded', 'true');
-    expect(desktopRow).not.toHaveAttribute('aria-controls');
+    expect(desktopRow).toHaveAttribute('aria-controls');
 
     unmount();
     expect(mql.removeEventListener).toHaveBeenCalled();
@@ -198,7 +198,7 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
   });
 
-  test('On 768px+ viewports, Events keeps the desktop drawer behavior, second-tap/Close Details, and does not scrollIntoView', () => {
+  test('On 768px+ viewports, Events expands full details inline directly below the tapped row, supports second-tap/Close Details, and scrolls nearest', () => {
     mockPhoneMatchMedia(false);
     const scrollIntoViewMock = jest.fn();
     Element.prototype.scrollIntoView = scrollIntoViewMock;
@@ -210,11 +210,23 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     );
 
     const firstTrigger = screen.getByRole('button', { name: /The Limited-AI Hackathon/i });
+    const secondTrigger = screen.getByRole('button', { name: /Code Chaos/i });
     fireEvent.click(firstTrigger);
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'true');
-    expect(firstTrigger).not.toHaveAttribute('aria-controls');
-    expect(scrollIntoViewMock).not.toHaveBeenCalled();
-    expect(screen.getAllByText(/Select row to view full rules & registration/i).length).toBeGreaterThanOrEqual(1);
+    const detailPanelId = firstTrigger.getAttribute('aria-controls') || '';
+    expect(detailPanelId).not.toBe('');
+    const detailPanel = document.getElementById(detailPanelId);
+    expect(detailPanel).toBeInTheDocument();
+    // Detail panel must sit strictly after firstTrigger and BEFORE secondTrigger in DOM order
+    expect(
+      firstTrigger.compareDocumentPosition(detailPanel!) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      detailPanel!.compareDocumentPosition(secondTrigger) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    expect(scrollIntoViewMock).toHaveBeenCalledWith({ behavior: 'smooth', block: 'nearest' });
+    expect(screen.getAllByText(/Tap row again to close details/i).length).toBeGreaterThanOrEqual(1);
 
     // Desktop second-tap close
     fireEvent.click(firstTrigger);

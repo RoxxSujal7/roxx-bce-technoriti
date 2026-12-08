@@ -34,6 +34,7 @@ Deno.serve((req) => {
           registration_open: true,
           signup_open: true,
           signin_open: true,
+          prizes_visible: false,
         },
         paymentSettings: bRes.data ?? { id: "default", bank_name: "", account_number: "", ifsc_code: "" },
         error: null,
@@ -64,12 +65,16 @@ Deno.serve((req) => {
       return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },
     async updatePortalGates(gates, actorId) {
-      const { data, error } = await admin.rpc("admin_set_portal_gates_tx", {
+      const rpcParams: Record<string, unknown> = {
         p_actor_id: actorId,
         p_registration_open: gates.registration_open ?? null,
         p_signup_open: gates.signup_open ?? null,
         p_signin_open: gates.signin_open ?? null,
-      });
+      };
+      if (gates.prizes_visible !== undefined) {
+        rpcParams.p_prizes_visible = gates.prizes_visible;
+      }
+      const { data, error } = await admin.rpc("admin_set_portal_gates_tx", rpcParams);
       return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };
     },
     async updateCompetition(id, updates, actorId) {

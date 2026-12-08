@@ -49,4 +49,8 @@ const faqs = [
     }
 ];
 
+export function getVisibleFaqs(showPrizes = false) {
+    return showPrizes ? faqs : faqs.filter((item) => item.category !== "PRIZES");
+}
+
 export default faqs;

@@ -51,7 +51,7 @@ Deno.serve((req) => {
           .eq("coordinator_id", userId),
         admin
           .from("pricing_settings")
-          .select("id, first_team_fee_inr, repeat_team_fee_inr, registration_open, signup_open, signin_open, updated_at")
+          .select("*")
           .eq("id", "default")
           .maybeSingle(),
         admin

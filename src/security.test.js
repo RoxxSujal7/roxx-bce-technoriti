@@ -4246,6 +4246,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     let gateOpen = true;
     let signupOpen = true;
     let signinOpen = true;
+    let prizesVisible = false;
     let hackathonActive = true;
     const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts = {}) => {
       if (fn === 'get-admin-registrations') {
@@ -4278,6 +4279,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
             registration_open: gateOpen,
             signup_open: signupOpen,
             signin_open: signinOpen,
+            prizes_visible: prizesVisible,
           },
           payment_settings: { id: 'default', bank_name: 'SBI', account_number: '111122223333', ifsc_code: 'SBIN0000037' },
         };
@@ -4290,6 +4292,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         if (typeof opts.body.registration_open === 'boolean') gateOpen = opts.body.registration_open;
         if (typeof opts.body.signup_open === 'boolean') signupOpen = opts.body.signup_open;
         if (typeof opts.body.signin_open === 'boolean') signinOpen = opts.body.signin_open;
+        if (typeof opts.body.prizes_visible === 'boolean') prizesVisible = opts.body.prizes_visible;
         return {
           pricing_settings: {
             first_team_fee_inr: 250,
@@ -4297,6 +4300,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
             registration_open: gateOpen,
             signup_open: signupOpen,
             signin_open: signinOpen,
+            prizes_visible: prizesVisible,
           },
         };
       }
@@ -4326,9 +4330,22 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const signupSwitch = screen.getByRole('switch', { name: /Account Sign-Up/i });
     const signinSwitch = screen.getByRole('switch', { name: /Participant Sign-In/i });
     const gateSwitch = screen.getByRole('switch', { name: /Event Registration & Participation/i });
+    const prizesSwitch = screen.getByRole('switch', { name: /Public Prize Pool & Awards Visibility/i });
     expect(signupSwitch).toHaveAttribute('aria-checked', 'true');
     expect(signinSwitch).toHaveAttribute('aria-checked', 'true');
     expect(gateSwitch).toHaveAttribute('aria-checked', 'true');
+    expect(prizesSwitch).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(prizesSwitch);
+    await waitFor(() => {
+      expect(callEdgeSpy).toHaveBeenCalledWith('manage-competitions', {
+        method: 'PATCH',
+        body: { target: 'portal_gates', prizes_visible: true },
+      });
+    });
+    await waitFor(() => {
+      expect(prizesSwitch).toHaveAttribute('aria-checked', 'true');
+    });
 
     fireEvent.click(signupSwitch);
     await waitFor(() => {
@@ -4666,5 +4683,117 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/Email sign-in codes are sent to the delegate's email address only for signing in/i)).toBeInTheDocument();
     expect(screen.getByText(/Authentication and role-based access are strictly enforced on the server/i)).toBeInTheDocument();
     unmount();
+  });
+
+  test('Public prize visibility defaults to hidden and toggles cleanly across EventCard, About, FaqPage, and catalog helpers', () => {
+    const AuthContext = require('./context/AuthContext');
+    const EventCard = require('./components/event_card').default;
+    const About = require('./screens/About').default;
+    const FaqPage = require('./screens/FaqPage').default;
+    const { competitionsList, getLensSlides, getCinematicItems } = require('./content/events');
+    const { getAboutUsText } = require('./content/about_us');
+    const { getVisibleFaqs } = require('./content/faq');
+    const { getEventsPageSubtitle } = require('./content/subtitle_texts');
+
+    // Helpers default to hidden
+    expect(getLensSlides(competitionsList)[0].caption).not.toMatch(/Prize Pool|₹/i);
+    expect(getCinematicItems(competitionsList)[0].prize).toBeUndefined();
+    expect(getVisibleFaqs().some((f) => f.category === 'PRIZES')).toBe(false);
+    expect(getEventsPageSubtitle()).not.toMatch(/prize pool|1,00,000/i);
+
+    // Helpers reveal prizes when enabled
+    expect(getLensSlides(competitionsList, { showPrizes: true })[0].caption).toMatch(/₹5,000 Prize Pool/i);
+    expect(getCinematicItems(competitionsList, { showPrizes: true })[0].prize).toMatch(/₹5,000 Prize Pool/i);
+    expect(getVisibleFaqs(true).some((f) => f.category === 'PRIZES')).toBe(true);
+    expect(getEventsPageSubtitle(true)).toMatch(/₹1,00,000\+ prize pool/i);
+
+    // About Us snippet respects toggle
+    const { container: aboutTextHidden, unmount: uAboutHidden } = render(getAboutUsText(false));
+    expect(aboutTextHidden.textContent).not.toMatch(/prize pool|1,00,000/i);
+    uAboutHidden();
+
+    const { container: aboutTextShown, unmount: uAboutShown } = render(getAboutUsText(true));
+    expect(aboutTextShown.textContent).toMatch(/prize pool exceeding ₹1,00,000/i);
+    uAboutShown();
+
+    // 1. Hidden across EventCard, About, FaqPage when prizesVisible=false
+    const authSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: false,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      registrationOpen: false,
+      signupOpen: false,
+      signinOpen: true,
+      prizesVisible: false,
+    });
+
+    const { unmount: uCardHidden } = render(
+      <MemoryRouter>
+        <EventCard eventid="1" competition={competitionsList[0]} />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/Prize Pool/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/₹5,000/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Certificate of Excellence/i)).not.toBeInTheDocument();
+    uCardHidden();
+
+    const { unmount: uAboutPageHidden } = render(
+      <MemoryRouter>
+        <About />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/₹1L\+/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Prize Pool$/i)).not.toBeInTheDocument();
+    uAboutPageHidden();
+
+    const { unmount: uFaqHidden } = render(
+      <MemoryRouter>
+        <FaqPage />
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText(/How are cash prizes distributed/i)).not.toBeInTheDocument();
+    uFaqHidden();
+
+    // 2. Shown across EventCard, About, FaqPage when prizesVisible=true
+    authSpy.mockReturnValue({
+      configured: false,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      registrationOpen: false,
+      signupOpen: false,
+      signinOpen: true,
+      prizesVisible: true,
+    });
+
+    const { unmount: uCardShown } = render(
+      <MemoryRouter>
+        <EventCard eventid="1" competition={competitionsList[0]} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/Prize Pool/i)).toBeInTheDocument();
+    expect(screen.getByText(/₹5,000/i)).toBeInTheDocument();
+    expect(screen.getByText(/1st: ₹3,000 \| 2nd: ₹2,000 \| 3rd: Certificate of Excellence/i)).toBeInTheDocument();
+    uCardShown();
+
+    const { unmount: uAboutPageShown } = render(
+      <MemoryRouter>
+        <About />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/₹1L\+/i)).toBeInTheDocument();
+    expect(screen.getByText(/^Prize Pool$/i)).toBeInTheDocument();
+    uAboutPageShown();
+
+    const { unmount: uFaqShown } = render(
+      <MemoryRouter>
+        <FaqPage />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText(/How are cash prizes distributed/i)).toBeInTheDocument();
+    uFaqShown();
   });
 });

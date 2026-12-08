@@ -257,6 +257,7 @@ const Admin = () => {
     registrationOpen: ctxRegistrationOpen,
     signupOpen: ctxSignupOpen,
     signinOpen: ctxSigninOpen,
+    prizesVisible: ctxPrizesVisible,
     refreshRegistrationStatus,
     refreshMfaStatus,
     signOut,
@@ -339,6 +340,7 @@ const Admin = () => {
       registration_open: true,
       signup_open: true,
       signin_open: true,
+      prizes_visible: false,
     },
     payment_settings: null,
   });
@@ -593,6 +595,7 @@ const Admin = () => {
         registration_open: true,
         signup_open: true,
         signin_open: true,
+        prizes_visible: false,
       };
       const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
@@ -904,6 +907,10 @@ const Admin = () => {
       : typeof ctxSigninOpen === 'boolean'
         ? ctxSigninOpen
         : true;
+  const currentPrizesVisible =
+    typeof catalog.pricing_settings?.prizes_visible === 'boolean'
+      ? catalog.pricing_settings.prizes_visible
+      : Boolean(ctxPrizesVisible);
 
   const handleTogglePortalGate = async (gateKey, currentVal, label) => {
     setRegGateError('');
@@ -928,11 +935,19 @@ const Admin = () => {
         ...prev,
         pricing_settings: updatedPricing,
       }));
-      setRegGateMsg(
-        nextVal
-          ? `${label} is now OPEN across the website.`
-          : `${label} is now PAUSED.`,
-      );
+      if (gateKey === 'prizes_visible') {
+        setRegGateMsg(
+          nextVal
+            ? `${label} are now SHOWN across the website.`
+            : `${label} are now HIDDEN across the website.`,
+        );
+      } else {
+        setRegGateMsg(
+          nextVal
+            ? `${label} is now OPEN across the website.`
+            : `${label} is now PAUSED.`,
+        );
+      }
       await Promise.all([
         loadCatalog(),
         typeof refreshRegistrationStatus === 'function' ? refreshRegistrationStatus() : Promise.resolve(null),
@@ -2404,12 +2419,24 @@ const Admin = () => {
 
                 <Card className="min-w-0">
                   <CardHeader>
-                    <CardTitle className="text-lg">Competitions &amp; Arenas</CardTitle>
-                    <CardDescription>
-                      Edit title, category, description, prizes, team size limits, venue, schedule, coordinators, FAQs, and availability for every TECHNORITI &apos;27 arena.
-                    </CardDescription>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-lg">Competitions &amp; Arenas</CardTitle>
+                        <CardDescription>
+                          Edit title, category, description, prizes, team size limits, venue, schedule, coordinators, FAQs, and availability for every TECHNORITI &apos;27 arena.
+                        </CardDescription>
+                      </div>
+                      <Badge variant={currentPrizesVisible ? 'success' : 'secondary'}>
+                        Public Prizes: {currentPrizesVisible ? 'Shown' : 'Hidden'}
+                      </Badge>
+                    </div>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    {!currentPrizesVisible && (
+                      <AdminNotice variant="info">
+                        Public prize pools and 1st/2nd/3rd award breakdowns are currently <strong>HIDDEN</strong> across all public pages. Draft prize values edited below stay private until you enable <strong>Public Prize Pool &amp; Awards Visibility</strong> in Settings.
+                      </AdminNotice>
+                    )}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <Input
                         type="search"
@@ -3355,6 +3382,9 @@ const Admin = () => {
                           <Badge variant={currentRegistrationOpen ? 'success' : 'warning'}>
                             Events: {currentRegistrationOpen ? 'Open' : 'Paused'}
                           </Badge>
+                          <Badge variant={currentPrizesVisible ? 'success' : 'secondary'}>
+                            Prizes: {currentPrizesVisible ? 'Shown' : 'Hidden'}
+                          </Badge>
                         </div>
                       </div>
                     </CardHeader>
@@ -3396,6 +3426,20 @@ const Admin = () => {
                         offLabel="PAUSED"
                         badgeText={currentRegistrationOpen ? 'Live for Events' : 'Coming Soon'}
                         badgeVariant={currentRegistrationOpen ? 'success' : 'warning'}
+                      />
+                      <SettingToggleRow
+                        id="setting-prizes-visible"
+                        label="Public Prize Pool & Awards Visibility"
+                        description="Show prize pools (e.g. ₹1,00,000+ festival total, ₹5,000 event pools, 1st/2nd/3rd breakdowns, and prize FAQs) across Home, About, Events, and FAQ pages. Keep HIDDEN while prizes are undecided."
+                        checked={currentPrizesVisible}
+                        busy={isBusy('toggle_gate_prizes_visible')}
+                        onToggle={() =>
+                          handleTogglePortalGate('prizes_visible', currentPrizesVisible, 'Public Prize Pool & Awards')
+                        }
+                        onLabel="SHOWN"
+                        offLabel="HIDDEN"
+                        badgeText={currentPrizesVisible ? 'Shown Publicly' : 'Hidden'}
+                        badgeVariant={currentPrizesVisible ? 'success' : 'secondary'}
                       />
                     </CardContent>
                   </Card>

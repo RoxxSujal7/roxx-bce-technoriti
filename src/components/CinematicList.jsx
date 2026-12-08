@@ -57,9 +57,13 @@ export function CinematicListItem({
         typeof window !== "undefined" &&
         typeof window.matchMedia === "function" &&
         Boolean(window.matchMedia("(prefers-reduced-motion: reduce)")?.matches);
+      const isPhoneViewport =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        Boolean(window.matchMedia("(max-width: 767px)")?.matches);
       itemRef.current.scrollIntoView({
         behavior: prefersReduced ? "auto" : "smooth",
-        block: "start",
+        block: isPhoneViewport ? "start" : "nearest",
       });
     } else if (
       justCollapsed &&
@@ -85,77 +89,79 @@ export function CinematicListItem({
         isExpanded && "is-expanded"
       )}
     >
-      {/* Background Image Layer (only when src is present) */}
-      {src && (
-        <div className="cinematic-bg-layer" aria-hidden="true">
-          <img
-            src={src}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="cinematic-bg-img"
-          />
-          <div className="cinematic-bg-gradient" />
-        </div>
-      )}
-
-      {/* Semantic Interactive Row Trigger */}
-      <button
-        ref={triggerRef}
-        type="button"
-        onClick={onClick}
-        aria-expanded={isExpanded}
-        aria-controls={(isFaq && answer) || (hasInlineDetail && isExpanded) ? panelId : undefined}
-        className="cinematic-row-trigger"
-      >
-        <span className="cinematic-content">
-          <span className="cinematic-left">
-            <span className="cinematic-item-num">{id}</span>
-            <span className="cinematic-text-col">
-              <span className="cinematic-item-title">{title}</span>
-              {location && <span className="cinematic-mobile-location">{location}</span>}
-            </span>
-          </span>
-
-          <span className="cinematic-right">
-            {location && <span className="cinematic-desktop-location">{location}</span>}
-            <span className="cinematic-arrow-btn" aria-hidden="true">
-              <svg
-                className="cinematic-arrow-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M5 12h14" />
-                <path d="m12 5 7 7-7 7" />
-              </svg>
-            </span>
-          </span>
-        </span>
-      </button>
-
-      {/* Expanded Meta Footer (Event Mode) */}
-      {!isFaq && (prize || venue || teamSize) && (
-        <div className="cinematic-expanded-footer">
-          <div className="cinematic-meta-pills">
-            {prize && <span className="cinematic-pill">{prize}</span>}
-            {venue && <span className="cinematic-pill">{venue}</span>}
-            {teamSize && <span className="cinematic-pill">{teamSize}</span>}
+      <div className="cinematic-row-band">
+        {/* Background Image Layer (only when src is present) */}
+        {src && (
+          <div className="cinematic-bg-layer" aria-hidden="true">
+            <img
+              src={src}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="cinematic-bg-img"
+            />
+            <div className="cinematic-bg-gradient" />
           </div>
-          <span className="cinematic-action-hint">
-            {hasInlineDetail
-              ? isExpanded
-                ? "Tap row again to close details ↑"
-                : "Tap row for full rules & registration ↓"
-              : "Select row to view full rules & registration ➔"}
-          </span>
-        </div>
-      )}
+        )}
 
-      {/* Inline Expanded Detail Drawer (Phone Event Mode) */}
+        {/* Semantic Interactive Row Trigger */}
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={onClick}
+          aria-expanded={isExpanded}
+          aria-controls={(isFaq && answer) || (hasInlineDetail && isExpanded) ? panelId : undefined}
+          className="cinematic-row-trigger"
+        >
+          <span className="cinematic-content">
+            <span className="cinematic-left">
+              <span className="cinematic-item-num">{id}</span>
+              <span className="cinematic-text-col">
+                <span className="cinematic-item-title">{title}</span>
+                {location && <span className="cinematic-mobile-location">{location}</span>}
+              </span>
+            </span>
+
+            <span className="cinematic-right">
+              {location && <span className="cinematic-desktop-location">{location}</span>}
+              <span className="cinematic-arrow-btn" aria-hidden="true">
+                <svg
+                  className="cinematic-arrow-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M5 12h14" />
+                  <path d="m12 5 7 7-7 7" />
+                </svg>
+              </span>
+            </span>
+          </span>
+        </button>
+
+        {/* Expanded Meta Footer (Event Mode) */}
+        {!isFaq && (prize || venue || teamSize) && (
+          <div className="cinematic-expanded-footer">
+            <div className="cinematic-meta-pills">
+              {prize && <span className="cinematic-pill">{prize}</span>}
+              {venue && <span className="cinematic-pill">{venue}</span>}
+              {teamSize && <span className="cinematic-pill">{teamSize}</span>}
+            </div>
+            <span className="cinematic-action-hint">
+              {hasInlineDetail
+                ? isExpanded
+                  ? "Tap row again to close details ↑"
+                  : "Tap row for full rules & registration ↓"
+                : "Select row to view full rules & registration ➔"}
+            </span>
+          </div>
+        )}
+      </div>
+
+      {/* Inline Expanded Detail Drawer (Directly Below Tapped Row) */}
       {hasInlineDetail && isExpanded && (
         <div
           id={panelId}

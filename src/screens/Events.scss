@@ -229,6 +229,30 @@
     font-family: 'Poppins', sans-serif;
 }
 
+.cinematic-close-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    background: var(--site-surface, rgba(255, 255, 255, 0.06));
+    color: var(--site-fg, #ffffff);
+    border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.25));
+    border-radius: 9999px;
+    padding: 6px 18px;
+    min-height: 40px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+
+    &:hover,
+    &:focus-visible {
+        background: var(--site-accent-soft, rgba(190, 0, 215, 0.18));
+        border-color: var(--site-accent-bright, #e879f9);
+        color: var(--site-fg, #ffffff);
+        outline: none;
+    }
+}
+
 .curved-lens-viewport {
     border-top: 1px solid var(--site-border, rgba(255, 255, 255, 0.1));
     border-bottom: 1px solid var(--site-border, rgba(255, 255, 255, 0.1));

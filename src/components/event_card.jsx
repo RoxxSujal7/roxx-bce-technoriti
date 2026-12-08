@@ -6,6 +6,7 @@ import eventmap from "../content/events";
 import { Row, Col } from "react-bootstrap";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
+import { useAuth } from "../context/AuthContext";
 
 const getCategoryIconSvg = (categoryId) => {
     switch (categoryId) {
@@ -68,6 +69,8 @@ const getCategoryIconSvg = (categoryId) => {
 
 function EventCard(props) {
     const navigate = useNavigate();
+    const { prizesVisible } = useAuth();
+    const showPrizes = typeof props.showPrizes === "boolean" ? props.showPrizes : Boolean(prizesVisible);
     const [pricing, setPricing] = useState({ first: 250, repeat: 100 });
     const mp = props.competition || eventmap[props.eventid] || eventmap["1"];
 
@@ -123,7 +126,7 @@ function EventCard(props) {
         .join(" • ");
 
     return (
-        <div className="EventCard container">
+        <div className={`EventCard container${props.inlineMode ? " EventCard--inline" : ""}`}>
             <div className="row align-items-center">
                 <div className="col-lg-4 col-md-5 d-none d-md-block imagecol">
                     <div className="sideimg-box">
@@ -134,10 +137,12 @@ function EventCard(props) {
                 </div>
 
                 <div className="col-lg-8 col-md-7 col-12">
-                    <div className="title_row">
-                        <span>{mp.title}</span>
-                        {mp.category && <span className="event-category-badge">{mp.category}</span>}
-                    </div>
+                    {!props.hideTitleRow && (
+                        <div className="title_row">
+                            <span>{mp.title}</span>
+                            {mp.category && <span className="event-category-badge">{mp.category}</span>}
+                        </div>
+                    )}
 
                     <div className="d-block d-md-none mb-3 text-center">
                         <div className="sideimg-box mx-auto" style={{ maxWidth: "260px", minHeight: "200px" }}>
@@ -149,15 +154,17 @@ function EventCard(props) {
                     {/* Metadata highlights grid */}
                     <div className="event-meta-grid">
                         <Row>
-                            <Col sm={6} xs={12}>
-                                <div className="meta-box">
-                                    <div className="meta-label">Prize Pool</div>
-                                    <div className="meta-val prize-highlight">
-                                        {mp.prize_pool || "₹5,000"}{" "}
-                                        {prizeBreakdown ? <span className="meta-sub-note">({prizeBreakdown})</span> : null}
+                            {showPrizes && (
+                                <Col sm={6} xs={12}>
+                                    <div className="meta-box">
+                                        <div className="meta-label">Prize Pool</div>
+                                        <div className="meta-val prize-highlight">
+                                            {mp.prize_pool || "₹5,000"}{" "}
+                                            {prizeBreakdown ? <span className="meta-sub-note">({prizeBreakdown})</span> : null}
+                                        </div>
                                     </div>
-                                </div>
-                            </Col>
+                                </Col>
+                            )}
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Team &amp; Registration Pass</div>
@@ -170,7 +177,7 @@ function EventCard(props) {
                                     <div className="meta-val">{venueTiming}</div>
                                 </div>
                             </Col>
-                            <Col sm={6} xs={12}>
+                            <Col sm={showPrizes ? 6 : 12} xs={12}>
                                 <div className="meta-box">
                                     <div className="meta-label">Student Coordinators</div>
                                     <div className="meta-val">

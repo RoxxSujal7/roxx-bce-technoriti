@@ -1,7 +1,7 @@
 import { useState, useMemo, useEffect, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import TitleJumbotron from "../components/Title_Jumbotron";
-import { events_page_subtitle } from '../content/subtitle_texts';
+import { getEventsPageSubtitle } from '../content/subtitle_texts';
 import EventCard from "../components/event_card";
 import {
     EVENT_CATEGORIES,
@@ -15,6 +15,7 @@ import ButtonWithIcon from "../components/ui/ButtonWithIcon";
 import { CinematicList } from "../components/CinematicList";
 import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
+import { useAuth } from "../context/AuthContext";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
 import { fetchPublicCompetitionsCatalog, isSupabaseConfigured } from "../lib/supabaseClient";
 import './Events.scss';
@@ -36,6 +37,8 @@ const CATEGORIES = [
 
 function Events() {
     const { isLight } = useTheme();
+    const { prizesVisible } = useAuth();
+    const showPrizes = Boolean(prizesVisible);
     const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
     const [catalogNotice, setCatalogNotice] = useState("");
     const [selectedCategory, setSelectedCategory] = useState("all");
@@ -118,8 +121,8 @@ function Events() {
     }, [filteredCompetitions]);
 
     const lensSlides = useMemo(() => {
-        return getLensSlides(filteredCompetitions);
-    }, [filteredCompetitions]);
+        return getLensSlides(filteredCompetitions, { showPrizes });
+    }, [filteredCompetitions, showPrizes]);
 
     // Reset slide index & selected event when category or search changes
     useEffect(() => {
@@ -135,16 +138,13 @@ function Events() {
     }, [filteredCompetitions.length, currentIndex]);
 
     const currentComp = filteredCompetitions[currentIndex];
-    const selectedComp = selectedCompId
-        ? filteredCompetitions.find((c) => c.id === selectedCompId)
-        : null;
 
     return (
         <div className="Events">
             <TitleJumbotron
                 bigHeader={"Discover"}
                 bigHeaderCaps={"TECHNORITI '27"}
-                subtitle={events_page_subtitle}
+                subtitle={getEventsPageSubtitle(showPrizes)}
             />
 
             <ThemedGravityStars count={180}>
@@ -245,36 +245,36 @@ function Events() {
                 /* CINEMATIC LIST VIEW GROUPED BY CATEGORY */
                 <Container className="cinematic-view-container pb-5">
                     {groupedCompetitions.map((group) => {
-                        const groupItems = getCinematicItems(group.items);
-                        const groupSelectedComp = selectedComp && selectedComp.category_id === group.id
-                            ? selectedComp
-                            : null;
-                        const renderSelectedDetail = (comp, inline = false) => (
-                            <div className={inline ? "cinematic-selected-detail" : "cinematic-selected-detail mt-4"}>
-                                <div className={inline ? "cinematic-selected-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2" : "cinematic-selected-header d-flex justify-content-between align-items-center mb-4 flex-wrap"}>
+                        const groupItems = getCinematicItems(group.items, { showPrizes });
+                        const renderSelectedDetail = (comp) => (
+                            <div className="cinematic-selected-detail">
+                                <div className="cinematic-selected-header d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                                     <div>
                                         <span className="cinematic-selected-eyebrow">
-                                            {group.code} — {group.label} • Full Rules &amp; Registration
+                                            {group.code} — {group.label} • Rules, Venue &amp; Registration
                                         </span>
-                                        <h3 className="cinematic-selected-title">
-                                            {comp.title}
-                                        </h3>
+                                        {isPhone && (
+                                            <h3 className="cinematic-selected-title">
+                                                {comp.title}
+                                            </h3>
+                                        )}
                                     </div>
                                     <button
                                         type="button"
-                                        className={inline ? "btn btn-sm btn-outline-light" : "btn btn-sm btn-outline-light mt-2 mt-md-0"}
+                                        className="cinematic-close-btn"
                                         onClick={() => setSelectedCompId(null)}
-                                        style={{
-                                            borderRadius: "20px",
-                                            padding: inline ? "8px 18px" : "6px 18px",
-                                            minHeight: inline ? "44px" : undefined,
-                                        }}
                                     >
                                         <span aria-hidden="true">✕</span> Close Details
                                     </button>
                                 </div>
                                 <div className="selected-event-card-wrap">
-                                    <EventCard eventid={comp.id} competition={comp} key={comp.id} />
+                                    <EventCard
+                                        eventid={comp.id}
+                                        competition={comp}
+                                        inlineMode
+                                        hideTitleRow
+                                        key={comp.id}
+                                    />
                                 </div>
                             </div>
                         );
@@ -299,21 +299,14 @@ function Events() {
                                 <CinematicList
                                     items={groupItems}
                                     selectedId={selectedCompId}
-                                    renderExpandedDetail={
-                                        isPhone
-                                            ? (item) => {
-                                                const comp = group.items.find((c) => c.id === item.rawId);
-                                                return comp ? renderSelectedDetail(comp, true) : null;
-                                            }
-                                            : undefined
-                                    }
+                                    renderExpandedDetail={(item) => {
+                                        const comp = group.items.find((c) => c.id === item.rawId);
+                                        return comp ? renderSelectedDetail(comp) : null;
+                                    }}
                                     onItemSelect={(item) =>
                                         setSelectedCompId((prev) => (prev === item.rawId ? null : item.rawId))
                                     }
                                 />
-
-                                {/* Selected Competition Detail Drawer / Card (768px+ desktop/tablet) */}
-                                {!isPhone && groupSelectedComp && renderSelectedDetail(groupSelectedComp, false)}
                             </section>
                         );
                     })}

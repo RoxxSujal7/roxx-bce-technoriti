@@ -11,6 +11,10 @@
     &:hover {
         border-color: var(--site-accent-border, rgba(190, 0, 215, 0.4));
     }
+
+    &.EventCard--inline {
+        margin-top: 0.75rem;
+    }
 }
 
 .eventac {

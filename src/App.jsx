@@ -3,7 +3,7 @@ import './App.scss';
 import TitleJumbotron from './components/Title_Jumbotron';
 import SliderSection from './components/slider_section';
 import BigSideHeading from './components/big_side_heading';
-import about_us_text, { about_college_text } from './content/about_us';
+import { getAboutUsText, about_college_text } from './content/about_us';
 import Faq from './components/Faq';
 import { homepage_subtitle } from './content/subtitle_texts';
 import { HaloReel } from './components/HaloReel';
@@ -11,6 +11,7 @@ import { competitionsList, getHaloReelItems, mergeCompetitionsWithDb } from './c
 import { fetchPublicCompetitionsCatalog } from './lib/supabaseClient';
 import ButtonWithIcon from './components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
+import { useAuth } from './context/AuthContext';
 import bceLogo from './assets/bce-logo.webp';
 
 const HeroCarousel = lazy(() => import('./components/ui/hero-carousel'));
@@ -219,6 +220,9 @@ function HaloFeaturedShowcase() {
 }
 
 function App() {
+  const { prizesVisible } = useAuth();
+  const aboutUsContent = useMemo(() => getAboutUsText(Boolean(prizesVisible)), [prizesVisible]);
+
   return (
     <div className="App container-fluid appcont" >
       <div className="col appcol">
@@ -236,7 +240,7 @@ function App() {
             <BigSideHeading
               heading1="About"
               heading2="Us"
-              content={about_us_text}
+              content={aboutUsContent}
               className='about_us_container'
             ></BigSideHeading>
             </div>

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Container } from 'react-bootstrap';
-import faqs from '../content/faq';
+import { getVisibleFaqs } from '../content/faq';
+import { useAuth } from '../context/AuthContext';
 import "./Faq.scss";
 import OneFaqQuestionHome from "./One_faq_question_home";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
@@ -8,7 +9,8 @@ import ButtonWithIcon from "./ui/ButtonWithIcon";
 const HOMEPAGE_FAQ_LIMIT = 2;
 
 const Faq = ({ className }) => {
-  const faqitems = faqs.slice(0, HOMEPAGE_FAQ_LIMIT).map((faq, i) => (
+  const { prizesVisible } = useAuth();
+  const faqitems = getVisibleFaqs(Boolean(prizesVisible)).slice(0, HOMEPAGE_FAQ_LIMIT).map((faq, i) => (
     <OneFaqQuestionHome
       heading={faq.question}
       body={faq.answer}
