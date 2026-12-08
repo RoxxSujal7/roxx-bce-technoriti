@@ -562,8 +562,16 @@
     text-overflow: clip;
   }
 
+  .rmc-ghost-b {
+    bottom: auto;
+    height: auto;
+    min-height: 100%;
+  }
+
   .rmc-ghost-b .rmc-gframe {
-    min-height: 84px;
+    flex: 0 0 210px;
+    height: 210px;
+    min-height: 210px;
   }
 
   .rmc-ghost-b .rmc-gstats {

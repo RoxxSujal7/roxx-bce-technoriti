@@ -315,8 +315,10 @@ export default function ReadingMorphCard({
     if (!card || !A || !B) return;
     if (typeof window !== "undefined" && window.innerWidth < 768) {
       card.style.removeProperty("height");
-      let cr = card.getBoundingClientRect();
-      const needed = Math.max(cr.height, A.scrollHeight, B.scrollHeight);
+      const cr = card.getBoundingClientRect();
+      const needed = isOpenRef.current
+        ? Math.max(cr.height, A.scrollHeight, B.scrollHeight)
+        : Math.max(cr.height, A.scrollHeight);
       if (needed > cr.height + 1) {
         card.style.setProperty("height", `${Math.ceil(needed)}px`, "important");
       }
@@ -464,7 +466,7 @@ export default function ReadingMorphCard({
 
   React.useLayoutEffect(() => {
     measure();
-  }, [title, author, synopsis, resumeLabel, stats, scenes, measure]);
+  }, [title, author, synopsis, resumeLabel, stats, scenes, isOpen, measure]);
 
   // A tap outside closes a tapped-open card.
   React.useEffect(() => {
