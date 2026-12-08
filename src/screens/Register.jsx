@@ -114,7 +114,7 @@ const Register = () => {
     teamSize: initialTeamRange ? String(initialTeamRange.min) : '',
     additionalArenas: [],
     accommodation: VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none',
-    accommodationDays: requestedDays ? clampStayDays(requestedDays) : 1,
+    accommodationDays: requestedDays ? clampStayDays(requestedDays) : null,
   });
   const [teamNameCheck, setTeamNameCheck] = useState({
     status: 'idle', // 'idle' | 'checking' | 'available' | 'taken' | 'error'
@@ -393,10 +393,21 @@ const Register = () => {
   }, [formData.primaryArena, primaryComp, teamRange.min, teamRange.max, formData.teamSize]);
 
   const parsedTeamSize = Math.min(teamRange.max, Math.max(teamRange.min, parseInt(formData.teamSize, 10) || teamRange.min));
-  const stayDays = formData.accommodation === 'none' ? 1 : clampStayDays(formData.accommodationDays);
+  const rawStayDaysNum =
+    formData.accommodationDays == null || formData.accommodationDays === ''
+      ? NaN
+      : Number(formData.accommodationDays);
+  const hasSelectedStayDays =
+    formData.accommodation === 'none' ||
+    (Number.isInteger(rawStayDaysNum) && rawStayDaysNum >= 1 && rawStayDaysNum <= 7);
+  const stayDays =
+    formData.accommodation === 'none' ? 1 : (hasSelectedStayDays ? rawStayDaysNum : null);
   const passFee = hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr;
   const additionalCost = formData.additionalArenas.length * pricingSettings.repeat_team_fee_inr;
-  const accomCost = computeIndividualStayFee(formData.accommodation, stayDays, accomRates);
+  const accomCost =
+    formData.accommodation === 'none' || !hasSelectedStayDays
+      ? 0
+      : computeIndividualStayFee(formData.accommodation, stayDays, accomRates);
   const previewTotal = passFee + additionalCost + accomCost;
 
   const authoritativeTotal = serverRegistration ? Number(serverRegistration.computed_total_inr) : previewTotal;
@@ -431,6 +442,13 @@ const Register = () => {
         const numeric = parseInt(value, 10) || teamRange.min;
         const clamped = Math.min(teamRange.max, Math.max(teamRange.min, numeric));
         return { ...prev, teamSize: String(clamped) };
+      }
+      if (name === 'accommodation') {
+        return {
+          ...prev,
+          accommodation: value,
+          accommodationDays: value === 'none' ? null : prev.accommodationDays,
+        };
       }
       return { ...prev, [name]: value };
     });
@@ -488,7 +506,7 @@ const Register = () => {
         });
       }
       case 2:
-        return VALID_ACCOM_PLANS.has(formData.accommodation);
+        return VALID_ACCOM_PLANS.has(formData.accommodation) && hasSelectedStayDays;
       default:
         return true;
     }
@@ -769,6 +787,11 @@ const Register = () => {
       return;
     }
 
+    if (!hasSelectedStayDays) {
+      setFormError('Please select the number of days (1 to 7) for your campus stay plan.');
+      return;
+    }
+
     setCreatingReg(true);
     try {
       if (!idempotencyKeyRef.current) {
@@ -793,7 +816,7 @@ const Register = () => {
           additional_arena_ids: formData.additionalArenas,
           ...(structuredAdditionalArenas.length > 0 ? { additional_arenas: structuredAdditionalArenas } : {}),
           accommodation_id: formData.accommodation,
-          accommodation_days: stayDays,
+          accommodation_days: formData.accommodation === 'none' ? 1 : stayDays,
           idempotency_key: idempotencyKeyRef.current,
         },
       });
@@ -1205,7 +1228,7 @@ const Register = () => {
                         <h3 className="section-divider-title text-purple mb-3">Participant Details</h3>
                         <Row className="gy-3 mb-4">
                           <Col md={6}>
-                            <QuestionnaireItem name="fullName" required hidden={false} inert={false}>
+                            <QuestionnaireItem name="fullName" required hidden={false}>
                               <QuestionnaireTitle className="register-field-label text-white">Full Name *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-full-name"
@@ -1222,7 +1245,7 @@ const Register = () => {
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
-                            <QuestionnaireItem name="rollNumber" required hidden={false} inert={false}>
+                            <QuestionnaireItem name="rollNumber" required hidden={false}>
                               <QuestionnaireTitle className="register-field-label text-white">College Registration Number *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-roll-number"
@@ -1239,7 +1262,7 @@ const Register = () => {
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
-                            <QuestionnaireItem name="phone" required hidden={false} inert={false}>
+                            <QuestionnaireItem name="phone" required hidden={false}>
                               <QuestionnaireTitle className="register-field-label text-white">
                                 Mobile Number * <span className="register-label-hint">(WhatsApp)</span>
                               </QuestionnaireTitle>
@@ -1259,7 +1282,7 @@ const Register = () => {
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
-                            <QuestionnaireItem name="college" hidden={false} inert={false}>
+                            <QuestionnaireItem name="college" hidden={false}>
                               <QuestionnaireTitle className="register-field-label text-white">College / University Name *</QuestionnaireTitle>
                               <CollegeSelect
                                 id="reg-college"
@@ -1286,7 +1309,7 @@ const Register = () => {
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
-                            <QuestionnaireItem name="branch" required hidden={false} inert={false}>
+                            <QuestionnaireItem name="branch" required hidden={false}>
                               <QuestionnaireTitle className="register-field-label text-white">Branch &amp; Department *</QuestionnaireTitle>
                               <QuestionnaireInput
                                 id="reg-branch"
@@ -1303,7 +1326,7 @@ const Register = () => {
                             </QuestionnaireItem>
                           </Col>
                           <Col md={6}>
-                            <QuestionnaireItem name="yearOfStudy" required hidden={false} inert={false}>
+                            <QuestionnaireItem name="yearOfStudy" required hidden={false}>
                               <QuestionnaireTitle className="register-field-label text-white">Year of Study *</QuestionnaireTitle>
                               <ThemedSelect
                                 id="reg-year-of-study"
@@ -1657,7 +1680,7 @@ const Register = () => {
 
                     {/* Step 3: Campus Accommodation */}
                     {currentStep === 2 && (
-                      <QuestionnaireItem name="accommodation" hidden={false} inert={false} className="mb-4">
+                      <QuestionnaireItem name="accommodation" hidden={false} className="mb-4">
                         <QuestionnaireTitle className="section-divider-title text-purple mb-2 float-none w-100 px-0">
                           Stay &amp; Dining
                           <span className="visually-hidden"> 03 // Campus Accommodation</span>
@@ -1724,19 +1747,35 @@ const Register = () => {
 
                           {formData.accommodation !== 'none' && (
                             <Col md={12}>
-                              <div className="p-3 rounded-3 border border-secondary border-opacity-50 bg-dark bg-opacity-50">
+                              <div
+                                className={`p-3 rounded-3 border ${
+                                  hasSelectedStayDays
+                                    ? 'border-secondary border-opacity-50'
+                                    : 'border-warning border-opacity-75'
+                                } bg-dark bg-opacity-50`}
+                              >
                                 <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                                   <div>
                                     <div className="text-white fw-semibold small">
                                       How many days do you need stay? *
                                     </div>
                                     <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
-                                      ₹{accomRates[formData.accommodation] ?? 0}/day × {stayDays} {stayDays === 1 ? 'day' : 'days'} = <strong className="text-purple">₹{accomCost}</strong> (for you only)
+                                      {hasSelectedStayDays ? (
+                                        <>
+                                          ₹{accomRates[formData.accommodation] ?? 0}/day × {stayDays}{' '}
+                                          {stayDays === 1 ? 'day' : 'days'} ={' '}
+                                          <strong className="text-purple">₹{accomCost}</strong> (for you only)
+                                        </>
+                                      ) : (
+                                        <span className="text-warning">
+                                          Select your stay duration (1–7 days) — ₹{accomRates[formData.accommodation] ?? 0}/day (for you only)
+                                        </span>
+                                      )}
                                     </div>
                                   </div>
                                   <div className="d-flex flex-wrap gap-1" role="group" aria-label="Stay duration in days">
                                     {STAY_DAYS_OPTIONS.map((opt) => {
-                                      const active = String(stayDays) === opt.value;
+                                      const active = hasSelectedStayDays && String(stayDays) === opt.value;
                                       return (
                                         <button
                                           key={opt.value}

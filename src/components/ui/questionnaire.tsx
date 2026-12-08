@@ -50,8 +50,11 @@ function QuestionnaireItem({
 }: React.ComponentProps<typeof QuestionnairePrimitive.Item> & {
   multiple?: boolean;
 }) {
+  const ItemPrimitive = QuestionnairePrimitive.Item as unknown as React.ComponentType<
+    Record<string, unknown>
+  >;
   return (
-    <QuestionnairePrimitive.Item
+    <ItemPrimitive
       data-slot="questionnaire-item"
       data-multiple={props.multiple ? "" : undefined}
       className={cn(
@@ -59,6 +62,18 @@ function QuestionnaireItem({
         className,
       )}
       {...props}
+      render={(domProps: Record<string, unknown>) => {
+        const { inert: internalInert, ...rest } = domProps;
+        const fieldsetProps = {
+          ...rest,
+          ...(internalInert ? { inert: "" } : {}),
+        };
+        return (
+          <fieldset
+            {...(fieldsetProps as React.FieldsetHTMLAttributes<HTMLFieldSetElement>)}
+          />
+        );
+      }}
     />
   );
 }

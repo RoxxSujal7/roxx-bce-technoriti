@@ -6,8 +6,7 @@
   <!-- Security headers via meta tags (complement server-level headers) -->
   <meta http-equiv="X-Content-Type-Options" content="nosniff">
   <meta http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin">
-  <!-- Clickjacking: set X-Frame-Options via server config; meta CSP covers frame-ancestors in modern browsers -->
-  <meta http-equiv="Content-Security-Policy" content="frame-ancestors 'none'">
+  <!-- Clickjacking: enforced via X-Frame-Options & CSP frame-ancestors HTTP headers in vercel.json / .htaccess -->
   <meta name="msapplication-TileColor" content="#000000">
   <meta name="theme-color" content="#000000" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -462,7 +462,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
     expect(indexHtml).toContain('http-equiv="X-Content-Type-Options" content="nosniff"');
     expect(indexHtml).toContain('http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin"');
-    expect(indexHtml).toContain('http-equiv="Content-Security-Policy" content="frame-ancestors \'none\'"');
+    expect(indexHtml).not.toMatch(/<meta[^>]*http-equiv=["']Content-Security-Policy["'][^>]*frame-ancestors/i);
 
     const envProd = fs.readFileSync(path.join(process.cwd(), '.env.production'), 'utf8');
     expect(envProd).toContain('GENERATE_SOURCEMAP=false');
@@ -472,12 +472,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(vercelCfg).toContain('X-Frame-Options');
     expect(vercelCfg).toContain('Strict-Transport-Security');
     expect(vercelCfg).toContain('Content-Security-Policy');
+    expect(vercelCfg).toContain("frame-ancestors 'none'");
 
     const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
     expect(htaccess).toContain('RewriteEngine On');
     expect(htaccess).toContain('HTTPS');
     expect(htaccess).toContain('X-Frame-Options');
     expect(htaccess).toContain('Strict-Transport-Security');
+    expect(htaccess).toContain("frame-ancestors 'none'");
     expect(htaccess).toContain('Content-Security-Policy');
     expect(htaccess).toContain('Cache-Control');
     expect(htaccess).toContain('official-documents');
