@@ -586,10 +586,16 @@ export function SignInForm({
   );
 }
 
+const OTP_RESEND_COOLDOWN_SECONDS = 60;
+const MAX_OTP_VERIFY_ATTEMPTS = 5;
+const OTP_CODE_PATTERN = /^\d{6,10}$/;
+
 function SignUpForm({
   onStepChange,
+  onSuccess,
 }: {
   onStepChange?: (step: "email" | "details") => void;
+  onSuccess?: () => void;
 }) {
   const {
     configured,
@@ -599,26 +605,39 @@ function SignUpForm({
     signupOpen: ctxSignupOpen,
     registrationStatusLoading: ctxRegLoading,
   } = useAuth();
+  const { isLight } = useTheme();
   const fullNameId = useId();
   const emailId = useId();
+  const codeId = useId();
+  const codeInputRef = useRef<HTMLInputElement | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
-  const [step, setStep] = useState<"email" | "details">("email");
+  const [step, setStep] = useState<"email" | "details" | "code">("email");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [cooldown, setCooldown] = useState(0);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const displayError = errorMsg || authError;
 
-  const updateStep = (next: "email" | "details") => {
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
+  const updateStep = (next: "email" | "details" | "code") => {
     setStep(next);
-    onStepChange?.(next);
+    onStepChange?.(next === "email" ? "email" : "details");
   };
 
   const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
@@ -681,7 +700,10 @@ function SignUpForm({
         return;
       }
       if (data?.user && !data.session) {
-        setInfoMsg("Check your inbox and click the verification link before signing in.");
+        setCode("");
+        setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+        setInfoMsg("We sent a 6-digit verification code to your email.");
+        updateStep("code");
       } else {
         setInfoMsg("Account created and signed in.");
       }
@@ -696,14 +718,112 @@ function SignUpForm({
     }
   };
 
+  const handleVerifySignupCode = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    clearAuthError?.();
+    if (!signupOpen || ctxRegLoading) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-up status..."
+          : registrationOpen
+            ? "New account sign-ups are currently paused."
+            : "Registrations open soon.",
+      );
+      return;
+    }
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const cleanCode = code.replace(/\D/g, "");
+    if (!/^\d{6}$/.test(cleanCode)) {
+      setErrorMsg("Enter the 6-digit code from your email.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: email.trim().toLowerCase(),
+        token: cleanCode,
+        type: "signup",
+      });
+      if (!mountedRef.current) return;
+      if (error) {
+        setCode("");
+        setErrorMsg(getSafeAuthErrorMessage(error, "Verification failed. Check your code and try again."));
+        codeInputRef.current?.focus();
+        return;
+      }
+      onSuccess?.();
+    } catch {
+      if (mountedRef.current) {
+        setCode("");
+        setErrorMsg("Verification failed. Please try again.");
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleResendSignupCode = async () => {
+    if (submitting || cooldown > 0 || signupLocked) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    clearAuthError?.();
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: "signup",
+        email: email.trim().toLowerCase(),
+      });
+      if (!mountedRef.current) return;
+      if (error) {
+        setErrorMsg(getSafeAuthErrorMessage(error, "Unable to resend verification code. Please try again."));
+        return;
+      }
+      setCode("");
+      setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+      setInfoMsg("A new 6-digit verification code has been sent to your email.");
+    } catch {
+      if (mountedRef.current) {
+        setErrorMsg("Unable to resend verification code. Please try again.");
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSubmitting(false);
+      }
+    }
+  };
+
+  const handleUseDifferentEmail = () => {
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setCode("");
+    setCooldown(0);
+    updateStep("email");
+  };
+
   return (
-    <form onSubmit={handleSignUp} autoComplete="on" className="flex flex-col gap-3.5">
+    <form onSubmit={step === "code" ? handleVerifySignupCode : handleSignUp} autoComplete="on" className="flex flex-col gap-3.5">
       <div className="flex flex-col items-center gap-1 text-center">
-        <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">Create an account</h1>
+        <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">
+          {step === "code" ? "Verify your email" : "Create an account"}
+        </h1>
         <p className="text-balance text-xs sm:text-sm text-white/75">
           {step === "email"
             ? "Use email or Google to continue"
-            : "Complete your profile and password to finish"}
+            : step === "details"
+              ? "Complete your profile and password to finish"
+              : "Enter the 6-digit code sent to your inbox"}
         </p>
       </div>
       {showClosedNotice && (
@@ -736,7 +856,7 @@ function SignUpForm({
                 onEmailChange={setEmail}
                 disabled={signupLocked}
               />
-            ) : (
+            ) : step === "details" ? (
               <>
                 <SelectedEmailBar
                   email={email}
@@ -787,6 +907,59 @@ function SignUpForm({
                   <ButtonWithIcon type="submit" disabled={submitting || signupLocked} className="w-full justify-between">
                     {submitting ? "Creating Account..." : "Sign Up"}
                   </ButtonWithIcon>
+                </div>
+              </>
+            ) : (
+              <>
+                <SelectedEmailBar
+                  email={email.trim().toLowerCase()}
+                  onChangeEmail={handleUseDifferentEmail}
+                  disabled={submitting}
+                />
+                <div className="grid gap-1.5">
+                  <Label htmlFor={codeId} className="text-white">Verification code</Label>
+                  <Input
+                    ref={codeInputRef}
+                    id={codeId}
+                    name="signup-otp-code"
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    autoFocus
+                    maxLength={6}
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="Enter 6-digit code"
+                    required
+                    disabled={submitting || signupLocked}
+                  />
+                  <p className="m-0 text-[11px] text-white/70">
+                    Enter the 6-digit code from your email.
+                  </p>
+                </div>
+                <ButtonWithIcon type="submit" disabled={submitting || signupLocked} className="w-full justify-between">
+                  {submitting ? "Verifying..." : "Verify code"}
+                </ButtonWithIcon>
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => void handleResendSignupCode()}
+                    disabled={submitting || cooldown > 0 || signupLocked}
+                    className={cn(
+                      "bg-transparent border-0 p-0 text-xs font-medium text-[#93a6ff] hover:text-[#c7d2fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer",
+                      isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
+                    )}
+                  >
+                    {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleUseDifferentEmail}
+                    disabled={submitting}
+                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                  >
+                    Use a different email
+                  </button>
                 </div>
               </>
             )}
@@ -915,10 +1088,6 @@ export function RecoveryRequestForm({
     </form>
   );
 }
-
-const OTP_RESEND_COOLDOWN_SECONDS = 60;
-const MAX_OTP_VERIFY_ATTEMPTS = 5;
-const OTP_CODE_PATTERN = /^\d{6,10}$/;
 
 export function EmailOtpForm({
   onBack,
@@ -1628,7 +1797,7 @@ function AuthFormContainer({
             onEmailCommitted={setCommittedEmail}
           />
         ) : (
-          <SignUpForm key="signup" onStepChange={handleStepChange} />
+          <SignUpForm key="signup" onStepChange={handleStepChange} onSuccess={onAuthSuccess} />
         )}
         <AnimatePresence initial={false}>
           {authStep === "email" && ((isSignIn && !ctxRegLoading && signinOpen) || (!isSignIn && !ctxRegLoading && signupOpen)) && (
