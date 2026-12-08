@@ -24,6 +24,10 @@ Deno.serve((req) => {
       const { data, error } = await admin.rpc("update_member_accommodation_tx", params);
       return { data, error };
     },
+    updateMemberAccommodationRpc: async (params) => {
+      const { data, error } = await admin.rpc("update_member_accommodation_tx", params);
+      return { data, error };
+    },
     getAccommodationPlans: async () => {
       const { data, error } = await admin
         .from("accommodation_plans")
@@ -52,7 +56,7 @@ Deno.serve((req) => {
     getRegistrationSummary: async (registrationId) => {
       const { data, error } = await admin
         .from("registrations")
-        .select("id, pass_code, team_name, full_name, primary_arena_id, accommodation_id, primary_competition:competitions!registrations_primary_arena_id_fkey(id, title)")
+        .select("id, pass_code, team_name, full_name, primary_arena_id, accommodation_id, accommodation_payment_mode, primary_competition:competitions!registrations_primary_arena_id_fkey(id, title)")
         .eq("id", registrationId)
         .maybeSingle();
       if (error || !data) return null;

@@ -478,7 +478,7 @@
     }
   }
 
-  /* 6. Very Bottom: Interactive Halftone Wordmark Full Viewport Width (FROZEN) */
+  /* 6. Very Bottom: Interactive Halftone Wordmark Full Viewport Width */
   .footer-halftone-bottom-wrap {
     width: 100%;
     max-width: 100%;
@@ -486,29 +486,12 @@
     background-color: var(--site-bg, #000000);
     overflow: hidden;
     margin-top: 24px;
-    padding: 0;
-    height: 240px;
+    padding: 0 0 env(safe-area-inset-bottom, 0px) 0;
+    height: auto;
     transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1);
-
-    @media (min-width: 1800px) {
-      height: 300px;
-    }
-
-    @media (max-width: 1200px) {
-      height: 200px;
-    }
-
-    @media (max-width: 991px) {
-      height: 160px;
-    }
-
-    @media (max-width: 575px) {
-      height: 100px;
-    }
 
     .footer-bottom-halftone-canvas {
       width: 100% !important;
-      height: 100% !important;
       display: block;
     }
   }

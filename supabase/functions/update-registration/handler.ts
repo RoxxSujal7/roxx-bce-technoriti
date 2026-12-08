@@ -2,7 +2,7 @@ import { authenticateRequest, type AuthLookup } from "../_shared/auth.ts";
 import { createEdgeHandler, requireDbRegistrationOpen } from "../_shared/edge.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanPhone10, cleanText, isValidCompetitionId, isValidUuid, parseAdditionalArenas, parseStrictInt } from "../_shared/validation.ts";
+import { cleanPhone10, cleanText, isValidCompetitionId, isValidUuid, parseAccommodationSelection, parseAdditionalArenas, parseStrictInt } from "../_shared/validation.ts";
 
 export interface UpdateRegistrationDeps {
   authLookup: AuthLookup;
@@ -26,9 +26,13 @@ const FORBIDDEN_CLIENT_FIELDS = [
   "amount",
   "amount_inr",
   "pass_code",
+  "accommodation_fee_inr",
+  "accommodation_payment_status",
+  "accommodation_fee_snapshot_inr",
+  "leader_accommodation_fee_inr",
+  "leader_accommodation_payment_status",
 ];
 
-const VALID_ACCOMMODATIONS = new Set(["none", "lodging", "mess", "both"]);
 const VALID_STUDY_YEARS = new Set(["1st Year", "2nd Year", "3rd Year", "4th Year"]);
 
 export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allowedOrigins?: string[]) {
@@ -93,15 +97,16 @@ export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allo
     }
     const yearOfStudy = rawYear || undefined;
     const primaryArenaId = isValidCompetitionId(body.primary_arena_id) ? body.primary_arena_id.trim() : null;
-    const accommodationId = typeof body.accommodation_id === "string" && VALID_ACCOMMODATIONS.has(body.accommodation_id)
-      ? body.accommodation_id
-      : null;
+    const accomParsed = parseAccommodationSelection(body, null);
+    if (!accomParsed.ok) {
+      return errorResponse(400, "VALIDATION_ERROR", accomParsed.message, corsHeaders);
+    }
 
     const rawAccomDays = body.accommodation_days ?? 1;
-    const accommodationDays = accommodationId === "none" ? 1 : parseStrictInt(rawAccomDays, 1, 7);
+    const accommodationDays = accomParsed.accommodationId === "none" ? 1 : parseStrictInt(rawAccomDays, 1, 7);
 
     const teamSize = parseStrictInt(body.team_size, 1, 20);
-    if (!fullName || !teamName || !rollNumber || !phone || !college || !branch || !primaryArenaId || !accommodationId) {
+    if (!fullName || !teamName || !rollNumber || !phone || !college || !branch || !primaryArenaId) {
       return errorResponse(400, "VALIDATION_ERROR", "All delegate, team name (2..80 chars), arena, phone (10 digits), and accommodation fields are required.", corsHeaders);
     }
 
@@ -136,8 +141,11 @@ export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allo
       p_team_size: teamSize,
       p_additional_arena_ids: additionalArenaIds,
       ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
-      p_accommodation_id: accommodationId,
+      p_accommodation_id: accomParsed.accommodationId,
       p_accommodation_days: accommodationDays,
+      ...(accomParsed.mode !== null ? { p_accommodation_payment_mode: accomParsed.mode } : {}),
+      ...(accomParsed.wantsMess !== null ? { p_leader_wants_mess: accomParsed.wantsMess } : {}),
+      ...(accomParsed.wantsStay !== null ? { p_leader_wants_stay: accomParsed.wantsStay } : {}),
       p_team_name: teamName,
       ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),
     });

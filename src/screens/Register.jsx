@@ -46,6 +46,7 @@ import {
   isSupabaseConfigured,
   supabase,
 } from '../lib/supabaseClient';
+import { deriveFlagsFromAccommodationId } from '../lib/accommodation';
 import './Register.scss';
 
 const VALID_ACCOM_PLANS = new Set(['none', 'lodging', 'mess', 'both']);
@@ -102,6 +103,8 @@ const Register = () => {
     : null;
   const initialTeamRange = initialPrimaryComp ? parseTeamRange(initialPrimaryComp) : null;
 
+  const initialAccomId = VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none';
+
   const [formData, setFormData] = useState({
     fullName: '',
     rollNumber: '',
@@ -113,7 +116,7 @@ const Register = () => {
     primaryArena: hasRequestedArena ? requestedArena : '',
     teamSize: initialTeamRange ? String(initialTeamRange.min) : '',
     additionalArenas: [],
-    accommodation: VALID_ACCOM_PLANS.has(requestedPlan) ? requestedPlan : 'none',
+    accommodation: initialAccomId,
     accommodationDays: requestedDays ? clampStayDays(requestedDays) : null,
   });
   const [teamNameCheck, setTeamNameCheck] = useState({
@@ -801,6 +804,7 @@ const Register = () => {
             : `reg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
       }
 
+      const leaderFlags = deriveFlagsFromAccommodationId(formData.accommodation);
       const result = await callEdgeFunction('create-registration', {
         method: 'POST',
         body: {
@@ -817,6 +821,9 @@ const Register = () => {
           ...(structuredAdditionalArenas.length > 0 ? { additional_arenas: structuredAdditionalArenas } : {}),
           accommodation_id: formData.accommodation,
           accommodation_days: formData.accommodation === 'none' ? 1 : stayDays,
+          accommodation_payment_mode: 'individual',
+          leader_wants_mess: leaderFlags.wantsMess,
+          leader_wants_stay: leaderFlags.wantsStay,
           idempotency_key: idempotencyKeyRef.current,
         },
       });

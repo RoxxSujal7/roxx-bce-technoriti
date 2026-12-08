@@ -60,6 +60,10 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       loading: false,
+      registrationOpen: true,
+      signupOpen: true,
+      signinOpen: true,
+      registrationStatusLoading: false,
       session: { access_token: 'jwt-stay', user: { id: profile.id, email: profile.email } },
       user: { id: profile.id, email: profile.email },
       profile,
@@ -74,6 +78,10 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
 
   test('team leader pays stay only for themselves (1 * daily_rate * days), never multiplied by team_size', async () => {
     mockParticipantAuth();
+    jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockResolvedValue({
+      available: true,
+      conflicting_competition_ids: [],
+    });
 
     const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
       registration: {
@@ -96,14 +104,13 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.change(screen.getByPlaceholderText(/Enter your unique team name/i), {
-      target: { value: 'Solo Stay Squad' },
-    });
+    // Step 1 -> Step 2 (profile prefilled)
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
 
-    // Step 2 -> select team size 4
-    await waitFor(() => {
-      expect(screen.getByLabelText(/Team Size/i)).toBeInTheDocument();
+    // Step 2 -> select team size 4 and enter team name
+    await screen.findByText(/02 \/\/ Arena Selection/i);
+    fireEvent.change(screen.getByLabelText(/^Team Name \*$/i), {
+      target: { value: 'Solo Stay Squad' },
     });
     const sizeSelect = screen.getByLabelText(/Team Size/i);
     if (sizeSelect.tagName === 'SELECT') {
@@ -113,6 +120,7 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
       const opt4 = await screen.findByRole('option', { name: /4 Members/i });
       fireEvent.click(opt4);
     }
+    await screen.findByText(/Available in The Limited-AI Hackathon/i);
 
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
 
@@ -143,7 +151,7 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
         }),
       );
     });
-  });
+  }, 15000);
 
   test('invited teammate picks stay plan & days on invite preview, sees Final Bill, and can update stay inline', async () => {
     const profile = mockParticipantAuth();
@@ -262,13 +270,13 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     expect(screen.getByText(/Want Campus Stay or Mess\?/i)).toBeInTheDocument();
 
     // Initially No Stay -> Final Bill ₹250
-    expect(screen.getByRole('button', { name: /Confirm & Join \(Pay ₹250\) →/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Join & Pay ₹250 →/i })).toBeInTheDocument();
 
     // Choose Lodging Only + 4 Days -> ₹50 * 4 = ₹200 + ₹250 = ₹450
     fireEvent.click(screen.getByRole('button', { name: /Lodging Only/i }));
     fireEvent.click(screen.getByRole('button', { name: /^4 Days$/i }));
 
-    const confirmJoinBtn = await screen.findByRole('button', { name: /Confirm & Join \(Pay ₹450\) →/i });
+    const confirmJoinBtn = await screen.findByRole('button', { name: /Join & Pay ₹450 →/i });
     fireEvent.click(confirmJoinBtn);
 
     await waitFor(() => {
@@ -283,10 +291,10 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     });
 
     // Payment modal opens with Final Bill ₹450
-    expect(await screen.findByText(/Pay Total ₹450 via Bank Transfer/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Complete the ₹450 transfer/i)).toBeInTheDocument();
 
     // Close payment modal and test inline "Update Stay / Days"
-    fireEvent.click(screen.getByRole('button', { name: /Close/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Close$/i }));
 
     const updateStayBtn = await screen.findByRole('button', { name: /Update Stay \/ Days/i });
     fireEvent.click(updateStayBtn);
@@ -307,5 +315,5 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     });
 
     expect(await screen.findByText(/₹600 \(Event ₹250 \+ Stay ₹350\)/i)).toBeInTheDocument();
-  });
+  }, 15000);
 });

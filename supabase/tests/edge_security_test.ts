@@ -2349,3 +2349,398 @@ Deno.test("create-registration, update-registration, and join-registration valid
   assertEquals(capturedUpdateMemberRpc?.["p_accommodation_id"], "both");
   assertEquals(capturedUpdateMemberRpc?.["p_accommodation_days"], 2);
 });
+
+Deno.test("create-registration and update-registration enforce accommodation_payment_mode, leader flags, and block client fee tampering", async () => {
+  let lastCreateParams: Record<string, unknown> | null = null;
+  let lastUpdateParams: Record<string, unknown> | null = null;
+
+  const createHandler = makeCreateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async createRegistrationRpc(params) {
+        lastCreateParams = params;
+        return {
+          data: {
+            id: "11111111-1111-4111-8111-111111111111",
+            pass_code: "TR27-ACCOM1",
+            accommodation_payment_mode: params.p_accommodation_payment_mode,
+            leader_wants_mess: params.p_leader_wants_mess,
+            leader_wants_stay: params.p_leader_wants_stay,
+            computed_total_inr: 250,
+          },
+          error: null,
+        };
+      },
+      async sendEmail() {
+        return { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Tampering with leader_accommodation_fee_inr is rejected
+  const tamperRes = await createHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Participant One",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "Bhagalpur College of Engineering",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Alpha Bots",
+      primary_arena_id: "hackathon",
+      team_size: 3,
+      additional_arena_ids: [],
+      accommodation_payment_mode: "individual",
+      leader_wants_mess: false,
+      leader_wants_stay: false,
+      leader_accommodation_fee_inr: 0,
+    }),
+  );
+  assertEquals(tamperRes.status, 400);
+
+  // Invalid mode is rejected
+  const badModeRes = await createHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Participant One",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "Bhagalpur College of Engineering",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Alpha Bots",
+      primary_arena_id: "hackathon",
+      team_size: 3,
+      additional_arena_ids: [],
+      accommodation_payment_mode: "split",
+      leader_wants_mess: true,
+      leader_wants_stay: false,
+    }),
+  );
+  assertEquals(badModeRes.status, 400);
+
+  // Valid individual mode with both flags false forwards server params & derives accommodation_id = "none"
+  const okCreateRes = await createHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      full_name: "Participant One",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "Bhagalpur College of Engineering",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Alpha Bots",
+      primary_arena_id: "hackathon",
+      team_size: 3,
+      additional_arena_ids: [],
+      accommodation_payment_mode: "individual",
+      leader_wants_mess: false,
+      leader_wants_stay: false,
+    }),
+  );
+  assertEquals(okCreateRes.status, 201);
+  assertEquals(lastCreateParams?.["p_accommodation_payment_mode"], "individual");
+  assertEquals(lastCreateParams?.["p_leader_wants_mess"], false);
+  assertEquals(lastCreateParams?.["p_leader_wants_stay"], false);
+  assertEquals(lastCreateParams?.["p_accommodation_id"], "none");
+
+  const updateHandler = makeUpdateRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async updateRegistrationRpc(params) {
+        lastUpdateParams = params;
+        return {
+          data: {
+            id: params.p_registration_id,
+            accommodation_payment_mode: params.p_accommodation_payment_mode,
+            leader_wants_mess: params.p_leader_wants_mess,
+            leader_wants_stay: params.p_leader_wants_stay,
+          },
+          error: null,
+        };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const okUpdateRes = await updateHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      full_name: "Participant One",
+      roll_number: "24101",
+      phone: "9876543210",
+      college: "Bhagalpur College of Engineering",
+      branch: "CSE",
+      year_of_study: "3rd Year",
+      team_name: "Alpha Bots",
+      primary_arena_id: "hackathon",
+      team_size: 3,
+      additional_arena_ids: [],
+      accommodation_payment_mode: "team",
+      leader_wants_mess: true,
+      leader_wants_stay: true,
+    }),
+  );
+  assertEquals(okUpdateRes.status, 200);
+  assertEquals(lastUpdateParams?.["p_accommodation_payment_mode"], "team");
+  assertEquals(lastUpdateParams?.["p_leader_wants_mess"], true);
+  assertEquals(lastUpdateParams?.["p_leader_wants_stay"], true);
+  assertEquals(lastUpdateParams?.["p_accommodation_id"], "both");
+});
+
+Deno.test("join-registration forwards per-member wants_mess/wants_stay and enforces own-row-only accommodation updates", async () => {
+  let lastJoinParams: Record<string, unknown> | null = null;
+  let lastAccomUpdateParams: Record<string, unknown> | null = null;
+
+  const handler = makeJoinRegistrationHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async joinByCodeRpc(params: Record<string, unknown>) {
+        lastJoinParams = params;
+        return {
+          data: {
+            id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            fee_inr: 250,
+            wants_mess: params.p_wants_mess,
+            wants_stay: params.p_wants_stay,
+            accommodation_fee_inr: 50,
+            accommodation_payment_status: "pending",
+          },
+          error: null,
+        };
+      },
+      async updateMemberAccommodationRpc(params: Record<string, unknown>) {
+        lastAccomUpdateParams = params;
+        if (params.p_actor_id !== ACTORS["tok-participant"].id) {
+          return {
+            data: null,
+            error: { code: "42501", message: "Forbidden: each member can only update their own stay/mess choice." },
+          };
+        }
+        return {
+          data: {
+            target_type: "member",
+            member_id: params.p_member_id,
+            registration_id: params.p_registration_id,
+            wants_mess: params.p_wants_mess,
+            wants_stay: params.p_wants_stay,
+            accommodation_fee_inr: 175,
+            accommodation_payment_status: "pending",
+          },
+          error: null,
+        };
+      },
+    } as unknown as Parameters<typeof makeJoinRegistrationHandler>[0],
+    ["http://localhost:3000"],
+  );
+
+  const joinRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      pass_code: "TR27-ACCOM1",
+      wants_mess: false,
+      wants_stay: true,
+    }),
+  );
+  assertEquals(joinRes.status, 200);
+  assertEquals(lastJoinParams?.["p_wants_mess"], false);
+  assertEquals(lastJoinParams?.["p_wants_stay"], true);
+
+  // Other user trying to change member's stay/mess choice is forbidden (403)
+  const otherRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+      action: "update_accommodation",
+      registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      member_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      wants_mess: true,
+      wants_stay: true,
+    }),
+  );
+  assertEquals(otherRes.status, 403);
+
+  // Member updating their own choice succeeds (200)
+  const ownRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      action: "update_accommodation",
+      registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      member_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      wants_mess: true,
+      wants_stay: true,
+    }),
+  );
+  assertEquals(ownRes.status, 200);
+  assertEquals(lastAccomUpdateParams?.["p_wants_mess"], true);
+  assertEquals(lastAccomUpdateParams?.["p_wants_stay"], true);
+});
+
+Deno.test("submit-utr and verify-payment handle separate individual accommodation UTRs, RBAC, amount checks, and rejections", async () => {
+  const submitHandler = makeSubmitUtrHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      isRegistrationOpen: () => true,
+      async submitUtrRpc() {
+        return { data: null, error: null };
+      },
+      async submitAccommodationUtrRpc(params: Record<string, unknown>) {
+        if (params.p_user_id !== ACTORS["tok-participant"].id) {
+          return { data: null, error: { code: "42501", message: "Forbidden: you do not own this membership record" } };
+        }
+        if (params.p_target_id === "dddddddd-dddd-4ddd-8ddd-dddddddddddd") {
+          return { data: null, error: { code: "22023", message: "No accommodation payment is required for this membership" } };
+        }
+        return {
+          data: {
+            target_type: params.p_target_type,
+            member_id: params.p_target_id,
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            pass_code: "TR27-ACCOM1",
+            fee_inr: 125,
+            accommodation_payment_status: "submitted",
+            utr_number: params.p_utr_number,
+          },
+          error: null,
+        };
+      },
+      async sendEmail() {
+        return { sent: true, status: "SENT" };
+      },
+    } as unknown as Parameters<typeof makeSubmitUtrHandler>[0],
+    ["http://localhost:3000"],
+  );
+
+  // Client cannot supply accommodation_fee_inr
+  const tamperAccomRes = await submitHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      action: "submit_accommodation_utr",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      utr_number: "998877665544",
+      accommodation_fee_inr: 1,
+    }),
+  );
+  assertEquals(tamperAccomRes.status, 400);
+
+  // Non-owner cannot submit accommodation UTR for another member
+  const forbiddenRes = await submitHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+      action: "submit_accommodation_utr",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      utr_number: "998877665544",
+    }),
+  );
+  assertEquals(forbiddenRes.status, 403);
+
+  // Zero-fee (not_required) returns 400
+  const zeroFeeRes = await submitHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      action: "submit_accommodation_utr",
+      target_type: "member",
+      target_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+      utr_number: "998877665544",
+    }),
+  );
+  assertEquals(zeroFeeRes.status, 400);
+
+  // Valid member accommodation UTR returns 201
+  const okSubmitRes = await submitHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      action: "submit_accommodation_utr",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      utr_number: "998877665544",
+    }),
+  );
+  assertEquals(okSubmitRes.status, 201);
+
+  const verifyHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+      async verifyAccommodationPaymentRpc(params: Record<string, unknown>) {
+        if (params.p_decision === "VERIFIED" && params.p_confirmed_amount_inr !== 125) {
+          return { data: null, error: { code: "22023", message: "Confirmed bank amount does not match expected amount (125)" } };
+        }
+        return {
+          data: {
+            target_type: params.p_target_type,
+            member_id: params.p_target_id,
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            pass_code: "TR27-ACCOM1",
+            fee_inr: 125,
+            accommodation_payment_status: params.p_decision === "VERIFIED" ? "verified" : "rejected",
+            rejection_reason: params.p_rejection_reason,
+            verified_at: "2026-12-07T18:00:00Z",
+          },
+          error: null,
+        };
+      },
+      async fetchPaymentOwnerContext() {
+        return null;
+      },
+      async sendEmail() {
+        return { sent: true, status: "SENT" };
+      },
+    } as unknown as Parameters<typeof makeVerifyPaymentHandler>[0],
+    ["http://localhost:3000"],
+  );
+
+  // Coordinator cannot verify accommodation payment
+  const coordRes = await verifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "VERIFIED",
+      confirmed_amount_inr: 125,
+    }),
+  );
+  assertEquals(coordRes.status, 403);
+
+  // Mismatched confirmed amount returns 400
+  const mismatchRes = await verifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "VERIFIED",
+      confirmed_amount_inr: 50,
+    }),
+  );
+  assertEquals(mismatchRes.status, 400);
+
+  // Admin verify with matching amount returns 200
+  const verifiedRes = await verifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "VERIFIED",
+      confirmed_amount_inr: 125,
+    }),
+  );
+  assertEquals(verifiedRes.status, 200);
+
+  // Admin reject preserves rejected status
+  const rejectedRes = await verifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "REJECTED",
+      rejection_reason: "UTR not found in bank statement",
+    }),
+  );
+  assertEquals(rejectedRes.status, 200);
+  const rejectedJson = await rejectedRes.json();
+  assertEquals(rejectedJson.accommodation_payment.accommodation_payment_status, "rejected");
+});

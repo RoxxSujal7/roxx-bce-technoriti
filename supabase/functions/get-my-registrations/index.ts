@@ -24,7 +24,7 @@ Deno.serve((req) => {
             primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category, venue, event_date, event_time, fee_type, fee_inr),
             accommodation_plan:accommodation_plans(id, name, price_per_person_inr),
             arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, team_name, team_size, competition:competitions(id, title, fee_type, fee_inr, min_team_size, max_team_size)),
-            members:registration_members(id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, joined_at),
+            members:registration_members(id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, wants_mess, wants_stay, accommodation_fee_inr, accommodation_payment_status, accommodation_utr_number, accommodation_rejection_reason, accommodation_submitted_at, accommodation_verified_at, joined_at),
             payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, screenshot_path)
           `)
           .eq("user_id", userId)
@@ -36,11 +36,12 @@ Deno.serve((req) => {
             id, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr,
             accommodation_plan:accommodation_plans(id, name, price_per_person_inr),
             payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
+            wants_mess, wants_stay, accommodation_fee_inr, accommodation_payment_status, accommodation_utr_number, accommodation_rejection_reason, accommodation_submitted_at, accommodation_verified_at, accommodation_screenshot_path,
             registration:registrations(
-              id, pass_code, team_name, full_name, primary_arena_id, team_size, accommodation_id, accommodation_days, computed_total_inr, status, created_at,
+              id, pass_code, team_name, full_name, primary_arena_id, team_size, accommodation_id, accommodation_days, accommodation_payment_mode, leader_wants_mess, leader_wants_stay, leader_accommodation_fee_inr, leader_accommodation_payment_status, computed_total_inr, status, created_at,
               primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category, venue, event_date, event_time, fee_type, fee_inr),
               arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, team_name, team_size, competition:competitions(id, title, fee_type, fee_inr, min_team_size, max_team_size)),
-              members:registration_members(id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, joined_at)
+              members:registration_members(id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, wants_mess, wants_stay, accommodation_fee_inr, accommodation_payment_status, joined_at)
             )
           `)
           .eq("user_id", userId)
@@ -147,6 +148,14 @@ Deno.serve((req) => {
                 member_accommodation_days: row.accommodation_days ?? 1,
                 member_accommodation_fee_inr: row.accommodation_fee_snapshot_inr ?? 0,
                 member_accommodation_plan: row.accommodation_plan ?? null,
+                member_wants_mess: Boolean(row.wants_mess),
+                member_wants_stay: Boolean(row.wants_stay),
+                member_accom_fee_inr: row.accommodation_fee_inr ?? row.accommodation_fee_snapshot_inr ?? 0,
+                member_accommodation_payment_status: row.accommodation_payment_status ?? "not_required",
+                member_accommodation_utr_number: row.accommodation_utr_number ?? null,
+                member_accommodation_rejection_reason: row.accommodation_rejection_reason ?? null,
+                member_accommodation_submitted_at: row.accommodation_submitted_at ?? null,
+                member_accommodation_verified_at: row.accommodation_verified_at ?? null,
                 member_payment_status: row.payment_status,
                 member_utr_number: row.utr_number,
                 member_rejection_reason: row.rejection_reason,

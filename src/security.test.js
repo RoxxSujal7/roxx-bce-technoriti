@@ -1638,11 +1638,12 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     await fillDelegateStepAndAdvance({ fullName: 'Deep Link Delegate', rollNumber: '24103123999' });
     expect(screen.getByDisplayValue(/Hackathon/i)).toBeInTheDocument();
 
-    // Step 2 -> Step 3: verify ?plan=both pre-selection, then Step 4 and submit
+    // Step 2 -> Step 3: verify ?plan=both pre-selection, select 1 Day, then Step 4 and submit
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
     const bothRadio = document.querySelector('input[name="accommodation"][value="both"]');
     expect(bothRadio?.checked).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: /^1 Day$/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     const submitBtn = await screen.findByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i });

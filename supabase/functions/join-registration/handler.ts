@@ -20,12 +20,26 @@ export interface JoinRegistrationDeps {
     p_pass_code: string;
     p_accommodation_id?: string;
     p_accommodation_days?: number;
+    p_wants_mess?: boolean;
+    p_wants_stay?: boolean;
+  }): Promise<{
+    data: Record<string, unknown> | null;
+    error: { code?: string; message: string } | null;
+  }>;
+  updateMemberAccommodationRpc?(params: {
+    p_actor_id: string;
+    p_registration_id: string;
+    p_member_id: string | null;
+    p_wants_mess: boolean;
+    p_wants_stay: boolean;
+    p_accommodation_days?: number;
   }): Promise<{
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
   }>;
   updateMemberStayRpc?(params: {
-    p_user_id: string;
+    p_actor_id?: string;
+    p_user_id?: string;
     p_member_id: string;
     p_accommodation_id: string;
     p_accommodation_days: number;
@@ -130,6 +144,61 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return jsonResponse({ removed: safeRemoved }, 200, corsHeaders);
     }
 
+    const action = typeof parsed.data.action === "string" ? parsed.data.action.trim() : "";
+
+    if (
+      action === "update_accommodation" ||
+      (req.method === "PATCH" &&
+        typeof parsed.data.wants_mess === "boolean" &&
+        typeof parsed.data.wants_stay === "boolean" &&
+        parsed.data.accommodation_id === undefined)
+    ) {
+      if (!deps.updateMemberAccommodationRpc) {
+        return errorResponse(500, "UNCONFIGURED", "Accommodation update is not configured.", corsHeaders);
+      }
+      const regId = isValidUuid(parsed.data.registration_id) ? parsed.data.registration_id.trim() : null;
+      const rawMemberId = parsed.data.member_id;
+      const memberId = rawMemberId === undefined || rawMemberId === null || rawMemberId === ""
+        ? null
+        : isValidUuid(rawMemberId)
+          ? rawMemberId.trim()
+          : undefined;
+      if (!regId || memberId === undefined) {
+        return errorResponse(400, "VALIDATION_ERROR", "Valid registration_id and optional member_id UUID are required.", corsHeaders);
+      }
+      if (typeof parsed.data.wants_mess !== "boolean" || typeof parsed.data.wants_stay !== "boolean") {
+        return errorResponse(400, "VALIDATION_ERROR", "wants_mess and wants_stay booleans are required.", corsHeaders);
+      }
+      const rawAccomDays = parsed.data.accommodation_days ?? 1;
+      const accomDays = !parsed.data.wants_mess && !parsed.data.wants_stay ? 1 : parseStrictInt(rawAccomDays, 1, 7);
+      if (accomDays === null) {
+        return errorResponse(400, "VALIDATION_ERROR", "Stay duration must be a whole number between 1 and 7 days.", corsHeaders);
+      }
+      const { data: updatedAccom, error: accomErr } = await deps.updateMemberAccommodationRpc({
+        p_actor_id: actor.id,
+        p_registration_id: regId,
+        p_member_id: memberId,
+        p_wants_mess: parsed.data.wants_mess,
+        p_wants_stay: parsed.data.wants_stay,
+        ...(parsed.data.accommodation_days !== undefined ? { p_accommodation_days: accomDays } : {}),
+      });
+      if (accomErr || !updatedAccom) {
+        const code = accomErr?.code ?? "";
+        if (code === "22023") {
+          return errorResponse(400, "VALIDATION_ERROR", accomErr?.message ?? "Accommodation choice cannot be updated.", corsHeaders);
+        }
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", accomErr?.message ?? "You can only update your own stay/mess choice.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", accomErr?.message ?? "Record not found.", corsHeaders);
+        }
+        logSecurityEvent("update_member_accommodation_rpc_failed", { userId: actor.id, code });
+        return errorResponse(500, "UPDATE_FAILED", "Could not update stay/mess choice.", corsHeaders);
+      }
+      return jsonResponse({ accommodation: updatedAccom }, 200, corsHeaders);
+    }
+
     if (req.method === "PATCH") {
       if (!deps.updateMemberStayRpc) {
         return errorResponse(500, "UNCONFIGURED", "Stay updates are not configured.", corsHeaders);
@@ -150,6 +219,7 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       }
 
       const { data, error } = await deps.updateMemberStayRpc({
+        p_actor_id: actor.id,
         p_user_id: actor.id,
         p_member_id: memberId,
         p_accommodation_id: accommodationId,
@@ -174,7 +244,6 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return jsonResponse({ membership: data }, 200, corsHeaders);
     }
 
-    const action = typeof parsed.data.action === "string" ? parsed.data.action.trim() : "";
     if (action === "preview") {
       const rawPreviewCode = cleanText(parsed.data.pass_code, 4, 32);
       if (!rawPreviewCode || !deps.previewByCodeRpc) {
@@ -226,15 +295,26 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       return errorResponse(400, "VALIDATION_ERROR", "Please enter a valid team code (e.g. TR27-...).", corsHeaders);
     }
 
-    const rawAccom = parsed.data.accommodation_id === undefined
-      ? "none"
-      : typeof parsed.data.accommodation_id === "string"
+    let accommodationId = "none";
+    let wantsMess = false;
+    let wantsStay = false;
+
+    if (parsed.data.accommodation_id !== undefined) {
+      const rawAccom = typeof parsed.data.accommodation_id === "string"
         ? parsed.data.accommodation_id.trim().toLowerCase()
         : "";
-    if (!VALID_ACCOMMODATIONS.has(rawAccom)) {
-      return errorResponse(400, "VALIDATION_ERROR", "Invalid accommodation plan selected.", corsHeaders);
+      if (!VALID_ACCOMMODATIONS.has(rawAccom)) {
+        return errorResponse(400, "VALIDATION_ERROR", "Invalid accommodation plan selected.", corsHeaders);
+      }
+      accommodationId = rawAccom;
+      wantsMess = accommodationId === "mess" || accommodationId === "both";
+      wantsStay = accommodationId === "lodging" || accommodationId === "both";
+    } else if (parsed.data.wants_mess !== undefined || parsed.data.wants_stay !== undefined) {
+      wantsMess = parsed.data.wants_mess === true;
+      wantsStay = parsed.data.wants_stay === true;
+      accommodationId = wantsMess && wantsStay ? "both" : wantsMess ? "mess" : wantsStay ? "lodging" : "none";
     }
-    const accommodationId = rawAccom;
+
     const rawDays = parsed.data.accommodation_days ?? 1;
     const accommodationDays = accommodationId === "none" ? 1 : parseStrictInt(rawDays, 1, 7);
     if (accommodationDays === null) {
@@ -247,6 +327,8 @@ export function makeJoinRegistrationHandler(deps: JoinRegistrationDeps, allowedO
       p_pass_code: normalizedCode,
       p_accommodation_id: accommodationId,
       p_accommodation_days: accommodationDays,
+      p_wants_mess: wantsMess,
+      p_wants_stay: wantsStay,
     });
 
     if (error || !data) {

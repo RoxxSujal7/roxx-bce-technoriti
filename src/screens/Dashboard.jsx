@@ -3,6 +3,12 @@ import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-boo
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, RefreshCw, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
 import RegistrationDetailsPanel, { buildPassDisplayData } from '../components/RegistrationDetailsPanel';
+import {
+  deriveAccommodationId,
+  deriveFlagsFromAccommodationId,
+  formatAccommodationChoiceLabel,
+  getAccommodationStatusMeta,
+} from '../lib/accommodation';
 import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
@@ -291,6 +297,7 @@ const Dashboard = () => {
     accommodation_id: 'none',
     accommodation_days: 1,
   });
+  const [updatingAccomKey, setUpdatingAccomKey] = useState('');
   const [isEditOtherCollege, setIsEditOtherCollege] = useState(false);
   const [editAdditionalSelection, setEditAdditionalSelection] = useState('');
   const [editAdditionalConfigs, setEditAdditionalConfigs] = useState({});
@@ -702,11 +709,13 @@ const Dashboard = () => {
     try {
       const res = await callEdgeFunction('join-registration', {
         method: 'POST',
-        body: {
-          pass_code: code,
-          accommodation_id: chosenStayId,
-          accommodation_days: chosenStayDays,
-        },
+        body: chosenStayId !== 'none'
+          ? {
+              pass_code: code,
+              accommodation_id: chosenStayId,
+              accommodation_days: chosenStayDays,
+            }
+          : { pass_code: code },
       });
       if (!mountedRef.current) return;
       const membership = res?.membership;
@@ -985,17 +994,25 @@ const Dashboard = () => {
           compressed: utrScreenshot,
         });
       }
-      const payload = activeReg.is_member_payment && activeReg.member_id
+      const payload = activeReg.is_accommodation_payment && activeReg.target_type && activeReg.target_id
         ? {
-            member_id: activeReg.member_id,
+            action: 'submit_accommodation_utr',
+            target_type: activeReg.target_type,
+            target_id: activeReg.target_id,
             utr_number: clean,
             ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
           }
-        : {
-            registration_id: activeReg.id,
-            utr_number: clean,
-            ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
-          };
+        : activeReg.is_member_payment && activeReg.member_id
+          ? {
+              member_id: activeReg.member_id,
+              utr_number: clean,
+              ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
+            }
+          : {
+              registration_id: activeReg.id,
+              utr_number: clean,
+              ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
+            };
       await callEdgeFunction('submit-utr', {
         method: 'POST',
         body: payload,
@@ -1012,6 +1029,36 @@ const Dashboard = () => {
     } finally {
       if (mountedRef.current) {
         setSubmittingUtr(false);
+      }
+    }
+  };
+
+  const handleUpdateAccommodationChoice = async ({ registrationId, memberId = null, wantsMess, wantsStay }) => {
+    const key = memberId ? `member:${memberId}` : `leader:${registrationId}`;
+    setUpdatingAccomKey(key);
+    setDashboardNotice('');
+    setDataError('');
+    try {
+      await callEdgeFunction('join-registration', {
+        method: 'PATCH',
+        body: {
+          action: 'update_accommodation',
+          registration_id: registrationId,
+          member_id: memberId,
+          wants_mess: Boolean(wantsMess),
+          wants_stay: Boolean(wantsStay),
+        },
+      });
+      if (!mountedRef.current) return;
+      setDashboardNotice('Mess & Stay selection updated.');
+      await loadDashboard({ silent: true });
+    } catch (err) {
+      if (mountedRef.current) {
+        setDataError(err.message || 'Could not update Mess & Stay choice.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setUpdatingAccomKey('');
       }
     }
   };
@@ -1475,6 +1522,9 @@ const Dashboard = () => {
           ...(editStructuredAdditionalArenas.length > 0 ? { additional_arenas: editStructuredAdditionalArenas } : {}),
           accommodation_id: editForm.accommodation_id,
           accommodation_days: editForm.accommodation_id === 'none' ? 1 : clampStayDays(editForm.accommodation_days),
+          accommodation_payment_mode: 'individual',
+          leader_wants_mess: deriveFlagsFromAccommodationId(editForm.accommodation_id).wantsMess,
+          leader_wants_stay: deriveFlagsFromAccommodationId(editForm.accommodation_id).wantsStay,
         },
       });
       if (!mountedRef.current) return;
@@ -3033,7 +3083,7 @@ const Dashboard = () => {
                                         ? 'Joining...'
                                         : needsPay
                                           ? `Pay ₹${matchFinalBill} Now →`
-                                          : `Confirm & Join (Pay ₹${matchFinalBill}) →`}
+                                          : `Join & Pay ₹${matchFinalBill} →`}
                                     </Button>
                                   )}
                                 </div>
@@ -3224,26 +3274,41 @@ const Dashboard = () => {
                                   {reg.full_name} (Leader)
                                 </span>
                               )}
-                              {members.map((m, idx) => (
-                                <span key={m.id || idx} className="dash-member-chip">
-                                  <span>{m.full_name || m.roll_number || 'Member'}</span>
-                                  {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && (
-                                    <button
-                                      type="button"
-                                      className="dash-chip-remove-btn"
-                                      aria-label={`Remove ${m.full_name || 'member'}`}
-                                      title="Remove unverified member from team"
-                                      disabled={removingMemberId === m.id}
-                                      onClick={() => {
-                                        setRemoveMemberError('');
-                                        setRemoveMemberTarget({ reg, member: m });
-                                      }}
-                                    >
-                                      <X size={11} aria-hidden="true" />
-                                    </button>
-                                  )}
-                                </span>
-                              ))}
+                              {members.map((m, idx) => {
+                                const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
+                                const mChoice = hasDaysStay
+                                  ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
+                                  : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, 'none');
+                                const mFee = Number(m.accommodation_fee_snapshot_inr ?? m.accommodation_fee_inr ?? 0);
+                                const mAccomStatus = String(m.accommodation_payment_status || 'not_required').toLowerCase();
+                                const mAccomMeta = getAccommodationStatusMeta(mAccomStatus);
+                                return (
+                                  <span key={m.id || idx} className="dash-member-chip">
+                                    <span>
+                                      {m.full_name || m.roll_number || 'Member'}
+                                      {hasDaysStay || m.wants_mess || m.wants_stay ? ` · ${mChoice}` : ''}
+                                      {mFee > 0
+                                        ? (mAccomStatus !== 'not_required' ? ` ₹${mFee} (${mAccomMeta.label})` : ` · ₹${mFee}`)
+                                        : ''}
+                                    </span>
+                                    {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && m.accommodation_payment_status !== 'verified' && (
+                                      <button
+                                        type="button"
+                                        className="dash-chip-remove-btn"
+                                        aria-label={`Remove ${m.full_name || 'member'}`}
+                                        title="Remove unverified member from team"
+                                        disabled={removingMemberId === m.id}
+                                        onClick={() => {
+                                          setRemoveMemberError('');
+                                          setRemoveMemberTarget({ reg, member: m });
+                                        }}
+                                      >
+                                        <X size={11} aria-hidden="true" />
+                                      </button>
+                                    )}
+                                  </span>
+                                );
+                              })}
                             </div>
                           )}
 
@@ -3337,6 +3402,32 @@ const Dashboard = () => {
                                 {reg.status === 'REJECTED' ? 'Retry with New UTR' : 'Pay / Submit UTR'}
                               </Button>
                             )}
+                            {reg.accommodation_payment_mode === 'individual' &&
+                              Number(reg.leader_accommodation_fee_inr ?? 0) > 0 &&
+                              (reg.leader_accommodation_payment_status === 'pending' || reg.leader_accommodation_payment_status === 'rejected') && (
+                                <Button
+                                  size="sm"
+                                  variant="outline-info"
+                                  className="rounded-pill px-3"
+                                  disabled={!registrationOpen}
+                                  onClick={() => {
+                                    setUtrError('');
+                                    setUtrInput('');
+                                    setUtrScreenshot(null);
+                                    setActiveReg({
+                                      ...reg,
+                                      computed_total_inr: Number(reg.leader_accommodation_fee_inr),
+                                      is_accommodation_payment: true,
+                                      target_type: 'leader',
+                                      target_id: reg.id,
+                                    });
+                                  }}
+                                >
+                                  {reg.leader_accommodation_payment_status === 'rejected'
+                                    ? `Retry Leader Stay/Mess UTR (₹${reg.leader_accommodation_fee_inr})`
+                                    : `Pay Leader Stay/Mess (₹${reg.leader_accommodation_fee_inr})`}
+                                </Button>
+                              )}
                             {canSubmitUtr && (
                               <Button
                                 size="sm"
@@ -3488,7 +3579,7 @@ const Dashboard = () => {
                                     <span className="dash-meta-label">Team Slots</span>
                                     <span className="dash-meta-value">{1 + members.length} / {reg.team_size} joined</span>
                                   </div>
-                                  <div className="dash-meta-cell">
+                                  <div className="dash-meta-cell is-wide-mobile">
                                     <span className="dash-meta-label">Your Campus Stay</span>
                                     <span className="dash-meta-value">
                                       {formatStayWithDays(memberStayId, memberStayDays, reg.member_accommodation_plan?.name)}
@@ -3549,6 +3640,111 @@ const Dashboard = () => {
                                   </div>
                                 )}
                               </>
+                            );
+                          })()}
+
+                          {/* Legacy separate Mess / Stay UTR panel (only if row has pending/rejected/submitted separate accom UTR) */}
+                          {['pending', 'rejected', 'submitted', 'verified'].includes(
+                            String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase(),
+                          ) && (() => {
+                            const memberAccomStatus = String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase();
+                            const memberAccomFee = Number(reg.member_accom_fee_inr ?? reg.accommodation_fee_inr ?? 0);
+                            const memberAccomMeta = getAccommodationStatusMeta(memberAccomStatus);
+                            const hasExistingTeamChoice = Boolean(reg.wants_mess || reg.wants_stay);
+                            const parentTeamLocked =
+                              (reg.accommodation_payment_mode || 'team') === 'team' &&
+                              (reg.status === 'PENDING_VERIFICATION' || reg.status === 'VERIFIED');
+                            const canEditOwnAccom =
+                              Boolean(reg.member_id) &&
+                              memberAccomStatus !== 'submitted' &&
+                              memberAccomStatus !== 'verified' &&
+                              (!parentTeamLocked || !hasExistingTeamChoice);
+                            const showPayAccomBtn =
+                              Boolean(reg.member_id) &&
+                              memberAccomFee > 0 &&
+                              (memberAccomStatus === 'pending' || memberAccomStatus === 'rejected');
+                            const isBusyAccom = updatingAccomKey === `member:${reg.member_id}`;
+
+                            return (
+                              <div className="p-2 p-sm-3 rounded-3 border border-secondary border-opacity-50 mt-3">
+                                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                  <span className="small fw-semibold text-white">Separate Stay / Mess Payment</span>
+                                  <Badge bg={memberAccomStatus === 'verified' ? 'success' : memberAccomStatus === 'rejected' ? 'danger' : memberAccomStatus === 'submitted' ? 'info' : memberAccomStatus === 'pending' ? 'warning' : 'secondary'}>
+                                    {memberAccomMeta.label}
+                                  </Badge>
+                                </div>
+                                <div className="d-flex flex-wrap align-items-center gap-3 small text-white-75">
+                                  <Form.Check
+                                    type="checkbox"
+                                    id={`member-stay-${reg.member_id || reg.id}`}
+                                    label={`Stay ₹${accomRates.lodging}`}
+                                    disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
+                                    checked={Boolean(reg.wants_stay)}
+                                    onChange={(e) => handleUpdateAccommodationChoice({
+                                      registrationId: reg.id,
+                                      memberId: reg.member_id,
+                                      wantsMess: Boolean(reg.wants_mess),
+                                      wantsStay: e.target.checked,
+                                    })}
+                                  />
+                                  <Form.Check
+                                    type="checkbox"
+                                    id={`member-mess-${reg.member_id || reg.id}`}
+                                    label={`Mess ₹${accomRates.mess}`}
+                                    disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
+                                    checked={Boolean(reg.wants_mess)}
+                                    onChange={(e) => handleUpdateAccommodationChoice({
+                                      registrationId: reg.id,
+                                      memberId: reg.member_id,
+                                      wantsMess: e.target.checked,
+                                      wantsStay: Boolean(reg.wants_stay),
+                                    })}
+                                  />
+                                  {memberAccomFee > 0 && (
+                                    <span className="text-purple fw-semibold">Due: ₹{memberAccomFee}</span>
+                                  )}
+                                </div>
+                                {reg.accommodation_utr_number && (
+                                  <div className="small text-white-50 mt-2">
+                                    Mess/Stay UTR: <code className="text-white">{reg.accommodation_utr_number}</code> • {memberAccomMeta.label}
+                                    {reg.accommodation_rejection_reason && (
+                                      <div className="text-danger mt-1">Rejection Reason: {reg.accommodation_rejection_reason}</div>
+                                    )}
+                                  </div>
+                                )}
+                                {showPayAccomBtn && (
+                                  <div className="mt-2">
+                                    <Button
+                                      size="sm"
+                                      variant="outline-info"
+                                      className="rounded-pill px-3"
+                                      disabled={!registrationOpen}
+                                      onClick={() => {
+                                        setUtrError('');
+                                        setUtrInput('');
+                                        setUtrScreenshot(null);
+                                        setActiveReg({
+                                          id: reg.id,
+                                          member_id: reg.member_id,
+                                          pass_code: reg.pass_code,
+                                          team_name: reg.team_name,
+                                          primary_competition: reg.primary_competition,
+                                          primary_arena_id: reg.primary_arena_id,
+                                          accommodation_id: deriveAccommodationId(reg.wants_mess, reg.wants_stay),
+                                          computed_total_inr: memberAccomFee,
+                                          is_accommodation_payment: true,
+                                          target_type: 'member',
+                                          target_id: reg.member_id,
+                                        });
+                                      }}
+                                    >
+                                      {memberAccomStatus === 'rejected'
+                                        ? `Retry Mess/Stay UTR (₹${memberAccomFee})`
+                                        : `Pay Mess/Stay UTR (₹${memberAccomFee})`}
+                                    </Button>
+                                  </div>
+                                )}
+                              </div>
                             );
                           })()}
 

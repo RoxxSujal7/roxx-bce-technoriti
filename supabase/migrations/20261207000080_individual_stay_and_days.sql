@@ -57,17 +57,72 @@ BEGIN
   END IF;
 END $$;
 
--- Backfill event_fee_snapshot_inr on legacy member rows
+-- Backfill wants_mess/wants_stay & event_fee_snapshot_inr on legacy rows
 UPDATE public.registration_members
-SET event_fee_snapshot_inr = GREATEST(0, COALESCE(fee_inr, 0) - COALESCE(accommodation_fee_snapshot_inr, 0))
-WHERE event_fee_snapshot_inr = 0
-  AND COALESCE(fee_inr, 0) > 0;
+SET event_fee_snapshot_inr = GREATEST(0, COALESCE(fee_inr, 0) - COALESCE(accommodation_fee_snapshot_inr, 0)),
+    accommodation_id = CASE
+      WHEN COALESCE(accommodation_id, 'none') <> 'none' THEN accommodation_id
+      ELSE private.derive_accommodation_id(wants_mess, wants_stay)
+    END
+WHERE (event_fee_snapshot_inr = 0 AND COALESCE(fee_inr, 0) > 0)
+   OR (COALESCE(accommodation_id, 'none') = 'none' AND (COALESCE(wants_mess, false) OR COALESCE(wants_stay, false)));
+
+-- Keep leader stay fee intact when private.recompute_team_accommodation_totals runs
+CREATE OR REPLACE FUNCTION private.recompute_team_accommodation_totals(
+  p_registration_id UUID
+)
+RETURNS VOID
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_reg public.registrations%ROWTYPE;
+  v_members_sum INTEGER := 0;
+  v_accom_total INTEGER := 0;
+BEGIN
+  SELECT * INTO v_reg
+  FROM public.registrations
+  WHERE id = p_registration_id
+  FOR UPDATE;
+
+  IF NOT FOUND OR v_reg.status NOT IN ('PENDING_PAYMENT', 'REJECTED') THEN
+    RETURN;
+  END IF;
+
+  IF v_reg.accommodation_payment_mode = 'individual' THEN
+    v_accom_total := COALESCE(v_reg.leader_accommodation_fee_inr, v_reg.accommodation_fee_snapshot_inr, 0);
+    UPDATE public.registrations
+    SET accommodation_fee_snapshot_inr = v_accom_total,
+        computed_total_inr = v_reg.team_entry_fee_snapshot_inr + v_reg.primary_fee_snapshot_inr + v_reg.additional_fee_snapshot_inr + v_accom_total,
+        updated_at = NOW()
+    WHERE id = v_reg.id;
+    RETURN;
+  END IF;
+
+  SELECT COALESCE(SUM(accommodation_fee_inr), 0)::INTEGER INTO v_members_sum
+  FROM public.registration_members
+  WHERE registration_id = v_reg.id
+    AND accommodation_payment_status = 'not_required';
+
+  v_accom_total := COALESCE(v_reg.leader_accommodation_fee_inr, v_reg.accommodation_fee_snapshot_inr, 0) + COALESCE(v_members_sum, 0);
+
+  UPDATE public.registrations
+  SET accommodation_fee_snapshot_inr = v_accom_total,
+      computed_total_inr = v_reg.team_entry_fee_snapshot_inr + v_reg.primary_fee_snapshot_inr + v_reg.additional_fee_snapshot_inr + v_accom_total,
+      updated_at = NOW()
+  WHERE id = v_reg.id;
+END;
+$$;
 
 -- ----------------------------------------------------------------------------
--- 1. create_registration_tx (15 args with p_accommodation_days, individual stay)
+-- 1. create_registration_tx (unified 071 + 080, individual stay & 1..7 days)
 -- ----------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.create_registration_tx(
   uuid, text, text, text, text, text, text, integer, text[], text, text, text, text, jsonb
+);
+DROP FUNCTION IF EXISTS public.create_registration_tx(
+  uuid, text, text, text, text, text, text, integer, text[], text, text, text, text, jsonb, text, boolean, boolean
 );
 
 CREATE OR REPLACE FUNCTION public.create_registration_tx(
@@ -85,7 +140,10 @@ CREATE OR REPLACE FUNCTION public.create_registration_tx(
   p_team_name text DEFAULT ''::text,
   p_year_of_study text DEFAULT NULL::text,
   p_additional_arenas jsonb DEFAULT NULL::jsonb,
-  p_accommodation_days integer DEFAULT 1
+  p_accommodation_days integer DEFAULT 1,
+  p_accommodation_payment_mode text DEFAULT 'individual'::text,
+  p_leader_wants_mess boolean DEFAULT NULL::boolean,
+  p_leader_wants_stay boolean DEFAULT NULL::boolean
 )
 RETURNS public.registrations
 LANGUAGE plpgsql
@@ -123,9 +181,17 @@ DECLARE
   v_conflict_title TEXT;
   v_pass_code TEXT;
   v_attempts INTEGER := 0;
+  v_mode TEXT := COALESCE(NULLIF(trim(COALESCE(p_accommodation_payment_mode, '')), ''), 'individual');
+  v_effective_accom_id TEXT;
+  v_wants_mess BOOLEAN := false;
+  v_wants_stay BOOLEAN := false;
 BEGIN
   IF p_user_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  IF v_mode NOT IN ('team', 'individual') THEN
+    v_mode := 'individual';
   END IF;
 
   SELECT * INTO v_profile FROM public.profiles WHERE id = p_user_id FOR UPDATE;
@@ -165,12 +231,25 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
+  IF p_leader_wants_mess IS NOT NULL OR p_leader_wants_stay IS NOT NULL THEN
+    v_wants_mess := COALESCE(p_leader_wants_mess, false);
+    v_wants_stay := COALESCE(p_leader_wants_stay, false);
+    v_effective_accom_id := COALESCE(NULLIF(trim(COALESCE(p_accommodation_id, '')), ''), private.derive_accommodation_id(v_wants_mess, v_wants_stay));
+  ELSE
+    v_effective_accom_id := COALESCE(NULLIF(trim(COALESCE(p_accommodation_id, '')), ''), 'none');
+    v_wants_mess := v_effective_accom_id IN ('mess', 'both');
+    v_wants_stay := v_effective_accom_id IN ('lodging', 'both');
+  END IF;
+
   SELECT * INTO v_accom
   FROM public.accommodation_plans
-  WHERE id = p_accommodation_id AND is_active = true;
+  WHERE id = v_effective_accom_id AND is_active = true;
   IF NOT FOUND THEN
-    RAISE EXCEPTION 'Invalid accommodation plan: %', p_accommodation_id USING ERRCODE = '22023';
+    RAISE EXCEPTION 'Invalid accommodation plan: %', v_effective_accom_id USING ERRCODE = '22023';
   END IF;
+
+  v_wants_mess := v_accom.id IN ('mess', 'both');
+  v_wants_stay := v_accom.id IN ('lodging', 'both');
 
   IF v_accom.id = 'none' THEN
     v_accom_days := 1;
@@ -316,6 +395,8 @@ BEGIN
       INSERT INTO public.registrations (
         user_id, pass_code, team_name, full_name, roll_number, phone, college, branch, year_of_study,
         primary_arena_id, team_size, accommodation_id, accommodation_days,
+        accommodation_payment_mode, leader_wants_mess, leader_wants_stay,
+        leader_accommodation_fee_inr, leader_accommodation_payment_status,
         team_entry_fee_snapshot_inr,
         primary_fee_snapshot_inr, additional_fee_snapshot_inr,
         accommodation_fee_snapshot_inr, computed_total_inr,
@@ -324,6 +405,8 @@ BEGIN
         p_user_id, v_pass_code, v_clean_team_name, trim(p_full_name), trim(p_roll_number), trim(p_phone),
         trim(p_college), trim(p_branch), v_year_of_study,
         v_primary.id, p_team_size, v_accom.id, v_accom_days,
+        v_mode, v_wants_mess, v_wants_stay,
+        v_accom_fee, 'not_required',
         v_team_entry_fee,
         0, v_additional_fee, v_accom_fee, v_total,
         CASE WHEN v_total = 0 THEN 'VERIFIED' ELSE 'PENDING_PAYMENT' END,
@@ -395,17 +478,23 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.create_registration_tx(
-  uuid, text, text, text, text, text, text, integer, text[], text, text, text, text, jsonb, integer
+  uuid, text, text, text, text, text, text, integer, text[], text, text, text, text, jsonb, integer, text, boolean, boolean
 ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.create_registration_tx(
-  uuid, text, text, text, text, text, text, integer, text[], text, text, text, text, jsonb, integer
+  uuid, text, text, text, text, text, text, integer, text[], text, text, text, text, jsonb, integer, text, boolean, boolean
 ) TO service_role;
 
 -- ----------------------------------------------------------------------------
--- 2. update_registration_tx (15 args with p_accommodation_days, individual stay)
+-- 2. update_registration_tx (unified 071 + 080)
 -- ----------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.update_registration_tx(
   uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, jsonb, text
+);
+DROP FUNCTION IF EXISTS public.update_registration_tx(
+  uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, text, jsonb
+);
+DROP FUNCTION IF EXISTS public.update_registration_tx(
+  uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, text, jsonb, text, boolean, boolean
 );
 
 CREATE OR REPLACE FUNCTION public.update_registration_tx(
@@ -423,7 +512,10 @@ CREATE OR REPLACE FUNCTION public.update_registration_tx(
   p_team_name text DEFAULT NULL::text,
   p_additional_arenas jsonb DEFAULT NULL::jsonb,
   p_year_of_study text DEFAULT NULL::text,
-  p_accommodation_days integer DEFAULT 1
+  p_accommodation_days integer DEFAULT 1,
+  p_accommodation_payment_mode text DEFAULT NULL::text,
+  p_leader_wants_mess boolean DEFAULT NULL::boolean,
+  p_leader_wants_stay boolean DEFAULT NULL::boolean
 )
 RETURNS public.registrations
 LANGUAGE plpgsql
@@ -459,6 +551,10 @@ DECLARE
   v_clean_year TEXT := NULLIF(trim(COALESCE(p_year_of_study, '')), '');
   v_year_of_study TEXT;
   v_conflict_title TEXT;
+  v_mode TEXT;
+  v_effective_accom_id TEXT;
+  v_wants_mess BOOLEAN := false;
+  v_wants_stay BOOLEAN := false;
 BEGIN
   IF p_user_id IS NULL OR p_registration_id IS NULL THEN
     RAISE EXCEPTION 'Authentication and registration ID are required' USING ERRCODE = '42501';
@@ -507,10 +603,25 @@ BEGIN
       p_team_size, v_primary.min_team_size, v_primary.max_team_size, v_primary.title USING ERRCODE = '22023';
   END IF;
 
-  SELECT * INTO v_accom FROM public.accommodation_plans WHERE id = p_accommodation_id AND is_active = true;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Invalid accommodation plan: %', p_accommodation_id USING ERRCODE = '22023';
+  v_mode := COALESCE(NULLIF(trim(COALESCE(p_accommodation_payment_mode, '')), ''), v_existing.accommodation_payment_mode, 'individual');
+  IF v_mode NOT IN ('team', 'individual') THEN
+    v_mode := 'individual';
   END IF;
+
+  IF p_leader_wants_mess IS NOT NULL OR p_leader_wants_stay IS NOT NULL THEN
+    v_wants_mess := COALESCE(p_leader_wants_mess, false);
+    v_wants_stay := COALESCE(p_leader_wants_stay, false);
+    v_effective_accom_id := COALESCE(NULLIF(trim(COALESCE(p_accommodation_id, '')), ''), private.derive_accommodation_id(v_wants_mess, v_wants_stay));
+  ELSE
+    v_effective_accom_id := COALESCE(NULLIF(trim(COALESCE(p_accommodation_id, '')), ''), 'none');
+  END IF;
+
+  SELECT * INTO v_accom FROM public.accommodation_plans WHERE id = v_effective_accom_id AND is_active = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invalid accommodation plan: %', v_effective_accom_id USING ERRCODE = '22023';
+  END IF;
+  v_wants_mess := v_accom.id IN ('mess', 'both');
+  v_wants_stay := v_accom.id IN ('lodging', 'both');
 
   IF v_accom.id = 'none' THEN
     v_accom_days := 1;
@@ -647,6 +758,10 @@ BEGIN
       team_size = p_team_size,
       accommodation_id = v_accom.id,
       accommodation_days = v_accom_days,
+      accommodation_payment_mode = v_mode,
+      leader_wants_mess = v_wants_mess,
+      leader_wants_stay = v_wants_stay,
+      leader_accommodation_fee_inr = v_accom_fee,
       team_entry_fee_snapshot_inr = v_team_entry_fee,
       primary_fee_snapshot_inr = 0,
       additional_fee_snapshot_inr = v_additional_fee,
@@ -712,22 +827,25 @@ END;
 $function$;
 
 REVOKE ALL ON FUNCTION public.update_registration_tx(
-  uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, jsonb, text, integer
+  uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, jsonb, text, integer, text, boolean, boolean
 ) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.update_registration_tx(
-  uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, jsonb, text, integer
+  uuid, uuid, text, text, text, text, text, text, integer, text[], text, text, jsonb, text, integer, text, boolean, boolean
 ) TO service_role;
 
 -- ----------------------------------------------------------------------------
--- 3. join_registration_by_code_tx (with individual stay plan & days)
+-- 3. join_registration_by_code_tx (unified 071 + 080 with stay plan & days)
 -- ----------------------------------------------------------------------------
 DROP FUNCTION IF EXISTS public.join_registration_by_code_tx(UUID, TEXT);
+DROP FUNCTION IF EXISTS public.join_registration_by_code_tx(UUID, TEXT, BOOLEAN, BOOLEAN);
 
 CREATE OR REPLACE FUNCTION public.join_registration_by_code_tx(
   p_user_id UUID,
   p_pass_code TEXT,
   p_accommodation_id TEXT DEFAULT 'none',
-  p_accommodation_days INTEGER DEFAULT 1
+  p_accommodation_days INTEGER DEFAULT 1,
+  p_wants_mess BOOLEAN DEFAULT NULL,
+  p_wants_stay BOOLEAN DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -743,6 +861,8 @@ DECLARE
   v_created_member public.registration_members%ROWTYPE;
   v_clean_code TEXT := upper(trim(COALESCE(p_pass_code, '')));
   v_clean_accom_id TEXT := COALESCE(NULLIF(lower(trim(COALESCE(p_accommodation_id, ''))), ''), 'none');
+  v_wants_mess BOOLEAN := false;
+  v_wants_stay BOOLEAN := false;
   v_accom_days INTEGER := 1;
   v_accom_fee INTEGER := 0;
   v_member_count INTEGER := 0;
@@ -768,12 +888,19 @@ BEGIN
     RAISE EXCEPTION 'Invalid team code format (expected TR27-...)' USING ERRCODE = '22023';
   END IF;
 
+  IF v_clean_accom_id = 'none' AND (COALESCE(p_wants_mess, false) OR COALESCE(p_wants_stay, false)) THEN
+    v_clean_accom_id := private.derive_accommodation_id(COALESCE(p_wants_mess, false), COALESCE(p_wants_stay, false));
+  END IF;
+
   SELECT * INTO v_accom
   FROM public.accommodation_plans
   WHERE id = v_clean_accom_id AND is_active = true;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Invalid accommodation plan: %', v_clean_accom_id USING ERRCODE = '22023';
   END IF;
+
+  v_wants_mess := v_accom.id IN ('mess', 'both');
+  v_wants_stay := v_accom.id IN ('lodging', 'both');
 
   IF v_accom.id = 'none' THEN
     v_accom_days := 1;
@@ -880,6 +1007,10 @@ BEGIN
     accommodation_id,
     accommodation_days,
     accommodation_fee_snapshot_inr,
+    wants_mess,
+    wants_stay,
+    accommodation_fee_inr,
+    accommodation_payment_status,
     fee_inr,
     payment_status
   ) VALUES (
@@ -891,6 +1022,10 @@ BEGIN
     v_accom.id,
     v_accom_days,
     v_accom_fee,
+    v_wants_mess,
+    v_wants_stay,
+    v_accom_fee,
+    'not_required',
     v_join_fee,
     v_member_status
   )
@@ -944,17 +1079,24 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.join_registration_by_code_tx(UUID, TEXT, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.join_registration_by_code_tx(UUID, TEXT, TEXT, INTEGER) TO service_role;
+REVOKE ALL ON FUNCTION public.join_registration_by_code_tx(UUID, TEXT, TEXT, INTEGER, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.join_registration_by_code_tx(UUID, TEXT, TEXT, INTEGER, BOOLEAN, BOOLEAN) TO service_role;
 
 -- ----------------------------------------------------------------------------
--- 4. update_member_accommodation_tx (allows unpaid teammate to edit stay/days)
+-- 4. update_member_accommodation_tx (unified 071 + 080 stay/days update)
 -- ----------------------------------------------------------------------------
+DROP FUNCTION IF EXISTS public.update_member_accommodation_tx(UUID, UUID, UUID, BOOLEAN, BOOLEAN);
+DROP FUNCTION IF EXISTS public.update_member_accommodation_tx(UUID, UUID, TEXT, INTEGER);
+
 CREATE OR REPLACE FUNCTION public.update_member_accommodation_tx(
-  p_user_id UUID,
-  p_member_id UUID,
-  p_accommodation_id TEXT DEFAULT 'none',
-  p_accommodation_days INTEGER DEFAULT 1
+  p_actor_id UUID DEFAULT NULL,
+  p_user_id UUID DEFAULT NULL,
+  p_registration_id UUID DEFAULT NULL,
+  p_member_id UUID DEFAULT NULL,
+  p_accommodation_id TEXT DEFAULT NULL,
+  p_accommodation_days INTEGER DEFAULT 1,
+  p_wants_mess BOOLEAN DEFAULT NULL,
+  p_wants_stay BOOLEAN DEFAULT NULL
 )
 RETURNS JSONB
 LANGUAGE plpgsql
@@ -962,38 +1104,36 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
+  v_actor_id UUID := COALESCE(p_actor_id, p_user_id);
   v_profile public.profiles%ROWTYPE;
   v_member public.registration_members%ROWTYPE;
   v_reg public.registrations%ROWTYPE;
   v_accom public.accommodation_plans%ROWTYPE;
   v_pricing public.pricing_settings%ROWTYPE;
-  v_clean_accom_id TEXT := COALESCE(NULLIF(lower(trim(COALESCE(p_accommodation_id, ''))), ''), 'none');
+  v_clean_accom_id TEXT;
+  v_wants_mess BOOLEAN := false;
+  v_wants_stay BOOLEAN := false;
   v_accom_days INTEGER := 1;
   v_accom_fee INTEGER := 0;
   v_event_fee INTEGER := 0;
   v_total_fee INTEGER := 0;
 BEGIN
-  IF p_user_id IS NULL OR p_member_id IS NULL THEN
-    RAISE EXCEPTION 'Authentication and member ID are required' USING ERRCODE = '42501';
+  IF v_actor_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication is required' USING ERRCODE = '42501';
   END IF;
 
-  SELECT * INTO v_profile FROM public.profiles WHERE id = p_user_id FOR UPDATE;
+  IF p_accommodation_id IS NOT NULL AND length(trim(p_accommodation_id)) > 0 THEN
+    v_clean_accom_id := lower(trim(p_accommodation_id));
+  ELSIF p_wants_mess IS NOT NULL OR p_wants_stay IS NOT NULL THEN
+    v_clean_accom_id := private.derive_accommodation_id(COALESCE(p_wants_mess, false), COALESCE(p_wants_stay, false));
+  ELSE
+    v_clean_accom_id := 'none';
+  END IF;
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = v_actor_id FOR UPDATE;
   IF NOT FOUND OR v_profile.is_active = false THEN
     RAISE EXCEPTION 'Account is inactive or missing profile' USING ERRCODE = '42501';
   END IF;
-
-  SELECT * INTO v_member FROM public.registration_members WHERE id = p_member_id FOR UPDATE;
-  IF NOT FOUND THEN
-    RAISE EXCEPTION 'Team membership record not found' USING ERRCODE = 'P0002';
-  END IF;
-  IF v_member.user_id IS DISTINCT FROM p_user_id THEN
-    RAISE EXCEPTION 'Forbidden: you do not own this membership record' USING ERRCODE = '42501';
-  END IF;
-  IF v_member.payment_status NOT IN ('PENDING_PAYMENT', 'REJECTED') THEN
-    RAISE EXCEPTION 'Stay options can only be updated before payment verification is submitted' USING ERRCODE = '22023';
-  END IF;
-
-  SELECT * INTO v_reg FROM public.registrations WHERE id = v_member.registration_id;
 
   SELECT * INTO v_accom
   FROM public.accommodation_plans
@@ -1001,6 +1141,9 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Invalid accommodation plan: %', v_clean_accom_id USING ERRCODE = '22023';
   END IF;
+
+  v_wants_mess := v_accom.id IN ('mess', 'both');
+  v_wants_stay := v_accom.id IN ('lodging', 'both');
 
   IF v_accom.id = 'none' THEN
     v_accom_days := 1;
@@ -1012,6 +1155,58 @@ BEGIN
     END IF;
     v_accom_fee := v_accom.price_per_person_inr * v_accom_days;
   END IF;
+
+  IF p_member_id IS NULL THEN
+    IF p_registration_id IS NULL THEN
+      RAISE EXCEPTION 'Registration ID or member ID is required' USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO v_reg FROM public.registrations WHERE id = p_registration_id FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Registration not found' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_reg.user_id IS DISTINCT FROM v_actor_id THEN
+      RAISE EXCEPTION 'Forbidden: only the team leader can update leader stay/mess selection.' USING ERRCODE = '42501';
+    END IF;
+    IF v_reg.status NOT IN ('PENDING_PAYMENT', 'REJECTED') THEN
+      RAISE EXCEPTION 'Stay selection is locked after payment submission.' USING ERRCODE = '22023';
+    END IF;
+    v_total_fee := v_reg.team_entry_fee_snapshot_inr + v_reg.primary_fee_snapshot_inr + v_reg.additional_fee_snapshot_inr + v_accom_fee;
+    UPDATE public.registrations
+    SET accommodation_id = v_accom.id,
+        accommodation_days = v_accom_days,
+        leader_wants_mess = v_wants_mess,
+        leader_wants_stay = v_wants_stay,
+        leader_accommodation_fee_inr = v_accom_fee,
+        accommodation_fee_snapshot_inr = v_accom_fee,
+        computed_total_inr = v_total_fee,
+        updated_at = NOW()
+    WHERE id = v_reg.id
+    RETURNING * INTO v_reg;
+
+    RETURN jsonb_build_object(
+      'target_type', 'leader',
+      'registration_id', v_reg.id,
+      'accommodation_id', v_reg.accommodation_id,
+      'accommodation_days', v_reg.accommodation_days,
+      'wants_mess', v_wants_mess,
+      'wants_stay', v_wants_stay,
+      'accommodation_fee_inr', v_accom_fee,
+      'computed_total_inr', v_reg.computed_total_inr
+    );
+  END IF;
+
+  SELECT * INTO v_member FROM public.registration_members WHERE id = p_member_id FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Team membership record not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_member.user_id IS DISTINCT FROM v_actor_id THEN
+    RAISE EXCEPTION 'Forbidden: you do not own this membership record' USING ERRCODE = '42501';
+  END IF;
+  IF v_member.payment_status NOT IN ('PENDING_PAYMENT', 'REJECTED') THEN
+    RAISE EXCEPTION 'Stay options can only be updated before payment verification is submitted' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_reg FROM public.registrations WHERE id = v_member.registration_id;
 
   SELECT * INTO v_pricing FROM public.pricing_settings WHERE id = 'default';
   v_event_fee := CASE
@@ -1025,6 +1220,10 @@ BEGIN
       accommodation_id = v_accom.id,
       accommodation_days = v_accom_days,
       accommodation_fee_snapshot_inr = v_accom_fee,
+      wants_mess = v_wants_mess,
+      wants_stay = v_wants_stay,
+      accommodation_fee_inr = v_accom_fee,
+      accommodation_payment_status = 'not_required',
       fee_inr = v_total_fee,
       payment_status = CASE WHEN v_total_fee = 0 THEN 'VERIFIED' ELSE v_member.payment_status END
   WHERE id = v_member.id
@@ -1032,7 +1231,7 @@ BEGIN
 
   INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
   VALUES (
-    p_user_id,
+    v_actor_id,
     v_profile.role,
     'MEMBER_STAY_UPDATED',
     'registration_members',
@@ -1049,12 +1248,15 @@ BEGIN
   );
 
   RETURN jsonb_build_object(
+    'target_type', 'member',
     'member_id', v_member.id,
     'registration_id', v_member.registration_id,
     'pass_code', v_reg.pass_code,
     'event_fee_inr', v_event_fee,
     'accommodation_id', v_member.accommodation_id,
     'accommodation_days', v_member.accommodation_days,
+    'wants_mess', v_member.wants_mess,
+    'wants_stay', v_member.wants_stay,
     'accommodation_fee_inr', v_member.accommodation_fee_snapshot_inr,
     'fee_inr', v_member.fee_inr,
     'payment_status', v_member.payment_status
@@ -1062,8 +1264,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.update_member_accommodation_tx(UUID, UUID, TEXT, INTEGER) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.update_member_accommodation_tx(UUID, UUID, TEXT, INTEGER) TO service_role;
+REVOKE ALL ON FUNCTION public.update_member_accommodation_tx(UUID, UUID, UUID, UUID, TEXT, INTEGER, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_member_accommodation_tx(UUID, UUID, UUID, UUID, TEXT, INTEGER, BOOLEAN, BOOLEAN) TO service_role;
 
 -- ----------------------------------------------------------------------------
 -- 5. Update preview_registration_by_code to include stay breakdown fields
