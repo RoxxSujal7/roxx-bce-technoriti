@@ -2189,24 +2189,43 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
   test('IntroOverlay renders animated emblem and restores body overflow on Escape, Skip, or fallback timer', () => {
     const { IntroOverlay } = require('./components/IntroOverlay');
     const { MotionProvider } = require('./context/MotionContext');
+    const { ThemeProvider } = require('./context/ThemeContext');
 
     jest.useFakeTimers();
     try {
       const { unmount: uDisabled } = render(
-        <MotionProvider>
-          <IntroOverlay disabled />
-        </MotionProvider>,
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay disabled />
+          </MotionProvider>
+        </ThemeProvider>,
       );
       expect(screen.queryByRole('button', { name: /Skip intro/i })).not.toBeInTheDocument();
       expect(document.body.style.overflow).toBe('');
       uDisabled();
 
       const { container: escContainer, unmount: uEsc } = render(
-        <MotionProvider>
-          <IntroOverlay />
-        </MotionProvider>,
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay />
+          </MotionProvider>
+        </ThemeProvider>,
       );
       expect(document.body.style.overflow).toBe('hidden');
+      const introRoot = escContainer.querySelector('#technoriti-intro');
+      expect(introRoot).toHaveClass('is-dark');
+      expect(introRoot).not.toHaveClass('is-light');
+      expect(escContainer.querySelector('#ti-tMainGrad stop')?.getAttribute('stop-color')).toBe('#FFFFFF');
+
+      const themeBtn = screen.getByRole('button', { name: /Switch to light mode/i });
+      fireEvent.click(themeBtn);
+      expect(introRoot).toHaveClass('is-light');
+      expect(escContainer.querySelector('#ti-tMainGrad stop')?.getAttribute('stop-color')).toBe('#1E1B4B');
+
+      fireEvent.click(screen.getByRole('button', { name: /Switch to dark mode/i }));
+      expect(introRoot).toHaveClass('is-dark');
+      expect(escContainer.querySelector('#ti-tMainGrad stop')?.getAttribute('stop-color')).toBe('#FFFFFF');
+
       expect(escContainer.querySelectorAll('.glyph-item').length).toBe(13);
       expect(screen.getByText(/EST\. 1960/i)).toBeInTheDocument();
       expect(screen.getByText(/Annual Technical Festival/i)).toBeInTheDocument();
@@ -2219,9 +2238,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       uEsc();
 
       const { unmount: uTimer } = render(
-        <MotionProvider>
-          <IntroOverlay />
-        </MotionProvider>,
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay />
+          </MotionProvider>
+        </ThemeProvider>,
       );
       expect(document.body.style.overflow).toBe('hidden');
       act(() => {
@@ -2232,6 +2253,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       uTimer();
     } finally {
       jest.useRealTimers();
+      window.localStorage.removeItem('technoriti_site_theme');
+      document.documentElement.classList.remove('site-theme-light', 'site-theme-transitioning');
       document.body.style.overflow = '';
     }
   });

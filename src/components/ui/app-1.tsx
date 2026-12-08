@@ -223,6 +223,7 @@ export function App1({
         pendingVerificationsCount={pendingVerificationsCount}
         userDisplay={userDisplay}
         onSignOut={onSignOut}
+        lightTheme={lightTheme}
       />
 
       {/* min-w-0 prevents wide Recharts SVGs / tables from pushing flex inset past mobile/tablet viewports */}

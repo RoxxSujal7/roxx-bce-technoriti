@@ -29,6 +29,7 @@ export function IntroOverlay({ disabled = false }) {
   const [progressPct, setProgressPct] = useState(0);
 
   const activeRef = useRef(!disabled);
+  const isLightRef = useRef(isLight);
   const fallbackTimerRef = useRef(null);
   const hideTimerRef = useRef(null);
   const logoStageRef = useRef(null);
@@ -44,6 +45,10 @@ export function IntroOverlay({ disabled = false }) {
   useEffect(() => {
     setIntroStage(phase);
   }, [phase, setIntroStage]);
+
+  useEffect(() => {
+    isLightRef.current = isLight;
+  }, [isLight]);
 
   const finishIntro = useCallback(() => {
     if (!activeRef.current) return;
@@ -126,12 +131,13 @@ export function IntroOverlay({ disabled = false }) {
         vy: -Math.random() * 0.18 - 0.04,
         alpha: Math.random() * 0.5 + 0.15,
         phase: Math.random() * Math.PI * 2,
-        tint: Math.random() > 0.35 ? '220, 228, 255' : '138, 156, 248',
+        isPrimaryTint: Math.random() > 0.35,
       }));
     };
 
     const renderStarfield = (time) => {
       ctx.clearRect(0, 0, width, height);
+      const lightActive = isLightRef.current;
       for (const p of particles) {
         p.x += p.vx;
         p.y += p.vy;
@@ -140,9 +146,17 @@ export function IntroOverlay({ disabled = false }) {
         if (p.x > width + 5) p.x = -5;
 
         const twinkle = 0.65 + 0.35 * Math.sin(time * 0.002 + p.phase);
+        const rgb = lightActive
+          ? p.isPrimaryTint
+            ? '67, 56, 202'
+            : '124, 58, 237'
+          : p.isPrimaryTint
+          ? '220, 228, 255'
+          : '138, 156, 248';
+        const alpha = lightActive ? Math.min(0.65, p.alpha * 0.9 * twinkle) : p.alpha * twinkle;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${p.tint}, ${(p.alpha * twinkle).toFixed(3)})`;
+        ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
         ctx.fill();
       }
       if (!prefersReducedMotion) {
@@ -300,7 +314,17 @@ export function IntroOverlay({ disabled = false }) {
       spark.setAttribute('cx', nozzleX.toFixed(1));
       spark.setAttribute('cy', nozzleY.toFixed(1));
       spark.setAttribute('r', radius.toFixed(2));
-      spark.setAttribute('fill', Math.random() > 0.35 ? '#FFFFFF' : '#9EB0FF');
+      const lightActive = isLightRef.current;
+      spark.setAttribute(
+        'fill',
+        lightActive
+          ? Math.random() > 0.35
+            ? '#4338CA'
+            : '#7C3AED'
+          : Math.random() > 0.35
+          ? '#FFFFFF'
+          : '#9EB0FF'
+      );
       spark.setAttribute('opacity', '0.85');
       sparkLayer.appendChild(spark);
 
@@ -457,6 +481,7 @@ export function IntroOverlay({ disabled = false }) {
 
   const rootClassName = [
     'intro-animated-overlay',
+    isLight ? 'is-light' : 'is-dark',
     phase === 'exiting' ? 'intro-exit' : 'intro-playing',
   ].join(' ');
 
@@ -509,65 +534,68 @@ export function IntroOverlay({ disabled = false }) {
           >
             <defs>
               <linearGradient id="ti-tMainGrad" x1="25%" y1="26%" x2="64%" y2="66%">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="34%" stopColor="#F6F8FF" />
-                <stop offset="65%" stopColor="#BAC8FF" />
-                <stop offset="100%" stopColor="#7A8CF2" />
+                <stop offset="0%" stopColor={isLight ? '#1E1B4B' : '#FFFFFF'} />
+                <stop offset="34%" stopColor={isLight ? '#312E81' : '#F6F8FF'} />
+                <stop offset="65%" stopColor={isLight ? '#4338CA' : '#BAC8FF'} />
+                <stop offset="100%" stopColor={isLight ? '#6D28D9' : '#7A8CF2'} />
               </linearGradient>
 
               <linearGradient id="ti-tLeftGrad" x1="36%" y1="36%" x2="54%" y2="72%">
-                <stop offset="0%" stopColor="#E3EAFF" />
-                <stop offset="48%" stopColor="#EDF2FF" />
-                <stop offset="80%" stopColor="#A8B8FF" />
-                <stop offset="100%" stopColor="#8395F5" />
+                <stop offset="0%" stopColor={isLight ? '#312E81' : '#E3EAFF'} />
+                <stop offset="48%" stopColor={isLight ? '#4338CA' : '#EDF2FF'} />
+                <stop offset="80%" stopColor={isLight ? '#6366F1' : '#A8B8FF'} />
+                <stop offset="100%" stopColor={isLight ? '#6D28D9' : '#8395F5'} />
               </linearGradient>
 
               <linearGradient id="ti-tSpearShade" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#8A9CF8" />
-                <stop offset="100%" stopColor="#5869DE" />
+                <stop offset="0%" stopColor={isLight ? '#4F46E5' : '#8A9CF8'} />
+                <stop offset="100%" stopColor={isLight ? '#312E81' : '#5869DE'} />
               </linearGradient>
 
               <linearGradient id="ti-orbitBackGrad" x1="56%" y1="36%" x2="62%" y2="62%">
-                <stop offset="0%" stopColor="#485CE0" />
-                <stop offset="46%" stopColor="#7949F2" />
-                <stop offset="82%" stopColor="#8C52EB" />
-                <stop offset="100%" stopColor="#56D4D8" />
+                <stop offset="0%" stopColor={isLight ? '#3730A3' : '#485CE0'} />
+                <stop offset="46%" stopColor={isLight ? '#6D28D9' : '#7949F2'} />
+                <stop offset="82%" stopColor={isLight ? '#8B5CF6' : '#8C52EB'} />
+                <stop offset="100%" stopColor={isLight ? '#0891B2' : '#56D4D8'} />
               </linearGradient>
 
               <linearGradient id="ti-swooshWhiteGrad" x1="22%" y1="60%" x2="78%" y2="24%">
-                <stop offset="0%" stopColor="#F2F6FF" />
-                <stop offset="28%" stopColor="#FFFFFF" />
-                <stop offset="76%" stopColor="#FFFFFF" />
-                <stop offset="100%" stopColor="#E4ECFF" />
+                <stop offset="0%" stopColor={isLight ? '#4338CA' : '#F2F6FF'} />
+                <stop offset="28%" stopColor={isLight ? '#6D28D9' : '#FFFFFF'} />
+                <stop offset="76%" stopColor={isLight ? '#7C3AED' : '#FFFFFF'} />
+                <stop offset="100%" stopColor={isLight ? '#06B6D4' : '#E4ECFF'} />
               </linearGradient>
 
               <linearGradient id="ti-rocketLitGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="70%" stopColor="#EDF2FF" />
-                <stop offset="100%" stopColor="#C8D4FF" />
+                <stop offset="0%" stopColor={isLight ? '#1E1B4B' : '#FFFFFF'} />
+                <stop offset="70%" stopColor={isLight ? '#312E81' : '#EDF2FF'} />
+                <stop offset="100%" stopColor={isLight ? '#4F46E5' : '#C8D4FF'} />
               </linearGradient>
 
               <linearGradient id="ti-rocketShadeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#CED9FF" />
-                <stop offset="55%" stopColor="#8F9FF8" />
-                <stop offset="100%" stopColor="#6475E2" />
+                <stop offset="0%" stopColor={isLight ? '#4F46E5' : '#CED9FF'} />
+                <stop offset="55%" stopColor={isLight ? '#7C3AED' : '#8F9FF8'} />
+                <stop offset="100%" stopColor={isLight ? '#3730A3' : '#6475E2'} />
               </linearGradient>
 
               <linearGradient id="ti-textMetallicGrad" x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor="#FFFFFF" />
-                <stop offset="36%" stopColor="#F5F8FF" />
-                <stop offset="68%" stopColor="#9CAEFF" />
-                <stop offset="100%" stopColor="#5D6EE2" />
+                <stop offset="0%" stopColor={isLight ? '#0F172A' : '#FFFFFF'} />
+                <stop offset="36%" stopColor={isLight ? '#1E1B4B' : '#F5F8FF'} />
+                <stop offset="68%" stopColor={isLight ? '#4338CA' : '#9CAEFF'} />
+                <stop offset="100%" stopColor={isLight ? '#6D28D9' : '#5D6EE2'} />
               </linearGradient>
 
               <linearGradient id="ti-specularSheen" x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stopColor="rgba(255,255,255,0)" />
-                <stop offset="50%" stopColor="rgba(255,255,255,0.45)" />
+                <stop
+                  offset="50%"
+                  stopColor={isLight ? 'rgba(255,255,255,0.62)' : 'rgba(255,255,255,0.45)'}
+                />
                 <stop offset="100%" stopColor="rgba(255,255,255,0)" />
               </linearGradient>
 
               <filter id="ti-softGlow" x="-25%" y="-25%" width="150%" height="150%">
-                <feGaussianBlur stdDeviation="4.5" result="blur" />
+                <feGaussianBlur stdDeviation={isLight ? '3.2' : '4.5'} result="blur" />
                 <feMerge>
                   <feMergeNode in="blur" />
                   <feMergeNode in="SourceGraphic" />
@@ -575,7 +603,13 @@ export function IntroOverlay({ disabled = false }) {
               </filter>
 
               <filter id="ti-textGlow" x="-10%" y="-20%" width="120%" height="140%">
-                <feDropShadow dx="0" dy="2" stdDeviation="2.6" floodColor="#5566E6" floodOpacity="0.45" />
+                <feDropShadow
+                  dx="0"
+                  dy="2"
+                  stdDeviation={isLight ? '2' : '2.6'}
+                  floodColor={isLight ? '#4338CA' : '#5566E6'}
+                  floodOpacity={isLight ? '0.2' : '0.45'}
+                />
               </filter>
 
               <mask id="ti-swooshRevealMask" maskUnits="userSpaceOnUse">
@@ -629,7 +663,7 @@ export function IntroOverlay({ disabled = false }) {
                   cy="42"
                   rx="10"
                   ry="18"
-                  fill="#DCE6FF"
+                  fill={isLight ? '#06B6D4' : '#DCE6FF'}
                   filter="url(#ti-softGlow)"
                   className="rocket-flame"
                 />
@@ -638,7 +672,7 @@ export function IntroOverlay({ disabled = false }) {
                 <path d="M -9 34 L 9 34 L 12 42 L -12 42 Z" fill="#0D1128" />
                 <path d="M 0 -48 C -16 -24, -18 10, -11 35 L 0 35 Z" fill="url(#ti-rocketLitGrad)" />
                 <path d="M 0 -48 C 16 -24, 18 10, 11 35 L 0 35 Z" fill="url(#ti-rocketShadeGrad)" />
-                <path d="M 0 15 L 3.5 43 L -3.5 43 Z" fill="#5F71DF" />
+                <path d="M 0 15 L 3.5 43 L -3.5 43 Z" fill={isLight ? '#A5B4FC' : '#5F71DF'} />
                 <circle cx="0" cy="-10" r="9.5" fill="#FFFFFF" />
                 <circle cx="0" cy="-10" r="7.2" fill="#060814" />
                 <circle cx="-2.4" cy="-12.4" r="1.7" fill="#FFFFFF" opacity="0.9" />
@@ -652,7 +686,7 @@ export function IntroOverlay({ disabled = false }) {
               <path
                 ref={leftBackFilamentRef}
                 d="M 382 418 C 346 438, 312 464, 286 492 C 316 468, 348 446, 382 430 Z"
-                fill="#6A7CEB"
+                fill={isLight ? '#4338CA' : '#6A7CEB'}
                 opacity="0"
               />
               <g mask="url(#ti-backOrbitMask)">
@@ -672,7 +706,7 @@ export function IntroOverlay({ disabled = false }) {
             <g className="anim-star" filter="url(#ti-softGlow)">
               <path
                 d="M 341 166 Q 341 207 387 213 Q 341 219 341 260 Q 341 219 295 213 Q 341 207 341 166 Z"
-                fill="#FFFFFF"
+                fill={isLight ? '#6D28D9' : '#FFFFFF'}
               />
             </g>
 
@@ -680,20 +714,28 @@ export function IntroOverlay({ disabled = false }) {
             <g>
               <g className="anim-t-left">
                 <path d={MONOGRAM_PATHS[1]} fill="url(#ti-tLeftGrad)" />
-                <path d="M 415 355 L 496 355 L 496 368 L 402 368 Z" fill="#B6C6FF" opacity="0.4" />
+                <path
+                  d="M 415 355 L 496 355 L 496 368 L 402 368 Z"
+                  fill={isLight ? '#C7D2FE' : '#B6C6FF'}
+                  opacity={isLight ? '0.45' : '0.4'}
+                />
                 <path d="M 485 576 L 496 576 L 516 596 L 516 610 L 485 641 Z" fill="url(#ti-tSpearShade)" />
               </g>
 
               <g className="anim-t-right">
                 <path d={MONOGRAM_PATHS[0]} fill="url(#ti-tMainGrad)" />
-                <path d="M 278 278 L 685 278 L 675 288 L 288 288 Z" fill="#FFFFFF" opacity="0.88" />
+                <path
+                  d="M 278 278 L 685 278 L 675 288 L 288 288 Z"
+                  fill={isLight ? '#E0E7FF' : '#FFFFFF'}
+                  opacity={isLight ? '0.42' : '0.88'}
+                />
               </g>
 
               <g clipPath="url(#ti-clipMonogram)" mask="url(#ti-swooshRevealMask)">
                 <path
                   d="M 378 538 C 484 494, 594 416, 675 338 L 683 354 C 598 434, 488 512, 382 556 Z"
-                  fill="#28359B"
-                  opacity="0.48"
+                  fill={isLight ? '#090D24' : '#28359B'}
+                  opacity={isLight ? '0.32' : '0.48'}
                 />
               </g>
             </g>
@@ -722,14 +764,18 @@ export function IntroOverlay({ disabled = false }) {
                 >
                   {glyph.paths.map((p, pIdx) =>
                     p.isStar ? (
-                      <path key={pIdx} d={p.d} fill="#FFFFFF" />
+                      <path
+                        key={pIdx}
+                        d={p.d}
+                        fill={isLight ? '#7C3AED' : '#FFFFFF'}
+                      />
                     ) : (
                       <path
                         key={pIdx}
                         d={p.d}
                         fill="url(#ti-textMetallicGrad)"
                         fillRule={p.fillRule}
-                        stroke="#DCE5FF"
+                        stroke={isLight ? '#312E81' : '#DCE5FF'}
                         strokeWidth="1.15"
                         strokeLinejoin="round"
                       />

@@ -258,7 +258,7 @@ export function TechnoritiEmblem({
         <path d="M -9 34 L 9 34 L 12 42 L -12 42 Z" fill="#0D1128" />
         <path d="M 0 -48 C -16 -24, -18 10, -11 35 L 0 35 Z" fill={`url(#${rocketLitGradId})`} />
         <path d="M 0 -48 C 16 -24, 18 10, 11 35 L 0 35 Z" fill={`url(#${rocketShadeGradId})`} />
-        <path d="M 0 15 L 3.5 43 L -3.5 43 Z" fill={useLightPalette ? '#312E81' : '#5F71DF'} />
+        <path d="M 0 15 L 3.5 43 L -3.5 43 Z" fill={useLightPalette ? '#A5B4FC' : '#5F71DF'} />
         <circle cx="0" cy="-10" r="9.5" fill="#FFFFFF" />
         <circle cx="0" cy="-10" r="7.2" fill="#060814" />
         <circle cx="-2.4" cy="-12.4" r="1.7" fill="#FFFFFF" opacity="0.9" />
@@ -297,10 +297,10 @@ export function TechnoritiWordmark({
     >
       <defs>
         <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
-          <stop offset="0%" stopColor={useLightPalette ? '#1E1B4B' : '#FFFFFF'} />
-          <stop offset="40%" stopColor={useLightPalette ? '#312E81' : '#F5F8FF'} />
-          <stop offset="72%" stopColor={useLightPalette ? '#4F46E5' : '#9CAEFF'} />
-          <stop offset="100%" stopColor={useLightPalette ? '#7C3AED' : '#5D6EE2'} />
+          <stop offset="0%" stopColor={useLightPalette ? '#0F172A' : '#FFFFFF'} />
+          <stop offset="36%" stopColor={useLightPalette ? '#1E1B4B' : '#F5F8FF'} />
+          <stop offset="68%" stopColor={useLightPalette ? '#4338CA' : '#9CAEFF'} />
+          <stop offset="100%" stopColor={useLightPalette ? '#6D28D9' : '#5D6EE2'} />
         </linearGradient>
       </defs>
       <g>
