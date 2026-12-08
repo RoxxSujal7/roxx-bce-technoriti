@@ -3,6 +3,7 @@ import { Button, Modal } from 'react-bootstrap';
 import QRCode from 'qrcode';
 import { CheckCircle2, Printer, ShieldCheck, X } from 'lucide-react';
 import bceLogo from '../assets/bce-logo.webp';
+import { TechnoritiEmblem, TechnoritiWordmark } from './TechnoritiLogo';
 import { formatDateTime } from './RegistrationDetailsPanel';
 import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 import { formatStayWithDays } from '../lib/competitionSelection';
@@ -145,15 +146,20 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
           {/* Institutional Header */}
           <header className="pass-header">
             <div className="pass-brand">
-              <img
-                src={bceLogo}
-                alt="Bhagalpur College of Engineering Seal"
-                className="pass-bce-seal"
-              />
-              <div>
+              <div className="pass-seal-pair">
+                <img
+                  src={bceLogo}
+                  alt="Bhagalpur College of Engineering Seal"
+                  className="pass-bce-seal"
+                />
+                <span className="pass-seal-divider" aria-hidden="true" />
+                <TechnoritiEmblem className="pass-technoriti-emblem" variant="light" />
+              </div>
+              <div className="pass-brand-copy">
                 <div className="pass-festival-eyebrow">BHAGALPUR COLLEGE OF ENGINEERING • ESTD. 1960</div>
                 <h2 className="pass-festival-title">
-                  TECHNORITI &apos;27 <span>OFFICIAL ENTRY PASS</span>
+                  <TechnoritiWordmark className="pass-technoriti-wordmark" variant="light" />
+                  <span className="pass-official-badge">OFFICIAL ENTRY PASS</span>
                 </h2>
                 <div className="pass-festival-sub">
                   Sabour, Bhagalpur, Bihar – 813210 • East India&apos;s Premier Technical Festival
