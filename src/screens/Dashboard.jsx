@@ -2790,20 +2790,34 @@ const Dashboard = () => {
                     </div>
                     <div className="d-flex flex-wrap align-items-center gap-3 mt-2 small text-white-75">
                       <span className="fw-semibold text-white">Your Mess &amp; Stay:</span>
-                      <Form.Check
-                        type="checkbox"
-                        id="join-wants-stay"
-                        label={`Stay ₹${accomRates.lodging}`}
-                        checked={joinWantsStay}
-                        onChange={(e) => setJoinWantsStay(e.target.checked)}
-                      />
-                      <Form.Check
-                        type="checkbox"
-                        id="join-wants-mess"
-                        label={`Mess ₹${accomRates.mess}`}
-                        checked={joinWantsMess}
-                        onChange={(e) => setJoinWantsMess(e.target.checked)}
-                      />
+                      <label
+                        htmlFor="join-wants-stay"
+                        className="d-inline-flex align-items-center gap-2 py-2 mb-0 cursor-pointer"
+                        style={{ minHeight: '44px' }}
+                      >
+                        <input
+                          type="checkbox"
+                          id="join-wants-stay"
+                          className="form-check-input m-0"
+                          checked={joinWantsStay}
+                          onChange={(e) => setJoinWantsStay(e.target.checked)}
+                        />
+                        <span>Stay ₹{accomRates.lodging}</span>
+                      </label>
+                      <label
+                        htmlFor="join-wants-mess"
+                        className="d-inline-flex align-items-center gap-2 py-2 mb-0 cursor-pointer"
+                        style={{ minHeight: '44px' }}
+                      >
+                        <input
+                          type="checkbox"
+                          id="join-wants-mess"
+                          className="form-check-input m-0"
+                          checked={joinWantsMess}
+                          onChange={(e) => setJoinWantsMess(e.target.checked)}
+                        />
+                        <span>Mess ₹{accomRates.mess}</span>
+                      </label>
                       <span className="text-purple fw-semibold">
                         Your Stay/Mess: ₹{computeAccommodationCharge(joinWantsMess, joinWantsStay, accomRates)}
                       </span>
