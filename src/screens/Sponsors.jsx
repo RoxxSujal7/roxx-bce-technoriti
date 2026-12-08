@@ -5,10 +5,13 @@ import ButtonWithIcon from '../components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './Sponsors.scss';
 
+const PUBLIC_BASE = process.env.PUBLIC_URL || '';
+
 const sponsorsList = [
   {
     name: 'CFET New Delhi',
     abbr: 'CFET',
+    logo: `${PUBLIC_BASE}/partners/cfet.webp`,
     role: 'Technical & Forensics Partner',
     desc: 'Centre for Forensic Excellence & Tech — Co-organizers and official evaluation partners for the Cybersecurity Capture The Flag (CTF) challenge.',
     tier: 'TECHNICAL PATRON'
@@ -16,6 +19,7 @@ const sponsorsList = [
   {
     name: 'HHFC Patna',
     abbr: 'HHFC',
+    logo: `${PUBLIC_BASE}/partners/hhfc.jpg`,
     role: 'Patronized Cyber Security Org',
     desc: 'Premier cyber-defense collective facilitating live threat-hunting scenarios, ethical hacking drills, and digital forensics workshops.',
     tier: 'CYBER SECURITY PATRON'
@@ -23,6 +27,7 @@ const sponsorsList = [
   {
     name: 'DST Bihar',
     abbr: 'DST',
+    logo: `${PUBLIC_BASE}/partners/dst.jpg`,
     role: 'Government Patron',
     desc: 'Department of Science, Technology & Technical Education, Government of Bihar — Official institutional patron under Notice No. 2363.',
     tier: 'GOVERNMENT PATRON'
@@ -30,6 +35,7 @@ const sponsorsList = [
   {
     name: 'Debuggerzz Club',
     abbr: 'DBG',
+    logo: `${PUBLIC_BASE}/partners/debuggerzz.jpg`,
     role: 'Coding & Cyber Community',
     desc: 'Student technical guild powering problem curation, algorithmic judging, and real-time leaderboard infrastructure for Competitive Programming.',
     tier: 'COMMUNITY PARTNER'
@@ -37,6 +43,7 @@ const sponsorsList = [
   {
     name: 'Campus TV & Radio',
     abbr: 'TV',
+    logo: `${PUBLIC_BASE}/partners/campus-tv.jpg`,
     role: 'Media & Broadcasting Crew',
     desc: 'Official collegiate broadcast partner managing 4K multi-cam arena coverage, drone livestreaming, and student radio broadcasts.',
     tier: 'MEDIA PARTNER'
@@ -44,6 +51,7 @@ const sponsorsList = [
   {
     name: 'ESROS Robotics',
     abbr: 'ESROS',
+    logo: `${PUBLIC_BASE}/partners/esros.png`,
     role: 'Robotics Arena Engineers',
     desc: 'Industrial robotics automation firm providing certified combat arena cages, pit crew tools, and telemetry scoring for Robo Sumo Tournament & Robo Soccer.',
     tier: 'ROBOTICS ARENA PARTNER'
