@@ -313,6 +313,16 @@ export default function ReadingMorphCard({
     const A = ghostA.current;
     const B = ghostB.current;
     if (!card || !A || !B) return;
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      card.style.removeProperty("height");
+      let cr = card.getBoundingClientRect();
+      const needed = Math.max(cr.height, A.scrollHeight, B.scrollHeight);
+      if (needed > cr.height + 1) {
+        card.style.setProperty("height", `${Math.ceil(needed)}px`, "important");
+      }
+    } else if (height) {
+      card.style.height = height;
+    }
     const cr = card.getBoundingClientRect();
     const r = (el: Element | null): Box => {
       if (!el) return { x: 0, y: 0, w: 0, h: 0 };
@@ -345,7 +355,7 @@ export default function ReadingMorphCard({
       synopsis: r(q(B, ".rmc-syn")),
     };
     draw();
-  }, [draw, stats]);
+  }, [draw, height, stats]);
 
   // ---- spring loop ------------------------------------------------------------
   const kick = React.useCallback(() => {

@@ -476,6 +476,96 @@
   }
 }
 
+@media (max-width: 767px) {
+  .rmc-card {
+    width: 100% !important;
+    max-width: 340px;
+    margin-inline: auto;
+    min-height: min(440px, 62vh) !important;
+    height: min(440px, 62vh) !important;
+
+    @supports (height: 1svh) {
+      min-height: min(440px, 62svh) !important;
+      height: min(440px, 62svh) !important;
+    }
+  }
+
+  .rmc-ghost-a {
+    padding: 16px;
+  }
+
+  .rmc-ghost-a .rmc-head {
+    display: contents;
+  }
+
+  .rmc-ghost-a .rmc-headtxt {
+    order: 1;
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .rmc-ghost-a .rmc-gstats {
+    order: 2;
+    margin-top: auto;
+    padding-top: 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+  }
+
+  .rmc-ghost-a .rmc-gstat {
+    padding: 0;
+  }
+
+  .rmc-ghost-a .rmc-gdiv {
+    display: none;
+  }
+
+  .rmc-ghost-a .rmc-gbtn {
+    order: 3;
+    width: 100%;
+    min-height: 44px;
+    height: 44px;
+    margin-top: 12px;
+  }
+
+  .rmc-t {
+    display: block;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    -webkit-line-clamp: unset;
+  }
+
+  .rmc-a {
+    display: block;
+    -webkit-line-clamp: unset;
+    overflow: visible;
+    white-space: normal;
+  }
+
+  .rmc-sv,
+  .rmc-sl {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+  }
+
+  .rmc-ghost-b .rmc-gstats {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 10px;
+    width: 100%;
+  }
+
+  .rmc-ghost-b .rmc-gbtn {
+    flex: 1 1 100%;
+    width: 100%;
+    min-height: 44px;
+    height: 44px;
+    margin-left: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .rmc-arrow,
   .rmc-dot::before {
