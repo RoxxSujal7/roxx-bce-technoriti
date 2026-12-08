@@ -363,7 +363,8 @@
 
 .pass-table-scroll {
   width: 100%;
-  overflow: visible;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .pass-table {
@@ -395,8 +396,17 @@
   }
 }
 
-.pass-col-nowrap,
+.pass-col-nowrap {
+  white-space: nowrap;
+}
+
+.pass-col-wrap,
 .pass-col-schedule {
+  white-space: normal;
+  word-break: break-word;
+}
+
+.pass-col-fee {
   white-space: nowrap;
 }
 
@@ -415,8 +425,13 @@
   }
 
   .pass-col-nowrap,
+  .pass-col-wrap,
   .pass-col-schedule {
     white-space: normal;
+  }
+
+  .pass-col-fee {
+    white-space: nowrap;
   }
 }
 
@@ -539,6 +554,7 @@
     box-shadow: none !important;
     border: 1px solid #94a3b8 !important;
     border-radius: 10px !important;
+    overflow: visible !important;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -553,11 +569,13 @@
 
   body.printing-entry-pass .pass-table {
     font-size: 0.65rem !important;
+    table-layout: auto !important;
+    width: 100% !important;
 
     th {
       font-size: 0.56rem !important;
       padding: 0.28rem 0.3rem !important;
-      white-space: nowrap !important;
+      white-space: normal !important;
     }
 
     td {
@@ -566,7 +584,13 @@
   }
 
   body.printing-entry-pass .pass-col-nowrap,
+  body.printing-entry-pass .pass-col-wrap,
   body.printing-entry-pass .pass-col-schedule {
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+
+  body.printing-entry-pass .pass-col-fee {
     white-space: nowrap !important;
   }
 

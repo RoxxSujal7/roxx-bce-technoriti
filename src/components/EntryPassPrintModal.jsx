@@ -9,6 +9,51 @@ import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../l
 import { formatStayWithDays } from '../lib/competitionSelection';
 import './EntryPassPrintModal.scss';
 
+function maskPhone(phone) {
+  const str = String(phone || '').trim();
+  if (!str) return '—';
+  const digits = str.replace(/\D/g, '');
+  if (digits.length <= 5) return str;
+  return `${digits.slice(0, 2)}${'•'.repeat(digits.length - 5)}${digits.slice(-3)}`;
+}
+
+function buildFeeBreakdown({
+  isJoined,
+  totalFeeInr,
+  passEntryFeeInr,
+  stayFeeInr,
+  teamEntryFeeInr,
+  additionalFeeInr,
+  arenas,
+}) {
+  const items = [];
+  if (passEntryFeeInr !== null) {
+    items.push({ label: isJoined ? 'Join' : 'Pass', amount: Number(passEntryFeeInr) });
+  }
+  if (!isJoined && teamEntryFeeInr !== null && Number(teamEntryFeeInr) > 0) {
+    const paidExtraArenas = (Array.isArray(arenas) ? arenas : []).filter(
+      (a) => !a.isPrimary && Number(a.feeInr) > 0,
+    );
+    if (paidExtraArenas.length > 0) {
+      paidExtraArenas.forEach((a) => {
+        items.push({ label: a.title || 'Additional Arena', amount: Number(a.feeInr) });
+      });
+    } else if (additionalFeeInr !== null && Number(additionalFeeInr) > 0) {
+      items.push({ label: 'Additional Competitions', amount: Number(additionalFeeInr) });
+    }
+  }
+  if (stayFeeInr !== null && Number(stayFeeInr) > 0) {
+    items.push({ label: 'Stay', amount: Number(stayFeeInr) });
+  }
+  const sum = items.reduce((acc, item) => acc + item.amount, 0);
+  const storedTotal = Number(totalFeeInr ?? 0);
+  return {
+    items,
+    sum,
+    hasMismatch: items.length > 0 && storedTotal > 0 && sum !== storedTotal,
+  };
+}
+
 /**
  * Official printable Entry Pass preview modal and print sheet for VERIFIED
  * registrations (both owned/leader passes and verified joined-member passes).
@@ -81,12 +126,24 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     totalFeeInr,
     passEntryFeeInr,
     stayFeeInr,
+    teamEntryFeeInr,
+    additionalFeeInr,
     stayId,
     accommodationPaymentMode,
     leaderAccomLabel,
     leaderAccomFeeInr,
     leaderAccomStatus,
   } = passData;
+
+  const feeBreakdown = buildFeeBreakdown({
+    isJoined,
+    totalFeeInr,
+    passEntryFeeInr,
+    stayFeeInr,
+    teamEntryFeeInr,
+    additionalFeeInr,
+    arenas,
+  });
 
   const verifiedStr = formatDateTime(verifiedAt);
   const registeredStr = formatDateTime(isJoined ? joinedAt || createdAt : createdAt);
@@ -236,7 +293,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                 </div>
                 <div>
                   <dt>Phone</dt>
-                  <dd className="font-monospace">{delegate.phone || '—'}</dd>
+                  <dd className="font-monospace">{maskPhone(delegate.phone)}</dd>
                 </div>
                 <div>
                   <dt>Email</dt>
@@ -260,12 +317,14 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                   <dt>{isJoined ? 'Your Total Paid' : 'Total Fee Paid'}</dt>
                   <dd className="pass-fee-strong">₹{totalFeeInr}</dd>
                 </div>
-                {(passEntryFeeInr !== null || stayFeeInr !== null) && (
+                {feeBreakdown.items.length > 0 && (
                   <div>
                     <dt>Fee Breakdown</dt>
-                    <dd>
-                      {isJoined ? 'Join' : 'Pass'} ₹{passEntryFeeInr ?? 0}
-                      {stayFeeInr ? ` + Stay ₹${stayFeeInr}` : ''}
+                    <dd className="pass-dd-break">
+                      {feeBreakdown.items.map((item) => `${item.label} ₹${item.amount}`).join(' + ')}
+                      {feeBreakdown.hasMismatch
+                        ? ` (items sum ₹${feeBreakdown.sum} vs total ₹${totalFeeInr})`
+                        : ''}
                     </dd>
                   </div>
                 )}
@@ -301,12 +360,12 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                     const schedule = [arena.venue, arena.eventDate, arena.eventTime].filter(Boolean).join(' • ');
                     return (
                       <tr key={arena.id}>
-                        <td className="fw-semibold pass-col-nowrap">{arena.title}</td>
+                        <td className="fw-semibold pass-col-wrap">{arena.title}</td>
                         <td className="pass-col-nowrap">{arena.isPrimary ? 'Primary' : 'Additional'}</td>
-                        <td className="font-monospace pass-col-nowrap">{arena.teamName || '—'}</td>
+                        <td className="font-monospace pass-col-wrap">{arena.teamName || '—'}</td>
                         <td className="pass-col-nowrap">{arena.teamSize > 1 ? `Team (${arena.teamSize})` : 'Solo'}</td>
                         <td className="pass-col-schedule">{schedule || 'As per festival schedule'}</td>
-                        <td className="text-end fw-semibold pass-col-nowrap">
+                        <td className="text-end fw-semibold pass-col-nowrap pass-col-fee">
                           {arena.feeInr != null
                             ? Number(arena.feeInr) > 0
                               ? `₹${arena.feeInr}`
