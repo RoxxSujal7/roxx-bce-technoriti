@@ -529,6 +529,7 @@ export function IntroOverlay({ disabled = false }) {
             id="technoriti-intro-logo"
             viewBox="80 115 840 770"
             xmlns="http://www.w3.org/2000/svg"
+            shapeRendering="geometricPrecision"
             role="img"
             aria-label="TECHNORITI '27 Animated Emblem"
           >
@@ -580,9 +581,14 @@ export function IntroOverlay({ disabled = false }) {
 
               <linearGradient id="ti-textMetallicGrad" x1="0%" y1="0%" x2="0%" y2="100%">
                 <stop offset="0%" stopColor={isLight ? '#0F172A' : '#FFFFFF'} />
-                <stop offset="36%" stopColor={isLight ? '#1E1B4B' : '#F5F8FF'} />
-                <stop offset="68%" stopColor={isLight ? '#4338CA' : '#9CAEFF'} />
-                <stop offset="100%" stopColor={isLight ? '#6D28D9' : '#5D6EE2'} />
+                <stop offset="32%" stopColor={isLight ? '#1E1B4B' : '#EEF2FF'} />
+                <stop offset="68%" stopColor={isLight ? '#4338CA' : '#A8B8FF'} />
+                <stop offset="100%" stopColor={isLight ? '#7C3AED' : '#6071E4'} />
+              </linearGradient>
+
+              <linearGradient id="ti-textStarGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor={isLight ? '#6D28D9' : '#FFFFFF'} />
+                <stop offset="100%" stopColor={isLight ? '#0891B2' : '#56D4D8'} />
               </linearGradient>
 
               <linearGradient id="ti-specularSheen" x1="0%" y1="0%" x2="100%" y2="0%">
@@ -767,7 +773,7 @@ export function IntroOverlay({ disabled = false }) {
                       <path
                         key={pIdx}
                         d={p.d}
-                        fill={isLight ? '#7C3AED' : '#FFFFFF'}
+                        fill="url(#ti-textStarGrad)"
                       />
                     ) : (
                       <path
@@ -775,9 +781,6 @@ export function IntroOverlay({ disabled = false }) {
                         d={p.d}
                         fill="url(#ti-textMetallicGrad)"
                         fillRule={p.fillRule}
-                        stroke={isLight ? '#312E81' : '#DCE5FF'}
-                        strokeWidth="1.15"
-                        strokeLinejoin="round"
                       />
                     )
                   )}
