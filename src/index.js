@@ -35,6 +35,8 @@ const AdminLogin = lazy(getRouteLoader('/admin-login'));
 const Legal = lazy(getRouteLoader('/policies'));
 const Downloads = lazy(getRouteLoader('/downloads'));
 const VerifyPass = lazy(() => import('./screens/VerifyPass'));
+const StaffAttendance = lazy(() => import('./screens/StaffAttendance'));
+const StaffList = lazy(() => import('./screens/StaffList'));
 
 const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 
@@ -87,6 +89,7 @@ function AppLayout() {
       isAuthPage ||
       location.pathname === '/admin' ||
       location.pathname.startsWith('/verify') ||
+      location.pathname.startsWith('/staff') ||
       location.pathname.startsWith('/developers')
   );
 
@@ -134,6 +137,8 @@ function AppLayout() {
                 <Route path="/dashboard/edit/:registrationId" element={<Dashboard />} />
                 <Route path="/verify/:code" element={<VerifyPass />} />
                 <Route path="/verify" element={<VerifyPass />} />
+                <Route path="/staff" element={<StaffAttendance />} />
+                <Route path="/staff/list" element={<StaffList />} />
                 <Route path="/admin" element={<Admin />} />
                 <Route path="*" element={<App />} />
               </Routes>
