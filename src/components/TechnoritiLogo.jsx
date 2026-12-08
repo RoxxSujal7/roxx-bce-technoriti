@@ -288,7 +288,7 @@ export function TechnoritiWordmark({
 
   return (
     <svg
-      viewBox="136 748 722 110"
+      viewBox="138 750 716 108"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       style={style}

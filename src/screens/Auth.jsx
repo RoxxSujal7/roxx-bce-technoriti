@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { AuthUI } from "../components/ui/auth-fuse";
-import { TechnoritiEmblem } from "../components/TechnoritiLogo";
+import { TechnoritiEmblem, TechnoritiWordmark } from "../components/TechnoritiLogo";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, sanitizeInternalRedirect, useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -54,8 +54,8 @@ const DemoOne = () => {
         style={{ textDecoration: "none", fontSize: "0.85rem", fontWeight: 700, letterSpacing: "1px" }}
       >
         <span style={{ fontSize: "1.1rem" }} aria-hidden="true">←</span>
-        <TechnoritiEmblem style={{ height: "22px", width: "auto" }} />
-        <span>TECHNORITI '27</span>
+        <TechnoritiEmblem style={{ height: "24px", width: "auto" }} />
+        <TechnoritiWordmark style={{ height: "15px", width: "auto" }} />
       </Link>
       <button
         type="button"

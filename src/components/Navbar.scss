@@ -59,27 +59,22 @@
         min-width: 0;
     }
 
-    .brand-title {
-        font-family: 'Poppins', sans-serif;
-        font-weight: 800;
-        font-size: clamp(0.95rem, 3.4vw, 1.15rem);
-        letter-spacing: 0.06em;
-        color: var(--site-navbar-fg, #ffffff);
-        white-space: nowrap;
-        transition: color 240ms ease;
-    }
-
-    .brand-year {
-        color: var(--site-accent-bright, #e879f9);
+    .brand-wordmark {
+        display: block;
+        width: clamp(114px, 28vw, 152px);
+        height: auto;
+        max-width: 100%;
+        overflow: visible;
+        transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .brand-subtitle {
         font-family: 'Space Grotesk', 'Inter', sans-serif;
-        font-size: clamp(0.62rem, 2vw, 0.72rem);
+        font-size: clamp(0.6rem, 1.9vw, 0.7rem);
         font-weight: 600;
         letter-spacing: 0.14em;
         color: var(--site-fg-secondary, rgba(255, 255, 255, 0.8));
-        margin-top: 2px;
+        margin-top: 3px;
         white-space: nowrap;
         transition: color 240ms ease;
     }

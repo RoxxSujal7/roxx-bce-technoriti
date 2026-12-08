@@ -10,7 +10,7 @@ import {
   getAccommodationStatusMeta,
 } from '../lib/accommodation';
 import EntryPassPrintModal from '../components/EntryPassPrintModal';
-import { TechnoritiEmblem } from '../components/TechnoritiLogo';
+import { TechnoritiEmblem, TechnoritiWordmark } from '../components/TechnoritiLogo';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -2389,15 +2389,13 @@ const Dashboard = () => {
               <AnimatedSidebarHeader className="px-3 pt-3 pb-2">
                 <div className="d-flex align-items-center justify-content-between gap-2 px-1">
                   <div className="d-flex align-items-center gap-2 min-w-0">
-                    <TechnoritiEmblem className="flex-shrink-0" style={{ height: '24px', width: 'auto' }} />
+                    <TechnoritiEmblem className="flex-shrink-0" style={{ height: '26px', width: 'auto' }} />
                     <div className="min-w-0 animated-sidebar-hide-collapsed">
-                      <div
-                        className="text-uppercase fw-semibold"
-                        style={{ color: 'var(--sb-fg-muted)', fontSize: '0.68rem', letterSpacing: '0.08em' }}
-                      >
-                        Technoriti &apos;27
-                      </div>
-                      <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)' }}>
+                      <TechnoritiWordmark
+                        className="d-block"
+                        style={{ height: '14px', width: 'auto', maxWidth: '100%' }}
+                      />
+                      <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)', marginTop: '2px' }}>
                         {profile?.full_name || session?.user?.email}
                       </div>
                     </div>
