@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Suspense, lazy, useState, useId, useEffect, useRef } from "react";
+import { Link, useInRouterContext } from "react-router-dom";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
@@ -18,6 +19,30 @@ const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
 
 function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
+}
+
+function AuthRouteLink({
+  to,
+  className,
+  children,
+}: {
+  to: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  const inRouter = useInRouterContext();
+  if (inRouter) {
+    return (
+      <Link to={to} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={to} className={className}>
+      {children}
+    </a>
+  );
 }
 
 export interface TypewriterProps {
@@ -1661,19 +1686,19 @@ function AuthFormContainer({
           {isSignIn && authStep === "email" && (
             <div className="text-xs text-white/75">
               Staff?{" "}
-              <a
-                href="#/admin-login"
+              <AuthRouteLink
+                to="/admin-login"
                 className="font-medium text-[#e879f9] hover:text-[#f5d0fe] underline-offset-4 hover:underline"
               >
                 Admin Login
-              </a>
+              </AuthRouteLink>
             </div>
           )}
           <p className="text-[11px] leading-snug text-white/70 m-0">
             By continuing, you agree to our{" "}
-            <a href="#/policies" className="text-[#e879f9] hover:text-[#f5d0fe] underline underline-offset-2">
+            <AuthRouteLink to="/policies" className="text-[#e879f9] hover:text-[#f5d0fe] underline underline-offset-2">
               Policies &amp; Privacy
-            </a>
+            </AuthRouteLink>
             .
           </p>
         </div>

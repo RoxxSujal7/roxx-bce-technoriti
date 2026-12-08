@@ -473,6 +473,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(vercelCfg).toContain('Strict-Transport-Security');
     expect(vercelCfg).toContain('Content-Security-Policy');
     expect(vercelCfg).toContain("frame-ancestors 'none'");
+    expect(vercelCfg).toContain('/index.html');
+
+    const indexSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'index.js'), 'utf8');
+    expect(indexSrc).toContain('BrowserRouter');
+    expect(indexSrc).not.toContain('HashRouter');
 
     const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
     expect(htaccess).toContain('RewriteEngine On');
@@ -483,6 +488,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(htaccess).toContain('Content-Security-Policy');
     expect(htaccess).toContain('Cache-Control');
     expect(htaccess).toContain('official-documents');
+    expect(htaccess).toContain('RewriteRule ^ /index.html [L]');
 
     const supabaseClientSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'lib', 'supabaseClient.js'), 'utf8');
     expect(supabaseClientSrc).not.toContain('SERVICE_ROLE');
@@ -1142,7 +1148,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
   });
 
-  test('AdminLogin and Admin enforce strict server-profile RBAC fail-closed rules and entry points route to #/admin-login', async () => {
+  test('AdminLogin and Admin enforce strict server-profile RBAC fail-closed rules and entry points route to /admin-login', async () => {
     const baseAuth = {
       configured: true,
       loading: false,
@@ -1259,7 +1265,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       });
     }
 
-    // 6. Entry points exist in Footer and #/signin (Navbar Admin Login link was removed in commit a91e4b3)
+    // 6. Entry points exist in Footer and /signin (Navbar Admin Login link was removed in commit a91e4b3)
     AuthContext.useAuth.mockReturnValue(baseAuth);
     rerender(
       <MemoryRouter>
@@ -1270,6 +1276,10 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     const adminLoginLinks = screen.getAllByRole('link', { name: /Admin Login/i });
     expect(adminLoginLinks.length).toBeGreaterThanOrEqual(2);
+    adminLoginLinks.forEach((linkEl) => {
+      expect(linkEl).toHaveAttribute('href', '/admin-login');
+    });
+    expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
   });
 
   test('AuthProvider resolves missing profile fail-closed as profileLoadError without infinite spinner, and Admin blocks sole-factor removal in UI', async () => {
@@ -3093,7 +3103,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent(/Sign-in was cancelled\. Please try again\./i);
       });
-      await waitFor(() => expect(window.location.hash).toBe('#/'));
+      await waitFor(() => expect(window.location.hash).toBe(''));
       u2();
 
       // 3. /signup error return under StrictMode

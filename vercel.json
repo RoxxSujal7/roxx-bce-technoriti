@@ -8,6 +8,10 @@
     {
       "source": "/files/:path*",
       "destination": "https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/:path*"
+    },
+    {
+      "source": "/((?!files/|static/|.*\\.[a-zA-Z0-9]+$).*)",
+      "destination": "/index.html"
     }
   ],
   "headers": [

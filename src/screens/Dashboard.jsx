@@ -1072,7 +1072,7 @@ const Dashboard = () => {
 
   const getTeamInviteUrl = (passCode) => {
     if (typeof window === 'undefined' || !passCode) return '';
-    return `${window.location.origin}/#/dashboard?join=${encodeURIComponent(passCode)}`;
+    return `${window.location.origin}/dashboard?join=${encodeURIComponent(passCode)}`;
   };
 
   const handleCopyText = async (text, targetKey) => {

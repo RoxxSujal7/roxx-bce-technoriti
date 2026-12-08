@@ -66,7 +66,7 @@ function sanitizeAuthCallbackUrl() {
   }
   let nextHash = window.location.hash;
   if (/^#\/?(?:error|error_code|error_description|access_token)=/i.test(nextHash)) {
-    nextHash = '#/';
+    nextHash = '';
     changed = true;
   }
   if (changed) {
@@ -329,7 +329,11 @@ export function AuthProvider({ children }) {
         try {
           const storedRecoveryOrigin = sessionStorage.getItem(PASSWORD_RECOVERY_ORIGIN_KEY);
           sessionStorage.removeItem(PASSWORD_RECOVERY_ORIGIN_KEY);
-          if (storedRecoveryOrigin === '/admin-login' || window.location.hash.includes('/admin-login')) {
+          if (
+            storedRecoveryOrigin === '/admin-login' ||
+            window.location.pathname === '/admin-login' ||
+            window.location.hash.includes('/admin-login')
+          ) {
             recoveryTarget = '/admin-login';
           }
         } catch (_) {}
