@@ -440,6 +440,14 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
             accommodation_fee_inr: 50,
             accommodation_payment_status: 'submitted',
           },
+          {
+            id: 'm2',
+            full_name: 'Unverified Guest',
+            roll_number: '24099',
+            payment_status: 'PENDING_PAYMENT',
+            wants_mess: false,
+            wants_stay: false,
+          },
         ],
       },
       isJoined: false,
@@ -455,5 +463,8 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     expect(screen.getAllByText(/Stay \(Lodging\) Only/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/₹50/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/Submitted/i).length).toBeGreaterThanOrEqual(1);
+    // EntryPassPrintModal excludes unverified/pending/rejected members from the confirmed Team Roster
+    expect(screen.getByText(/Team Roster \(2 \/ 2 Members\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Unverified Join Requests — Not Part of Team Until Verified \(1\)/i)).toBeInTheDocument();
   });
 });

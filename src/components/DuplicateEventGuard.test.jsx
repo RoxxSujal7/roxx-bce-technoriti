@@ -195,7 +195,7 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     });
   }, 15000);
 
-  test('Register clears preselected deep-linked event and disables already-joined events in dropdown', async () => {
+  test('Register clears preselected deep-linked event and locks VERIFIED events, while unverified/rejected events remain available', async () => {
     process.env.REACT_APP_REGISTRATION_OPEN = 'true';
     mockAuthAndTheme();
 
@@ -203,13 +203,31 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn) => {
       if (fn === 'get-my-registrations') {
         return {
-          registrations: [],
+          registrations: [
+            {
+              id: 'reg-unverified-1',
+              pass_code: 'TR27-UNVER1',
+              primary_arena_id: 'rcplane',
+              primary_competition: { id: 'rcplane', title: 'The RC Plane Challenge' },
+              status: 'PENDING_PAYMENT',
+              arenas: [],
+            },
+          ],
           joined_registrations: [
             {
               id: 'reg-joined-1',
               pass_code: 'TR27-ALPHA1',
               primary_arena_id: 'hackathon',
               primary_competition: { id: 'hackathon', title: 'The Limited-AI Hackathon' },
+              member_payment_status: 'VERIFIED',
+              arenas: [],
+            },
+            {
+              id: 'reg-joined-rejected',
+              pass_code: 'TR27-REJ1',
+              primary_arena_id: 'build-it',
+              primary_competition: { id: 'build-it', title: 'BUILD IT — Tower Challenge' },
+              member_payment_status: 'REJECTED',
               arenas: [],
             },
           ],
@@ -234,10 +252,12 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     ).toBeInTheDocument();
     expect(await screen.findByText(/Events you already registered or joined \(1\) are locked/i)).toBeInTheDocument();
 
-    // Open Primary Competition dropdown and verify Hackathon is disabled with "Already Joined"
+    // Open Primary Competition dropdown and verify VERIFIED Hackathon is disabled, while unverified RC Plane / Build It are selectable
     const primaryCombo = screen.getByRole('combobox', { name: /Primary Competition/i });
     fireEvent.click(primaryCombo);
     const hackathonOpt = await screen.findByRole('option', { name: /The Limited-AI Hackathon — Already Joined/i });
     expect(hackathonOpt).toBeDisabled();
+    const rcPlaneOpt = await screen.findByRole('option', { name: /The RC Plane Challenge/i });
+    expect(rcPlaneOpt).toBeEnabled();
   }, 15000);
 });

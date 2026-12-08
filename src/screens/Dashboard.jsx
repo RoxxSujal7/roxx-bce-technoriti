@@ -10,6 +10,7 @@ import {
   getAccommodationStatusMeta,
 } from '../lib/accommodation';
 import EntryPassPrintModal from '../components/EntryPassPrintModal';
+import { TechnoritiEmblem } from '../components/TechnoritiLogo';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -2387,15 +2388,18 @@ const Dashboard = () => {
             >
               <AnimatedSidebarHeader className="px-3 pt-3 pb-2">
                 <div className="d-flex align-items-center justify-content-between gap-2 px-1">
-                  <div className="min-w-0 animated-sidebar-hide-collapsed">
-                    <div
-                      className="text-uppercase fw-semibold"
-                      style={{ color: 'var(--sb-fg-muted)', fontSize: '0.68rem', letterSpacing: '0.08em' }}
-                    >
-                      Technoriti &apos;27
-                    </div>
-                    <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)' }}>
-                      {profile?.full_name || session?.user?.email}
+                  <div className="d-flex align-items-center gap-2 min-w-0">
+                    <TechnoritiEmblem className="flex-shrink-0" style={{ height: '24px', width: 'auto' }} />
+                    <div className="min-w-0 animated-sidebar-hide-collapsed">
+                      <div
+                        className="text-uppercase fw-semibold"
+                        style={{ color: 'var(--sb-fg-muted)', fontSize: '0.68rem', letterSpacing: '0.08em' }}
+                      >
+                        Technoriti &apos;27
+                      </div>
+                      <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)' }}>
+                        {profile?.full_name || session?.user?.email}
+                      </div>
                     </div>
                   </div>
                   <AnimatedSidebarClose aria-label="Close dashboard navigation" className="md:hidden" />
@@ -3056,8 +3060,10 @@ const Dashboard = () => {
                                 <div className="dash-suggestion-cta-wrap">
                                   {match.is_leader ? (
                                     <Badge bg="secondary">Your Own Team</Badge>
-                                  ) : match.already_joined && !needsPay ? (
+                                  ) : match.already_joined && match.member_payment_status === 'VERIFIED' ? (
                                     <Badge bg="success">Already Joined ✓</Badge>
+                                  ) : match.already_joined && !needsPay ? (
+                                    <Badge bg="warning" text="dark">Payment Under Review</Badge>
                                   ) : !match.already_joined && match.already_in_event ? (
                                     <Badge bg="warning" text="dark">
                                       Already in {match.conflicting_event_title || 'this event'}
@@ -3184,12 +3190,14 @@ const Dashboard = () => {
                       const latestPay = payments[0] || null;
                       const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
                       const members = Array.isArray(reg.members) ? reg.members : [];
-                      const occupiedSlots = 1 + members.length;
+                      const isVerified = reg.status === 'VERIFIED';
+                      const verifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
+                      const unverifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() !== 'VERIFIED');
+                      const confirmedSlots = (isVerified ? 1 : 0) + verifiedMembers.length;
                       const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
                       const extraArenas = Array.isArray(reg.arenas)
                         ? reg.arenas.filter((a) => !a.is_primary)
                         : [];
-                      const isVerified = reg.status === 'VERIFIED';
                       const ownDetailsKey = `own:${reg.id}`;
                       const showFilledDetails = isVerified || Boolean(expandedDetailsIds[ownDetailsKey]);
                       const passDetails = buildPassDisplayData({
@@ -3251,8 +3259,10 @@ const Dashboard = () => {
                               <span className="dash-meta-label">Team Members</span>
                               <span className="dash-meta-value">
                                 {reg.team_size > 1
-                                  ? `${occupiedSlots} / ${reg.team_size} joined`
-                                  : `1 (${reg.full_name || 'Solo'})`}
+                                  ? `${confirmedSlots} / ${reg.team_size} verified`
+                                  : isVerified
+                                    ? `1 (${reg.full_name || 'Solo'})`
+                                    : 'Pending Verification'}
                               </span>
                             </div>
                             <div className="dash-meta-cell is-wide-mobile">
@@ -3267,15 +3277,15 @@ const Dashboard = () => {
                             </div>
                           </div>
 
-                          {members.length > 0 && (
+                          {(verifiedMembers.length > 0 || (isVerified && reg.team_size > 1)) && (
                             <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
-                              <span className="dash-meta-label mb-0">Roster:</span>
-                              {reg.full_name && (
+                              <span className="dash-meta-label mb-0">Confirmed Roster:</span>
+                              {reg.full_name && isVerified && (
                                 <span className="dash-member-chip is-leader">
                                   {reg.full_name} (Leader)
                                 </span>
                               )}
-                              {members.map((m, idx) => {
+                              {verifiedMembers.map((m, idx) => {
                                 const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
                                 const mChoice = hasDaysStay
                                   ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
@@ -3292,12 +3302,28 @@ const Dashboard = () => {
                                         ? (mAccomStatus !== 'not_required' ? ` ₹${mFee} (${mAccomMeta.label})` : ` · ₹${mFee}`)
                                         : ''}
                                     </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                          )}
+
+                          {unverifiedMembers.length > 0 && (
+                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
+                              <span className="dash-meta-label mb-0">Unverified Requests:</span>
+                              {unverifiedMembers.map((m, idx) => {
+                                const mPayStatus = String(m.payment_status || 'PENDING_PAYMENT').replace(/_/g, ' ');
+                                return (
+                                  <span key={m.id || idx} className="dash-member-chip">
+                                    <span>
+                                      {m.full_name || m.roll_number || 'Member'} ({mPayStatus})
+                                    </span>
                                     {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && m.accommodation_payment_status !== 'verified' && (
                                       <button
                                         type="button"
                                         className="dash-chip-remove-btn"
                                         aria-label={`Remove ${m.full_name || 'member'}`}
-                                        title="Remove unverified member from team"
+                                        title="Remove unverified request from team"
                                         disabled={removingMemberId === m.id}
                                         onClick={() => {
                                           setRemoveMemberError('');
@@ -3508,6 +3534,8 @@ const Dashboard = () => {
                         ? reg.arenas.filter((a) => !a.is_primary)
                         : [];
                       const isJoinedVerified = joinPayStatus === 'VERIFIED';
+                      const verifiedJoinedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
+                      const confirmedJoinedSlots = (reg.status === 'VERIFIED' ? 1 : 0) + verifiedJoinedMembers.length;
                       const joinedDetailsKey = `joined:${reg.id}`;
                       const showJoinedDetails = isJoinedVerified || Boolean(expandedDetailsIds[joinedDetailsKey]);
                       const joinedPassDetails = buildPassDisplayData({
@@ -3522,7 +3550,9 @@ const Dashboard = () => {
                           <div className="dash-card-topbar mb-2">
                             <div className="dash-card-topbar-left">
                               <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
-                              <span className="dash-role-pill">Team Member</span>
+                              <span className="dash-role-pill">
+                                {isJoinedVerified ? 'Team Member' : 'Unverified Request'}
+                              </span>
                             </div>
                             <Badge
                               bg={STATUS_BADGE[joinPayStatus] || 'secondary'}
@@ -3578,7 +3608,7 @@ const Dashboard = () => {
                                   </div>
                                   <div className="dash-meta-cell">
                                     <span className="dash-meta-label">Team Slots</span>
-                                    <span className="dash-meta-value">{1 + members.length} / {reg.team_size} joined</span>
+                                    <span className="dash-meta-value">{confirmedJoinedSlots} / {reg.team_size} verified</span>
                                   </div>
                                   <div className="dash-meta-cell is-wide-mobile">
                                     <span className="dash-meta-label">Your Campus Stay</span>

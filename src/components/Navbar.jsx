@@ -7,7 +7,7 @@ import './Navbar.scss';
 import { TwitterIcon, InstagramIcon, LinkedinIcon, YoutubeIcon } from "./ui/SocialIcons";
 import { Moon, Sun } from "lucide-react";
 
-import logo from "../assets/synergy-nav.svg";
+import { TechnoritiEmblem } from "./TechnoritiLogo";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { prefetchRoute } from "../lib/routePrefetch";
@@ -70,7 +70,7 @@ const NavigationBar = () => {
             >
                 <Container fluid className="navbar-inner-container">
                     <Navbar.Brand href="#/" onClick={closeMenu} className="nav-item d-flex align-items-center" id="nav-logo">
-                        <img src={logo} className="navlogo me-2" alt="TECHNORITI '27 Logo" />
+                        <TechnoritiEmblem className="navlogo me-2" ariaLabel="TECHNORITI '27 Logo" ariaHidden={false} />
                         <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.1" }}>
                             <span className="brand-title">
                                 TECHNORITI <span className="brand-year">'27</span>

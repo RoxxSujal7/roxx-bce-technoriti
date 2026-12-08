@@ -62,8 +62,22 @@
       margin-bottom: 18px;
     }
 
+    .footer-brand-lockup {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: 100%;
+    }
+
+    .footer-emblem-mark {
+      height: clamp(32px, 3vw, 40px);
+      width: auto;
+      flex-shrink: 0;
+      display: block;
+    }
+
     .footer-technoriti-logo {
-      width: clamp(200px, 19vw, 248px);
+      width: clamp(165px, 16vw, 210px);
       height: auto;
       max-width: 100%;
       display: block;

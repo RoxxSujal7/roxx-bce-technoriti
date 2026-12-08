@@ -319,9 +319,10 @@ Deno.serve((req) => {
         const assignments = coordByUser.get(uid) ?? [];
         const authMeta = authById.get(uid) ?? { last_sign_in_at: null, auth_provider: null };
 
-        // Build unified event participation summary
+        // Build unified event participation summary (strictly VERIFIED registrations/memberships)
         const eventsMap = new Map<string, Record<string, unknown>>();
         for (const reg of owned) {
+          if (String(reg.status ?? "").toUpperCase() !== "VERIFIED") continue;
           const teamSize = Number(reg.team_size ?? 1);
           const roleInEvent = teamSize > 1 ? "Team Leader" : "Solo Entry";
           const passCode = reg.pass_code;
@@ -357,6 +358,7 @@ Deno.serve((req) => {
           }
         }
         for (const mem of joined) {
+          if (String(mem.payment_status ?? "").toUpperCase() !== "VERIFIED") continue;
           const reg = (mem.registration as Record<string, unknown> | null) ?? null;
           if (!reg) continue;
           const passCode = reg.pass_code;
