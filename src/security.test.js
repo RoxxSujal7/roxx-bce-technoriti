@@ -1914,11 +1914,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('button', { name: /Save Changes/i })).toBeEnabled();
   });
 
-  test('REACT_APP_REGISTRATION_OPEN defaults to false, shows "Registrations open soon", and blocks sign-up, register, join, and payment', async () => {
+  test('Registration gate defaults open for DB-controlled pricing_settings, and closing registration shows "Registrations open soon" and blocks sign-up, register, join, and payment', async () => {
     delete process.env.REACT_APP_REGISTRATION_OPEN;
+    expect(supabaseClientModule.isRegistrationOpen()).toBe(true);
+
+    process.env.REACT_APP_REGISTRATION_OPEN = 'false';
     expect(supabaseClientModule.isRegistrationOpen()).toBe(false);
 
-    // 1. AuthUI Sign Up blocked, Sign In still allowed
+    // 1. AuthUI Sign Up blocked, Sign In still allowed when DB registrationOpen is false
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       loading: false,

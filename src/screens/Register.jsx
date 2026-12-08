@@ -196,7 +196,7 @@ const Register = () => {
     [configured, session, profile, isStaffUser],
   );
   const requiresProfileSetup = Boolean(
-    isRegistrationOpen() && configured && session && profile && !isStaffUser && missingSavedProfileFields.length > 0,
+    registrationOpen && configured && session && profile && !isStaffUser && missingSavedProfileFields.length > 0,
   );
 
   useEffect(() => {

@@ -15,7 +15,8 @@ function markSessionExpiredNotice() {
 }
 
 export function isRegistrationOpen() {
-  return String(process.env.REACT_APP_REGISTRATION_OPEN || '').trim().toLowerCase() === 'true';
+  const raw = String(process.env.REACT_APP_REGISTRATION_OPEN ?? '').trim().toLowerCase();
+  return raw !== 'false';
 }
 
 export function isPrizesVisible() {

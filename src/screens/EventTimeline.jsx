@@ -13,8 +13,8 @@ import { branches, timelineEvents } from "../content/event_timeline";
 import "./Events.scss";
 
 function EventTimeline() {
-  const { session } = useAuth();
-  const registrationOpen = isRegistrationOpen();
+  const { session, registrationOpen: ctxRegOpen } = useAuth();
+  const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
   const [selectedBranch, setSelectedBranch] = useState("all");
   const prefersReducedMotion = useReducedMotion();
 

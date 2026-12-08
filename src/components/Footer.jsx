@@ -16,14 +16,14 @@ const ADMIN_STAFF_ROLES = new Set(["super_admin", "admin", "coordinator"]);
 
 const Footer = () => {
   const { isLight } = useTheme();
-  const { session, profile } = useAuth();
+  const { session, profile, registrationOpen: ctxRegOpen } = useAuth();
   const isSignedIn = Boolean(session);
   const isStaff = Boolean(
     isSignedIn &&
       profile?.is_active === true &&
       ADMIN_STAFF_ROLES.has(profile?.role)
   );
-  const registrationOpen = isRegistrationOpen();
+  const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
   const { pathname } = useLocation();
   const [devMenuOpen, setDevMenuOpen] = useState(false);
   const [halftoneDotGap, setHalftoneDotGap] = useState(() => {
