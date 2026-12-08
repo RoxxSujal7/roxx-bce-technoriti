@@ -50,6 +50,39 @@ const sponsorsList = [
   }
 ];
 
+const PartnerLogoBox = ({ name, abbr, logo }) => {
+  const [imgError, setImgError] = React.useState(false);
+  const showImage = Boolean(logo) && !imgError;
+  const abbrClass =
+    abbr.length >= 5
+      ? 'sponsor-abbr sponsor-abbr--compact'
+      : abbr.length === 4
+        ? 'sponsor-abbr sponsor-abbr--medium'
+        : 'sponsor-abbr';
+
+  return (
+    <div
+      className={
+        showImage
+          ? 'sponsor-logo-box sponsor-logo-box--image rounded-3'
+          : 'sponsor-logo-box rounded-3'
+      }
+    >
+      {showImage ? (
+        <img
+          src={logo}
+          alt={`${name} logo`}
+          loading="lazy"
+          className="sponsor-logo-img"
+          onError={() => setImgError(true)}
+        />
+      ) : (
+        <span className={abbrClass}>{abbr}</span>
+      )}
+    </div>
+  );
+};
+
 const Sponsors = () => {
   return (
     <div className="sponsors-page-wrapper">
@@ -84,9 +117,11 @@ const Sponsors = () => {
             <Col lg={4} md={6} key={idx}>
               <Card className="sponsor-card h-100 p-4 rounded-4">
                 <div className="d-flex justify-content-between align-items-start mb-3">
-                  <div className="sponsor-logo-box rounded-3">
-                    <span className="sponsor-abbr">{sponsor.abbr}</span>
-                  </div>
+                  <PartnerLogoBox
+                    name={sponsor.name}
+                    abbr={sponsor.abbr}
+                    logo={sponsor.logo}
+                  />
                   <span className="badge bg-purple-subtle text-purple">{sponsor.tier}</span>
                 </div>
                 <h4 className="text-white mb-1">{sponsor.name}</h4>
