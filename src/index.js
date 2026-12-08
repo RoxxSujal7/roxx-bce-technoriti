@@ -84,6 +84,8 @@ function AppLayout() {
     configured &&
     !loading &&
     Boolean(session && profile?.is_active && ADMIN_STAFF_ROLES.has(profile?.role));
+  const isStaffScannerRoute =
+    location.pathname === '/staff' || location.pathname === '/staff/list';
   const [disableIntro] = React.useState(
     () =>
       isAuthPage ||
@@ -145,7 +147,7 @@ function AppLayout() {
             </Suspense>
           </div>
         </main>
-        {!isAuthPage && !isStaffPortal && <Footer />}
+        {!isAuthPage && !isStaffPortal && !isStaffScannerRoute && <Footer />}
       </div>
     </MotionProvider>
   );

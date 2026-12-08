@@ -124,31 +124,48 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
       return errorResponse(403, "FORBIDDEN", "Competition is outside your coordinator assignment.", corsHeaders);
     }
 
-    const { data: regsRaw, error: regsErr } = await admin
-      .from("registrations")
-      .select(
-        "id, pass_code, full_name, college, team_name, team_size, status, accommodation_id, accommodation_days, accommodation_payment_mode, leader_accommodation_payment_status, primary_arena_id, primary_competition:competitions!registrations_primary_arena_id_fkey(id, title), arenas:registration_arenas(competition_id, is_primary, competition:competitions(id, title)), members:registration_members(id, full_name, payment_status, accommodation_id, accommodation_days, accommodation_payment_status)",
-      )
-      .eq("status", "VERIFIED")
-      .order("created_at", { ascending: false })
-      .limit(500);
+    const PAGE_SIZE = 500;
+    // deno-lint-ignore no-explicit-any
+    const regsRaw: any[] = [];
+    for (let offset = 0; ; offset += PAGE_SIZE) {
+      const { data: page, error: regsErr } = await admin
+        .from("registrations")
+        .select(
+          "id, pass_code, full_name, college, team_name, team_size, status, accommodation_id, accommodation_days, accommodation_payment_mode, leader_accommodation_payment_status, primary_arena_id, primary_competition:competitions!registrations_primary_arena_id_fkey(id, title), arenas:registration_arenas(competition_id, is_primary, competition:competitions(id, title)), members:registration_members(id, full_name, payment_status, accommodation_id, accommodation_days, accommodation_payment_status)",
+        )
+        .eq("status", "VERIFIED")
+        .order("created_at", { ascending: false })
+        .range(offset, offset + PAGE_SIZE - 1);
 
-    if (regsErr) {
-      return errorResponse(500, "DB_ERROR", "Failed to load attendance list.", corsHeaders);
+      if (regsErr) {
+        return errorResponse(500, "DB_ERROR", "Failed to load attendance list.", corsHeaders);
+      }
+      const chunk = Array.isArray(page) ? page : [];
+      regsRaw.push(...chunk);
+      if (chunk.length < PAGE_SIZE) break;
     }
 
-    let checkinsQuery = admin
-      .from("pass_checkins")
-      .select("id, registration_id, registration_member_id, pass_code, checkpoint, day_label, competition_id, checked_in_at, staff:profiles!pass_checkins_checked_in_by_fkey(full_name)")
-      .eq("checkpoint", effectiveCheckpoint)
-      .order("checked_in_at", { ascending: false });
+    const CI_PAGE_SIZE = 1000;
+    // deno-lint-ignore no-explicit-any
+    const checkinsRaw: any[] = [];
+    for (let offset = 0; ; offset += CI_PAGE_SIZE) {
+      let checkinsQuery = admin
+        .from("pass_checkins")
+        .select("id, registration_id, registration_member_id, pass_code, checkpoint, day_label, competition_id, checked_in_at, staff:profiles!pass_checkins_checked_in_by_fkey(full_name)")
+        .eq("checkpoint", effectiveCheckpoint)
+        .order("checked_in_at", { ascending: false })
+        .range(offset, offset + CI_PAGE_SIZE - 1);
 
-    if (reqDay) checkinsQuery = checkinsQuery.eq("day_label", reqDay);
-    if (reqCompId) checkinsQuery = checkinsQuery.eq("competition_id", reqCompId);
+      if (reqDay) checkinsQuery = checkinsQuery.eq("day_label", reqDay);
+      if (reqCompId) checkinsQuery = checkinsQuery.eq("competition_id", reqCompId);
 
-    const { data: checkinsRaw, error: ciErr } = await checkinsQuery;
-    if (ciErr) {
-      return errorResponse(500, "DB_ERROR", "Failed to load check-in records.", corsHeaders);
+      const { data: ciPage, error: ciErr } = await checkinsQuery;
+      if (ciErr) {
+        return errorResponse(500, "DB_ERROR", "Failed to load check-in records.", corsHeaders);
+      }
+      const ciChunk = Array.isArray(ciPage) ? ciPage : [];
+      checkinsRaw.push(...ciChunk);
+      if (ciChunk.length < CI_PAGE_SIZE) break;
     }
 
     const checkinMap = new Map<string, { checked_in_at: string; staff_name: string }>();

@@ -117,7 +117,7 @@ const StaffList = () => {
 
   if (!isStaff) {
     return (
-      <div className="container py-5" style={{ minHeight: '72vh', paddingTop: '110px' }}>
+      <div className="container px-3 pb-5" style={{ minHeight: '72vh', paddingTop: '96px' }}>
         <div
           className="mx-auto rounded-4 border p-4 p-md-5 text-center"
           style={{
@@ -143,7 +143,7 @@ const StaffList = () => {
   }
 
   return (
-    <div className="container py-4 py-md-5" style={{ minHeight: '80vh', paddingTop: '96px' }}>
+    <div className="container px-3 pb-5" style={{ minHeight: '80vh', paddingTop: '96px' }}>
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div className="d-flex align-items-center gap-2">
           <Link
