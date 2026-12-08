@@ -920,7 +920,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
           <span className="mercury-portal-tag d-inline-flex align-items-center gap-2">
             <TechnoritiEmblem className="h-5 w-auto shrink-0" />
             <TechnoritiWordmark className="h-[13px] w-auto shrink-0" />
-            <span>// ADMIN PORTAL</span>
+            <span>{'// ADMIN PORTAL'}</span>
           </span>
           <button
             type="button"
