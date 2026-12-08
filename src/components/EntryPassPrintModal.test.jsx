@@ -170,6 +170,7 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     expect(document.body.classList.contains('printing-entry-pass')).toBe(true);
     await waitFor(() => {
       expect(qrSpy).toHaveBeenCalled();
+      expect(qrSpy.mock.calls[0][0]).toBe(`${window.location.origin}/verify/TR27-A7C822BBD2`);
       expect(screen.getByAltText('QR code for TR27-A7C822BBD2')).toBeInTheDocument();
     });
 
