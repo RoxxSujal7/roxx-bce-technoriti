@@ -137,6 +137,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
       full_name: String(regAny.full_name || "Delegate"),
       roll_number: String(regAny.roll_number || ""),
       role: Number(regAny.team_size || 1) > 1 ? "Team Leader" : "Solo Entry",
+      verified: regAny.status === "VERIFIED",
       already_checked_in: Boolean(leaderCheckin),
       checked_in_at: leaderCheckin?.checked_in_at ?? null,
     };
@@ -148,6 +149,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
         full_name: String(m.full_name || "Team Member"),
         roll_number: String(m.roll_number || ""),
         role: "Team Member",
+        verified: String(m.payment_status || "") === "VERIFIED",
         already_checked_in: Boolean(mCheckin),
         checked_in_at: mCheckin?.checked_in_at ?? null,
       };
@@ -179,7 +181,14 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
     return jsonResponse({ ok: true, ...buildSummary() }, 200, corsHeaders);
   }
 
-  if (regAny.status !== "VERIFIED") {
+  const targetMember = rawMemberId !== null
+    ? membersList.find((m) => String(m.id) === rawMemberId) ?? null
+    : null;
+  const targetVerified = rawMemberId !== null
+    ? String(targetMember?.payment_status || "") === "VERIFIED"
+    : regAny.status === "VERIFIED";
+
+  if (!targetVerified) {
     return jsonResponse({
       ok: false,
       checked_in: false,
@@ -223,12 +232,25 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
       existingQuery = rawMemberId
         ? existingQuery.eq("registration_member_id", rawMemberId)
         : existingQuery.is("registration_member_id", null);
+      existingQuery = rawDayLabel
+        ? existingQuery.eq("day_label", rawDayLabel)
+        : existingQuery.is("day_label", null);
       const { data: existing } = await existingQuery.maybeSingle();
+
+      const { data: refetched, error: refetchErr } = await admin
+        .from("pass_checkins")
+        .select("id, registration_member_id, checkpoint, day_label, checked_in_at")
+        .eq("registration_id", regAny.id)
+        .order("checked_in_at", { ascending: false });
+      if (refetchErr) {
+        return errorResponse(500, "DB_ERROR", "Failed to fetch check-in history.", corsHeaders);
+      }
+      const freshCheckins = Array.isArray(refetched) ? refetched : checkins;
       return jsonResponse({
         ok: false,
         checked_in: false,
         status: `already checked in at ${existing?.checked_in_at ?? "earlier"}`,
-        ...buildSummary(),
+        ...buildSummary(freshCheckins, rawMemberId),
       }, 200, corsHeaders);
     }
     return errorResponse(500, "DB_ERROR", "Failed to record check-in.", corsHeaders);

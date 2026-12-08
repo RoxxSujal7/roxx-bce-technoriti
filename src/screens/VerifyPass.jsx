@@ -260,6 +260,7 @@ const VerifyPass = () => {
                 {people.map((person) => {
                   const key = person.member_id || 'leader';
                   const isChecking = checkingInKey === key;
+                  const personVerified = typeof person.verified === 'boolean' ? person.verified : Boolean(passInfo.verified);
                   const checkedInTime = person.checked_in_at
                     ? formatDateTime(person.checked_in_at) || person.checked_in_at
                     : '';
@@ -284,18 +285,30 @@ const VerifyPass = () => {
                           className="rounded-pill px-2 py-1 fw-semibold"
                           style={{
                             fontSize: '0.72rem',
-                            background: person.already_checked_in ? 'rgba(245,158,11,0.18)' : 'rgba(148,163,184,0.14)',
-                            color: person.already_checked_in ? '#fcd34d' : '#cbd5e1',
+                            background: !personVerified
+                              ? 'rgba(239,68,68,0.18)'
+                              : person.already_checked_in
+                                ? 'rgba(245,158,11,0.18)'
+                                : 'rgba(148,163,184,0.14)',
+                            color: !personVerified
+                              ? '#fca5a5'
+                              : person.already_checked_in
+                                ? '#fcd34d'
+                                : '#cbd5e1',
                           }}
                         >
-                          {person.already_checked_in ? `Checked in at ${checkedInTime}` : 'Not checked in'}
+                          {!personVerified
+                            ? 'Not verified'
+                            : person.already_checked_in
+                              ? `Checked in at ${checkedInTime}`
+                              : 'Not checked in'}
                         </span>
                       </div>
 
                       <button
                         type="button"
                         onClick={() => void handleCheckIn(person.member_id)}
-                        disabled={!passInfo.verified || person.already_checked_in || checkingInKey !== null}
+                        disabled={!personVerified || person.already_checked_in || checkingInKey !== null}
                         className="btn btn-success w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2"
                         style={{ minHeight: 48 }}
                       >
@@ -305,8 +318,8 @@ const VerifyPass = () => {
                             ? 'Checking in...'
                             : person.already_checked_in
                               ? 'Checked In'
-                              : !passInfo.verified
-                                ? 'Payment Not Verified'
+                              : !personVerified
+                                ? 'Not verified'
                                 : 'Check in'}
                         </span>
                       </button>
