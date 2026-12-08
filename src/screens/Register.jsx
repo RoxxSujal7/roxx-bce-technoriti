@@ -1982,6 +1982,7 @@ const Register = () => {
         show={showCheckoutModal}
         onHide={() => setShowCheckoutModal(false)}
         centered
+        scrollable
         className="technoriti-payment-modal"
       >
         <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
@@ -2006,24 +2007,24 @@ const Register = () => {
 
               {/* Prominent Payable Amount Highlight */}
               <div className="payment-amount-banner mb-3">
-                <div>
+                <div className="min-w-0">
                   <div className="text-white-75 small fw-semibold">Payable via Bank Transfer</div>
-                  <div className="small text-white-50">
+                  <div className="small text-white-50 text-truncate">
                     {catalog.find((c) => c.id === serverRegistration?.primary_arena_id)?.title || primaryComp?.title || 'Selected Arena'}
                     {' • '}
                     {serverRegistration?.team_size ?? parsedTeamSize}{' '}
                     {(serverRegistration?.team_size ?? parsedTeamSize) > 1 ? 'Members' : 'Delegate'}
                   </div>
                 </div>
-                <div className="text-end">
+                <div className="text-end flex-shrink-0">
                   <div className="amount-figure">₹{authoritativeTotal}</div>
                 </div>
               </div>
 
               {/* Order Summary */}
               <div className="order-summary-box p-3 rounded-3 mb-3">
-                <div className="d-flex justify-content-between align-items-center mb-2">
-                  <span className="text-white-75 small">Pass Code</span>
+                <div className="d-flex justify-content-between align-items-center mb-2 gap-2">
+                  <span className="text-white-75 small flex-shrink-0">Pass Code</span>
                   <span className="badge bg-purple-glow">{passRef}</span>
                 </div>
                 <div className="summary-row d-flex justify-content-between small py-1">
@@ -2064,56 +2065,53 @@ const Register = () => {
               {/* Official Institutional Bank Account Details */}
               {isBankConfigured && (
                 <div className="order-summary-box p-3 rounded-3 mb-4">
-                  <div className="small fw-semibold text-purple mb-2">
+                  <div className="small fw-semibold text-purple mb-1">
                     Official Bank Account Details
                   </div>
-                  <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
-                    <span className="text-white-75">Bank Name</span>
-                    <div className="d-flex align-items-center gap-2">
-                      <span className="text-white fw-semibold">{bankName}</span>
-                      <Button
-                        variant="outline-light"
-                        size="sm"
-                        type="button"
-                        onClick={() => handleCopyBankField(bankName, 'bank_name')}
-                        className="py-0 px-2"
-                        style={{ minHeight: '24px', fontSize: '0.72rem' }}
-                      >
-                        {copiedField === 'bank_name' ? '✓ Copied' : 'Copy'}
-                      </Button>
+                  <div className="bank-detail-row">
+                    <div className="bank-detail-info">
+                      <div className="bank-detail-label text-white-75">Bank Name</div>
+                      <div className="bank-detail-value text-white fw-semibold">{bankName}</div>
                     </div>
+                    <Button
+                      variant="outline-light"
+                      size="sm"
+                      type="button"
+                      onClick={() => handleCopyBankField(bankName, 'bank_name')}
+                      className="bank-copy-btn"
+                    >
+                      {copiedField === 'bank_name' ? '✓ Copied' : 'Copy'}
+                    </Button>
                   </div>
-                  <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
-                    <span className="text-white-75">Account Number</span>
-                    <div className="d-flex align-items-center gap-2">
-                      <code className="text-purple fw-bold">{accountNumber}</code>
-                      <Button
-                        variant="outline-light"
-                        size="sm"
-                        type="button"
-                        onClick={() => handleCopyBankField(accountNumber, 'account_number')}
-                        className="py-0 px-2"
-                        style={{ minHeight: '24px', fontSize: '0.72rem' }}
-                      >
-                        {copiedField === 'account_number' ? '✓ Copied' : 'Copy'}
-                      </Button>
+                  <div className="bank-detail-row">
+                    <div className="bank-detail-info">
+                      <div className="bank-detail-label text-white-75">Account Number</div>
+                      <code className="bank-detail-value text-purple fw-bold d-block">{accountNumber}</code>
                     </div>
+                    <Button
+                      variant="outline-light"
+                      size="sm"
+                      type="button"
+                      onClick={() => handleCopyBankField(accountNumber, 'account_number')}
+                      className="bank-copy-btn"
+                    >
+                      {copiedField === 'account_number' ? '✓ Copied' : 'Copy'}
+                    </Button>
                   </div>
-                  <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
-                    <span className="text-white-75">IFSC Code</span>
-                    <div className="d-flex align-items-center gap-2">
-                      <code className="text-purple fw-bold">{ifscCode}</code>
-                      <Button
-                        variant="outline-light"
-                        size="sm"
-                        type="button"
-                        onClick={() => handleCopyBankField(ifscCode, 'ifsc_code')}
-                        className="py-0 px-2"
-                        style={{ minHeight: '24px', fontSize: '0.72rem' }}
-                      >
-                        {copiedField === 'ifsc_code' ? '✓ Copied' : 'Copy'}
-                      </Button>
+                  <div className="bank-detail-row">
+                    <div className="bank-detail-info">
+                      <div className="bank-detail-label text-white-75">IFSC Code</div>
+                      <code className="bank-detail-value text-purple fw-bold d-block">{ifscCode}</code>
                     </div>
+                    <Button
+                      variant="outline-light"
+                      size="sm"
+                      type="button"
+                      onClick={() => handleCopyBankField(ifscCode, 'ifsc_code')}
+                      className="bank-copy-btn"
+                    >
+                      {copiedField === 'ifsc_code' ? '✓ Copied' : 'Copy'}
+                    </Button>
                   </div>
                   {clipboardError && (
                     <div role="alert" className="alert alert-warning text-dark small py-1 px-2 mt-2 mb-0">
@@ -2143,7 +2141,7 @@ const Register = () => {
                     inputMode="numeric"
                     pattern="\d{12}"
                     maxLength={12}
-                    placeholder="Enter 12-digit UTR (e.g. 432109876543)"
+                    placeholder="e.g. 432109876543 (12 digits)"
                     value={utrNumber}
                     onChange={(e) => setUtrNumber(e.target.value.replace(/\D/g, '').slice(0, 12))}
                     className="dark-input"

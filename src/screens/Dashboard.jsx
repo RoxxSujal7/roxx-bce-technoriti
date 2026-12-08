@@ -3955,7 +3955,7 @@ const Dashboard = () => {
             {(activeReg?.accommodation_id || activeReg?.is_member_payment) && (
               <div className="summary-row d-flex justify-content-between small py-1">
                 <span className="text-white-75">Your Stay Plan</span>
-                <span className="text-white">
+                <span className="text-white text-end">
                   {formatStayWithDays(activeReg.accommodation_id || 'none', activeReg.accommodation_days || 1)}
                   {Number(activeReg.accommodation_fee_snapshot_inr ?? 0) > 0
                     ? ` (₹${activeReg.accommodation_fee_snapshot_inr})`
@@ -3973,67 +3973,79 @@ const Dashboard = () => {
                   )}
                 </span>
               </div>
-            ) : (activeReg?.primary_fee_snapshot_inr != null || activeReg?.additional_fee_snapshot_inr != null) && (
+            ) : (activeReg?.computed_total_inr != null || activeReg?.team_entry_fee_snapshot_inr != null || activeReg?.primary_fee_snapshot_inr != null || activeReg?.additional_fee_snapshot_inr != null) && (
               <div className="summary-row d-flex justify-content-between small py-1">
                 <span className="text-white-75">Pass / Entry Fee</span>
                 <span className="text-white">
-                  ₹{Number(activeReg.primary_fee_snapshot_inr ?? 0) + Number(activeReg.additional_fee_snapshot_inr ?? 0)}
+                  ₹{(() => {
+                    const teamEntry = Number(activeReg.team_entry_fee_snapshot_inr ?? 0);
+                    const primaryPlusExtra =
+                      Number(activeReg.primary_fee_snapshot_inr ?? 0) +
+                      Number(activeReg.additional_fee_snapshot_inr ?? 0);
+                    const snapshotFee =
+                      teamEntry > 0
+                        ? teamEntry + Number(activeReg.additional_fee_snapshot_inr ?? 0)
+                        : primaryPlusExtra;
+                    const derivedFee = Math.max(
+                      0,
+                      Number(activeReg.computed_total_inr ?? 0) -
+                        Number(activeReg.accommodation_fee_snapshot_inr ?? 0),
+                    );
+                    return snapshotFee > 0 ? snapshotFee : derivedFee;
+                  })()}
                 </span>
               </div>
             )}
 
             {paymentDetails.configured ? (
               <div className="pt-2 mt-2 border-top border-secondary">
-                <div className="small fw-semibold text-purple mb-2">
+                <div className="small fw-semibold text-purple mb-1">
                   Official Bank Account Details
                 </div>
-                <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
-                  <span className="text-white-75">Bank Name</span>
-                  <div className="d-flex align-items-center gap-2">
-                    <span className="text-white fw-semibold">{paymentDetails.bank_name}</span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline-light"
-                      onClick={() => handleCopyBankField(paymentDetails.bank_name, 'bank_name')}
-                      className="py-0 px-2"
-                      style={{ minHeight: '24px', fontSize: '0.72rem' }}
-                    >
-                      {copiedBankField === 'bank_name' ? '✓ Copied' : 'Copy'}
-                    </Button>
+                <div className="bank-detail-row">
+                  <div className="bank-detail-info">
+                    <div className="bank-detail-label text-white-75">Bank Name</div>
+                    <div className="bank-detail-value text-white fw-semibold">{paymentDetails.bank_name}</div>
                   </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-light"
+                    onClick={() => handleCopyBankField(paymentDetails.bank_name, 'bank_name')}
+                    className="bank-copy-btn"
+                  >
+                    {copiedBankField === 'bank_name' ? '✓ Copied' : 'Copy'}
+                  </Button>
                 </div>
-                <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
-                  <span className="text-white-75">Account Number</span>
-                  <div className="d-flex align-items-center gap-2">
-                    <code className="text-purple fw-bold">{paymentDetails.account_number}</code>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline-light"
-                      onClick={() => handleCopyBankField(paymentDetails.account_number, 'account_number')}
-                      className="py-0 px-2"
-                      style={{ minHeight: '24px', fontSize: '0.72rem' }}
-                    >
-                      {copiedBankField === 'account_number' ? '✓ Copied' : 'Copy'}
-                    </Button>
+                <div className="bank-detail-row">
+                  <div className="bank-detail-info">
+                    <div className="bank-detail-label text-white-75">Account Number</div>
+                    <code className="bank-detail-value text-purple fw-bold d-block">{paymentDetails.account_number}</code>
                   </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-light"
+                    onClick={() => handleCopyBankField(paymentDetails.account_number, 'account_number')}
+                    className="bank-copy-btn"
+                  >
+                    {copiedBankField === 'account_number' ? '✓ Copied' : 'Copy'}
+                  </Button>
                 </div>
-                <div className="summary-row d-flex justify-content-between align-items-center small py-1 gap-2 flex-wrap">
-                  <span className="text-white-75">IFSC Code</span>
-                  <div className="d-flex align-items-center gap-2">
-                    <code className="text-purple fw-bold">{paymentDetails.ifsc_code}</code>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline-light"
-                      onClick={() => handleCopyBankField(paymentDetails.ifsc_code, 'ifsc_code')}
-                      className="py-0 px-2"
-                      style={{ minHeight: '24px', fontSize: '0.72rem' }}
-                    >
-                      {copiedBankField === 'ifsc_code' ? '✓ Copied' : 'Copy'}
-                    </Button>
+                <div className="bank-detail-row">
+                  <div className="bank-detail-info">
+                    <div className="bank-detail-label text-white-75">IFSC Code</div>
+                    <code className="bank-detail-value text-purple fw-bold d-block">{paymentDetails.ifsc_code}</code>
                   </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-light"
+                    onClick={() => handleCopyBankField(paymentDetails.ifsc_code, 'ifsc_code')}
+                    className="bank-copy-btn"
+                  >
+                    {copiedBankField === 'ifsc_code' ? '✓ Copied' : 'Copy'}
+                  </Button>
                 </div>
                 <div className="text-white-50 mt-2" style={{ fontSize: '0.74rem' }}>
                   Pay via NEFT / IMPS / RTGS / UPI-to-Account, then enter your 12-digit UTR below.
@@ -4066,7 +4078,7 @@ const Dashboard = () => {
                 maxLength={12}
                 pattern="\d{12}"
                 required
-                placeholder="Enter 12-digit UTR (e.g. 432109876543)"
+                placeholder="e.g. 432109876543 (12 digits)"
               />
             </Form.Group>
 
