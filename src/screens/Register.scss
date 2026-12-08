@@ -722,6 +722,110 @@
     }
   }
 
+  .dash-account-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+
+    @media (max-width: 639.98px) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      width: 100%;
+
+      > .btn,
+      > a {
+        width: 100% !important;
+        justify-content: center;
+        padding: 0.44rem 0.65rem !important;
+        font-size: 0.78rem !important;
+      }
+
+      > :first-child:nth-last-child(3) {
+        grid-column: 1 / -1;
+      }
+    }
+  }
+
+  .dash-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+
+    @media (max-width: 639.98px) {
+      flex-direction: column;
+      align-items: stretch;
+
+      .dash-new-reg-btn {
+        width: 100% !important;
+        justify-content: center;
+      }
+    }
+  }
+
+  .dash-join-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .dash-join-input-row {
+    display: flex;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 0.45rem;
+    flex: 1 1 280px;
+    width: 100%;
+    max-width: 420px;
+
+    .dash-join-code-input {
+      min-height: 40px !important;
+      padding: 6px 12px !important;
+      font-size: 0.85rem !important;
+    }
+
+    .dash-join-submit-btn {
+      min-height: 40px;
+      padding: 0.44rem 0.9rem !important;
+      white-space: nowrap;
+      width: auto !important;
+    }
+
+    @media (max-width: 639.98px) {
+      max-width: 100%;
+
+      .dash-join-code-input {
+        padding: 6px 10px !important;
+        font-size: 0.82rem !important;
+      }
+
+      .dash-join-submit-btn {
+        padding: 0.42rem 0.85rem !important;
+        font-size: 0.8rem !important;
+      }
+    }
+  }
+
+  .dash-suggestion-cta-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+
+    @media (max-width: 767.98px) {
+      width: 100%;
+
+      .dash-suggestion-cta {
+        width: 100% !important;
+        justify-content: center;
+      }
+    }
+  }
+
   .btn-purple,
   .btn-purple:focus,
   .btn-purple:active {
@@ -1150,6 +1254,36 @@ html.site-theme-light .register-page-wrapper {
     border-color: rgba(217, 156, 230, 0.24) !important;
   }
 
+  .dash-card-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.45rem 0.55rem;
+  }
+
+  .dash-card-topbar-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  @media (max-width: 575.98px) {
+    border-radius: 16px !important;
+
+    .dash-card-topbar {
+      .bg-purple-glow,
+      .dash-role-pill,
+      .dash-status-badge {
+        font-size: 0.67rem !important;
+        padding: 0.28em 0.62em !important;
+        line-height: 1.2;
+      }
+    }
+  }
+
   .dash-role-pill {
     display: inline-flex;
     align-items: center;
@@ -1206,6 +1340,54 @@ html.site-theme-light .register-page-wrapper {
     border-radius: 12px;
     background: rgba(255, 255, 255, 0.025);
     border: 1px solid rgba(255, 255, 255, 0.06);
+
+    @media (max-width: 639.98px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.65rem 0.75rem;
+      padding: 0.7rem 0.8rem;
+
+      .dash-meta-cell.is-wide-mobile {
+        grid-column: 1 / -1;
+        order: 3;
+      }
+    }
+  }
+
+  .dash-card-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+
+    @media (max-width: 639.98px) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.5rem;
+
+      > .btn,
+      > button {
+        width: 100% !important;
+        min-width: 0;
+        justify-content: center;
+        text-align: center;
+        padding: 0.45rem 0.45rem !important;
+        font-size: clamp(0.71rem, 3.2vw, 0.78rem) !important;
+        line-height: 1.2;
+        min-height: 40px;
+        white-space: normal;
+      }
+
+      .dash-action-primary {
+        grid-column: 1 / -1;
+        order: -1;
+        font-size: 0.84rem !important;
+        min-height: 42px;
+      }
+
+      .dash-action-wide-mobile {
+        grid-column: 1 / -1;
+      }
+    }
   }
 
   .dash-meta-cell {
@@ -1312,6 +1494,12 @@ html.site-theme-light .register-page-wrapper {
     border-radius: 10px;
     background: rgba(0, 0, 0, 0.22);
     border: 1px solid rgba(255, 255, 255, 0.06);
+
+    @media (max-width: 639.98px) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.55rem 0.7rem;
+      padding: 0.6rem 0.7rem;
+    }
   }
 
   .dash-detail-item {

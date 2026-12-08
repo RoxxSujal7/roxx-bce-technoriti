@@ -46,12 +46,21 @@ function QuestionnaireProgress({
 
 function QuestionnaireItem({
   className,
+  inert,
   ...props
 }: React.ComponentProps<typeof QuestionnairePrimitive.Item> & {
   multiple?: boolean;
+  inert?: string | boolean | null;
 }) {
+  // @shadcn/react Questionnaire.Item renders a native <fieldset> directly (no `render` prop)
+  // and injects a boolean `inert` (`!active`), which triggers React 18 DOM warnings.
+  // Passing a normalized string/null overrides `itemProps.inert` during prop merging.
+  const normalizedInert =
+    inert === true ? "" : typeof inert === "string" ? inert : null;
   const ItemPrimitive = QuestionnairePrimitive.Item as unknown as React.ComponentType<
-    Record<string, unknown>
+    React.ComponentProps<typeof QuestionnairePrimitive.Item> & {
+      inert?: string | null;
+    }
   >;
   return (
     <ItemPrimitive
@@ -62,18 +71,7 @@ function QuestionnaireItem({
         className,
       )}
       {...props}
-      render={(domProps: Record<string, unknown>) => {
-        const { inert: internalInert, ...rest } = domProps;
-        const fieldsetProps = {
-          ...rest,
-          ...(internalInert ? { inert: "" } : {}),
-        };
-        return (
-          <fieldset
-            {...(fieldsetProps as React.FieldsetHTMLAttributes<HTMLFieldSetElement>)}
-          />
-        );
-      }}
+      inert={normalizedInert}
     />
   );
 }

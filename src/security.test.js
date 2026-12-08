@@ -4798,4 +4798,90 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/How are cash prizes distributed/i)).toBeInTheDocument();
     uFaqShown();
   });
+
+  test('QuestionnaireItem emits no React DOM warnings for inert or render prop across Register steps', async () => {
+    supabaseClientModule.__setMockSupabase({
+      from: jest.fn(() => ({
+        select: jest.fn().mockReturnThis(),
+        eq: jest.fn().mockReturnThis(),
+        maybeSingle: jest.fn().mockResolvedValue({ data: null, error: null }),
+      })),
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: { access_token: 'fake-jwt', user: { id: 'u-dom-warn', email: 'domwarn@bce.ac.in' } },
+      user: { id: 'u-dom-warn', email: 'domwarn@bce.ac.in' },
+      profile: {
+        id: 'u-dom-warn',
+        role: 'participant',
+        email: 'domwarn@bce.ac.in',
+        full_name: 'DOM Tester',
+        roll_number: '24103123099',
+        phone: '9876543210',
+        college: 'Bhagalpur College of Engineering, Bhagalpur',
+        branch: 'CSE',
+        year_of_study: '3rd Year',
+        is_active: true,
+      },
+      registrationOpen: true,
+      isPasswordRecovery: false,
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn().mockResolvedValue(null),
+      signOut: jest.fn(),
+    });
+    jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockResolvedValue({
+      available: true,
+      conflicting_competition_ids: [],
+    });
+
+    const capturedErrors = [];
+    const origError = console.error;
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation((...args) => {
+      capturedErrors.push(args.map((a) => String(a)).join(' '));
+      return origError.apply(console, args);
+    });
+
+    try {
+      const { container } = render(
+        <MemoryRouter>
+          <Register />
+        </MemoryRouter>,
+      );
+
+      // Step 1 renders multiple visible QuestionnaireItem <fieldset> elements without inert/render attrs
+      const step1Fieldsets = container.querySelectorAll('fieldset[data-slot="questionnaire-item"]');
+      expect(step1Fieldsets.length).toBeGreaterThanOrEqual(5);
+      step1Fieldsets.forEach((fs) => {
+        expect(fs.hasAttribute('inert')).toBe(false);
+        expect(fs.hasAttribute('render')).toBe(false);
+      });
+
+      // Navigate to Step 2 and fill required fields to reach Step 3 (Accommodation QuestionnaireItem)
+      fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+      await screen.findByText(/02 \/\/ Arena Selection/i);
+      fireEvent.change(screen.getByLabelText(/Primary Competition \*/i), { target: { value: 'hackathon' } });
+      fireEvent.change(screen.getByLabelText(/^Team Name \*$/i), { target: { value: 'Clean Warners' } });
+      await screen.findByText(/Available in The Limited-AI Hackathon/i);
+
+      fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+      await screen.findByText(/03 \/\/ Campus Accommodation/i);
+
+      const step3Fieldsets = container.querySelectorAll('fieldset[data-slot="questionnaire-item"]');
+      expect(step3Fieldsets.length).toBeGreaterThanOrEqual(1);
+      step3Fieldsets.forEach((fs) => {
+        expect(fs.hasAttribute('inert')).toBe(false);
+        expect(fs.hasAttribute('render')).toBe(false);
+      });
+
+      const inertOrRenderWarnings = capturedErrors.filter(
+        (msg) =>
+          /non-boolean attribute `inert`/i.test(msg) ||
+          /Invalid value for prop `render`/i.test(msg),
+      );
+      expect(inertOrRenderWarnings).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
 });

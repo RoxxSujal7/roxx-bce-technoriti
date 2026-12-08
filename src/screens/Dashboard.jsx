@@ -1619,7 +1619,7 @@ const Dashboard = () => {
   return (
     <div className="register-page-wrapper dashboard-no-hero">
       <ThemedGravityStars count={180}>
-      <Container className="dashboard-no-hero-container pb-4 pb-sm-5 px-3 px-sm-4">
+      <Container className="dashboard-no-hero-container pb-4 pb-sm-5 px-2 px-sm-4">
         {!configured ? (
           <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
             <h4 className="text-white">Service Temporarily Unavailable</h4>
@@ -1725,7 +1725,7 @@ const Dashboard = () => {
                   </Card>
 
                   {canUploadProofOnEdit && (
-                    <Card className="registration-card p-3 p-sm-4 rounded-4">
+                    <Card className="registration-card p-2 p-sm-4 rounded-4">
                       <h5 className="text-white fw-bold mb-1">Upload / Update Payment Screenshot</h5>
                       <p className="text-white-50 small mb-3">
                         Pass <code className="text-purple">{editTargetReg.pass_code}</code> • Amount ₹{editTargetReg.computed_total_inr}
@@ -2548,7 +2548,7 @@ const Dashboard = () => {
               {(activeSection === 'overview' || activeSection === 'profile' || isProfileLocked) && (
               <>
               {/* Compact Account Bar with Profile Icon Trigger */}
-              <Card className="registration-card p-3 p-sm-4 rounded-4 mb-4">
+              <Card className="registration-card p-2 p-sm-4 rounded-4 mb-4">
                 <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
                   <div className="d-flex align-items-center gap-3 min-w-0">
                     <button
@@ -2594,12 +2594,12 @@ const Dashboard = () => {
                     </div>
                   </div>
 
-                  <div className="d-flex align-items-center flex-wrap gap-2">
+                  <div className="dash-account-actions">
                     <Button
                       type="button"
                       size="sm"
                       variant={showProfileCard ? 'purple' : 'outline-light'}
-                      className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                      className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
                       aria-expanded={showProfileCard}
                       onClick={() => {
                         if (isProfileIncomplete) {
@@ -2846,8 +2846,8 @@ const Dashboard = () => {
 
               {/* Registrations Main Section */}
               {showMainWorkspace && (
-              <Card className="registration-card p-3 p-sm-4 rounded-4">
-                <div className="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+              <Card className="registration-card p-2 p-sm-4 rounded-4">
+                <div className="dash-section-header mb-3 mb-sm-4">
                   <div>
                     <h4 className="text-white fw-bold mb-1">
                       {activeSection === 'joined'
@@ -2869,7 +2869,7 @@ const Dashboard = () => {
                       type="button"
                       size="sm"
                       variant="purple"
-                      className="rounded-pill px-3"
+                      className="rounded-pill px-3 dash-new-reg-btn"
                       onClick={handleStartNewRegistration}
                     >
                       ＋ New Registration
@@ -2892,12 +2892,12 @@ const Dashboard = () => {
 
                 {/* Join Team by Code / Invite Link */}
                 {showJoinTeamBox && (
-                <div className="p-3 p-sm-4 mb-4 dashboard-reg-card">
-                  <Form onSubmit={handleJoinByCode} className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div className="p-3 p-sm-4 mb-3 mb-sm-4 dashboard-reg-card">
+                  <Form onSubmit={handleJoinByCode} className="dash-join-form">
                     <div className="small text-white-75">
                       <div className="d-flex align-items-center gap-2">
                         <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
-                        <span>Have a teammate&apos;s code?</span>
+                        <span className="fw-semibold">Have a teammate&apos;s code?</span>
                       </div>
                       <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
                         {registrationOpen ? (
@@ -2914,17 +2914,16 @@ const Dashboard = () => {
                         )}
                       </div>
                     </div>
-                    <div className="d-flex flex-column flex-sm-row align-items-stretch align-items-sm-center gap-2 flex-grow-1 justify-content-end w-100" style={{ maxWidth: '420px' }}>
+                    <div className="dash-join-input-row">
                       <Form.Control
                         size="sm"
                         aria-label="Team invite code"
-                        placeholder="Enter team code (e.g. TR27-...)"
+                        placeholder="Enter code (TR27-...)"
                         spellCheck={false}
                         autoComplete="off"
                         autoCorrect="off"
                         autoCapitalize="characters"
-                        className="dark-input flex-grow-1 min-w-0 font-monospace"
-                        style={{ minHeight: '40px', padding: '6px 14px' }}
+                        className="dark-input flex-grow-1 min-w-0 font-monospace dash-join-code-input"
                         value={joinCodeInput}
                         disabled={!registrationOpen}
                         onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
@@ -2933,7 +2932,7 @@ const Dashboard = () => {
                         type="submit"
                         size="sm"
                         variant="purple"
-                        className="btn-mobile-full rounded-pill px-3 flex-shrink-0"
+                        className="rounded-pill px-3 flex-shrink-0 dash-join-submit-btn"
                         disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
                       >
                         {joiningTeam ? 'Joining...' : 'Join Team'}
@@ -3003,7 +3002,7 @@ const Dashboard = () => {
                                     <span className="text-white-50">• Slots: {match.occupied_slots}/{match.team_size}</span>
                                   </div>
                                 </div>
-                                <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                                <div className="dash-suggestion-cta-wrap">
                                   {match.is_leader ? (
                                     <Badge bg="secondary">Your Own Team</Badge>
                                   ) : match.already_joined && !needsPay ? (
@@ -3019,7 +3018,7 @@ const Dashboard = () => {
                                       type="button"
                                       size="sm"
                                       variant="purple"
-                                      className="rounded-pill px-3"
+                                      className="rounded-pill px-3 dash-suggestion-cta"
                                       disabled={joiningTeam}
                                       onClick={() => {
                                         if (match.already_joined && needsPay) {
@@ -3153,8 +3152,8 @@ const Dashboard = () => {
                       return (
                         <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
                           {/* Top Meta Strip: Pass Code, Role & Status */}
-                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                            <div className="d-flex align-items-center flex-wrap gap-2">
+                          <div className="dash-card-topbar mb-2">
+                            <div className="dash-card-topbar-left">
                               <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
                               <span className="dash-role-pill">
                                 {reg.team_size > 1 ? 'Team Leader' : 'Solo Entry'}
@@ -3162,7 +3161,7 @@ const Dashboard = () => {
                             </div>
                             <Badge
                               bg={STATUS_BADGE[reg.status] || 'secondary'}
-                              className={reg.status === 'PENDING_PAYMENT' || reg.status === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}
+                              className={`dash-status-badge ${reg.status === 'PENDING_PAYMENT' || reg.status === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}`}
                             >
                               {(reg.status || 'UNKNOWN').replace(/_/g, ' ')}
                             </Badge>
@@ -3205,7 +3204,7 @@ const Dashboard = () => {
                                   : `1 (${reg.full_name || 'Solo'})`}
                               </span>
                             </div>
-                            <div className="dash-meta-cell">
+                            <div className="dash-meta-cell is-wide-mobile">
                               <span className="dash-meta-label">Your Stay Plan</span>
                               <span className="dash-meta-value">
                                 {formatStayWithDays(reg.accommodation_id, reg.accommodation_days)}
@@ -3311,7 +3310,7 @@ const Dashboard = () => {
                             </div>
                           )}
 
-                          <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                          <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
                             {!isVerified && (
                               <Button
                                 size="sm"
@@ -3326,7 +3325,7 @@ const Dashboard = () => {
                               <Button
                                 size="sm"
                                 variant="purple"
-                                className="rounded-pill px-3"
+                                className="rounded-pill px-3 dash-action-primary"
                                 disabled={!registrationOpen}
                                 onClick={() => {
                                   setUtrError('');
@@ -3342,7 +3341,7 @@ const Dashboard = () => {
                               <Button
                                 size="sm"
                                 variant="outline-light"
-                                className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                                className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
                                 disabled={!registrationOpen}
                                 onClick={() => openEditPage(reg)}
                               >
@@ -3354,7 +3353,7 @@ const Dashboard = () => {
                               <Button
                                 size="sm"
                                 variant="outline-light"
-                                className="rounded-pill px-3"
+                                className={`rounded-pill px-3${canSubmitUtr ? ' dash-action-wide-mobile' : ''}`}
                                 onClick={() => {
                                   setStandaloneScreenshot(null);
                                   setScreenshotErrMsg('');
@@ -3376,7 +3375,7 @@ const Dashboard = () => {
                             <Button
                               size="sm"
                               variant="outline-light"
-                              className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                              className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
                               onClick={() => handleCopyText(reg.pass_code, `code:${reg.pass_code}`)}
                             >
                               {copiedTarget === `code:${reg.pass_code}` ? (
@@ -3389,7 +3388,7 @@ const Dashboard = () => {
                             <Button
                               size="sm"
                               variant="outline-light"
-                              className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                              className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
                               onClick={() => handleShareInvite(reg)}
                             >
                               {copiedTarget === `link:${reg.pass_code}` ? (
@@ -3428,14 +3427,14 @@ const Dashboard = () => {
 
                       return (
                         <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
-                          <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                            <div className="d-flex align-items-center flex-wrap gap-2">
+                          <div className="dash-card-topbar mb-2">
+                            <div className="dash-card-topbar-left">
                               <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
                               <span className="dash-role-pill">Team Member</span>
                             </div>
                             <Badge
                               bg={STATUS_BADGE[joinPayStatus] || 'secondary'}
-                              className={joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}
+                              className={`dash-status-badge ${joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}`}
                             >
                               {joinPayStatus.replace(/_/g, ' ')}
                             </Badge>
@@ -3593,8 +3592,15 @@ const Dashboard = () => {
                             </div>
                           )}
 
-                          {(canPayJoinFee || !isJoinedVerified) && (
-                            <div className="mt-3 pt-2 border-top border-secondary d-flex align-items-center flex-wrap gap-2">
+                          {(canPayJoinFee || !isJoinedVerified) && (() => {
+                            const showMemberStayEditBtn =
+                              registrationOpen &&
+                              Boolean(reg.member_id) &&
+                              !isJoinedVerified &&
+                              joinPayStatus !== 'PENDING_VERIFICATION' &&
+                              editingMemberStayId !== reg.member_id;
+                            return (
+                            <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
                               {!isJoinedVerified && (
                                 <Button
                                   size="sm"
@@ -3609,7 +3615,7 @@ const Dashboard = () => {
                                 <Button
                                   size="sm"
                                   variant="purple"
-                                  className="rounded-pill px-3"
+                                  className="rounded-pill px-3 dash-action-primary"
                                   disabled={!registrationOpen}
                                   onClick={() => {
                                     const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
@@ -3638,11 +3644,7 @@ const Dashboard = () => {
                                   {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
                                 </Button>
                               )}
-                              {registrationOpen &&
-                                reg.member_id &&
-                                !isJoinedVerified &&
-                                joinPayStatus !== 'PENDING_VERIFICATION' &&
-                                editingMemberStayId !== reg.member_id && (
+                              {showMemberStayEditBtn && (
                                   <Button
                                     size="sm"
                                     variant="outline-light"
@@ -3659,12 +3661,12 @@ const Dashboard = () => {
                                   >
                                     Update Stay / Days
                                   </Button>
-                                )}
+                              )}
                               {joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED' && (
                                 <Button
                                   size="sm"
                                   variant="outline-light"
-                                  className="rounded-pill px-3"
+                                  className={`rounded-pill px-3${showMemberStayEditBtn ? ' dash-action-wide-mobile' : ''}`}
                                   onClick={() => {
                                     setStandaloneScreenshot(null);
                                     setScreenshotErrMsg('');
@@ -3682,7 +3684,8 @@ const Dashboard = () => {
                                 </Button>
                               )}
                             </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       );
                     })}
