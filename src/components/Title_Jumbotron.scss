@@ -219,39 +219,53 @@ html.site-theme-light .title_background {
 
 .synergy_is_text,
 .back_dot_text {
+    width: 100%;
     white-space: pre-line;
     font-family: 'Space Grotesk', 'Poppins', sans-serif;
     letter-spacing: -0.02em;
     color: var(--site-fg, white);
     text-align: left;
     font-size: clamp(2.3rem, 8.6vw, 13.5vmin);
-    line-height: 1.12;
-    font-weight: 800;
+    line-height: 1.15;
+    font-weight: 700;
     margin: 0;
     padding: 0;
     overflow-wrap: break-word;
 
     @media (max-width: 767px) {
-        font-size: clamp(2.05rem, 8.8vw, 3.05rem);
-        line-height: 1.12;
+        font-size: clamp(1.9rem, 8.2vw, 3.05rem);
+        line-height: 1.15;
     }
 }
 
 .back_dot_text {
-    font-weight: 800;
-    line-height: 1.12;
-    margin-top: -0.05em;
+    font-weight: 700;
+    line-height: 1.15;
+    margin-top: -0.04em;
     margin-bottom: 0;
 }
 
 .title_background {
     .synergy_is_label,
-    .back_dot_label,
+    .back_dot_label {
+        display: inline-block;
+        max-width: 100%;
+        padding: 0.14em 0.04em;
+        margin: -0.14em -0.04em;
+        vertical-align: baseline;
+        background-image: linear-gradient(180deg, #ffffff 16%, #eef2ff 40%, #a8b8ff 66%, #6071e4 86%);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+        -webkit-text-fill-color: transparent;
+    }
+
     .hero_college_line {
-        padding-block: 0.08em;
-        -webkit-box-decoration-break: clone;
-        box-decoration-break: clone;
-        background-image: linear-gradient(180deg, #ffffff 10%, #eef2ff 38%, #a8b8ff 72%, #6071e4 94%);
+        display: inline-block;
+        padding: 0.12em 0.03em;
+        margin: -0.12em -0.03em;
+        vertical-align: baseline;
+        background-image: linear-gradient(180deg, #ffffff 16%, #eef2ff 40%, #a8b8ff 66%, #6071e4 86%);
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent;
@@ -259,9 +273,10 @@ html.site-theme-light .title_background {
     }
 
     .dot_color {
-        padding-block: 0.08em;
-        -webkit-box-decoration-break: clone;
-        box-decoration-break: clone;
+        display: inline-block;
+        padding: 0.12em 0.03em;
+        margin: -0.12em -0.03em;
+        vertical-align: baseline;
         background-image: linear-gradient(135deg, #a8b8ff 0%, #7c3aed 52%, #56d4d8 100%);
         -webkit-background-clip: text;
         background-clip: text;
@@ -274,7 +289,7 @@ html.site-theme-light .title_background {
     .synergy_is_label,
     .back_dot_label,
     .hero_college_line {
-        background-image: linear-gradient(180deg, #0f172a 10%, #1e1b4b 38%, #4338ca 72%, #7c3aed 94%);
+        background-image: linear-gradient(180deg, #0f172a 16%, #1e1b4b 40%, #4338ca 66%, #7c3aed 86%);
     }
 
     .dot_color {
@@ -286,7 +301,7 @@ html.site-theme-light .title_background {
 .title_background--home .back_dot_text {
     @media (max-width: 767px) {
         font-size: clamp(2.65rem, 11.8vw, 3.85rem);
-        line-height: 1.12;
+        line-height: 1.15;
         letter-spacing: -0.02em;
     }
 }
@@ -368,10 +383,8 @@ html.site-theme-light .title_background {
     font-family: 'Space Grotesk', 'Inter', sans-serif;
     font-weight: 500;
     letter-spacing: -0.005em;
-    padding-block: 0.06em;
-    margin-block: -0.06em;
-    -webkit-box-decoration-break: clone;
-    box-decoration-break: clone;
+    padding: 0.12em 0.03em;
+    margin: -0.12em -0.03em;
     color: #c7d2fe;
     background-image: linear-gradient(90deg, #eef2ff 0%, #c7d2fe 58%, #8ea2f8 100%);
     -webkit-background-clip: text;
