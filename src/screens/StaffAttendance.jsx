@@ -196,15 +196,18 @@ const StaffAttendance = () => {
   const allCheckpoints = people.flatMap((p) => (Array.isArray(p.checkpoints) ? p.checkpoints : []));
   const allAlreadyCheckedIn =
     allCheckpoints.length > 0 && allCheckpoints.every((c) => c.status === 'already_checked_in');
+  const passStatusStr = String(passInfo?.status || '').toLowerCase();
   const scannerStatusText = scannerOpen
     ? 'Point the camera at the pass QR'
     : lookupLoading
       ? 'Pass found, checking...'
       : passInfo?.checked_in
         ? 'Checked in'
-        : passInfo?.status === 'already_checked_in' || allAlreadyCheckedIn
+        : passStatusStr === 'already_checked_in' ||
+            passStatusStr.startsWith('already checked in') ||
+            allAlreadyCheckedIn
           ? 'Already checked in'
-          : errorMsg || (passInfo && !passInfo.verified)
+          : errorMsg || passStatusStr === 'not verified' || (passInfo && !passInfo.verified)
             ? 'Not allowed'
             : passInfo?.verified
               ? 'Pass verified · select checkpoint'
