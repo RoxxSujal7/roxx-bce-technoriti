@@ -184,7 +184,7 @@ const Title_Jumbotron = (props) => {
                             </>
                         ) : (
                             <>
-                                {props.bigHeader}
+                                <span className='synergy_is_label'>{props.bigHeader}</span>
                                 {props.bigHeaderCaps ? <span className='visually-hidden'> {props.bigHeaderCaps}</span> : null}
                                 {props.collegeLabel ? <span className='visually-hidden'> {props.collegeLabel}</span> : null}
                             </>
@@ -201,7 +201,10 @@ const Title_Jumbotron = (props) => {
                                 ariaHidden
                             />
                         ) : (
-                            <div className='back_dot_text'>{props.bigHeaderCaps}<span className='dot_color'>.</span></div>
+                            <div className='back_dot_text'>
+                                <span className='back_dot_label'>{props.bigHeaderCaps}</span>
+                                <span className='dot_color'>.</span>
+                            </div>
                         )}
                         {props.collegeLabel && (
                             <div className='hero_college_block'>

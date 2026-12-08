@@ -309,6 +309,7 @@ export function TechnoritiWordmark({
   const uid = useId().replace(/:/g, '');
   const gradId = `tw-grad-${uid}`;
   const starGradId = `tw-star-${uid}`;
+  const dotGradId = `tw-dot-${uid}`;
   const bevelGradId = `tw-bevel-${uid}`;
   const clipId = `tw-clip-${uid}`;
   const segmentConfig = WORDMARK_SEGMENTS[segment] || WORDMARK_SEGMENTS.full;
@@ -334,6 +335,11 @@ export function TechnoritiWordmark({
         </linearGradient>
         <linearGradient id={starGradId} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor={useLightPalette ? '#6D28D9' : '#FFFFFF'} />
+          <stop offset="100%" stopColor={useLightPalette ? '#0891B2' : '#56D4D8'} />
+        </linearGradient>
+        <linearGradient id={dotGradId} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor={useLightPalette ? '#4338CA' : '#A8B8FF'} />
+          <stop offset="52%" stopColor={useLightPalette ? '#6D28D9' : '#7C3AED'} />
           <stop offset="100%" stopColor={useLightPalette ? '#0891B2' : '#56D4D8'} />
         </linearGradient>
         <linearGradient id={bevelGradId} x1="15%" y1="0%" x2="85%" y2="100%">
@@ -389,7 +395,7 @@ export function TechnoritiWordmark({
         />
       </g>
       {segment === 'year' && showDot && (
-        <circle cx="846" cy="824" r="8" fill="var(--site-accent, #BE00D7)" />
+        <circle cx="846" cy="824" r="8" fill={`url(#${dotGradId})`} />
       )}
     </svg>
   );
