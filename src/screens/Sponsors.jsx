@@ -1,7 +1,8 @@
 import React from 'react';
-import { Container, Row, Col, Card } from 'react-bootstrap';
+import { Container, Row, Col } from 'react-bootstrap';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import ButtonWithIcon from '../components/ui/ButtonWithIcon';
+import { HoloCard } from '../components/ui/holo-card';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './Sponsors.scss';
 
@@ -123,19 +124,34 @@ const Sponsors = () => {
         <Row className="gy-4 mb-5">
           {sponsorsList.map((sponsor, idx) => (
             <Col lg={4} md={6} key={idx}>
-              <Card className="sponsor-card h-100 p-4 rounded-4">
-                <div className="d-flex justify-content-between align-items-start mb-3">
-                  <PartnerLogoBox
-                    name={sponsor.name}
-                    abbr={sponsor.abbr}
-                    logo={sponsor.logo}
-                  />
-                  <span className="badge bg-purple-subtle text-purple">{sponsor.tier}</span>
+              <HoloCard
+                aspect={0}
+                maxTilt={12}
+                foil="spectral"
+                label={`${sponsor.name} — ${sponsor.tier}`}
+                className="h-100"
+                style={{
+                  '--motiq-accent': 'var(--site-accent, #6071e4)',
+                  '--motiq-secondary-accent': 'var(--site-accent-bright, #818cf8)',
+                  '--motiq-surface': 'var(--site-card-bg, #1d1c1c)',
+                  '--motiq-surface-2': 'var(--site-surface-alt, #141318)',
+                  '--motiq-border-strong': 'var(--site-border-strong, rgba(255, 255, 255, 0.16))',
+                }}
+              >
+                <div>
+                  <div className="d-flex justify-content-between align-items-start gap-2 mb-3">
+                    <PartnerLogoBox
+                      name={sponsor.name}
+                      abbr={sponsor.abbr}
+                      logo={sponsor.logo}
+                    />
+                    <span className="badge bg-purple-subtle text-purple">{sponsor.tier}</span>
+                  </div>
+                  <h4 className="text-white mb-1">{sponsor.name}</h4>
+                  <div className="text-purple small fw-bold mb-3">{sponsor.role}</div>
+                  <p className="text-white-50 small mb-0">{sponsor.desc}</p>
                 </div>
-                <h4 className="text-white mb-1">{sponsor.name}</h4>
-                <div className="text-purple small fw-bold mb-3">{sponsor.role}</div>
-                <p className="text-white-50 small mb-0">{sponsor.desc}</p>
-              </Card>
+              </HoloCard>
             </Col>
           ))}
         </Row>
