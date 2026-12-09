@@ -140,6 +140,76 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   // Google OAuth state
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const oauthStartingRef = useRef(false);
+  const oauthTimeoutRef = useRef<number | null>(null);
+  const oauthSessionRef = useRef(Boolean(session));
+  oauthSessionRef.current = Boolean(session);
+
+  const clearOAuthKeys = React.useCallback(() => {
+    try {
+      sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+      sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+    } catch (_) {}
+  }, []);
+
+  const resetOAuthState = React.useCallback(
+    ({ clearStorage = true, errorMessage = null }: { clearStorage?: boolean; errorMessage?: string | null } = {}) => {
+      if (oauthTimeoutRef.current !== null) {
+        window.clearTimeout(oauthTimeoutRef.current);
+        oauthTimeoutRef.current = null;
+      }
+      oauthStartingRef.current = false;
+      if (clearStorage) {
+        clearOAuthKeys();
+      }
+      if (!mountedRef.current) return;
+      setOauthLoading(false);
+      if (errorMessage !== null) {
+        setOauthError(errorMessage);
+      }
+    },
+    [clearOAuthKeys],
+  );
+
+  useEffect(() => {
+    if (!oauthLoading) return undefined;
+    if (session) {
+      resetOAuthState({ clearStorage: false });
+      return undefined;
+    }
+
+    oauthTimeoutRef.current = window.setTimeout(() => {
+      if (!oauthSessionRef.current) {
+        resetOAuthState({
+          clearStorage: true,
+          errorMessage: 'Google authentication timed out. Please try again.',
+        });
+      }
+    }, 15000);
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        resetOAuthState({ clearStorage: true });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !oauthSessionRef.current && !oauthStartingRef.current) {
+        resetOAuthState({ clearStorage: true });
+      }
+    };
+
+    window.addEventListener('pageshow', handlePageShow);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (oauthTimeoutRef.current !== null) {
+        window.clearTimeout(oauthTimeoutRef.current);
+        oauthTimeoutRef.current = null;
+      }
+    };
+  }, [oauthLoading, session, resetOAuthState]);
 
   // Recovery request state
   const [showRecovery, setShowRecovery] = useState(false);
@@ -308,7 +378,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   };
 
   const handleGoogleSignIn = async () => {
-    if (oauthLoading) return;
+    if (oauthLoading || oauthStartingRef.current) return;
     setOauthError(null);
     setLoginError(null);
     clearAuthError?.();
@@ -318,13 +388,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return;
     }
 
-    const clearOAuthKeys = () => {
-      try {
-        sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
-        sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-      } catch (_) {}
-    };
-
+    oauthStartingRef.current = true;
     try {
       sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, '/admin');
       sessionStorage.setItem(POST_AUTH_ORIGIN_KEY, '/admin-login');
@@ -338,19 +402,18 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
           redirectTo: getRedirectUrl(),
         },
       });
+      oauthStartingRef.current = false;
       if (error) {
-        clearOAuthKeys();
-        if (mountedRef.current) {
-          setOauthError('Google authentication could not be started. Please try again.');
-          setOauthLoading(false);
-        }
+        resetOAuthState({
+          clearStorage: true,
+          errorMessage: 'Google authentication could not be started. Please try again.',
+        });
       }
     } catch {
-      clearOAuthKeys();
-      if (mountedRef.current) {
-        setOauthError('Unable to start Google OAuth flow.');
-        setOauthLoading(false);
-      }
+      resetOAuthState({
+        clearStorage: true,
+        errorMessage: 'Unable to start Google OAuth flow.',
+      });
     }
   };
 

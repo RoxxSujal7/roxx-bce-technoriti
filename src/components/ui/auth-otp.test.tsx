@@ -17,6 +17,9 @@ jest.mock('../../lib/supabaseClient', () => {
   return {
     __esModule: true,
     ...actual,
+    get isSupabaseConfigured() {
+      return Boolean(mockSupabase);
+    },
     get supabase() {
       return mockSupabase;
     },
@@ -39,6 +42,7 @@ function setupAuthMocks({
   verifyOtp = jest.fn().mockResolvedValue({ data: { session: { access_token: 'tok' } }, error: null }),
   signUp = jest.fn().mockResolvedValue({ data: { user: { id: 'u-new', identities: [{ id: 'id-1' }] }, session: null }, error: null }),
   updateUser = jest.fn().mockResolvedValue({ data: { user: { id: 'u-1' } }, error: null }),
+  signInWithOAuth = jest.fn(),
 }: {
   session?: unknown;
   profile?: unknown;
@@ -52,6 +56,7 @@ function setupAuthMocks({
   verifyOtp?: jest.Mock;
   signUp?: jest.Mock;
   updateUser?: jest.Mock;
+  signInWithOAuth?: jest.Mock;
 } = {}) {
   const rpc = jest.fn().mockResolvedValue({ data: { has_password: hasPassword }, error: null });
   const beginOtpPasswordSetup = jest.fn();
@@ -66,7 +71,7 @@ function setupAuthMocks({
       signUp,
       updateUser,
       signInWithPassword: jest.fn(),
-      signInWithOAuth: jest.fn(),
+      signInWithOAuth,
       mfa: {
         getAuthenticatorAssuranceLevel: jest.fn().mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
         listFactors: jest.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
@@ -586,5 +591,128 @@ describe('Email OTP Sign-In (/signin)', () => {
       </MemoryRouter>,
     );
     expect(await screen.findByText('DASHBOARD_TARGET')).toBeInTheDocument();
+  });
+
+  test('Google OAuth resets redirecting state on bfcache pageshow, visibilitychange, and 15s timeout while preventing double clicks', async () => {
+    const signInWithOAuth = jest.fn().mockResolvedValue({ data: { url: 'https://accounts.google.com/o/oauth2' }, error: null });
+    setupAuthMocks({ signInWithOAuth });
+
+    // 1. bfcache pageshow(persisted: true) resets Google button & cleans sessionStorage
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/signin?redirect=/register']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+
+    const googleBtn = screen.getByRole('button', { name: /Continue with Google/i });
+    fireEvent.click(googleBtn);
+    fireEvent.click(googleBtn);
+
+    expect(signInWithOAuth).toHaveBeenCalledTimes(1);
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_REDIRECT_KEY)).toBe('/register');
+    expect(screen.getByRole('button', { name: /Redirecting to Google/i })).toBeDisabled();
+
+    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalled());
+
+    act(() => {
+      const ev = new Event('pageshow') as Event & { persisted?: boolean };
+      ev.persisted = true;
+      window.dispatchEvent(ev);
+    });
+
+    const resetBtn = await screen.findByRole('button', { name: /Continue with Google/i });
+    expect(resetBtn).toBeEnabled();
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_REDIRECT_KEY)).toBeNull();
+    unmount();
+
+    // 2. visibilitychange does NOT clear while OAuth request is still in-flight, then clears once settled & no session
+    let resolveOAuth!: (val: unknown) => void;
+    const pendingOAuth = jest.fn(
+      () => new Promise((resolve) => {
+        resolveOAuth = resolve;
+      }),
+    );
+    setupAuthMocks({ signInWithOAuth: pendingOAuth });
+    const { unmount: unmountVis } = render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    expect(screen.getByRole('button', { name: /Redirecting to Google/i })).toBeDisabled();
+
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(screen.getByRole('button', { name: /Redirecting to Google/i })).toBeDisabled();
+
+    await act(async () => {
+      resolveOAuth({ data: { url: 'https://accounts.google.com/o/oauth2' }, error: null });
+    });
+    act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(await screen.findByRole('button', { name: /Continue with Google/i })).toBeEnabled();
+    unmountVis();
+
+    // 3. 15s safety timeout resets button with friendly message
+    jest.useFakeTimers();
+    const settledOAuth = jest.fn().mockResolvedValue({ data: { url: 'https://accounts.google.com/o/oauth2' }, error: null });
+    setupAuthMocks({ signInWithOAuth: settledOAuth });
+    const { unmount: unmountTimeout } = render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('button', { name: /Redirecting to Google/i })).toBeDisabled();
+
+    act(() => {
+      jest.advanceTimersByTime(15_000);
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent(/timed out/i);
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeEnabled();
+    unmountTimeout();
+  });
+
+  test('OAuth error query params show friendly message, clean URL via replaceState, and keep Google button enabled', async () => {
+    jest.restoreAllMocks();
+    const origUrl = window.location.pathname + window.location.search + window.location.hash;
+    try {
+      sessionStorage.setItem(AuthContext.POST_AUTH_ORIGIN_KEY, '/signin');
+      window.history.replaceState({}, '', '/signin?error=access_denied&error_description=RAW_PROVIDER_DETAIL_XYZ');
+      (supabaseClientModule as unknown as { __setMockSupabase: (v: unknown) => void }).__setMockSupabase({
+        rpc: jest.fn().mockResolvedValue({ data: null, error: null }),
+        auth: {
+          onAuthStateChange: jest.fn(() => ({ data: { subscription: { unsubscribe: jest.fn() } } })),
+          getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+          signInWithOAuth: jest.fn(),
+        },
+        from: jest.fn(),
+      });
+
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/signin?error=access_denied&error_description=RAW_PROVIDER_DETAIL_XYZ']}>
+          <AuthContext.AuthProvider>
+            <Routes>
+              <Route path="/signin" element={<Auth />} />
+              <Route path="/" element={<Auth />} />
+            </Routes>
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Sign-in was cancelled\. Please try again\./i);
+      expect(screen.queryByText(/RAW_PROVIDER_DETAIL_XYZ/i)).not.toBeInTheDocument();
+      await waitFor(() => expect(window.location.search).toBe(''));
+      expect(await screen.findByRole('button', { name: /Continue with Google/i })).toBeEnabled();
+      unmount();
+    } finally {
+      window.history.replaceState({}, '', origUrl);
+    }
   });
 });

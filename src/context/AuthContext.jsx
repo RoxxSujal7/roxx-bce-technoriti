@@ -74,7 +74,7 @@ function sanitizeAuthCallbackUrl() {
     }
   }
   let nextHash = window.location.hash;
-  if (/^#\/?(?:error|error_code|error_description|access_token)=/i.test(nextHash)) {
+  if (/(?:^#\/?\??|[&#])(?:error|error_code|error_description|access_token)=/i.test(nextHash)) {
     nextHash = '';
     changed = true;
   }
@@ -251,10 +251,10 @@ export function AuthProvider({ children }) {
     if (!urlCallbackRef.current) {
       const urlSearch = new URLSearchParams(window.location.search);
       const rawHash = window.location.hash.startsWith('#') ? window.location.hash.slice(1) : '';
-      const hashParams = /^\/?(?:error|error_code|error_description)=/i.test(rawHash)
-        ? new URLSearchParams(rawHash.replace(/^\//, ''))
+      const hashParams = /(?:^|\/?\??|[&#])(?:error|error_code|error_description)=/i.test(rawHash)
+        ? new URLSearchParams(rawHash.replace(/^\/?\??/, ''))
         : new URLSearchParams();
-      const parsedError = urlSearch.get('error_description') || urlSearch.get('error') || hashParams.get('error_description') || hashParams.get('error');
+      const parsedError = urlSearch.get('error_description') || urlSearch.get('error') || urlSearch.get('error_code') || hashParams.get('error_description') || hashParams.get('error') || hashParams.get('error_code');
       let errOrigin = null;
       if (parsedError) {
         try {
@@ -281,6 +281,9 @@ export function AuthProvider({ children }) {
         ? 'Sign-in was cancelled. Please try again.'
         : 'Authentication could not be completed. Please try signing in again.';
       setAuthError(friendlyErr);
+      if (!urlCallbackRef.current.hadOAuthCode) {
+        sanitizeAuthCallbackUrl();
+      }
       if (!urlCallbackRef.current.urlErrorNavigated) {
         urlCallbackRef.current.urlErrorNavigated = true;
         const target = errOrigin === '/admin-login'

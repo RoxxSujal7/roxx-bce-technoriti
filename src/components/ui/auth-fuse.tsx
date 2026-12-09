@@ -1894,6 +1894,36 @@ function AuthFormContainer({
   const [showEmailOtp, setShowEmailOtp] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
+  const oauthStartingRef = useRef(false);
+  const oauthTimeoutRef = useRef<number | null>(null);
+  const oauthSessionRef = useRef(Boolean(session));
+  oauthSessionRef.current = Boolean(session);
+
+  const clearOAuthStorage = React.useCallback(() => {
+    try {
+      sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
+      sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
+    } catch (_) { }
+  }, []);
+
+  const resetOAuthUiState = React.useCallback(
+    ({ clearStorage = true, errorMessage = null }: { clearStorage?: boolean; errorMessage?: string | null } = {}) => {
+      if (oauthTimeoutRef.current !== null) {
+        window.clearTimeout(oauthTimeoutRef.current);
+        oauthTimeoutRef.current = null;
+      }
+      oauthStartingRef.current = false;
+      if (clearStorage) {
+        clearOAuthStorage();
+      }
+      if (!mountedRef.current) return;
+      setOauthLoading(false);
+      if (errorMessage !== null) {
+        setOauthError(errorMessage);
+      }
+    },
+    [clearOAuthStorage],
+  );
 
   useEffect(() => {
     setAuthStep("email");
@@ -1901,17 +1931,58 @@ function AuthFormContainer({
     setShowRecovery(false);
     setShowEmailOtp(false);
     setOauthError(null);
-    setOauthLoading(false);
-  }, [isSignIn]);
+    resetOAuthUiState({ clearStorage: false });
+  }, [isSignIn, resetOAuthUiState]);
+
+  useEffect(() => {
+    if (!oauthLoading) return undefined;
+    if (session) {
+      resetOAuthUiState({ clearStorage: false });
+      return undefined;
+    }
+
+    oauthTimeoutRef.current = window.setTimeout(() => {
+      if (!oauthSessionRef.current) {
+        resetOAuthUiState({
+          clearStorage: true,
+          errorMessage: "Google sign-in timed out. Please try again.",
+        });
+      }
+    }, 15000);
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) {
+        resetOAuthUiState({ clearStorage: true });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && !oauthSessionRef.current && !oauthStartingRef.current) {
+        resetOAuthUiState({ clearStorage: true });
+      }
+    };
+
+    window.addEventListener("pageshow", handlePageShow);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      window.removeEventListener("pageshow", handlePageShow);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      if (oauthTimeoutRef.current !== null) {
+        window.clearTimeout(oauthTimeoutRef.current);
+        oauthTimeoutRef.current = null;
+      }
+    };
+  }, [oauthLoading, session, resetOAuthUiState]);
 
   const handleGoogleSignIn = async () => {
-    if (oauthLoading) return;
+    if (oauthLoading || oauthStartingRef.current) return;
     setOauthError(null);
     clearAuthError?.();
     if (!configured || !supabase) {
       setOauthError("Authentication service is currently unavailable. Please try again later.");
       return;
     }
+    oauthStartingRef.current = true;
     onBeforeOAuth?.();
     setOauthLoading(true);
     try {
@@ -1921,23 +1992,18 @@ function AuthFormContainer({
           redirectTo: getRedirectUrl(),
         },
       });
+      oauthStartingRef.current = false;
       if (error) {
-        try {
-          sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
-          sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-        } catch (_) { }
-        if (!mountedRef.current) return;
-        setOauthError(getSafeAuthErrorMessage(error, "Google sign-in unavailable."));
-        setOauthLoading(false);
+        resetOAuthUiState({
+          clearStorage: true,
+          errorMessage: getSafeAuthErrorMessage(error, "Google sign-in unavailable."),
+        });
       }
     } catch {
-      try {
-        sessionStorage.removeItem(POST_AUTH_REDIRECT_KEY);
-        sessionStorage.removeItem(POST_AUTH_ORIGIN_KEY);
-      } catch (_) { }
-      if (!mountedRef.current) return;
-      setOauthError("Unable to start Google OAuth flow.");
-      setOauthLoading(false);
+      resetOAuthUiState({
+        clearStorage: true,
+        errorMessage: "Unable to start Google OAuth flow.",
+      });
     }
   };
 
