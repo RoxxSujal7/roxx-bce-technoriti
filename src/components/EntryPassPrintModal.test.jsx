@@ -9,6 +9,7 @@ import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import * as AuthContext from '../context/AuthContext';
 import * as ThemeContext from '../context/ThemeContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
+import { PUBLIC_SITE_URL } from '../lib/siteConfig';
 
 describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
   const origIO = window.IntersectionObserver;
@@ -170,6 +171,7 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     expect(document.body.classList.contains('printing-entry-pass')).toBe(true);
     await waitFor(() => {
       expect(qrSpy).toHaveBeenCalled();
+      expect(qrSpy.mock.calls[0][0]).toBe(`${PUBLIC_SITE_URL}/verify/TR27-A7C822BBD2`);
       expect(screen.getByAltText('QR code for TR27-A7C822BBD2')).toBeInTheDocument();
     });
 
