@@ -6,13 +6,22 @@ export const MONOGRAM_PATHS = [
   'M 415 355 L 496 355 L 496 576 L 516 596 L 516 610 L 485 641 L 454 610 L 454 388 L 382 388 Z',
 ];
 
+export const SHIROKEKHA_PATHS = {
+  full:
+    'M 116 772 C 118 764, 125 761, 138 761 L 876 761 C 881 761, 884 757, 886 752 C 888 757, 891 761, 897 761 L 900 761 L 904 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
+  title:
+    'M 116 772 C 118 764, 125 761, 138 761 L 748 761 L 742 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
+  year:
+    'M 754 761 L 876 761 C 881 761, 884 757, 886 752 C 888 757, 891 761, 897 761 L 900 761 L 904 770 L 749 770 Z',
+};
+
 export const WORDMARK_GLYPHS = [
   {
     key: 'T-start',
     idx: 0,
     paths: [
       {
-        d: 'M 144 778 C 148 762, 157 755, 173 755 L 209 755 L 203 767 L 182.5 767 L 182.5 824 C 182.5 839, 173 849, 160 853 C 166.5 843, 169.5 834, 169.5 822 L 169.5 767 L 158.5 767 C 151.5 767, 147.5 771, 144 778 Z',
+        d: 'M 131 763 C 134 748, 144 738, 159 733 C 150 744, 150 754, 156 763 L 175 768 L 175 824 C 175 842, 163 859, 144 873 C 154 856, 160 842, 160 824 L 160 768 L 131 768 Z',
       },
     ],
   },
@@ -21,7 +30,7 @@ export const WORDMARK_GLYPHS = [
     idx: 1,
     paths: [
       {
-        d: 'M 259 777 L 231 777 C 226.5 777, 224.5 779, 224.5 783.5 L 224.5 793.5 L 254 793.5 L 249.5 804 L 224.5 804 L 224.5 814.5 C 224.5 819, 226.5 821, 231 821 L 262 821 L 256.5 832 L 227 832 C 216.5 832, 211.5 826.5, 211.5 815.5 L 211.5 782.5 C 211.5 771.5, 216.5 766, 227 766 L 263.5 766 Z',
+        d: 'M 188 785 L 222 771 L 243 771 L 238 783 C 231 785, 224 785, 214 786 L 214 800 L 238 800 L 244 794 L 237 812 L 214 812 L 214 824 C 214 829, 217 831, 223 831 L 236 831 C 241 831, 245 828, 249 823 L 242 842 L 217 842 C 204 842, 199 835, 199 823 L 199 787 C 194 787, 191 786, 188 785 Z',
       },
     ],
   },
@@ -30,7 +39,7 @@ export const WORDMARK_GLYPHS = [
     idx: 2,
     paths: [
       {
-        d: 'M 315 779 C 308 776.5, 300 776, 294 776 C 287.5 776, 284.5 782.5, 284.5 799 C 284.5 815.5, 287.5 822, 294 822 C 300.5 822, 308 821.5, 315 819 L 311.5 830.5 C 304 832.5, 297 833, 291.5 833 C 276 833, 271 819.5, 271 799 C 271 778.5, 276 765, 291.5 765 C 298 765, 305.5 765.8, 317.5 768.5 Z',
+        d: 'M 271 774 L 301 774 L 294 792 C 288 793, 283 791, 279 789 L 273 789 C 266 789, 263 796, 263 809 C 263 822, 269 830, 282 830 C 288 830, 294 828, 300 824 L 293 842 C 287 844, 280 845, 273 845 C 254 845, 248 830, 248 809 C 248 789, 255 774, 271 774 Z',
       },
     ],
   },
@@ -39,7 +48,11 @@ export const WORDMARK_GLYPHS = [
     idx: 3,
     paths: [
       {
-        d: 'M 328 766 L 341 766 L 341 793.5 L 368 793.5 L 368 766 L 381 766 L 381 823 C 381 838, 372.5 848, 360 852 C 365.5 843, 368 834, 368 822 L 368 804 L 341 804 L 341 832 L 328 832 Z',
+        d: 'M 321 763 C 322 748, 331 738, 347 733 C 338 744, 335 754, 337 763 L 337 794 C 345 786, 355 783, 366 783 C 379 783, 386 792, 386 811 L 386 827 C 386 841, 378 852, 362 859 C 367 848, 371 839, 371 828 L 371 812 C 371 800, 365 795, 354 795 C 346 795, 340 799, 337 807 L 337 831 C 337 843, 329 852, 315 857 C 320 847, 321 838, 321 828 L 321 768 Z',
+      },
+      {
+        d: 'M 354 800 Q 355.2 813 367 814.5 Q 355.2 816 354 829 Q 352.8 816 341 814.5 Q 352.8 813 354 800 Z',
+        isStar: true,
       },
     ],
   },
@@ -48,7 +61,7 @@ export const WORDMARK_GLYPHS = [
     idx: 4,
     paths: [
       {
-        d: 'M 394 832 L 394 766 L 407.5 766 L 434 810.5 L 434 766 L 447 766 L 447 832 L 433.5 832 L 407 787.5 L 407 832 Z',
+        d: 'M 396 769 L 413 769 L 438 805 L 438 769 L 451 769 L 451 827 C 451 841, 444 851, 430 859 C 435 848, 438 838, 438 826 L 410 788 L 410 827 C 410 835, 412 841, 418 846 C 409 844, 399 844, 391 846 C 395 840, 396 833, 396 825 Z',
       },
     ],
   },
@@ -57,14 +70,16 @@ export const WORDMARK_GLYPHS = [
     idx: 5,
     paths: [
       {
-        d: 'M 490 765.1 A 34 34 0 0 0 490 832.9 L 490 820.3 A 21.5 21.5 0 0 1 490 777.7 Z',
+        d: 'M 491.5 771 L 491.5 783 C 479 785, 471 795, 471 809 C 471 823, 479 833, 491.5 835 L 491.5 846 C 469 845, 456 830, 456 809 C 456 788, 469 772, 491.5 771 Z',
       },
       {
-        d: 'M 496 765.1 A 34 34 0 0 1 496 832.9 L 496 820.3 A 21.5 21.5 0 0 0 496 777.7 Z',
+        d: 'M 484.5 777 L 491.5 777 L 491.5 840 L 484.5 840 Z',
       },
       {
-        d: 'M 493 787 Q 493.8 798 504 799 Q 493.8 800 493 811 Q 492.2 800 482 799 Q 492.2 798 493 787 Z',
-        isStar: true,
+        d: 'M 496.5 771 C 519 772, 532 788, 532 809 C 532 830, 519 845, 496.5 846 L 496.5 835 C 509 833, 517 823, 517 809 C 517 795, 509 785, 496.5 783 Z',
+      },
+      {
+        d: 'M 496.5 777 L 503.5 777 L 503.5 840 L 496.5 840 Z',
       },
     ],
   },
@@ -73,35 +88,43 @@ export const WORDMARK_GLYPHS = [
     idx: 6,
     paths: [
       {
-        d: 'M 539 832 L 539 766 L 569.5 766 C 581.5 766, 588.5 772.5, 588.5 785.5 C 588.5 796.5, 582 802.5, 571.5 804.5 L 591 832 L 575.5 832 L 557.5 805.5 L 552 805.5 L 552 832 Z M 552 777 L 552 795 L 567.5 795 C 573 795, 576 792, 576 786 C 576 780, 573 777, 567.5 777 Z',
+        d: 'M 544 769 L 598 769 C 614 769, 622 778, 622 793 C 622 806, 613 815, 597 817 L 593 817 C 603 835, 616 849, 634 857 C 643 861, 651 862, 659 860 C 647 867, 631 867, 615 860 C 597 851, 583 836, 571 817 L 559 817 L 559 831 C 559 840, 551 848, 535 853 C 541 844, 544 835, 544 825 L 544 788 L 534 783 C 536 777, 539 772, 544 769 Z M 559 783 L 559 804 L 592 804 C 602 804, 607 800, 607 794 C 607 787, 602 783, 592 783 Z',
       },
     ],
   },
   {
     key: 'I-left',
     idx: 7,
-    paths: [{ d: 'M 601 766 L 614 766 L 614 832 L 601 832 Z' }],
+    paths: [
+      {
+        d: 'M 632 763 C 633 748, 641 738, 657 733 C 648 744, 646 754, 647 763 L 647 829 C 647 837, 649 842, 652 846 L 628 854 C 631 847, 632 839, 632 829 Z',
+      },
+    ],
   },
   {
     key: 'T-mid',
     idx: 8,
     paths: [
       {
-        d: 'M 625 766 L 679 766 L 674 777.5 L 658.5 777.5 L 658.5 832 L 645.5 832 L 645.5 777.5 L 630 777.5 Z',
+        d: 'M 680 768 L 693 768 L 693 778 L 713 778 L 705 796 L 693 796 L 693 829 C 693 838, 695 843, 698 846 L 672 856 C 676 848, 678 840, 678 829 L 678 796 L 660 796 L 664 778 L 680 778 Z',
       },
     ],
   },
   {
     key: 'I-right',
     idx: 9,
-    paths: [{ d: 'M 690 766 L 703 766 L 703 832 L 690 832 Z' }],
+    paths: [
+      {
+        d: 'M 724 763 C 725 748, 733 738, 749 733 C 740 744, 738 754, 739 763 L 739 829 C 739 837, 741 842, 744 846 L 718 858 C 722 849, 724 839, 724 829 Z',
+      },
+    ],
   },
   {
     key: 'apostrophe',
     idx: 10,
     paths: [
       {
-        d: 'M 725 759 C 734.5 759, 736 766, 734 774 C 732 781.5, 725.5 786, 718 788 C 722.5 781.5, 724 776, 723.5 770.5 C 723.2 764, 722.5 760.5, 725 759 Z',
+        d: 'M 761 776 L 775 776 C 780 788, 777 803, 760 813 C 766 804, 767 792, 761 776 Z',
       },
     ],
   },
@@ -110,7 +133,7 @@ export const WORDMARK_GLYPHS = [
     idx: 11,
     paths: [
       {
-        d: 'M 747.5 783 C 750.5 770, 759 765, 770.5 765 C 785.5 765, 793.5 772.5, 793.5 784 C 793.5 795, 786.5 802, 774.5 811.5 L 763 820.5 L 794.5 820.5 L 790.5 832 L 745 832 L 745 821.5 L 767 803.5 C 776.5 795.5, 780.5 790.5, 780.5 784.5 C 780.5 778.5, 776.5 775.5, 770 775.5 C 763 775.5, 759 778.5, 756.5 785.5 Z',
+        d: 'M 791 776 L 823 776 C 839 776, 846 787, 846 799 C 846 811, 837 820, 822 829 L 814 832 L 847 832 L 841 845 L 790 845 L 790 833 L 816 815 C 827 807, 831 802, 831 796 C 831 790, 826 787, 818 787 C 807 787, 800 793, 795 803 C 791 794, 790 785, 791 776 Z',
       },
     ],
   },
@@ -119,7 +142,7 @@ export const WORDMARK_GLYPHS = [
     idx: 12,
     paths: [
       {
-        d: 'M 804 766 L 854 766 L 849.5 777.5 L 823 832 L 809 832 L 835.5 777.5 L 804 777.5 Z',
+        d: 'M 853 776 L 899 776 L 891 791 L 866 845 C 860 851, 854 856, 846 860 C 852 848, 858 836, 864 822 L 879 790 L 861 790 L 855 796 Z',
       },
     ],
   },
@@ -136,16 +159,6 @@ const SWOOSH_PATH =
 const SWOOSH_SHADOW_PATH =
   'M 378 538 C 484 494, 594 416, 675 338 L 683 354 C 598 434, 488 512, 382 556 Z';
 
-/**
- * Canonical TECHNORITI '27 emblem matching the animated intro logo.
- * Automatically adapts contrast for dark (#000) and light (#fff) surfaces.
- * @param {object} [props]
- * @param {string} [props.className]
- * @param {import('react').CSSProperties} [props.style]
- * @param {'dark' | 'light'} [props.variant]
- * @param {string} [props.ariaLabel]
- * @param {boolean} [props.ariaHidden]
- */
 export function TechnoritiEmblem({
   className = '',
   style = undefined,
@@ -268,33 +281,25 @@ export function TechnoritiEmblem({
 
 const WORDMARK_SEGMENTS = {
   full: {
-    viewBox: '138 748 720 110',
-    clipRect: { x: 138, y: 748, width: 720, height: 110 },
+    viewBox: '110 730 798 146',
+    clipRect: { x: 110, y: 730, width: 798, height: 146 },
+    shirorekha: SHIROKEKHA_PATHS.full,
     filter: () => true,
   },
   title: {
-    viewBox: '138 748 572 110',
-    clipRect: { x: 138, y: 748, width: 572, height: 110 },
+    viewBox: '110 730 646 146',
+    clipRect: { x: 110, y: 730, width: 646, height: 146 },
+    shirorekha: SHIROKEKHA_PATHS.title,
     filter: (glyph) => glyph.idx < 10,
   },
   year: {
-    viewBox: '714 748 148 110',
-    clipRect: { x: 714, y: 748, width: 148, height: 110 },
+    viewBox: '746 730 186 146',
+    clipRect: { x: 746, y: 730, width: 186, height: 146 },
+    shirorekha: SHIROKEKHA_PATHS.year,
     filter: (glyph) => glyph.idx >= 10,
   },
 };
 
-/**
- * Canonical TECHNORITI '27 vector wordmark matching the intro typography.
- * @param {object} [props]
- * @param {string} [props.className]
- * @param {import('react').CSSProperties} [props.style]
- * @param {'dark' | 'light'} [props.variant]
- * @param {'full' | 'title' | 'year'} [props.segment]
- * @param {boolean} [props.showDot]
- * @param {string} [props.ariaLabel]
- * @param {boolean} [props.ariaHidden]
- */
 export function TechnoritiWordmark({
   className = '',
   style = undefined,
@@ -327,7 +332,7 @@ export function TechnoritiWordmark({
       aria-label={ariaHidden ? undefined : ariaLabel}
     >
       <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="736" x2="0" y2="868">
           <stop offset="0%" stopColor={useLightPalette ? '#0F172A' : '#FFFFFF'} />
           <stop offset="32%" stopColor={useLightPalette ? '#1E1B4B' : '#EEF2FF'} />
           <stop offset="68%" stopColor={useLightPalette ? '#4338CA' : '#A8B8FF'} />
@@ -342,20 +347,21 @@ export function TechnoritiWordmark({
           <stop offset="52%" stopColor={useLightPalette ? '#4338CA' : '#6071E4'} />
           <stop offset="100%" stopColor={useLightPalette ? '#0891B2' : '#56D4D8'} />
         </linearGradient>
-        <linearGradient id={bevelGradId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <linearGradient id={bevelGradId} gradientUnits="userSpaceOnUse" x1="110" y1="730" x2="908" y2="876">
           <stop
             offset="0%"
             stopColor={useLightPalette ? '#818CF8' : '#FFFFFF'}
-            stopOpacity={useLightPalette ? '0.18' : '0.42'}
+            stopOpacity={useLightPalette ? '0.16' : '0.35'}
           />
           <stop
             offset="48%"
             stopColor={useLightPalette ? '#6366F1' : '#E0E7FF'}
-            stopOpacity={useLightPalette ? '0.08' : '0.14'}
+            stopOpacity={useLightPalette ? '0.07' : '0.12'}
           />
           <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
         <clipPath id={clipId}>
+          <path d={segmentConfig.shirorekha} />
           {segmentGlyphs.flatMap((glyph) =>
             glyph.paths
               .filter((p) => !p.isStar)
@@ -366,6 +372,7 @@ export function TechnoritiWordmark({
         </clipPath>
       </defs>
       <g>
+        <path d={segmentConfig.shirorekha} fill={`url(#${gradId})`} />
         {segmentGlyphs.map((glyph) =>
           glyph.paths.map((p, pIdx) =>
             p.isStar ? (
@@ -379,7 +386,7 @@ export function TechnoritiWordmark({
                 key={`${glyph.key}-${pIdx}`}
                 d={p.d}
                 fill={`url(#${gradId})`}
-                fillRule={p.fillRule}
+                fillRule={p.fillRule || 'evenodd'}
               />
             )
           )
@@ -395,7 +402,7 @@ export function TechnoritiWordmark({
         />
       </g>
       {segment === 'year' && showDot && (
-        <circle cx="846" cy="824" r="8" fill={`url(#${dotGradId})`} />
+        <circle cx="914" cy="836" r="9.5" fill={`url(#${dotGradId})`} />
       )}
     </svg>
   );

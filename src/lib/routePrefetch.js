@@ -37,7 +37,7 @@ export function prefetchRoute(path) {
 
 export function scheduleIdleRoutePrefetch() {
   if (typeof window === 'undefined' || navigator.connection?.saveData) return () => {};
-  const coreRoutes = ['/events', '/accommodation', '/downloads', '/team', '/register'];
+  const coreRoutes = ['/events', '/accommodation', '/downloads', '/team', '/sponsors', '/register'];
   let idx = 0;
   let cancelled = false;
 

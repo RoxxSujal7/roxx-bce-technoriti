@@ -200,12 +200,14 @@ html.site-theme-light .title_background {
     flex-shrink: 0;
 
     &--title {
-        width: min(100%, calc(var(--hero-wordmark-height) * 5.2));
+        width: min(100%, calc(var(--hero-wordmark-height) * 4.42));
         height: auto;
     }
 
     &--year {
-        margin-top: clamp(-14px, -1vw, -4px);
+        width: min(29%, calc(var(--hero-wordmark-height) * 1.274));
+        height: auto;
+        margin-top: clamp(2px, 0.5vw, 8px);
     }
 }
 

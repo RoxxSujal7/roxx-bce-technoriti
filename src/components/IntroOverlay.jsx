@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '../context/ThemeContext';
 import { useMotion } from '../context/MotionContext';
-import { MONOGRAM_PATHS, WORDMARK_GLYPHS } from './TechnoritiLogo';
+import { MONOGRAM_PATHS, SHIROKEKHA_PATHS, WORDMARK_GLYPHS } from './TechnoritiLogo';
 import './IntroOverlay.scss';
 
 const INTRO_DURATION_MS = 4300;
@@ -579,7 +579,7 @@ export function IntroOverlay({ disabled = false }) {
                 <stop offset="100%" stopColor={isLight ? '#3730A3' : '#6475E2'} />
               </linearGradient>
 
-              <linearGradient id="ti-textMetallicGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+              <linearGradient id="ti-textMetallicGrad" gradientUnits="userSpaceOnUse" x1="0" y1="736" x2="0" y2="868">
                 <stop offset="0%" stopColor={isLight ? '#0F172A' : '#FFFFFF'} />
                 <stop offset="32%" stopColor={isLight ? '#1E1B4B' : '#EEF2FF'} />
                 <stop offset="68%" stopColor={isLight ? '#4338CA' : '#A8B8FF'} />
@@ -652,6 +652,7 @@ export function IntroOverlay({ disabled = false }) {
                 {MONOGRAM_PATHS.map((d, idx) => (
                   <path key={`mono-${idx}`} d={d} />
                 ))}
+                <path d={SHIROKEKHA_PATHS.full} />
                 {WORDMARK_GLYPHS.flatMap((glyph) =>
                   glyph.paths.map((p, pIdx) => (
                     <path
@@ -762,6 +763,9 @@ export function IntroOverlay({ disabled = false }) {
 
             {/* Layer 7: Custom Stylized Wordmark "TECHNORITI’27" */}
             <g filter="url(#ti-textGlow)">
+              <g className="intro-shirorekha-bar">
+                <path d={SHIROKEKHA_PATHS.full} fill="url(#ti-textMetallicGrad)" />
+              </g>
               {WORDMARK_GLYPHS.map((glyph) => (
                 <g
                   key={glyph.key}
@@ -780,7 +784,7 @@ export function IntroOverlay({ disabled = false }) {
                         key={pIdx}
                         d={p.d}
                         fill="url(#ti-textMetallicGrad)"
-                        fillRule={p.fillRule}
+                        fillRule={p.fillRule || 'evenodd'}
                       />
                     )
                   )}

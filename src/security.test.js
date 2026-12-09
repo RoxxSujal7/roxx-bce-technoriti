@@ -1283,6 +1283,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('link', { name: /^Staff Attendance$/i })).toHaveAttribute('href', '/staff');
     expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
+    expect(screen.getAllByRole('link', { name: /^Sponsors$/i })[0]).toHaveAttribute('href', '/sponsors');
+    expect(screen.queryByRole('link', { name: /^Register$/i })).not.toBeInTheDocument();
   });
 
   test('AuthProvider resolves missing profile fail-closed as profileLoadError without infinite spinner, and Admin blocks sole-factor removal in UI', async () => {
@@ -2413,8 +2415,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const yearSvg = container.querySelector('svg.hero_brand_wordmark--year');
     expect(titleSvg).not.toBeNull();
     expect(yearSvg).not.toBeNull();
-    expect(titleSvg.getAttribute('viewBox')).toBe('138 748 572 110');
-    expect(yearSvg.getAttribute('viewBox')).toBe('714 748 148 110');
+    expect(titleSvg.getAttribute('viewBox')).toBe('110 730 646 146');
+    expect(yearSvg.getAttribute('viewBox')).toBe('746 730 186 146');
     expect(yearSvg.querySelector('circle')).not.toBeNull();
     expect(container.querySelector('.back_dot_text')).toBeNull();
   });

@@ -147,7 +147,7 @@ export function App1Sidebar({
             />
             <div className="min-w-0">
               <TechnoritiWordmark
-                className="block h-[15px] w-auto max-w-full"
+                className="block h-[19px] w-auto max-w-full"
                 variant={lightTheme ? "light" : "dark"}
               />
               <div className="mt-0.5 truncate text-[11px] uppercase tracking-wider text-muted-foreground">

@@ -73,9 +73,13 @@ const NavigationBar = () => {
                         <TechnoritiEmblem className="navlogo me-2" ariaLabel="TECHNORITI '27 Logo" ariaHidden={false} />
                         <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.05" }}>
                             <TechnoritiWordmark className="brand-wordmark" />
-                            <span className="brand-subtitle">
-                                BCE BHAGALPUR
-                            </span>
+                            <div className="brand-subtitle-row">
+                                <span className="brand-double-rule" aria-hidden="true" />
+                                <span className="brand-subtitle">
+                                    BCE BHAGALPUR
+                                </span>
+                                <span className="brand-double-rule" aria-hidden="true" />
+                            </div>
                         </div>
                     </Navbar.Brand>
                     <div className="navbar-controls d-flex align-items-center gap-2 order-lg-last">
@@ -100,7 +104,8 @@ const NavigationBar = () => {
                             <Nav.Link as={Link} to="/accommodation" {...prefetchProps("/accommodation")} onClick={() => handleNavClick("/accommodation")} className={`nav-item${isPathActive("/accommodation") ? " active" : ""}`}>Accommodations</Nav.Link>
                             <Nav.Link as={Link} to="/downloads" {...prefetchProps("/downloads")} onClick={() => handleNavClick("/downloads")} className={`nav-item${isPathActive("/downloads") ? " active" : ""}`}>Downloads</Nav.Link>
                             <Nav.Link as={Link} to="/team" {...prefetchProps("/team")} onClick={() => handleNavClick("/team")} className={`nav-item${isPathActive("/team") ? " active" : ""}`}>Leadership</Nav.Link>
-                            <Nav.Link as={Link} to={session ? "/register" : "/signup"} {...prefetchProps(session ? "/register" : "/signup")} onClick={() => handleNavClick(session ? "/register" : "/signup")} className={`nav-item${isPathActive("/register") || isPathActive("/signup") ? " active" : ""}`}>{session ? "Participate" : "Register"}</Nav.Link>
+                            <Nav.Link as={Link} to="/sponsors" {...prefetchProps("/sponsors")} onClick={() => handleNavClick("/sponsors")} className={`nav-item${isPathActive("/sponsors") ? " active" : ""}`}>Sponsors</Nav.Link>
+                            {session && <Nav.Link as={Link} to="/register" {...prefetchProps("/register")} onClick={() => handleNavClick("/register")} className={`nav-item${isPathActive("/register") ? " active" : ""}`}>Participate</Nav.Link>}
                             {!session && <Nav.Link as={Link} to="/signin" {...prefetchProps("/signin")} onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
                             {session && <Nav.Link as={Link} to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
                             {isStaff && <Nav.Link as={Link} to="/admin" {...prefetchProps("/admin")} onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
