@@ -15,17 +15,33 @@ WHERE n.nspname = 'public'
   AND p.proname IN ('submit_utr_tx', 'submit_member_utr_tx')
 ORDER BY p.proname;
 
--- 2. Verify get_coordinator_roster_page has ONLY the 4-arg (..., p_mask_phone DEFAULT true) signature
---    and defaults to masking phones unless service_role passes p_mask_phone => false
-SELECT p.proname,
-       pg_get_function_identity_arguments(p.oid) AS args,
-       p.prosecdef,
-       p.proconfig,
-       (pg_get_functiondef(p.oid) ILIKE '%******%') AS masks_phone
-FROM pg_proc p
-JOIN pg_namespace n ON n.oid = p.pronamespace
-WHERE n.nspname = 'public'
-  AND p.proname = 'get_coordinator_roster_page';
+-- 2. Verify get_coordinator_roster_page has ONLY 1 overload (4-arg with p_mask_phone DEFAULT true)
+--    and NO PUBLIC/anon/authenticated EXECUTE privileges (service_role only)
+WITH overloads AS (
+  SELECT p.oid,
+         p.proname,
+         pg_get_function_identity_arguments(p.oid) AS args,
+         p.prosecdef,
+         p.proconfig,
+         has_function_privilege('public', p.oid, 'EXECUTE') AS public_can_execute,
+         has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute,
+         has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_can_execute,
+         has_function_privilege('service_role', p.oid, 'EXECUTE') AS service_role_can_execute,
+         (pg_get_functiondef(p.oid) ILIKE '%******%') AS masks_phone
+  FROM pg_proc p
+  JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public'
+    AND p.proname = 'get_coordinator_roster_page'
+)
+SELECT o.*,
+       (SELECT COUNT(*) FROM overloads) AS overload_count,
+       ((SELECT COUNT(*) FROM overloads) = 1
+        AND NOT o.public_can_execute
+        AND NOT o.anon_can_execute
+        AND NOT o.authenticated_can_execute
+        AND o.service_role_can_execute
+        AND o.masks_phone) AS assertion_passed
+FROM overloads o;
 
 -- 3. Verify preview_registration_by_code enforces exact ^TR27-[0-9A-F]{10}$ and omits starts_with
 SELECT p.proname,
