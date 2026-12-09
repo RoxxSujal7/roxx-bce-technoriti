@@ -391,18 +391,13 @@ describe('Email OTP Sign-In (/signin)', () => {
       await Promise.resolve();
       await Promise.resolve();
     });
-    await act(async () => {
-      jest.advanceTimersByTime(500);
-      await Promise.resolve();
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(500);
-      await Promise.resolve();
-    });
-    await act(async () => {
-      jest.advanceTimersByTime(500);
-      await Promise.resolve();
-    });
+    for (let i = 0; i < 20 && !screen.queryByRole('button', { name: /Resend code in/i }); i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await act(async () => {
+        jest.advanceTimersByTime(50);
+        await Promise.resolve();
+      });
+    }
 
     const resendBtn = screen.getByRole('button', { name: /Resend code in (60|59|58)s/i });
     expect(resendBtn).toBeDisabled();
