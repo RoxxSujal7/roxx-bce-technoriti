@@ -36,7 +36,7 @@ const sponsorsList = [
   {
     name: 'Debuggerzz Club',
     abbr: 'DBG',
-    logo: `${PUBLIC_BASE}/partners/debuggerzz.jpg`,
+    logo: `${PUBLIC_BASE}/partners/debuggerzz-logo.webp`,
     role: 'Coding & Cyber Community',
     desc: 'Student technical guild powering problem curation, algorithmic judging, and real-time leaderboard infrastructure for Competitive Programming.',
     tier: 'COMMUNITY PARTNER'
