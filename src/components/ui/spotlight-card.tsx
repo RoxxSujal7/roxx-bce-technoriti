@@ -12,6 +12,7 @@ import {
   useReducedMotion,
   useSpring,
 } from "motion/react";
+import { useMotion } from "../../context/MotionContext";
 
 type ClassValue = string | number | null | false | undefined;
 
@@ -65,7 +66,8 @@ export function SpotlightCard({
   ...props
 }: SpotlightCardProps) {
   const ref = React.useRef<HTMLDivElement>(null);
-  const reduce = useHydratedReducedMotion();
+  const { useStaticFallback } = useMotion();
+  const reduce = useHydratedReducedMotion() || useStaticFallback;
   const pointerX = useMotionValue(0);
   const pointerY = useMotionValue(0);
   const springX = useSpring(pointerX, {

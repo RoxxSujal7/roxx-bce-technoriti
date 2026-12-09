@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight } from "lucide-react";
+import { useMotion } from "../context/MotionContext";
 import "@fontsource/anton/400.css";
 import "@fontsource/inter-tight/500.css";
 import "@fontsource/inter-tight/600.css";
@@ -83,7 +84,8 @@ function isLowPowerDevice(): boolean {
 const AUTOPLAY_SAFETY_MS = 18200;
 
 const Developers = () => {
-  const [lowPower] = React.useState(isLowPowerDevice);
+  const { useStaticFallback } = useMotion();
+  const [lowPower] = React.useState(() => isLowPowerDevice() || useStaticFallback);
   const [finished, setFinished] = React.useState(false);
   const wrapperRef = React.useRef<HTMLDivElement | null>(null);
   const selectedLinks = SELECTED_WORKS.filter((work) => Boolean(work.to));

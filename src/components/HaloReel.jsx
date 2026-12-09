@@ -58,8 +58,8 @@ export function HaloReel({
   ...props
 }) {
   const stageRef = React.useRef(null);
-  const reduceMotion = useReducedMotion();
-  const { isIntroDone } = useMotion();
+  const { isIntroDone, useStaticFallback } = useMotion();
+  const reduceMotion = useReducedMotion() || useStaticFallback;
 
   const count = items ? items.length : 0;
 

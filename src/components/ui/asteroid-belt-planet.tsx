@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import * as THREE from "three"
+import { detectGpuSupport } from "../../lib/gpuCapabilities"
 
 /**
  * Asteroid Belt Planet — a pale, cratered planet with a dense, tilted belt of
@@ -1763,6 +1764,12 @@ export default function AsteroidBeltPlanet({
     const canvas = canvasRef.current
     const root = rootRef.current
     if (!canvas || !root) return
+
+    if (detectGpuSupport().shouldUseStaticFallback) {
+      setFailed(true)
+      onReadyRef.current?.()
+      return
+    }
 
     let renderer: THREE.WebGLRenderer
     let built: Scene

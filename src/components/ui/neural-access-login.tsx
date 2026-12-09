@@ -16,6 +16,7 @@ import {
 } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabaseClient';
 import { useTheme } from '../../context/ThemeContext';
+import { useMotion } from '../../context/MotionContext';
 import { cn } from '../../lib/utils';
 import './neural-access-login.scss';
 
@@ -95,6 +96,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   className,
 }) => {
   const { isLight, toggleTheme } = useTheme();
+  const { useStaticFallback } = useMotion();
   const {
     configured,
     loading,
@@ -871,45 +873,49 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
 
   return (
     <div className={cn('mercury-neural-wrapper', className)}>
-      <svg className="mercury-svg-filter-hidden" aria-hidden="true" focusable="false">
-        <defs>
-          <filter id={gooeyId} data-testid="mercury-gooey-filter">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur" />
-            <feColorMatrix
-              in="blur"
-              mode="matrix"
-              values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -9"
-              result="goo"
-            />
-            <feComposite in="SourceGraphic" in2="goo" operator="atop" />
-          </filter>
-        </defs>
-      </svg>
+      {!useStaticFallback && (
+        <>
+          <svg className="mercury-svg-filter-hidden" aria-hidden="true" focusable="false">
+            <defs>
+              <filter id={gooeyId} data-testid="mercury-gooey-filter">
+                <feGaussianBlur in="SourceGraphic" stdDeviation="12" result="blur" />
+                <feColorMatrix
+                  in="blur"
+                  mode="matrix"
+                  values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 19 -9"
+                  result="goo"
+                />
+                <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+              </filter>
+            </defs>
+          </svg>
 
-      <div
-        className="mercury-stage"
-        data-testid="mercury-stage"
-        aria-hidden="true"
-      >
-        {MERCURY_BLOBS.map((data, index) => (
           <div
-            key={index}
-            ref={(el) => {
-              blobRefs.current[index] = el;
-            }}
-            data-testid="mercury-blob"
-            className={cn('mercury-blob', `mercury-blob-${index % 3}`)}
-            style={{
-              width: `${data.size}px`,
-              height: `${data.size}px`,
-              left: `${data.left}%`,
-              top: `${data.top}%`,
-              animationDelay: `${data.animationDelay}s`,
-              animationDuration: `${data.animationDuration}s`,
-            }}
-          />
-        ))}
-      </div>
+            className="mercury-stage"
+            data-testid="mercury-stage"
+            aria-hidden="true"
+          >
+            {MERCURY_BLOBS.map((data, index) => (
+              <div
+                key={index}
+                ref={(el) => {
+                  blobRefs.current[index] = el;
+                }}
+                data-testid="mercury-blob"
+                className={cn('mercury-blob', `mercury-blob-${index % 3}`)}
+                style={{
+                  width: `${data.size}px`,
+                  height: `${data.size}px`,
+                  left: `${data.left}%`,
+                  top: `${data.top}%`,
+                  animationDelay: `${data.animationDelay}s`,
+                  animationDuration: `${data.animationDuration}s`,
+                }}
+              />
+            ))}
+          </div>
+        </>
+      )}
 
       <div className="mercury-topbar">
         <Link to="/" className="mercury-topbar-link">

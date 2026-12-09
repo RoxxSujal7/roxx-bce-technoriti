@@ -14,6 +14,7 @@ import {
   type PanInfo,
 } from "motion/react";
 import { cn } from "../../lib/utils";
+import { useMotion } from "../../context/MotionContext";
 
 export interface HeroCarouselItem {
   id: string;
@@ -63,7 +64,8 @@ export function HeroCarousel({
   className,
   onActiveChange,
 }: HeroCarouselProps) {
-  const prefersReduced = Boolean(useReducedMotion());
+  const { useStaticFallback } = useMotion();
+  const prefersReduced = Boolean(useReducedMotion()) || useStaticFallback;
   const safeList = Array.isArray(items) ? items : [];
   const count = safeList.length;
   const safeInitial = clampIndex(initialIndex, count);

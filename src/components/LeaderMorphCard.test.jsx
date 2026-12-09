@@ -68,7 +68,7 @@ describe('LeaderMorphCard & Team/About integration', () => {
       </MemoryRouter>,
     );
 
-    const featuredIds = new Set(['patron', 'co-patrons', 'convenors']);
+    const featuredIds = new Set(['patron', 'co-patrons', 'convenors', 'co-convenors']);
     leadershipSections
       .filter((sec) => featuredIds.has(sec.id))
       .forEach((sec) => {
@@ -110,7 +110,7 @@ describe('LeaderMorphCard & Team/About integration', () => {
     );
 
     const featuredSections = leadershipSections.filter((s) =>
-      ['patron', 'co-patrons', 'convenors'].includes(s.id),
+      ['patron', 'co-patrons', 'convenors', 'co-convenors'].includes(s.id),
     );
     featuredSections.forEach((sec) => {
       sec.members.forEach((m) => {

@@ -882,3 +882,26 @@ html.site-theme-light .auth-fuse-shell [role="alert"] {
 .animate-spin-2s {
   animation: spin 2s linear infinite;
 }
+
+/* Software WebGL / low-GPU Chrome fallback: disable expensive backdrop-blur and filter compositing */
+html.site-low-gpu .auth-fuse-shell .auth-fuse-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(14, 13, 18, 0.92);
+}
+
+html.site-low-gpu.site-theme-light .auth-fuse-shell .auth-fuse-card {
+  background: rgba(250, 248, 252, 0.95);
+}
+
+html.site-low-gpu .mercury-topbar-link,
+html.site-low-gpu .mercury-theme-btn,
+html.site-low-gpu .mercury-auth-container,
+html.site-low-gpu .navbar-pill-wrap,
+html.site-low-gpu .navbar-drawer,
+html.site-low-gpu .photo-lightbox-backdrop,
+html.site-low-gpu .intro-hud-btn,
+html.site-low-gpu .register-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

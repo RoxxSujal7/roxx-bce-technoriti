@@ -13,6 +13,7 @@
 // is fetched: the faces come from the host page or the fallback stacks.
 
 import * as React from "react"
+import { useMotion } from "../../context/MotionContext"
 
 export interface HalftonePalette {
   /** The footer background. */
@@ -198,12 +199,13 @@ export default function HalftoneWordmarkFooter({
   height = "560px",
   className = "",
 }: HalftoneWordmarkFooterProps) {
+  const { useStaticFallback } = useMotion()
   const colors = { ...(PRESETS[preset] || PRESETS.night), ...(palette || {}) }
   const rootRef = React.useRef(null as HTMLElement | null)
   const canvasRef = React.useRef(null as HTMLCanvasElement | null)
-  const opts = React.useRef({ colors, dotGap, radius, crop, grain, interactive, fontFamily, fontWeight, wordmark })
-  opts.current = { colors, dotGap, radius, crop, grain, interactive, fontFamily, fontWeight, wordmark }
-  const key = [wordmark, dotGap, crop, grain, fontFamily, fontWeight, colors.background, colors.ink, colors.warm].join("|")
+  const opts = React.useRef({ colors, dotGap, radius, crop, grain, interactive: interactive && !useStaticFallback, fontFamily, fontWeight, wordmark })
+  opts.current = { colors, dotGap, radius, crop, grain, interactive: interactive && !useStaticFallback, fontFamily, fontWeight, wordmark }
+  const key = [wordmark, dotGap, crop, grain, fontFamily, fontWeight, colors.background, colors.ink, colors.warm, useStaticFallback ? "static" : "live"].join("|")
 
   React.useEffect(() => {
     const root = rootRef.current
@@ -212,7 +214,7 @@ export default function HalftoneWordmarkFooter({
     const ctx = canvas.getContext("2d")
     if (!ctx) return
 
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches || useStaticFallback
     let w = 0
     let h = 0
     let dpr = 1
@@ -381,6 +383,7 @@ export default function HalftoneWordmarkFooter({
       if (awake) raf = requestAnimationFrame(loop)
     }
     const wake = () => {
+      if (reduced) return
       awake = true
       if (!raf && visible) raf = requestAnimationFrame(loop)
     }
@@ -411,19 +414,21 @@ export default function HalftoneWordmarkFooter({
 
     layout()
     draw(performance.now())
-    wake()
-
-    root.addEventListener("pointermove", onMove)
-    root.addEventListener("pointerleave", onLeave)
-    root.addEventListener("pointerdown", onDown)
+    if (!reduced) {
+      wake()
+      root.addEventListener("pointermove", onMove)
+      root.addEventListener("pointerleave", onLeave)
+      root.addEventListener("pointerdown", onDown)
+    }
     const ro = new ResizeObserver(() => {
       layout()
-      wake()
+      if (reduced) draw(performance.now())
+      else wake()
     })
     ro.observe(root)
     const io = new IntersectionObserver((entries) => {
       visible = entries[0] ? entries[0].isIntersecting : true
-      if (visible) wake()
+      if (visible && !reduced) wake()
     })
     io.observe(root)
     // A web font that lands late re-sets the word in its real face.
@@ -432,7 +437,8 @@ export default function HalftoneWordmarkFooter({
       document.fonts.ready.then(() => {
         if (!alive) return
         layout()
-        wake()
+        if (reduced) draw(performance.now())
+        else wake()
       })
     }
 

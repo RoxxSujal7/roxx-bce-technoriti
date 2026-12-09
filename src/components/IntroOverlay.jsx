@@ -24,11 +24,12 @@ function easeOutCubic(t) {
 
 export function IntroOverlay({ disabled = false }) {
   const { isLight, toggleTheme } = useTheme();
-  const { setIntroStage } = useMotion();
-  const [phase, setPhase] = useState(() => (disabled ? 'done' : 'playing'));
+  const { setIntroStage, useStaticFallback } = useMotion();
+  const effectiveDisabled = disabled || useStaticFallback;
+  const [phase, setPhase] = useState(() => (effectiveDisabled ? 'done' : 'playing'));
   const [progressPct, setProgressPct] = useState(0);
 
-  const activeRef = useRef(!disabled);
+  const activeRef = useRef(!effectiveDisabled);
   const isLightRef = useRef(isLight);
   const fallbackTimerRef = useRef(null);
   const hideTimerRef = useRef(null);
@@ -43,8 +44,14 @@ export function IntroOverlay({ disabled = false }) {
   const leftBackFilamentRef = useRef(null);
 
   useEffect(() => {
+    if (effectiveDisabled) {
+      activeRef.current = false;
+      setPhase('done');
+      setIntroStage('done');
+      return;
+    }
     setIntroStage(phase);
-  }, [phase, setIntroStage]);
+  }, [effectiveDisabled, phase, setIntroStage]);
 
   useEffect(() => {
     isLightRef.current = isLight;
@@ -67,7 +74,7 @@ export function IntroOverlay({ disabled = false }) {
   }, []);
 
   useEffect(() => {
-    if (disabled || phase === 'done') {
+    if (effectiveDisabled || phase === 'done') {
       if (typeof document !== 'undefined') {
         document.body.style.overflow = '';
       }
@@ -87,7 +94,7 @@ export function IntroOverlay({ disabled = false }) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [disabled, phase, finishIntro]);
+  }, [effectiveDisabled, phase, finishIntro]);
 
   useEffect(
     () => () => {
@@ -102,7 +109,7 @@ export function IntroOverlay({ disabled = false }) {
 
   // Ambient starfield canvas
   useEffect(() => {
-    if (disabled || phase === 'done') return undefined;
+    if (effectiveDisabled || phase === 'done') return undefined;
     const canvas = starfieldRef.current;
     if (!canvas || typeof canvas.getContext !== 'function') return undefined;
 
@@ -172,11 +179,11 @@ export function IntroOverlay({ disabled = false }) {
       if (rafId !== null) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resizeCanvas);
     };
-  }, [disabled, phase]);
+  }, [effectiveDisabled, phase]);
 
   // Subtle 3D tilt parallax on pointer move
   useEffect(() => {
-    if (disabled || phase !== 'playing') return undefined;
+    if (effectiveDisabled || phase !== 'playing') return undefined;
     const stageEl = logoStageRef.current;
     if (!stageEl) return undefined;
 
@@ -218,11 +225,11 @@ export function IntroOverlay({ disabled = false }) {
       window.removeEventListener('touchmove', onTouchMove);
       window.removeEventListener('touchend', resetTilt);
     };
-  }, [disabled, phase]);
+  }, [effectiveDisabled, phase]);
 
   // Parametric rocket trajectory, orbital reveal, exhaust sparks, and auto-exit progression
   useEffect(() => {
-    if (disabled || phase !== 'playing') return undefined;
+    if (effectiveDisabled || phase !== 'playing') return undefined;
 
     activeRef.current = true;
 
@@ -473,7 +480,7 @@ export function IntroOverlay({ disabled = false }) {
       sparkRafIds.clear();
       if (sparkLayer) sparkLayer.innerHTML = '';
     };
-  }, [disabled, phase, finishIntro]);
+  }, [effectiveDisabled, phase, finishIntro]);
 
   if (phase === 'done') {
     return null;

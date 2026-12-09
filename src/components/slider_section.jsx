@@ -13,7 +13,7 @@ function useMarqueeRow(staggerMs = 0) {
   const [isVisible, setIsVisible] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [isStaggerReady, setIsStaggerReady] = useState(staggerMs === 0);
-  const { isIntroDone } = useMotion();
+  const { isIntroDone, useStaticFallback } = useMotion();
 
   useEffect(() => {
     const el = containerRef.current;
@@ -49,7 +49,7 @@ function useMarqueeRow(staggerMs = 0) {
     };
   }, [isIntroDone, staggerMs]);
 
-  const isRunning = isIntroDone && isVisible && isStaggerReady && !isPaused;
+  const isRunning = !useStaticFallback && isIntroDone && isVisible && isStaggerReady && !isPaused;
 
   return {
     ref: containerRef,

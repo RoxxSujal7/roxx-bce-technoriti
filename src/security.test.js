@@ -5081,4 +5081,112 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       errorSpy.mockRestore();
     }
   });
+
+  test('detectGpuSupport detects SwiftShader/disabled WebGL acceleration and components render crisp static photo fallbacks', () => {
+    const { detectGpuSupport, probeHardwareWebGL } = require('./lib/gpuCapabilities');
+    const { MotionProvider } = require('./context/MotionContext');
+    const { ThemeProvider } = require('./context/ThemeContext');
+    const { IntroOverlay } = require('./components/IntroOverlay');
+    const GravityStars = require('./components/ui/gravity-stars').default;
+    const CurvedLensCarousel = require('./components/CurvedLensCarousel').default;
+    const { AuthUI } = require('./components/ui/auth-fuse');
+
+    expect(fs.existsSync(path.join(process.cwd(), 'public', 'auth-planet-dark.webp'))).toBe(true);
+    expect(fs.existsSync(path.join(process.cwd(), 'public', 'auth-planet-light.webp'))).toBe(true);
+
+    // 1. Probe catches Chromium SwiftShader when failIfMajorPerformanceCaveat returns null
+    const origGetContext = HTMLCanvasElement.prototype.getContext;
+    const uaDesc = Object.getOwnPropertyDescriptor(window.navigator, 'userAgent');
+    try {
+      Object.defineProperty(window.navigator, 'userAgent', {
+        configurable: true,
+        value: 'Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36',
+      });
+      HTMLCanvasElement.prototype.getContext = jest.fn((kind, attrs) => {
+        if (attrs && attrs.failIfMajorPerformanceCaveat) return null;
+        return {
+          RENDERER: 7937,
+          getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 37446 }),
+          getParameter: () => 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)), SwiftShader driver)',
+        };
+      });
+      const swProbe = probeHardwareWebGL();
+      expect(swProbe.hardware).toBe(false);
+      expect(swProbe.software).toBe(true);
+      expect(detectGpuSupport().shouldUseStaticFallback).toBe(true);
+
+      // Hardware GPU WebGL passes probe
+      HTMLCanvasElement.prototype.getContext = jest.fn(() => ({
+        RENDERER: 7937,
+        getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 37446 }),
+        getParameter: () => 'ANGLE (NVIDIA, NVIDIA GeForce RTX 3060)',
+      }));
+      const hwProbe = probeHardwareWebGL();
+      expect(hwProbe.hardware).toBe(true);
+      expect(hwProbe.software).toBe(false);
+    } finally {
+      HTMLCanvasElement.prototype.getContext = origGetContext;
+      if (uaDesc) {
+        Object.defineProperty(window.navigator, 'userAgent', uaDesc);
+      }
+    }
+
+    // 2. When forced static fallback is active, heavy WebGL / Video / Canvas components shift to static photos
+    window.__TECHNORITI_FORCE_STATIC_FALLBACK__ = true;
+    try {
+      const { container: jumbotronWrap, unmount: uJumbo } = render(
+        <ThemeProvider>
+          <MotionProvider>
+            <IntroOverlay />
+            <TitleJumbotron bigHeader="TECHNORITI" bigHeaderCaps="'27" subtitle="Static fallback hero" />
+            <GravityStars count={120}>
+              <div>Content over stars</div>
+            </GravityStars>
+          </MotionProvider>
+        </ThemeProvider>,
+      );
+
+      expect(document.documentElement).toHaveClass('site-low-gpu');
+      expect(screen.queryByRole('button', { name: /Skip intro/i })).not.toBeInTheDocument();
+      expect(document.body.style.overflow).toBe('');
+      expect(jumbotronWrap.querySelectorAll('video').length).toBe(0);
+      expect(jumbotronWrap.querySelector('img.hero-bg-static')?.getAttribute('src')).toBe('/hero-dark-poster.webp');
+      expect(jumbotronWrap.querySelectorAll('canvas').length).toBe(0);
+      expect(screen.getByText('Content over stars')).toBeInTheDocument();
+      uJumbo();
+      expect(document.documentElement).not.toHaveClass('site-low-gpu');
+
+      // CurvedLensCarousel renders static slide image without canvas and arrow buttons navigate
+      const slides = [
+        { title: 'Arena One', kicker: 'Track A', caption: 'First arena', image: '/event1_poster.png' },
+        { title: 'Arena Two', kicker: 'Track B', caption: 'Second arena', image: '/hero-light-poster.webp' },
+      ];
+      const { container: clcWrap, unmount: uClc } = render(
+        <MotionProvider>
+          <CurvedLensCarousel slides={slides} />
+        </MotionProvider>,
+      );
+      expect(clcWrap.querySelectorAll('canvas').length).toBe(0);
+      expect(clcWrap.querySelector('img.clc-fallback')?.getAttribute('src')).toBe('/event1_poster.png');
+      fireEvent.click(screen.getByRole('button', { name: /Next slide/i }));
+      expect(clcWrap.querySelector('img.clc-fallback')?.getAttribute('src')).toBe('/hero-light-poster.webp');
+      uClc();
+
+      // AuthUI renders static dark/light planet backdrop images without Three.js canvas
+      const { container: authWrap, unmount: uAuth } = render(
+        <ThemeProvider>
+          <MotionProvider>
+            <AuthUI />
+          </MotionProvider>
+        </ThemeProvider>,
+      );
+      expect(authWrap.querySelectorAll('canvas').length).toBe(0);
+      expect(authWrap.querySelector('.auth-fuse-planet img')?.getAttribute('src')).toBe('/auth-planet-dark.webp');
+      uAuth();
+    } finally {
+      delete window.__TECHNORITI_FORCE_STATIC_FALLBACK__;
+      document.documentElement.classList.remove('site-low-gpu', 'site-theme-light');
+      document.body.style.overflow = '';
+    }
+  });
 });

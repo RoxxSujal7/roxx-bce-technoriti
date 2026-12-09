@@ -1,10 +1,17 @@
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { detectGpuSupport } from '../lib/gpuCapabilities';
+
+export const SITE_LOW_GPU_CLASS = 'site-low-gpu';
 
 const DEFAULT_MOTION_CONTEXT = {
   introStage: 'done',
   isIntroDone: true,
   isLowResource: false,
+  hasHardwareGpu: true,
+  useStaticFallback: false,
+  gpuReason: 'default',
   setIntroStage: () => {},
+  enableStaticFallback: () => {},
 };
 
 const MotionContext = createContext(DEFAULT_MOTION_CONTEXT);
@@ -18,8 +25,29 @@ function detectLowResourceDevice() {
 }
 
 export function MotionProvider({ children, initialIntroStage = 'playing' }) {
-  const [introStage, setIntroStage] = useState(initialIntroStage);
+  const [gpuSupport] = useState(detectGpuSupport);
+  const [forcedRuntimeFallback, setForcedRuntimeFallback] = useState(false);
+  const [introStage, setIntroStage] = useState(() =>
+    gpuSupport.shouldUseStaticFallback ? 'done' : initialIntroStage
+  );
   const [isLowResource] = useState(detectLowResourceDevice);
+
+  const useStaticFallback = gpuSupport.shouldUseStaticFallback || forcedRuntimeFallback;
+  const hasHardwareGpu = gpuSupport.hasHardwareGpu && !forcedRuntimeFallback;
+
+  const enableStaticFallback = useCallback(() => {
+    setForcedRuntimeFallback(true);
+    setIntroStage('done');
+  }, []);
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const root = document.documentElement;
+    root.classList.toggle(SITE_LOW_GPU_CLASS, useStaticFallback);
+    return () => {
+      root.classList.remove(SITE_LOW_GPU_CLASS);
+    };
+  }, [useStaticFallback]);
 
   const isIntroDone = introStage === 'done';
 
@@ -28,9 +56,22 @@ export function MotionProvider({ children, initialIntroStage = 'playing' }) {
       introStage,
       isIntroDone,
       isLowResource,
+      hasHardwareGpu,
+      useStaticFallback,
+      gpuReason: forcedRuntimeFallback ? 'runtime-fallback' : gpuSupport.reason,
       setIntroStage,
+      enableStaticFallback,
     }),
-    [introStage, isIntroDone, isLowResource]
+    [
+      introStage,
+      isIntroDone,
+      isLowResource,
+      hasHardwareGpu,
+      useStaticFallback,
+      forcedRuntimeFallback,
+      gpuSupport.reason,
+      enableStaticFallback,
+    ]
   );
 
   return <MotionContext.Provider value={value}>{children}</MotionContext.Provider>;

@@ -12,6 +12,7 @@ import { fetchPublicCompetitionsCatalog } from './lib/supabaseClient';
 import ButtonWithIcon from './components/ui/ButtonWithIcon';
 import { ThemedGravityStars } from './components/ui/themed-gravity-stars';
 import { useAuth } from './context/AuthContext';
+import { useMotion } from './context/MotionContext';
 import bceLogo from './assets/bce-logo.webp';
 
 const HeroCarousel = lazy(() => import('./components/ui/hero-carousel'));
@@ -51,6 +52,7 @@ class HeroCarouselErrorBoundary extends Component {
 }
 
 function HaloFeaturedShowcase() {
+  const { useStaticFallback } = useMotion();
   const [liveCompetitions, setLiveCompetitions] = useState(competitionsList);
   const haloItems = useMemo(() => getHaloReelItems(liveCompetitions), [liveCompetitions]);
   const heroCarouselItems = useMemo(
@@ -127,7 +129,7 @@ function HaloFeaturedShowcase() {
             </ButtonWithIcon>
           </div>
         </div>
-        {isPhone ? (
+        {isPhone || useStaticFallback ? (
           <HeroCarouselErrorBoundary>
             <Suspense
               fallback={

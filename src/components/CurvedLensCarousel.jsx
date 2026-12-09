@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useMotion } from "../context/MotionContext";
 
 // A photo carousel seen through a curved lens. The cards sit on one WebGL canvas:
 // the middle one reads flat, and the further a card travels from the centre, the
@@ -108,9 +109,11 @@ const CSS =
   ".clc-btn:active{transform:scale(.94)}" +
   ".clc-btn:focus-visible{outline:2px solid var(--clc-ink);outline-offset:3px}" +
   ".clc-btn svg{width:18px;height:18px}" +
-  ".clc-fallback{position:absolute;left:50%;top:50%;width:min(62vw,360px);aspect-ratio:4/5;transform:translate(-50%,-50%);object-fit:cover;border-radius:14px;max-width:none}" +
+  ".clc-fallback{position:absolute;left:50%;top:42%;width:min(68vw,340px);aspect-ratio:4/5;transform:translate(-50%,-50%);object-fit:cover;border-radius:16px;max-width:none;box-shadow:0 24px 60px rgba(0,0,0,0.45);border:1px solid rgba(255,255,255,0.14)}" +
+  "html.site-low-gpu .clc-btn{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(20,20,26,0.88)}" +
+  "html.site-theme-light.site-low-gpu .clc-btn{background:rgba(255,255,255,0.92);border-color:rgba(20,17,26,0.18)}" +
   ".clc-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}" +
-  "@media (max-width:640px){.clc-copy{max-width:calc(100% - 40px);bottom:96px}.clc-ctl{flex-direction:row;align-items:center;left:20px;justify-content:space-between}.clc-bar{width:96px}}" +
+  "@media (max-width:640px){.clc-fallback{top:38%;width:min(58vw,250px)}.clc-copy{max-width:calc(100% - 40px);bottom:96px}.clc-ctl{flex-direction:row;align-items:center;left:20px;justify-content:space-between}.clc-bar{width:96px}}" +
   "@media (prefers-reduced-motion:reduce){.clc-ch,.clc-cap,.clc-bar>span,.clc-btn{transition:opacity .2s ease}.clc-ch{transform:none}.clc-cap{transform:none}}";
 
 function shader(gl, type, src) {
@@ -188,17 +191,66 @@ export default function CurvedLensCarousel({
   className,
   onChange,
 }) {
+  const { useStaticFallback } = useMotion();
   const n = slides ? slides.length : 0;
   const rootRef = React.useRef(null);
   const canvasRef = React.useRef(null);
   const [index, setIndex] = React.useState(0);
-  const [shown, setShown] = React.useState(false);
-  const [noGL, setNoGL] = React.useState(false);
+  const [shown, setShown] = React.useState(useStaticFallback);
+  const [noGL, setNoGL] = React.useState(useStaticFallback);
   const api = React.useRef({ go: (_d) => {} });
   const onChangeRef = React.useRef(onChange);
   onChangeRef.current = onChange;
 
+  const isStaticView = useStaticFallback || noGL;
+
   React.useEffect(() => {
+    if (!isStaticView || n === 0) return undefined;
+    setNoGL(true);
+    setShown(true);
+    api.current.go = (dir) => {
+      setIndex((prev) => {
+        const next = wrap(prev + dir, n);
+        onChangeRef.current?.(next);
+        return next;
+      });
+    };
+    const root = rootRef.current;
+    if (!root) return undefined;
+
+    let swipeStart = null;
+    const onKey = (e) => {
+      if (e.key === "ArrowRight") api.current.go(1);
+      else if (e.key === "ArrowLeft") api.current.go(-1);
+      else return;
+      e.preventDefault();
+    };
+    const onPointerDown = (e) => {
+      if (e.target && e.target.closest?.("button, a")) return;
+      swipeStart = { x: e.clientX, y: e.clientY };
+    };
+    const onPointerUp = (e) => {
+      if (!swipeStart) return;
+      const dx = e.clientX - swipeStart.x;
+      const dy = e.clientY - swipeStart.y;
+      swipeStart = null;
+      if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+        api.current.go(dx < 0 ? 1 : -1);
+      }
+    };
+
+    root.addEventListener("keydown", onKey);
+    root.addEventListener("pointerdown", onPointerDown);
+    root.addEventListener("pointerup", onPointerUp);
+    return () => {
+      root.removeEventListener("keydown", onKey);
+      root.removeEventListener("pointerdown", onPointerDown);
+      root.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [isStaticView, n]);
+
+  React.useEffect(() => {
+    if (useStaticFallback) return undefined;
     const canvas = canvasRef.current;
     const root = rootRef.current;
     if (!canvas || !root || n === 0) return;
@@ -431,7 +483,7 @@ export default function CurvedLensCarousel({
       gl.deleteBuffer(buf);
       gl.deleteProgram(prog);
     };
-  }, [n, slides, bend]);
+  }, [n, slides, bend, useStaticFallback]);
 
   const slide = slides && slides.length > 0 ? (slides[index] ?? slides[0]) : null;
   if (!slide) return null;
@@ -449,11 +501,11 @@ export default function CurvedLensCarousel({
     >
       <style>{CSS}</style>
       <div className="clc-glow" aria-hidden="true" />
-      <canvas ref={canvasRef} className="clc-canvas" aria-hidden="true" />
-      {noGL ? <img className="clc-fallback" src={slide.image} alt={slide.alt ?? slide.title} /> : null}
+      {!isStaticView ? <canvas ref={canvasRef} className="clc-canvas" aria-hidden="true" /> : null}
+      {isStaticView ? <img className="clc-fallback" src={slide.image} alt={slide.alt ?? slide.title} decoding="async" /> : null}
       <div className="clc-top">
         <b>{label}</b>
-        <span>Drag to wander</span>
+        <span>{isStaticView ? "Swipe or click arrows" : "Drag to wander"}</span>
       </div>
       <Copy key={index} slide={slide} shown={shown} />
       <div className="clc-ctl">

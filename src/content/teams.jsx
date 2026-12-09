@@ -6,6 +6,33 @@ import abhinavImg from '../assets/patrons/dr_abhinav_kumar.webp';
 import shashankImg from '../assets/patrons/prof_shashank_shekhar.webp';
 import pushpalataImg from '../assets/patrons/dr_pushpalata.webp';
 import sujalPortrait from '../assets/developers/portrait.webp';
+import drAbhaKumariImg from '../assets/faculty/dr_abha_kumari.webp';
+import drAshishKumarSinghImg from '../assets/faculty/dr_ashish_kumar_singh.webp';
+import drMintuSinghImg from '../assets/faculty/dr_mintu_singh.webp';
+import drParidhiRaiImg from '../assets/faculty/dr_paridhi_rai.webp';
+import drPrabhakarKumarImg from '../assets/faculty/dr_prabhakar_kumar.webp';
+import drPunamPrabhaImg from '../assets/faculty/dr_punam_prabha.webp';
+import drRajAnwitImg from '../assets/faculty/dr_raj_anwit.webp';
+import drRajeshKumarImg from '../assets/faculty/dr_rajesh_kumar.webp';
+import drRiteshKumarImg from '../assets/faculty/dr_ritesh_kumar.webp';
+import drSangitaImg from '../assets/faculty/dr_sangita.webp';
+import drShimpeeSeemaImg from '../assets/faculty/dr_shimpee_seema.webp';
+import drShivRanjanKumarImg from '../assets/faculty/dr_shiv_ranjan_kumar.webp';
+import drSubodhKumarSumanImg from '../assets/faculty/dr_subodh_kumar_suman.webp';
+import mrBikashKumarSahImg from '../assets/faculty/mr_bikash_kumar_sah.webp';
+import mrCPSinghImg from '../assets/faculty/mr_c_p_singh.webp';
+import mrJanmejayKumarImg from '../assets/faculty/mr_janmejay_kumar.webp';
+import mrKumarGauravImg from '../assets/faculty/mr_kumar_gaurav.webp';
+import mrKumarJyotiradityaImg from '../assets/faculty/mr_kumar_jyotiraditya.webp';
+import mrManojKumarImg from '../assets/faculty/mr_manoj_kumar.webp';
+import mrNikhilKumarImg from '../assets/faculty/mr_nikhil_kumar.webp';
+import mrPushpendraDwivediImg from '../assets/faculty/mr_pushpendra_dwivedi.webp';
+import mrRajkishorImg from '../assets/faculty/mr_rajkishor.webp';
+import mrRaushanKumarImg from '../assets/faculty/mr_raushan_kumar.webp';
+import mrRohitKumarImg from '../assets/faculty/mr_rohit_kumar.webp';
+import mrSauravImg from '../assets/faculty/mr_saurav.webp';
+import mrShaileshKumarImg from '../assets/faculty/mr_shailesh_kumar.webp';
+import msAnshuleePatelImg from '../assets/faculty/ms_anshulee_patel.webp';
 
 export const noticeAttribution = 'As per Notice No. 2363 dated 28 September 2026';
 
@@ -50,8 +77,8 @@ export const leadershipSections = [
     },
     {
         id: 'convenors',
-        title: 'Convenor & Co-Convenors',
-        tier: 'secondary',
+        title: 'Convenor',
+        tier: 'featured',
         members: [
             {
                 id: 'convenor-abhinav',
@@ -61,9 +88,19 @@ export const leadershipSections = [
                 photos: [abhinavImg],
                 caption: 'Technoriti represents the relentless curiosity and technical prowess of young engineers — a national arena for builders, coders, and creators.',
             },
+        ],
+    },
+    {
+        id: 'co-convenors',
+        title: 'Co-Convenors',
+        tier: 'prominent',
+        members: [
             {
+                id: 'coconvenor-mintu',
                 name: 'Dr. Mintu Singh',
                 designation: 'Co-Convenor, Assistant Professor, Computer Science & Engineering',
+                img: drMintuSinghImg,
+                photos: [drMintuSinghImg],
             },
             {
                 name: 'Dr. Bablesh Jha',
@@ -83,14 +120,18 @@ export const leadershipSections = [
             {
                 name: 'Dr. Shiv Ranjan Kumar',
                 designation: 'HoD, Mechanical Engineering',
+                img: drShivRanjanKumarImg,
             },
             {
                 name: 'Dr. Raj Anwit',
                 designation: 'HoD, Computer Science and Engineering',
+                img: drRajAnwitImg,
             },
             {
                 name: 'Dr. Subodh Kumar Suman',
                 designation: 'HoD, Civil Engineering',
+                img: drSubodhKumarSumanImg,
+                photoPosition: '50% 10%',
             },
             {
                 name: 'Mr. Saurabh Kumar',
@@ -110,18 +151,23 @@ export const leadershipSections = [
             {
                 name: 'Dr. Sangita',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: drSangitaImg,
             },
             {
                 name: 'Mr. Saurav',
                 designation: 'Assistant Professor, Civil Engineering',
+                img: mrSauravImg,
+                photoPosition: '50% 8%',
             },
             {
                 name: 'Dr. Shimpee Seema',
                 designation: 'Assistant Professor, Electronics & Communication Engineering',
+                img: drShimpeeSeemaImg,
             },
             {
                 name: 'Dr. Abha Kumari',
                 designation: 'Assistant Professor, Computer Science & Engineering',
+                img: drAbhaKumariImg,
             },
             {
                 name: 'Dr. Dibya Bharti',
@@ -130,10 +176,14 @@ export const leadershipSections = [
             {
                 name: 'Dr. Paridhi Rai',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: drParidhiRaiImg,
+                photoPosition: '50% 15%',
             },
             {
                 name: 'Dr. Ashish Kumar Singh',
                 designation: 'Assistant Professor, Civil Engineering',
+                img: drAshishKumarSinghImg,
+                photoPosition: '50% 35%',
             },
             {
                 name: 'Dr. Mukesh Kumar Rawanj',
@@ -142,10 +192,13 @@ export const leadershipSections = [
             {
                 name: 'Dr. Rajesh Kumar',
                 designation: 'Assistant Professor, Basic Science',
+                img: drRajeshKumarImg,
+                photoPosition: '50% 20%',
             },
             {
                 name: 'Mr. Janmejay Kumar',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrJanmejayKumarImg,
             },
         ],
     },
@@ -180,6 +233,8 @@ export const leadershipSections = [
             {
                 name: 'Mr. Pushpendra Dwivedi',
                 designation: 'Assistant Professor, Electronics & Communication Engineering',
+                img: mrPushpendraDwivediImg,
+                photoPosition: '50% 18%',
             },
             {
                 name: 'Mrs. Baibhav Bishal',
@@ -188,6 +243,8 @@ export const leadershipSections = [
             {
                 name: 'Mr. Rajkishor',
                 designation: 'Assistant Professor, Civil Engineering',
+                img: mrRajkishorImg,
+                photoPosition: '50% 25%',
             },
             {
                 name: 'Dr. Poonam Kumari',
@@ -207,18 +264,23 @@ export const leadershipSections = [
             {
                 name: 'Dr. Prabhakar Kumar',
                 designation: 'Assistant Professor, Civil Engineering',
+                img: drPrabhakarKumarImg,
             },
             {
                 name: 'Mr. Raushan Kumar',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrRaushanKumarImg,
             },
             {
                 name: 'Mr. Manoj Kumar',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrManojKumarImg,
             },
             {
                 name: 'Mr. Kumar Gaurav',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrKumarGauravImg,
+                photoPosition: '50% 18%',
             },
         ],
     },
@@ -230,18 +292,25 @@ export const leadershipSections = [
             {
                 name: 'Mr. C.P. Singh',
                 designation: 'Associate Professor, Mechanical Engineering',
+                img: mrCPSinghImg,
             },
             {
                 name: 'Mr. Kumar Jyotiraditya',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrKumarJyotiradityaImg,
+                photoPosition: '50% 10%',
             },
             {
                 name: 'Ms. Anshulee Patel',
                 designation: 'Assistant Professor, Civil Engineering',
+                img: msAnshuleePatelImg,
+                photoPosition: '50% 18%',
             },
             {
                 name: 'Mr. Shailesh Kumar',
                 designation: 'Assistant Professor, Computer Science & Engineering',
+                img: mrShaileshKumarImg,
+                photoPosition: '50% 28%',
             },
             {
                 name: 'Mr. Ajnish Kumar Sharma',
@@ -265,6 +334,8 @@ export const leadershipSections = [
             {
                 name: 'Dr. Punam Prabha',
                 designation: 'Assistant Professor, Computer Science & Engineering',
+                img: drPunamPrabhaImg,
+                photoPosition: '50% 20%',
             },
             {
                 name: 'Dr. Mukesh Kumar Paswan',
@@ -280,6 +351,7 @@ export const leadershipSections = [
             {
                 name: 'Dr. Ritesh Kumar',
                 designation: 'Assistant Professor, Department of ME',
+                img: drRiteshKumarImg,
             },
             {
                 name: 'Dr. Subhajit Das',
@@ -288,6 +360,8 @@ export const leadershipSections = [
             {
                 name: 'Dr. Rajesh Kumar',
                 designation: 'Assistant Professor, Basic Science',
+                img: drRajeshKumarImg,
+                photoPosition: '50% 20%',
             },
             {
                 name: 'Md. Arman Ahmad',
@@ -296,6 +370,7 @@ export const leadershipSections = [
             {
                 name: 'Mr. Rohit Kumar',
                 designation: 'Assistant Professor, Electronics & Communication Engineering',
+                img: mrRohitKumarImg,
             },
         ],
     },
@@ -319,6 +394,8 @@ export const leadershipSections = [
             {
                 name: 'Mr. Bikash Kumar Sah',
                 designation: 'Assistant Professor, Civil Engineering',
+                img: mrBikashKumarSahImg,
+                photoPosition: '50% 15%',
             },
             {
                 name: 'Dr. Biplab Goswami',
@@ -334,6 +411,8 @@ export const leadershipSections = [
             {
                 name: 'Mr. Nikhil Kumar',
                 designation: 'Assistant Professor, Computer Science & Engineering',
+                img: mrNikhilKumarImg,
+                photoPosition: '50% 20%',
             },
             {
                 name: 'Mr. Amit Kumar Singh',
@@ -349,6 +428,8 @@ export const leadershipSections = [
             {
                 name: 'Dr. Punam Prabha',
                 designation: 'Assistant Professor, Computer Science & Engineering',
+                img: drPunamPrabhaImg,
+                photoPosition: '50% 20%',
             },
             {
                 name: 'Dr. Poonam Kumari',
@@ -357,6 +438,7 @@ export const leadershipSections = [
             {
                 name: 'Mr. Manoj Kumar',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrManojKumarImg,
             },
             {
                 name: 'Dr. Aprajita',
@@ -365,6 +447,7 @@ export const leadershipSections = [
             {
                 name: 'Mr. Raushan Kumar',
                 designation: 'Assistant Professor, Mechanical Engineering',
+                img: mrRaushanKumarImg,
             },
         ],
     },

@@ -1,6 +1,8 @@
 "use client";
 
 import { cn } from "../../lib/utils";
+import { detectGpuSupport } from "../../lib/gpuCapabilities";
+import { useMotion } from "../../context/MotionContext";
 import { useReducedMotion } from "framer-motion";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -412,6 +414,9 @@ const samePalette = (a: Palette, b: Palette) =>
 const createStarController = (
   canvas: HTMLCanvasElement,
 ): StarController | null => {
+  if (detectGpuSupport().shouldUseStaticFallback) {
+    return null;
+  }
   const gl =
     (canvas.getContext("webgl2", {
       alpha: true,
@@ -421,6 +426,7 @@ const createStarController = (
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
       powerPreference: "high-performance",
+      failIfMajorPerformanceCaveat: true,
     }) as WebGLRenderingContext | null) ??
     (canvas.getContext("webgl", {
       alpha: true,
@@ -430,6 +436,7 @@ const createStarController = (
       premultipliedAlpha: true,
       preserveDrawingBuffer: false,
       powerPreference: "high-performance",
+      failIfMajorPerformanceCaveat: true,
     }) as WebGLRenderingContext | null);
 
   let starProgram: WebGLProgram | null = null;
@@ -1156,10 +1163,11 @@ const GravityStars = ({
   twinkle = DEFAULT_TWINKLE,
 }: GravityStarsProps) => {
   const shouldReduceMotion = useReducedMotion();
+  const { useStaticFallback } = useMotion();
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const controllerRef = useRef<StarController | null>(null);
-  const [isSupported, setIsSupported] = useState(true);
+  const [isSupported, setIsSupported] = useState(!useStaticFallback);
   const [isActive, setIsActive] = useState(false);
   const [palette, setPalette] = useState<Palette>(FALLBACK_PALETTE);
 
@@ -1180,6 +1188,12 @@ const GravityStars = ({
   }, [color]);
 
   useEffect(() => {
+    if (useStaticFallback) {
+      controllerRef.current?.destroy();
+      controllerRef.current = null;
+      setIsSupported(false);
+      return undefined;
+    }
     const canvas = canvasRef.current;
     if (!canvas) {
       return;
@@ -1199,7 +1213,7 @@ const GravityStars = ({
       controller.destroy();
       controllerRef.current = null;
     };
-  }, []);
+  }, [useStaticFallback]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -1351,13 +1365,14 @@ const GravityStars = ({
       ) : (
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-hidden opacity-60"
+          className="pointer-events-none absolute inset-0 overflow-hidden opacity-65"
           style={{
             backgroundImage: [
-              `radial-gradient(circle at 30% 30%, ${fallbackColor} 0px, transparent 1.5px)`,
-              `radial-gradient(circle at 70% 65%, ${fallbackColor} 0px, transparent 1px)`,
+              `radial-gradient(circle at 22% 28%, ${fallbackColor} 0px, transparent 1.6px)`,
+              `radial-gradient(circle at 74% 64%, ${fallbackColor} 0px, transparent 1.1px)`,
+              `radial-gradient(circle at 48% 14%, ${fallbackColor} 0px, transparent 1.3px)`,
             ].join(", "),
-            backgroundSize: "96px 96px, 53px 53px",
+            backgroundSize: "110px 110px, 67px 67px, 149px 149px",
           }}
         />
       )}

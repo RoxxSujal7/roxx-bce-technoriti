@@ -9,7 +9,7 @@ import { leadershipSections, noticeAttribution } from '../content/teams';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import './About.scss';
 
-const FEATURED_SECTION_IDS = new Set(['patron', 'co-patrons', 'convenors']);
+const FEATURED_SECTION_IDS = new Set(['patron', 'co-patrons', 'convenors', 'co-convenors']);
 
 const About = () => {
   const { session, registrationOpen: ctxRegOpen, prizesVisible } = useAuth();

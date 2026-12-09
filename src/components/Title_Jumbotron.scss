@@ -150,6 +150,15 @@
     }
 }
 
+html.site-low-gpu .hero-bg-video {
+    transition: none;
+    will-change: auto;
+
+    &--light {
+        filter: none;
+    }
+}
+
 html:not(.site-theme-light) .title_background {
     background-color: #000000;
 

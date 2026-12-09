@@ -13,6 +13,7 @@ import { twMerge } from "tailwind-merge";
 import ButtonWithIcon from "./ButtonWithIcon";
 import { SpotlightCard } from "./spotlight-card";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, useAuth } from "../../context/AuthContext";
+import { useMotion } from "../../context/MotionContext";
 import { useTheme } from "../../context/ThemeContext";
 import { fetchMyAuthPasswordStatus, isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
@@ -2245,9 +2246,10 @@ export function AuthUI({
   onAuthSuccess,
 }: AuthUIProps) {
   const { isLight } = useTheme();
+  const { useStaticFallback } = useMotion();
   const [isSignIn, setIsSignIn] = useState(initialIsSignIn);
   const [viewportTier, setViewportTier] = useState<ViewportTier>(getViewportTier);
-  const [planetReady, setPlanetReady] = useState(false);
+  const [planetReady, setPlanetReady] = useState(useStaticFallback);
   const [planetImpulse, setPlanetImpulse] = useState<{ key: number; direction: 1 | -1 }>({
     key: 0,
     direction: 1,
@@ -2255,9 +2257,13 @@ export function AuthUI({
   const prevSignInRef = useRef(initialIsSignIn);
 
   useEffect(() => {
+    if (useStaticFallback) {
+      setPlanetReady(true);
+      return undefined;
+    }
     const fallbackTimer = window.setTimeout(() => setPlanetReady(true), 4000);
     return () => window.clearTimeout(fallbackTimer);
-  }, []);
+  }, [useStaticFallback]);
 
   const triggerPlanetRotate = React.useCallback((direction: 1 | -1) => {
     setPlanetImpulse((prev) => ({ key: prev.key + 1, direction }));
@@ -2323,21 +2329,37 @@ export function AuthUI({
       }
     >
       <AnimatePresence>
-        {!planetReady && <AuthSceneLoader isLight={isLight} />}
+        {!planetReady && !useStaticFallback && <AuthSceneLoader isLight={isLight} />}
       </AnimatePresence>
-      <div className="auth-fuse-planet absolute inset-0 z-0">
-        <Suspense fallback={null}>
-          <LightAsteroidPlanet
-            isLight={isLight}
-            height="100%"
-            className="h-full w-full"
-            interactive={true}
-            params={planetParams}
-            spinImpulseKey={planetImpulse.key}
-            spinImpulseDirection={planetImpulse.direction}
-            onReady={() => setPlanetReady(true)}
+      <div
+        className={
+          isLight
+            ? "auth-fuse-planet absolute inset-0 z-0 bg-[#faf8fc]"
+            : "auth-fuse-planet absolute inset-0 z-0 bg-[#000000]"
+        }
+      >
+        {useStaticFallback ? (
+          <img
+            src={isLight ? "/auth-planet-light.webp" : "/auth-planet-dark.webp"}
+            alt=""
+            aria-hidden="true"
+            decoding="async"
+            className="h-full w-full object-cover object-[70%_20%] md:object-[72%_50%] lg:object-center select-none pointer-events-none"
           />
-        </Suspense>
+        ) : (
+          <Suspense fallback={null}>
+            <LightAsteroidPlanet
+              isLight={isLight}
+              height="100%"
+              className="h-full w-full"
+              interactive={true}
+              params={planetParams}
+              spinImpulseKey={planetImpulse.key}
+              spinImpulseDirection={planetImpulse.direction}
+              onReady={() => setPlanetReady(true)}
+            />
+          </Suspense>
+        )}
       </div>
       <style>{`
         input[type="password"]::-ms-reveal,

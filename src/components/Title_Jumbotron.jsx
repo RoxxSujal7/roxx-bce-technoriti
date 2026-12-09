@@ -32,7 +32,7 @@ const safePause = (video) => {
 };
 
 const Title_Jumbotron = (props) => {
-    const { introStage, isIntroDone } = useMotion();
+    const { introStage, isIntroDone, useStaticFallback } = useMotion();
     const { isLight } = useTheme();
     const stackRef = useRef(null);
     const darkVideoRef = useRef(null);
@@ -46,6 +46,9 @@ const Title_Jumbotron = (props) => {
         Boolean(navigator.connection && navigator.connection.saveData);
 
     useEffect(() => {
+        if (useStaticFallback) {
+            return undefined;
+        }
         const stack = stackRef.current;
         const darkVideo = darkVideoRef.current;
         const lightVideo = lightVideoRef.current;
@@ -102,7 +105,7 @@ const Title_Jumbotron = (props) => {
             io?.disconnect();
             document.removeEventListener('visibilitychange', onVisibilityChange);
         };
-    }, [isLight, saveData, hasCustomVideo]);
+    }, [isLight, saveData, hasCustomVideo, useStaticFallback]);
 
     const heroStageClass = isIntroDone
         ? 'hero-stage-ready'
@@ -110,9 +113,22 @@ const Title_Jumbotron = (props) => {
             ? 'hero-stage-entering'
             : 'hero-stage-waiting';
 
+    const staticPosterSrc = hasCustomVideo
+        ? (heroVideo.poster || (isLight ? LIGHT_POSTER : DARK_POSTER))
+        : (isLight ? LIGHT_POSTER : DARK_POSTER);
+
     return <div className={`container-fluid title_background ${heroStageClass}${hasCustomVideo ? ' has-custom-hero-video' : ''}${props.collegeLabel ? ' title_background--home' : ''}`}>
         <div ref={stackRef} className="hero-video-stack" aria-hidden="true">
-            {hasCustomVideo ? (
+            {useStaticFallback ? (
+                <img
+                    key={hasCustomVideo ? 'custom-static' : (isLight ? 'light-static' : 'dark-static')}
+                    src={staticPosterSrc}
+                    alt=""
+                    aria-hidden="true"
+                    decoding="async"
+                    className={`hero-bg-video hero-bg-static ${hasCustomVideo ? 'hero-bg-video--custom' : (isLight ? 'hero-bg-video--light' : 'hero-bg-video--dark')} is-active`}
+                />
+            ) : hasCustomVideo ? (
                 <video
                     key="custom"
                     ref={customVideoRef}
