@@ -2417,6 +2417,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(yearSvg).not.toBeNull();
     expect(titleSvg.getAttribute('viewBox')).toBe('110 730 646 146');
     expect(yearSvg.getAttribute('viewBox')).toBe('746 730 186 146');
+    expect(yearSvg.querySelector('g').querySelectorAll('path').length).toBe(3);
     expect(yearSvg.querySelector('circle')).not.toBeNull();
     expect(container.querySelector('.back_dot_text')).toBeNull();
   });
