@@ -141,9 +141,11 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const oauthStartingRef = useRef(false);
+  const oauthLoadingRef = useRef(false);
   const oauthTimeoutRef = useRef<number | null>(null);
   const oauthSessionRef = useRef(Boolean(session));
   oauthSessionRef.current = Boolean(session);
+  oauthLoadingRef.current = oauthLoading;
 
   const clearOAuthKeys = React.useCallback(() => {
     try {
@@ -159,6 +161,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
         oauthTimeoutRef.current = null;
       }
       oauthStartingRef.current = false;
+      oauthLoadingRef.current = false;
       if (clearStorage) {
         clearOAuthKeys();
       }
@@ -170,6 +173,48 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     },
     [clearOAuthKeys],
   );
+
+  useEffect(() => {
+    const handlePageHide = () => {
+      if (oauthLoadingRef.current) {
+        resetOAuthState({ clearStorage: false });
+      }
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || (oauthLoadingRef.current && !oauthStartingRef.current)) {
+        resetOAuthState({ clearStorage: true });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (
+        document.visibilityState === 'visible' &&
+        oauthLoadingRef.current &&
+        !oauthSessionRef.current &&
+        !oauthStartingRef.current
+      ) {
+        resetOAuthState({ clearStorage: true });
+      }
+    };
+
+    const handleFocus = () => {
+      if (oauthLoadingRef.current && !oauthSessionRef.current && !oauthStartingRef.current) {
+        resetOAuthState({ clearStorage: true });
+      }
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [resetOAuthState]);
 
   useEffect(() => {
     if (!oauthLoading) return undefined;
@@ -187,23 +232,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       }
     }, 15000);
 
-    const handlePageShow = (event: PageTransitionEvent) => {
-      if (event.persisted) {
-        resetOAuthState({ clearStorage: true });
-      }
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'visible' && !oauthSessionRef.current && !oauthStartingRef.current) {
-        resetOAuthState({ clearStorage: true });
-      }
-    };
-
-    window.addEventListener('pageshow', handlePageShow);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
     return () => {
-      window.removeEventListener('pageshow', handlePageShow);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
       if (oauthTimeoutRef.current !== null) {
         window.clearTimeout(oauthTimeoutRef.current);
         oauthTimeoutRef.current = null;
@@ -378,7 +407,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   };
 
   const handleGoogleSignIn = async () => {
-    if (oauthLoading || oauthStartingRef.current) return;
+    if (oauthLoading || oauthLoadingRef.current || oauthStartingRef.current) return;
     setOauthError(null);
     setLoginError(null);
     clearAuthError?.();
@@ -389,6 +418,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     }
 
     oauthStartingRef.current = true;
+    oauthLoadingRef.current = true;
     try {
       sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, '/admin');
       sessionStorage.setItem(POST_AUTH_ORIGIN_KEY, '/admin-login');

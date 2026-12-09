@@ -677,6 +677,34 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(/timed out/i);
     expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeEnabled();
     unmountTimeout();
+
+    // 4. pagehide resets button immediately while keeping redirect storage; focus also recovers after settle
+    jest.useRealTimers();
+    setupAuthMocks({ signInWithOAuth: settledOAuth });
+    const { unmount: unmountPageHide } = render(
+      <MemoryRouter initialEntries={['/signin?redirect=/dashboard']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    expect(screen.getByRole('button', { name: /Redirecting to Google/i })).toBeDisabled();
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(await screen.findByRole('button', { name: /Continue with Google/i })).toBeEnabled();
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_REDIRECT_KEY)).toBe('/dashboard');
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+    expect(await screen.findByRole('button', { name: /Continue with Google/i })).toBeEnabled();
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_REDIRECT_KEY)).toBeNull();
+    unmountPageHide();
   });
 
   test('OAuth error query params show friendly message, clean URL via replaceState, and keep Google button enabled', async () => {
