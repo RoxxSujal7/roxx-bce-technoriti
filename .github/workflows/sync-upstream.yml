@@ -1,4 +1,4 @@
-name: Sync Upstream Main
+name: Sync Repositories
 
 on:
   schedule:
@@ -9,11 +9,11 @@ permissions:
   contents: write
 
 concurrency:
-  group: sync-upstream-main
+  group: sync-repositories-${{ github.repository }}
   cancel-in-progress: false
 
 jobs:
-  sync:
+  sync-to-technoritibce27:
     if: github.repository == 'technoritibce27-hub/roxx-bce-technoriti'
     runs-on: ubuntu-latest
     steps:
@@ -23,17 +23,42 @@ jobs:
           ref: main
           fetch-depth: 0
 
-      - name: Fetch and merge upstream main
+      - name: Fetch and merge from RoxxSujal7/roxx-bce-technoriti
         run: |
-          git remote add upstream https://github.com/RoxxSujal7/roxx-bce-technoriti.git
-          git fetch upstream main
-          AHEAD_COUNT=$(git rev-list --count HEAD..upstream/main)
-          echo "Upstream commits ahead of origin/main: $AHEAD_COUNT"
+          git remote add peer https://github.com/RoxxSujal7/roxx-bce-technoriti.git
+          git fetch peer main
+          AHEAD_COUNT=$(git rev-list --count HEAD..peer/main)
+          echo "Peer commits ahead: $AHEAD_COUNT"
           if [ "$AHEAD_COUNT" -eq 0 ]; then
             echo "Already up to date with RoxxSujal7/roxx-bce-technoriti main."
             exit 0
           fi
-          git config user.name "technoritibce27-hub"
-          git config user.email "technoritibce27-hub@users.noreply.github.com"
-          git merge --no-edit upstream/main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --ff-only peer/main || git merge --no-edit peer/main
+          git push origin main
+
+  sync-to-sujal:
+    if: github.repository == 'RoxxSujal7/roxx-bce-technoriti'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch and merge from technoritibce27-hub/roxx-bce-technoriti
+        run: |
+          git remote add peer https://github.com/technoritibce27-hub/roxx-bce-technoriti.git
+          git fetch peer main
+          AHEAD_COUNT=$(git rev-list --count HEAD..peer/main)
+          echo "Peer commits ahead: $AHEAD_COUNT"
+          if [ "$AHEAD_COUNT" -eq 0 ]; then
+            echo "Already up to date with technoritibce27-hub/roxx-bce-technoriti main."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --ff-only peer/main || git merge --no-edit peer/main
           git push origin main
