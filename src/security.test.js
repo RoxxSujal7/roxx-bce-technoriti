@@ -19,6 +19,7 @@ import Events from './screens/Events';
 import DevelopersHub from './screens/DevelopersHub';
 import DeveloperAashutosh from './screens/DeveloperAashutosh';
 import { AuthUI } from './components/ui/auth-fuse';
+import { normalizeStaffIdentifier } from './components/ui/neural-access-login';
 import { HaloReel } from './components/HaloReel';
 import * as AuthContext from './context/AuthContext';
 import * as supabaseClientModule from './lib/supabaseClient';
@@ -5268,6 +5269,124 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       useAuthSpy.mockRestore();
       sessionStorage.removeItem(authCtxMod.POST_AUTH_REDIRECT_KEY);
       sessionStorage.removeItem(authCtxMod.POST_AUTH_ORIGIN_KEY);
+    }
+  });
+
+  test('normalizeStaffIdentifier expands valid short IDs only and AdminLogin expands short ID while preserving full emails and ?redirect=/staff', async () => {
+    expect(normalizeStaffIdentifier('gate1')).toBe('gate1@technoritibce.in');
+    expect(normalizeStaffIdentifier(' Gate1 ')).toBe('gate1@technoritibce.in');
+    expect(normalizeStaffIdentifier('staff@bcebhagalpur.ac.in')).toBe('staff@bcebhagalpur.ac.in');
+    expect(normalizeStaffIdentifier('  STAFF@BCE.EDU ')).toBe('staff@bce.edu');
+    expect(normalizeStaffIdentifier('a b')).toBe('a b');
+    expect(normalizeStaffIdentifier('x')).toBe('x');
+    const tooLong = 'a'.repeat(41);
+    expect(normalizeStaffIdentifier(tooLong)).toBe(tooLong);
+    expect(normalizeStaffIdentifier('')).toBe('');
+
+    const signInWithPassword = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { user: { id: 'staff-1' } }, error: null })
+      .mockResolvedValueOnce({ data: { user: { id: 'staff-2' } }, error: null })
+      .mockResolvedValueOnce({ data: { user: null }, error: { message: 'Invalid login credentials' } });
+
+    supabaseClientModule.__setMockSupabase({
+      auth: { signInWithPassword },
+    });
+
+    const baseAuth = {
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      profileLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: null, nextLevel: null },
+      mfaFactors: [],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    };
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue(baseAuth);
+
+    try {
+      const { rerender, unmount } = render(
+        <MemoryRouter initialEntries={['/admin-login?redirect=%2Fstaff']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN PORTAL TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF SCANNER TARGET</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const idInput = screen.getByPlaceholderText('Staff ID or email');
+      expect(idInput).toHaveAttribute('type', 'text');
+      expect(idInput).toHaveAttribute('autocomplete', 'username');
+      const passwordInput = screen.getByLabelText(/Sequence Key/i);
+
+      // 1) Short ID expands to @technoritibce.in
+      fireEvent.change(idInput, { target: { value: ' Gate1 ' } });
+      fireEvent.change(passwordInput, { target: { value: 'StaffSecret123!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Initialize Stream/i }));
+      await waitFor(() => {
+        expect(signInWithPassword).toHaveBeenNthCalledWith(1, {
+          email: 'gate1@technoritibce.in',
+          password: 'StaffSecret123!',
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Initialize Stream/i })).toBeEnabled();
+      });
+
+      // 2) Full email passes through unchanged (lowercased/trimmed)
+      fireEvent.change(idInput, { target: { value: 'admin@bcebhagalpur.ac.in' } });
+      fireEvent.change(passwordInput, { target: { value: 'StaffSecret123!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Initialize Stream/i }));
+      await waitFor(() => {
+        expect(signInWithPassword).toHaveBeenNthCalledWith(2, {
+          email: 'admin@bcebhagalpur.ac.in',
+          password: 'StaffSecret123!',
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Initialize Stream/i })).toBeEnabled();
+      });
+
+      // 3) Invalid credentials error stays generic
+      fireEvent.change(idInput, { target: { value: 'unknownstaff' } });
+      fireEvent.change(passwordInput, { target: { value: 'WrongPass123!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Initialize Stream/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Invalid email or password/i);
+
+      // 4) After auth completes, ?redirect=%2Fstaff lands on /staff
+      useAuthSpy.mockReturnValue({
+        ...baseAuth,
+        session: { access_token: 'jwt', user: { id: 'staff-1', email: 'gate1@technoritibce.in' } },
+        user: { id: 'staff-1', email: 'gate1@technoritibce.in' },
+        profile: { id: 'staff-1', role: 'coordinator', is_active: true },
+        needsMfaChallenge: false,
+      });
+      rerender(
+        <MemoryRouter initialEntries={['/admin-login?redirect=%2Fstaff']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN PORTAL TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF SCANNER TARGET</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('STAFF SCANNER TARGET')).toBeInTheDocument();
+      });
+      unmount();
+    } finally {
+      supabaseClientModule.__resetMockSupabase();
+      useAuthSpy.mockRestore();
     }
   });
 });
