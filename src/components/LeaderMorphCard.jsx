@@ -18,6 +18,7 @@ function getConciseRole(roleTitle, designation) {
   if (/convenor/i.test(designation || '') || /convenor/i.test(roleTitle || '')) return 'Convenor';
   if (/co-patron/i.test(roleTitle || '')) return 'Co-Patron';
   if (/patron/i.test(roleTitle || '')) return 'Patron';
+  if (/developer/i.test(roleTitle || '')) return 'Developer';
   return roleTitle || 'Leadership';
 }
 
@@ -29,6 +30,8 @@ const LeaderMorphCard = ({
   onOpenChange,
   loading = 'lazy',
   objectPosition,
+  actionLabel,
+  onAction,
   className = '',
 }) => {
   const name = member?.name || '';
@@ -59,7 +62,7 @@ const LeaderMorphCard = ({
   }, [designation, noticeAttribution, roleTitle]);
 
   const resolvedPosition =
-    objectPosition || FOCAL_POSITIONS[member?.id] || '50% 22%';
+    objectPosition || member?.photoPosition || FOCAL_POSITIONS[member?.id] || '50% 22%';
 
   return (
     <ReadingMorphCard
@@ -68,6 +71,8 @@ const LeaderMorphCard = ({
       synopsis={caption}
       stats={stats}
       scenes={scenes}
+      resumeLabel={actionLabel}
+      onResume={onAction}
       open={open}
       onOpenChange={onOpenChange}
       width="min(340px, 100%)"

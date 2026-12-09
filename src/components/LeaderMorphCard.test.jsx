@@ -1,7 +1,7 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Team from '../screens/Team';
 import About from '../screens/About';
 import { leadershipSections, noticeAttribution } from '../content/teams';
@@ -10,8 +10,6 @@ import LeaderMorphCard from './LeaderMorphCard';
 jest.mock('./ui/themed-gravity-stars', () => ({
   ThemedGravityStars: ({ children }) => <div>{children}</div>,
 }));
-
-jest.mock('./ui/gsap-card-flip', () => () => <div data-testid="gsap-flip" />);
 
 jest.mock('./Title_Jumbotron', () => () => <div data-testid="jumbotron" />);
 
@@ -68,7 +66,7 @@ describe('LeaderMorphCard & Team/About integration', () => {
       </MemoryRouter>,
     );
 
-    const featuredIds = new Set(['patron', 'co-patrons', 'convenors', 'co-convenors']);
+    const featuredIds = new Set(['patron', 'co-patrons', 'convenors', 'co-convenors', 'developers']);
     leadershipSections
       .filter((sec) => featuredIds.has(sec.id))
       .forEach((sec) => {
@@ -92,7 +90,7 @@ describe('LeaderMorphCard & Team/About integration', () => {
         expect(screen.getByText(sec.title)).toBeInTheDocument();
       });
 
-    // Only one morph card stays open at a time on Team
+    // Only one morph card stays open at a time on Team (upper leadership sections unchanged)
     const patronCard = screen.getByRole('group', { name: /Dr\. Bimlesh Kumar/i });
     const coPatronCard = screen.getByRole('group', { name: /Prof\. Shashank Shekhar/i });
     fireEvent.pointerEnter(patronCard, { pointerType: 'mouse' });
@@ -100,6 +98,42 @@ describe('LeaderMorphCard & Team/About integration', () => {
     fireEvent.pointerEnter(coPatronCard, { pointerType: 'mouse' });
     expect(coPatronCard).toHaveAttribute('data-open', 'true');
     expect(patronCard).toHaveAttribute('data-open', 'false');
+
+    // Lower grid cards (Advisory Committee down to the last section) are non-interactive and do not expand
+    const advisoryMemberHeading = screen.getByText('Dr. Shiv Ranjan Kumar');
+    const advisoryCard = advisoryMemberHeading.closest('article');
+    expect(advisoryCard).not.toBeNull();
+    expect(advisoryCard).not.toHaveAttribute('role', 'button');
+    expect(advisoryCard).not.toHaveAttribute('tabindex');
+    expect(advisoryCard).not.toHaveClass('team-leader-card--interactive');
+    fireEvent.click(advisoryCard);
+    fireEvent.keyDown(advisoryCard, { key: 'Enter' });
+    fireEvent.keyDown(advisoryCard, { key: ' ' });
+    expect(document.querySelector('.team-leader-card--expanded')).toBeNull();
+  });
+
+  test('Developers section uses Patron LeaderMorphCard UI without invented synopsis and navigates on View Profile click', () => {
+    render(
+      <MemoryRouter initialEntries={['/team']} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <Routes>
+          <Route path="/team" element={<Team />} />
+          <Route path="/developers/sujal" element={<div>SUJAL PROFILE TARGET</div>} />
+          <Route path="/developers/aashutosh" element={<div>AASHUTOSH PROFILE TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    const sujalCard = screen.getByRole('group', { name: /Sujal Kumar/i });
+    const aashutoshCard = screen.getByRole('group', { name: /Aashutosh Kumar Mishra/i });
+    expect(sujalCard).toHaveStyle({ width: 'min(340px, 100%)', height: '400px' });
+    expect(aashutoshCard).toHaveStyle({ width: 'min(340px, 100%)', height: '400px' });
+    expect(sujalCard.closest('.team-leader-grid')).toHaveClass('team-leader-grid--prominent');
+    expect(sujalCard.querySelector('.rmc-syn')).toBeNull();
+
+    const viewProfileButtons = screen.getAllByRole('button', { name: /View Profile/i });
+    expect(viewProfileButtons).toHaveLength(2);
+    fireEvent.click(viewProfileButtons[0]);
+    expect(screen.getByText('SUJAL PROFILE TARGET')).toBeInTheDocument();
   });
 
   test('About renders the same leadership people from teams.jsx and enforces single open card', () => {
