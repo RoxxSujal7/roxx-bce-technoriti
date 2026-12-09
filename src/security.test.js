@@ -48,6 +48,23 @@ jest.mock('./lib/supabaseClient', () => {
   };
 });
 
+jest.mock('qr-scanner', () => {
+  const actual = jest.requireActual('qr-scanner').default || jest.requireActual('qr-scanner');
+  let customFactory = null;
+  function QrScannerProxy(...args) {
+    if (customFactory) return customFactory(...args);
+    return new actual(...args);
+  }
+  QrScannerProxy.NO_QR_CODE_FOUND = actual.NO_QR_CODE_FOUND || 'No QR code found';
+  QrScannerProxy.__setMockFactory = (fn) => {
+    customFactory = fn;
+  };
+  return {
+    __esModule: true,
+    default: QrScannerProxy,
+  };
+});
+
 jest.mock('./components/ui/asteroid-belt-planet', () => {
   const mockReact = require('react');
   return {
@@ -2464,6 +2481,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
     const htaccessCspLine = htaccess.split(/\r?\n/).find((l) => l.includes('Content-Security-Policy')) || '';
     expect(htaccessCspLine).toMatch(/img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+
+    [vercelCsp, htaccessCspLine].forEach((csp) => {
+      expect(csp).toMatch(/(?:^|;\s*)worker-src\s+[^;]*'self'/);
+      expect(csp).toMatch(/(?:^|;\s*)worker-src\s+[^;]*blob:/);
+      expect(csp).toMatch(/(?:^|;\s*)script-src\s+'self'(?:\s*;|$)/);
+      expect(csp).not.toMatch(/(?:^|;\s*)child-src\s+[^;]*blob:/);
+      expect(csp).toMatch(/(?:^|;\s*)frame-ancestors\s+'none'/);
+    });
   });
 
   test('Dashboard hides /register links while registration is closed and blocks disabled accounts', async () => {
@@ -5386,6 +5411,89 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       unmount();
     } finally {
       supabaseClientModule.__resetMockSupabase();
+      useAuthSpy.mockRestore();
+    }
+  });
+
+  test('StaffAttendance tolerates empty-frame BarcodeDetector messages, flags bad QR & CSP/worker errors, and looks up valid pass URLs', async () => {
+    const StaffAttendance = require('./screens/StaffAttendance').default;
+    const QrScannerMock = require('qr-scanner').default;
+    let capturedOnDecode = null;
+    let capturedOptions = null;
+    const startMock = jest.fn().mockResolvedValue(undefined);
+    const pauseMock = jest.fn();
+    const destroyMock = jest.fn();
+
+    QrScannerMock.__setMockFactory((videoEl, onDecode, options) => {
+      capturedOnDecode = onDecode;
+      capturedOptions = options;
+      return {
+        start: startMock,
+        pause: pauseMock,
+        destroy: destroyMock,
+      };
+    });
+
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      pass_code: 'TR27-AABBCCDDEE',
+      verified: true,
+      people: [],
+    });
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      loading: false,
+      session: { access_token: 'staff-jwt', user: { id: 's-1' } },
+      profile: { id: 's-1', role: 'admin', is_active: true },
+    });
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <StaffAttendance />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Scan QR/i }));
+      await waitFor(() => expect(startMock).toHaveBeenCalledTimes(1));
+
+      // Empty frames (both worker and Android BarcodeDetector wrapped variants) keep scanner open
+      act(() => {
+        capturedOptions.onDecodeError('No QR code found');
+        capturedOptions.onDecodeError('Scanner error: No QR code found');
+      });
+      expect(screen.getByRole('button', { name: /Close Scanner/i })).toBeInTheDocument();
+
+      // Non-pass QR displays warning while keeping scanner open
+      act(() => {
+        capturedOnDecode({ data: 'https://example.com/not-a-pass' });
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/no valid TR27 Pass ID was found/i);
+      expect(screen.getByRole('button', { name: /Close Scanner/i })).toBeInTheDocument();
+
+      // Valid pass URL extracts pass code, closes scanner, and looks up pass
+      act(() => {
+        capturedOnDecode({ data: 'https://technoritibce.in/verify/TR27-AABBCCDDEE' });
+      });
+      await waitFor(() => {
+        expect(callEdgeSpy).toHaveBeenCalledWith('verify-pass', {
+          method: 'POST',
+          body: { pass_code: 'TR27-AABBCCDDEE', action: 'lookup' },
+        });
+      });
+      expect(pauseMock).toHaveBeenCalledWith(true);
+      expect(destroyMock).toHaveBeenCalled();
+
+      // Re-open scanner and simulate CSP / worker initialization error -> stops cleanly with message
+      fireEvent.click(screen.getByRole('button', { name: /Scan QR/i }));
+      await waitFor(() => expect(startMock).toHaveBeenCalledTimes(2));
+      act(() => {
+        capturedOptions.onDecodeError(new Error("Failed to construct 'Worker': CSP blocked blob:"));
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/QR scanner engine unavailable/i);
+      expect(screen.getByRole('button', { name: /Scan QR/i })).toBeInTheDocument();
+      unmount();
+    } finally {
+      QrScannerMock.__setMockFactory(null);
+      callEdgeSpy.mockRestore();
       useAuthSpy.mockRestore();
     }
   });
