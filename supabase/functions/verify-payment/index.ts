@@ -24,7 +24,7 @@ Deno.serve((req) => {
     async fetchPaymentOwnerContext(registrationId: string) {
       const { data, error } = await admin
         .from("registrations")
-        .select("pass_code, full_name, profile:profiles(email)")
+        .select("pass_code, full_name, profile:profiles!registrations_user_id_fkey(email)")
         .eq("id", registrationId)
         .maybeSingle();
       if (error || !data) {

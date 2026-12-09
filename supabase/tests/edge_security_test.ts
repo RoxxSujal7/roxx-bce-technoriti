@@ -499,7 +499,8 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", { target: "accommodation", id: "both", price_per_person_inr: 175 }))).status, 200);
 });
 
-Deno.test("get-coordinator-registrations restricts access strictly to assigned competitions", async () => {
+Deno.test("get-coordinator-registrations restricts access strictly to assigned competitions and derives maskPhone from verified actor role", async () => {
+  const seenMaskPhone: boolean[] = [];
   const handler = makeGetCoordinatorRegistrationsHandler(
     {
       authLookup,
@@ -507,7 +508,8 @@ Deno.test("get-coordinator-registrations restricts access strictly to assigned c
       async getAssignedCompetitionIds() {
         return ["robowar"];
       },
-      async fetchCoordinatorRegistrations({ competitionIds }) {
+      async fetchCoordinatorRegistrations({ competitionIds, maskPhone }) {
+        seenMaskPhone.push(maskPhone);
         return {
           rows: [{ pass_code: "TR26-1", competitions: competitionIds }],
           total: 1,
@@ -527,12 +529,17 @@ Deno.test("get-coordinator-registrations restricts access strictly to assigned c
   assertEquals((await handler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"))).status, 403);
   // Unassigned event denied
   assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=hackathon", "GET", "tok-coord"))).status, 403);
-  // Assigned event allowed
-  const ok = await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-coord"));
+  // Assigned event allowed for coordinator -> maskPhone strictly true even if request tries p_mask_phone=false
+  const ok = await handler(makeJsonReq("http://localhost/fn?competition_id=robowar&p_mask_phone=false&mask_phone=false", "GET", "tok-coord"));
   assertEquals(ok.status, 200);
   const okBody = await ok.json();
   assertEquals(okBody.analytics.kpis.verified_registrations, 1);
   assertEquals(okBody.analytics.kpis.verified_collections_inr, undefined);
+
+  // Admin and super_admin receive unmasked roster (maskPhone = false)
+  assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-admin"))).status, 200);
+  assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-super"))).status, 200);
+  assertEquals(seenMaskPhone, [true, false, false]);
 });
 
 Deno.test("Privileged Edge Functions block enrolled MFA accounts at AAL1 and enforce ENFORCE_PRIVILEGED_MFA when enabled", async () => {
