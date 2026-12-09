@@ -47,7 +47,7 @@
   },
   "scripts": {
     "start": "react-scripts start",
-    "build": "react-scripts build",
+    "build": "node -e \"process.env.GENERATE_SOURCEMAP='false';process.env.INLINE_RUNTIME_CHUNK='false';require('react-scripts/scripts/build')\"",
     "test": "react-scripts test",
     "eject": "react-scripts eject"
   },

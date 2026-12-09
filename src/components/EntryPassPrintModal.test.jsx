@@ -9,7 +9,7 @@ import EntryPassPrintModal from '../components/EntryPassPrintModal';
 import * as AuthContext from '../context/AuthContext';
 import * as ThemeContext from '../context/ThemeContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
-import { PUBLIC_SITE_URL } from '../lib/siteConfig';
+import { getPublicSiteUrl, PUBLIC_SITE_URL } from '../lib/siteConfig';
 
 describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
   const origIO = window.IntersectionObserver;
@@ -468,5 +468,21 @@ describe('Dashboard Verified Details & Entry Pass Print Flow', () => {
     // EntryPassPrintModal excludes unverified/pending/rejected members from the confirmed Team Roster
     expect(screen.getByText(/Team Roster \(2 \/ 2 Members\)/i)).toBeInTheDocument();
     expect(screen.getByText(/Unverified Join Requests — Not Part of Team Until Verified \(1\)/i)).toBeInTheDocument();
+  });
+
+  test('getPublicSiteUrl defaults to technoritibce.in and honors REACT_APP_SITE_URL override without trailing slash', () => {
+    const prev = process.env.REACT_APP_SITE_URL;
+    try {
+      delete process.env.REACT_APP_SITE_URL;
+      expect(getPublicSiteUrl()).toBe('https://technoritibce.in');
+      process.env.REACT_APP_SITE_URL = 'https://custom.technoritibce.in/';
+      expect(getPublicSiteUrl()).toBe('https://custom.technoritibce.in');
+    } finally {
+      if (prev === undefined) {
+        delete process.env.REACT_APP_SITE_URL;
+      } else {
+        process.env.REACT_APP_SITE_URL = prev;
+      }
+    }
   });
 });

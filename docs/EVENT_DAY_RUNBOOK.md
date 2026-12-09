@@ -4,7 +4,7 @@
 
 - [ ] **Supabase MCP:** Switch MCP back to **read-only** mode.
 - [ ] **`ALLOWED_ORIGINS`:** Set Edge Function secret to production origin(s) only (no `localhost` / `127.0.0.1`):
-  `https://roxx-bce-technoriti-7.vercel.app` (comma-separated with any custom domain).
+  `https://technoritibce.in,https://www.technoritibce.in` (comma-separated with any fallback Vercel deployment domain if needed).
 - [ ] **SMTP Provider:** Confirm custom SMTP is configured and active in Supabase Auth so confirmation/OTP emails deliver reliably.
 - [ ] **Rate Limits:** Confirm `verify-pass` rate limiting (`120` requests / `60s` per staff user) is working and no test bursts are pending.
 - [ ] **Admin MFA:** Confirm every gate admin and `super_admin` has enrolled and verified TOTP MFA (`AAL2`).

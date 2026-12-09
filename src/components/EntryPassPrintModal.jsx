@@ -7,7 +7,7 @@ import { TechnoritiEmblem, TechnoritiWordmark } from './TechnoritiLogo';
 import { formatDateTime } from './RegistrationDetailsPanel';
 import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 import { formatStayWithDays } from '../lib/competitionSelection';
-import { PUBLIC_SITE_URL } from '../lib/siteConfig';
+import { getPublicSiteUrl } from '../lib/siteConfig';
 import './EntryPassPrintModal.scss';
 
 function maskPhone(phone) {
@@ -72,7 +72,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     document.body.classList.add('printing-entry-pass');
     let active = true;
 
-    const qrPayload = `${PUBLIC_SITE_URL}/verify/${passData.passCode}`;
+    const qrPayload = `${getPublicSiteUrl()}/verify/${passData.passCode}`;
 
     QRCode.toDataURL(qrPayload, {
       scale: 10,

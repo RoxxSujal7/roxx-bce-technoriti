@@ -464,9 +464,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(indexHtml).toContain('http-equiv="Referrer-Policy" content="strict-origin-when-cross-origin"');
     expect(indexHtml).not.toMatch(/<meta[^>]*http-equiv=["']Content-Security-Policy["'][^>]*frame-ancestors/i);
 
-    const envProd = fs.readFileSync(path.join(process.cwd(), '.env.production'), 'utf8');
-    expect(envProd).toContain('GENERATE_SOURCEMAP=false');
-    expect(envProd).toContain('INLINE_RUNTIME_CHUNK=false');
+    const gitignore = fs.readFileSync(path.join(process.cwd(), '.gitignore'), 'utf8');
+    expect(gitignore).toMatch(/^\.env$/m);
+    expect(gitignore).toMatch(/^\.env\.\*$/m);
+    expect(gitignore).toMatch(/^!\.env\.example$/m);
+
+    const pkgJson = fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8');
+    expect(pkgJson).toContain("GENERATE_SOURCEMAP='false'");
+    expect(pkgJson).toContain("INLINE_RUNTIME_CHUNK='false'");
 
     const vercelCfg = fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8');
     expect(vercelCfg).toContain('X-Frame-Options');
