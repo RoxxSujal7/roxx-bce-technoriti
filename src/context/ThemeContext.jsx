@@ -1,9 +1,10 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 export const SITE_THEME_STORAGE_KEY = 'technoriti_site_theme';
 export const SITE_LIGHT_CLASS = 'site-theme-light';
 export const SITE_TRANSITION_CLASS = 'site-theme-transitioning';
-const THEME_TRANSITION_MS = 580;
+const THEME_TRANSITION_MS = 220;
 
 const DEFAULT_THEME_CONTEXT = {
   theme: 'dark',
@@ -23,22 +24,46 @@ function readStoredTheme() {
   }
 }
 
+function prefersReducedMotion() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+  try {
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  } catch {
+    return false;
+  }
+}
+
+function syncDocumentTheme(nextTheme) {
+  const nextIsLight = nextTheme === 'light';
+  try {
+    window.localStorage.setItem(SITE_THEME_STORAGE_KEY, nextTheme);
+  } catch {
+    // Ignore storage quota or privacy-mode failures
+  }
+  if (typeof document !== 'undefined') {
+    const root = document.documentElement;
+    root.classList.toggle(SITE_LIGHT_CLASS, nextIsLight);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', nextIsLight ? '#faf8fc' : '#000000');
+    }
+  }
+}
+
 export function ThemeProvider({ children }) {
   const [theme, setThemeState] = useState(readStoredTheme);
   const isLight = theme === 'light';
+  const themeRef = useRef(theme);
+  themeRef.current = theme;
   const hasMountedRef = useRef(false);
   const transitionTimerRef = useRef(null);
+  const suppressCssTransitionRef = useRef(false);
+  const activeViewTransitionRef = useRef(null);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(SITE_THEME_STORAGE_KEY, theme);
-    } catch {
-      // Ignore storage quota or privacy-mode failures
-    }
-
     if (typeof document !== 'undefined') {
       const root = document.documentElement;
-      if (hasMountedRef.current) {
+      if (hasMountedRef.current && !suppressCssTransitionRef.current) {
         root.classList.add(SITE_TRANSITION_CLASS);
         if (transitionTimerRef.current) {
           window.clearTimeout(transitionTimerRef.current);
@@ -50,14 +75,10 @@ export function ThemeProvider({ children }) {
       } else {
         hasMountedRef.current = true;
       }
-
-      root.classList.toggle(SITE_LIGHT_CLASS, isLight);
-      const themeMeta = document.querySelector('meta[name="theme-color"]');
-      if (themeMeta) {
-        themeMeta.setAttribute('content', isLight ? '#faf8fc' : '#000000');
-      }
     }
-  }, [theme, isLight]);
+
+    syncDocumentTheme(theme);
+  }, [theme]);
 
   useEffect(() => {
     return () => {
@@ -70,13 +91,61 @@ export function ThemeProvider({ children }) {
     };
   }, []);
 
-  const setTheme = useCallback((next) => {
-    setThemeState(next === 'light' ? 'light' : 'dark');
+  const commitTheme = useCallback((nextTheme) => {
+    const normalized = nextTheme === 'light' ? 'light' : 'dark';
+    if (normalized === themeRef.current) return;
+
+    const canUseViewTransition =
+      typeof document !== 'undefined' &&
+      typeof document.startViewTransition === 'function' &&
+      !prefersReducedMotion();
+
+    if (!canUseViewTransition) {
+      setThemeState(normalized);
+      return;
+    }
+
+    try {
+      activeViewTransitionRef.current?.skipTransition?.();
+    } catch {
+      // Ignore skipped view transition errors
+    }
+
+    try {
+      if (transitionTimerRef.current) {
+        window.clearTimeout(transitionTimerRef.current);
+        transitionTimerRef.current = null;
+      }
+      document.documentElement.classList.remove(SITE_TRANSITION_CLASS);
+      suppressCssTransitionRef.current = true;
+      const vt = document.startViewTransition(() => {
+        flushSync(() => {
+          setThemeState(normalized);
+        });
+        syncDocumentTheme(normalized);
+      });
+      activeViewTransitionRef.current = vt;
+      Promise.resolve(vt?.finished)
+        .catch(() => {})
+        .finally(() => {
+          if (activeViewTransitionRef.current === vt) {
+            activeViewTransitionRef.current = null;
+          }
+          suppressCssTransitionRef.current = false;
+        });
+    } catch {
+      suppressCssTransitionRef.current = false;
+      setThemeState(normalized);
+    }
   }, []);
 
+  const setTheme = useCallback((next) => {
+    commitTheme(next);
+  }, [commitTheme]);
+
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'light' ? 'dark' : 'light'));
-  }, []);
+    commitTheme(themeRef.current === 'light' ? 'dark' : 'light');
+  }, [commitTheme]);
 
   const value = useMemo(
     () => ({ theme, isLight, setTheme, toggleTheme }),

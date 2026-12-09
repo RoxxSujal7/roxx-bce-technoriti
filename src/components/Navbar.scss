@@ -252,7 +252,7 @@
         color: var(--site-navbar-fg, #ffffff);
         cursor: pointer;
         margin-right: 0;
-        transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+        transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
 
         @media screen and (max-width: 575px) {
             width: 34px;
@@ -263,6 +263,10 @@
             border-color: var(--site-accent, #6071e4);
             color: var(--site-accent-bright, #93a6ff);
             transform: translateY(-1px) rotate(12deg);
+        }
+
+        &:active {
+            transform: scale(0.92);
         }
 
         &:focus-visible {

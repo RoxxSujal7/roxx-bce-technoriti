@@ -31,7 +31,7 @@ const FaqPage = () => {
         color: 'var(--site-fg, #ffffff)',
         minHeight: '100vh',
         paddingBottom: '80px',
-        transition: 'background-color 520ms cubic-bezier(0.22, 1, 0.36, 1), color 520ms cubic-bezier(0.22, 1, 0.36, 1)',
+        transition: 'background-color 200ms cubic-bezier(0.22, 1, 0.36, 1), color 200ms cubic-bezier(0.22, 1, 0.36, 1)',
       }}
     >
       <TitleJumbotron
