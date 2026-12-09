@@ -3,7 +3,7 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import Auth from '../../screens/Auth';
-import { EmailOtpForm } from './auth-fuse';
+import { AuthUI, EmailOtpForm } from './auth-fuse';
 import * as AuthContext from '../../context/AuthContext';
 import * as ThemeContext from '../../context/ThemeContext';
 import * as supabaseClientModule from '../../lib/supabaseClient';
@@ -31,25 +31,42 @@ function setupAuthMocks({
   profile = null,
   needsMfaChallenge = false,
   signinOpen = true,
+  signupOpen = true,
+  hasPassword = false,
   authError = '',
   signInWithOtp = jest.fn().mockResolvedValue({ data: {}, error: null }),
   verifyOtp = jest.fn().mockResolvedValue({ data: { session: { access_token: 'tok' } }, error: null }),
+  signUp = jest.fn().mockResolvedValue({ data: { user: { id: 'u-new', identities: [{ id: 'id-1' }] }, session: null }, error: null }),
+  updateUser = jest.fn().mockResolvedValue({ data: { user: { id: 'u-1' } }, error: null }),
 }: {
   session?: unknown;
   profile?: unknown;
   needsMfaChallenge?: boolean;
   signinOpen?: boolean;
+  signupOpen?: boolean;
+  hasPassword?: boolean;
   authError?: string;
   signInWithOtp?: jest.Mock;
   verifyOtp?: jest.Mock;
+  signUp?: jest.Mock;
+  updateUser?: jest.Mock;
 } = {}) {
+  const rpc = jest.fn().mockResolvedValue({ data: { has_password: hasPassword }, error: null });
+  const beginOtpPasswordSetup = jest.fn();
+  const completeOtpPasswordSetup = jest.fn();
+  const refreshPasswordStatus = jest.fn().mockResolvedValue(true);
+
   (supabaseClientModule as unknown as { __setMockSupabase: (v: unknown) => void }).__setMockSupabase({
+    rpc,
     auth: {
       signInWithOtp,
       verifyOtp,
+      signUp,
+      updateUser,
       signInWithPassword: jest.fn(),
       signInWithOAuth: jest.fn(),
       mfa: {
+        getAuthenticatorAssuranceLevel: jest.fn().mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null }),
         listFactors: jest.fn().mockResolvedValue({ data: { totp: [] }, error: null }),
         challengeAndVerify: jest.fn(),
       },
@@ -68,18 +85,33 @@ function setupAuthMocks({
     user: (session as { user?: unknown } | null)?.user || null,
     profile,
     isPasswordRecovery: false,
+    hasPassword,
+    pendingOtpPasswordSetup: false,
     needsMfaChallenge,
     signinOpen,
+    signupOpen,
     registrationStatusLoading: false,
     mfaLoadError: false,
     authError,
     clearAuthError: jest.fn(),
     clearPasswordRecovery: jest.fn(),
+    beginOtpPasswordSetup,
+    completeOtpPasswordSetup,
+    refreshPasswordStatus,
     refreshProfile: jest.fn(),
     signOut: jest.fn(),
   } as never);
 
-  return { signInWithOtp, verifyOtp };
+  return {
+    signInWithOtp,
+    verifyOtp,
+    signUp,
+    updateUser,
+    rpc,
+    beginOtpPasswordSetup,
+    completeOtpPasswordSetup,
+    refreshPasswordStatus,
+  };
 }
 
 describe('Email OTP Sign-In (/signin)', () => {
@@ -131,10 +163,11 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(screen.queryByRole('button', { name: /Sign in with email code/i })).not.toBeInTheDocument();
   });
 
-  test('new and existing users can request an email code (no redirect link) and verify 6-10 digit trimmed code with no storage persistence', async () => {
-    const { signInWithOtp, verifyOtp } = setupAuthMocks();
+  test('new and passwordless users verify OTP, create a strong password via updateUser, and existing password users skip straight in', async () => {
+    const onSuccess = jest.fn();
+    const { signInWithOtp, verifyOtp, updateUser, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus } = setupAuthMocks({ hasPassword: false });
 
-    render(<EmailOtpForm onBack={jest.fn()} />);
+    const { unmount } = render(<EmailOtpForm onBack={jest.fn()} onSuccess={onSuccess} />);
 
     const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     const emailInput = screen.getByLabelText(/Email/i);
@@ -161,6 +194,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     fireEvent.click(screen.getByRole('button', { name: /Verify code/i }));
 
     await waitFor(() => {
+      expect(beginOtpPasswordSetup).toHaveBeenCalledTimes(1);
       expect(verifyOtp).toHaveBeenCalledWith({
         email: 'participant@bce.ac.in',
         token: '12345678',
@@ -168,16 +202,27 @@ describe('Email OTP Sign-In (/signin)', () => {
       });
     });
 
-    // Also accepts 6-digit and 10-digit codes
-    const readyVerifyBtn = await screen.findByRole('button', { name: /Verify code/i });
-    fireEvent.change(codeInput, { target: { value: '123456' } });
-    fireEvent.click(readyVerifyBtn);
+    // Transitions to post-OTP password creation step when user has no password yet
+    expect(await screen.findByRole('heading', { name: /Create your password/i })).toBeInTheDocument();
+    expect(onSuccess).not.toHaveBeenCalled();
+
+    // Enforces strong password + matching confirmation
+    const createPwInput = await screen.findByLabelText(/^Create Password$/i);
+    fireEvent.change(createPwInput, { target: { value: 'short' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm Password$/i), { target: { value: 'short' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Password & Continue/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/at least 12 characters/i);
+    expect(updateUser).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText(/^Create Password$/i), { target: { value: 'StrongPass123!' } });
+    fireEvent.change(screen.getByLabelText(/^Confirm Password$/i), { target: { value: 'StrongPass123!' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save Password & Continue/i }));
+
     await waitFor(() => {
-      expect(verifyOtp).toHaveBeenCalledWith({
-        email: 'participant@bce.ac.in',
-        token: '123456',
-        type: 'email',
-      });
+      expect(updateUser).toHaveBeenCalledWith({ password: 'StrongPass123!' });
+      expect(refreshPasswordStatus).toHaveBeenCalledTimes(1);
+      expect(completeOtpPasswordSetup).toHaveBeenCalledTimes(1);
+      expect(onSuccess).toHaveBeenCalledTimes(1);
     });
 
     // Never store email or code in localStorage/sessionStorage
@@ -185,6 +230,108 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(JSON.stringify(localStorage)).not.toContain('12345678');
     expect(JSON.stringify(sessionStorage)).not.toContain('participant@bce.ac.in');
     expect(JSON.stringify(sessionStorage)).not.toContain('12345678');
+    unmount();
+
+    // Existing user who already has a password skips password creation after 6-digit OTP verification
+    const onSuccessExisting = jest.fn();
+    const existingMocks = setupAuthMocks({ hasPassword: true });
+    render(<EmailOtpForm onBack={jest.fn()} onSuccess={onSuccessExisting} />);
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'existing@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+    const codeInput2 = await screen.findByLabelText(/Verification code/i);
+    fireEvent.change(codeInput2, { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: /Verify code/i }));
+
+    await waitFor(() => {
+      expect(existingMocks.verifyOtp).toHaveBeenCalledWith({
+        email: 'existing@bce.ac.in',
+        token: '123456',
+        type: 'email',
+      });
+      expect(existingMocks.completeOtpPasswordSetup).toHaveBeenCalled();
+      expect(onSuccessExisting).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole('heading', { name: /Create your password/i })).not.toBeInTheDocument();
+  });
+
+  test('SignInForm password step links to EmailOtpForm and SignUpForm handles existing identities + 8-digit OTP cleanly', async () => {
+    const signUpObfuscated = jest.fn().mockResolvedValue({
+      data: { user: { id: 'existing-id', identities: [] }, session: null },
+      error: null,
+    });
+    const { signInWithOtp } = setupAuthMocks({ signUp: signUpObfuscated, hasPassword: false });
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <AuthUI initialIsSignIn />
+      </MemoryRouter>,
+    );
+
+    // 1. From SignIn password step, user can switch to EmailOtpForm with email prefilled
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'aashutech04@gmail.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    const useOtpBtn = await screen.findByRole('button', { name: /Use email code instead/i });
+    fireEvent.click(useOtpBtn);
+    const otpEmailInput = await screen.findByLabelText(/^Email$/i);
+    expect(otpEmailInput).toHaveValue('aashutech04@gmail.com');
+    fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+    await waitFor(() => {
+      expect(signInWithOtp).toHaveBeenCalledWith({
+        email: 'aashutech04@gmail.com',
+        options: { shouldCreateUser: true },
+      });
+    });
+    unmount();
+
+    // 2. On SignUp, an obfuscated existing user (identities: []) shows actionable error instead of fake OTP prompt
+    setupAuthMocks({ signUp: signUpObfuscated, hasPassword: false });
+    const { unmount: unmountSignup } = render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'aashutech04@gmail.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    fireEvent.change(await screen.findByLabelText(/Full Name/i), { target: { value: 'Aashu Mishra' } });
+    fireEvent.change(screen.getByPlaceholderText('Minimum 12 characters'), { target: { value: 'StrongPass123!' } });
+    fireEvent.change(screen.getByPlaceholderText('Re-enter your password'), { target: { value: 'StrongPass123!' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sign Up/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/already exist/i);
+    expect(screen.queryByLabelText(/Verification code/i)).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Sign in \/ Set password with email code/i }));
+    expect(await screen.findByRole('button', { name: /Send sign-in code/i })).toBeInTheDocument();
+    unmountSignup();
+
+    // 3. On SignUp, 8-digit OTP verification works cleanly
+    const signUpNew = jest.fn().mockResolvedValue({
+      data: { user: { id: 'new-id', identities: [{ id: 'ident-1' }] }, session: null },
+      error: null,
+    });
+    const verifySignupOtp = jest.fn().mockResolvedValue({ data: { session: { access_token: 'tok' } }, error: null });
+    setupAuthMocks({ signUp: signUpNew, verifyOtp: verifySignupOtp });
+    render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'fresh@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+    fireEvent.change(await screen.findByLabelText(/Full Name/i), { target: { value: 'Fresh User' } });
+    fireEvent.change(screen.getByPlaceholderText('Minimum 12 characters'), { target: { value: 'StrongPass123!' } });
+    fireEvent.change(screen.getByPlaceholderText('Re-enter your password'), { target: { value: 'StrongPass123!' } });
+    fireEvent.click(screen.getByRole('button', { name: /Sign Up/i }));
+
+    const signupOtpInput = await screen.findByLabelText(/Verification code/i);
+    fireEvent.change(signupOtpInput, { target: { value: ' 12345678 ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Verify code/i }));
+    await waitFor(() => {
+      expect(verifySignupOtp).toHaveBeenCalledWith({
+        email: 'fresh@bce.ac.in',
+        token: '12345678',
+        type: 'signup',
+      });
+    });
   });
 
   test('wrong code clears input, limits client retries visibly, and maps expired & rate-limit errors', async () => {
@@ -392,5 +539,57 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(screen.getByRole('button', { name: /Verify code/i })).toBeDisabled();
     expect(verifyOtp).not.toHaveBeenCalled();
     unmountForm();
+  });
+
+  test('EmailOtpForm Skip for now completes login and Auth holds redirect while pendingOtpPasswordSetup is true', async () => {
+    const onSuccess = jest.fn();
+    const { completeOtpPasswordSetup } = setupAuthMocks({ hasPassword: false });
+
+    const { unmount } = render(<EmailOtpForm onBack={jest.fn()} onSuccess={onSuccess} />);
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'skip@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+    const codeInput = await screen.findByLabelText(/Verification code/i);
+    fireEvent.change(codeInput, { target: { value: '654321' } });
+    fireEvent.click(screen.getByRole('button', { name: /Verify code/i }));
+
+    expect(await screen.findByRole('heading', { name: /Create your password/i })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Skip for now/i }));
+    expect(completeOtpPasswordSetup).toHaveBeenCalledTimes(1);
+    expect(onSuccess).toHaveBeenCalledTimes(1);
+    unmount();
+
+    // Auth route holds redirect while pendingOtpPasswordSetup is true, then navigates when false
+    setupAuthMocks({
+      session: { access_token: 'tok', user: { id: 'u-otp', email: 'otp@bce.ac.in' } },
+      profile: { id: 'u-otp', role: 'participant', is_active: true },
+    });
+    (AuthContext.useAuth as jest.Mock).mockReturnValue({
+      ...(AuthContext.useAuth as jest.Mock).mock.results[0].value,
+      pendingOtpPasswordSetup: true,
+    });
+
+    const { rerender } = render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <Routes>
+          <Route path="/signin" element={<Auth />} />
+          <Route path="/dashboard" element={<div>DASHBOARD_TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByText('DASHBOARD_TARGET')).not.toBeInTheDocument();
+
+    (AuthContext.useAuth as jest.Mock).mockReturnValue({
+      ...(AuthContext.useAuth as jest.Mock).mock.results[0].value,
+      pendingOtpPasswordSetup: false,
+    });
+    rerender(
+      <MemoryRouter initialEntries={['/signin']}>
+        <Routes>
+          <Route path="/signin" element={<Auth />} />
+          <Route path="/dashboard" element={<div>DASHBOARD_TARGET</div>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('DASHBOARD_TARGET')).toBeInTheDocument();
   });
 });

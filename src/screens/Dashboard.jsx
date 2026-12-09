@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Badge, Modal } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, RefreshCw, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import { ArrowLeft, Calendar, Check, ChevronDown, Copy, CreditCard, Eye, EyeOff, KeyRound, LayoutDashboard, Loader2, LogOut, Pencil, Plus, Printer, RefreshCw, Share2, Trophy, User, UserPlus, Users, X } from 'lucide-react';
+import { getSafeAuthErrorMessage, validateStrongPassword } from '../components/ui/auth-fuse';
 import RegistrationDetailsPanel, { buildPassDisplayData } from '../components/RegistrationDetailsPanel';
 import {
   deriveAccommodationId,
@@ -217,7 +218,9 @@ const Dashboard = () => {
     profile,
     profileLoadError,
     mfaLoadError,
+    hasPassword,
     registrationOpen: ctxRegOpen,
+    refreshPasswordStatus,
     refreshProfile,
     refreshRegistrationStatus,
     signOut,
@@ -265,6 +268,13 @@ const Dashboard = () => {
   const [isOtherCollege, setIsOtherCollege] = useState(false);
   const [profileMsg, setProfileMsg] = useState('');
   const [profileError, setProfileError] = useState('');
+  const [showPasswordForm, setShowPasswordForm] = useState(false);
+  const [accountPassword, setAccountPassword] = useState('');
+  const [accountConfirmPassword, setAccountConfirmPassword] = useState('');
+  const [showAccountPassword, setShowAccountPassword] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
+  const [passwordMsg, setPasswordMsg] = useState('');
+  const [passwordError, setPasswordError] = useState('');
 
   // UTR Submission Modal State
   const [activeReg, setActiveReg] = useState(null);
@@ -906,6 +916,51 @@ const Dashboard = () => {
     } finally {
       if (mountedRef.current) {
         setSavingProfile(false);
+      }
+    }
+  };
+
+  const handleSaveAccountPassword = async (e) => {
+    e.preventDefault();
+    if (savingPassword) return;
+    setPasswordMsg('');
+    setPasswordError('');
+
+    const pwErr = validateStrongPassword(accountPassword);
+    if (pwErr) {
+      setPasswordError(pwErr);
+      return;
+    }
+    if (accountPassword !== accountConfirmPassword) {
+      setPasswordError('Passwords do not match.');
+      return;
+    }
+    if (!configured || !supabase?.auth?.updateUser) {
+      setPasswordError('Authentication service is currently unavailable. Please try again later.');
+      return;
+    }
+
+    setSavingPassword(true);
+    try {
+      const { error } = await supabase.auth.updateUser({ password: accountPassword });
+      if (!mountedRef.current) return;
+      if (error) {
+        setPasswordError(getSafeAuthErrorMessage(error, 'Unable to update password right now.'));
+        return;
+      }
+      await refreshPasswordStatus?.();
+      if (!mountedRef.current) return;
+      setAccountPassword('');
+      setAccountConfirmPassword('');
+      setShowPasswordForm(false);
+      setPasswordMsg('Password saved. You can now sign in with email and password.');
+    } catch {
+      if (mountedRef.current) {
+        setPasswordError('Unable to update password right now.');
+      }
+    } finally {
+      if (mountedRef.current) {
+        setSavingPassword(false);
       }
     }
   };
@@ -2892,6 +2947,123 @@ const Dashboard = () => {
                       </Button>
                     </div>
                   </Form>
+
+                  <div className="mt-4 pt-3 border-top border-secondary">
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                      <div className="d-flex align-items-center gap-2 flex-wrap">
+                        <KeyRound size={15} className="text-purple" aria-hidden="true" />
+                        <span className="text-white fw-semibold small">Sign-In Password</span>
+                        {hasPassword === true && (
+                          <Badge bg="success" className="rounded-pill">Password Enabled</Badge>
+                        )}
+                        {hasPassword === false && (
+                          <Badge bg="warning" text="dark" className="rounded-pill">Not Set Yet</Badge>
+                        )}
+                      </div>
+                      {!(hasPassword === false && !passwordMsg) && (
+                        <Button
+                          type="button"
+                          variant="outline-light"
+                          size="sm"
+                          className="rounded-pill px-3"
+                          onClick={() => {
+                            setPasswordError('');
+                            setPasswordMsg('');
+                            setShowPasswordForm((prev) => !prev);
+                          }}
+                        >
+                          {showPasswordForm
+                            ? 'Cancel'
+                            : hasPassword === true
+                              ? 'Change Password'
+                              : 'Set Password'}
+                        </Button>
+                      )}
+                    </div>
+
+                    {hasPassword === false && !passwordMsg && (
+                      <p className="text-white-50 small mb-2">
+                        Create a password below so you can also sign in with email and password next time.
+                      </p>
+                    )}
+
+                    {passwordError && (
+                      <div role="alert" className="alert alert-danger py-2 px-3 small mb-2">
+                        {passwordError}
+                      </div>
+                    )}
+                    {passwordMsg && (
+                      <div role="status" className="alert alert-success py-2 px-3 small mb-2">
+                        {passwordMsg}
+                      </div>
+                    )}
+
+                    {(showPasswordForm || (hasPassword === false && !passwordMsg)) && (
+                      <Form onSubmit={handleSaveAccountPassword} className="mt-2">
+                        <Row className="gy-3">
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="dash-account-password">
+                              <Form.Label className="register-field-label text-white">
+                                {hasPassword ? 'New Password' : 'Create Password'}
+                              </Form.Label>
+                              <div className="position-relative">
+                                <Form.Control
+                                  type={showAccountPassword ? 'text' : 'password'}
+                                  required
+                                  minLength={12}
+                                  autoComplete="new-password"
+                                  placeholder="Minimum 12 characters"
+                                  className="dark-input pe-5"
+                                  value={accountPassword}
+                                  onChange={(e) => setAccountPassword(e.target.value)}
+                                  disabled={savingPassword}
+                                />
+                                <button
+                                  type="button"
+                                  aria-label={showAccountPassword ? 'Hide password' : 'Show password'}
+                                  onClick={() => setShowAccountPassword((prev) => !prev)}
+                                  className="btn btn-link position-absolute top-50 end-0 translate-middle-y p-2"
+                                  style={{ color: isLight ? '#524a62' : 'rgba(255, 255, 255, 0.7)' }}
+                                >
+                                  {showAccountPassword ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                                </button>
+                              </div>
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="dash-account-confirm-password">
+                              <Form.Label className="register-field-label text-white">Confirm Password</Form.Label>
+                              <Form.Control
+                                type={showAccountPassword ? 'text' : 'password'}
+                                required
+                                minLength={12}
+                                autoComplete="new-password"
+                                placeholder="Re-enter password"
+                                className="dark-input"
+                                value={accountConfirmPassword}
+                                onChange={(e) => setAccountConfirmPassword(e.target.value)}
+                                disabled={savingPassword}
+                              />
+                            </Form.Group>
+                          </Col>
+                        </Row>
+                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                          <span className="text-white-50" style={{ fontSize: '0.75rem' }}>
+                            Minimum 12 characters with 3 of: uppercase, lowercase, number, or symbol.
+                          </span>
+                          <Button
+                            type="submit"
+                            variant="purple"
+                            size="sm"
+                            className="rounded-pill px-4"
+                            disabled={savingPassword}
+                          >
+                            {savingPassword ? 'Saving Password...' : hasPassword ? 'Update Password' : 'Save Password'}
+                          </Button>
+                        </div>
+                      </Form>
+                    )}
+                  </div>
                 </Card>
               )}
               </>
