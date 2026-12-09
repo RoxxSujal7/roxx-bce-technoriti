@@ -75,9 +75,10 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     const qrPayload = `${PUBLIC_SITE_URL}/verify/${passData.passCode}`;
 
     QRCode.toDataURL(qrPayload, {
-      width: 220,
-      margin: 1,
-      color: { dark: '#0f172a', light: '#ffffff' },
+      scale: 10,
+      margin: 4,
+      errorCorrectionLevel: 'M',
+      color: { dark: '#000000', light: '#ffffff' },
     })
       .then((url) => {
         if (active) setQrDataUrl(url);
@@ -249,11 +250,14 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
             </div>
 
             <div className="pass-qr-wrap">
-              {qrDataUrl ? (
-                <img src={qrDataUrl} alt={`QR code for ${passCode}`} className="pass-qr-img" />
-              ) : (
-                <div className="pass-qr-fallback">{passCode}</div>
-              )}
+              <div className="pass-qr-frame">
+                {qrDataUrl ? (
+                  <img src={qrDataUrl} alt={`QR code for ${passCode}`} className="pass-qr-img" />
+                ) : (
+                  <div className="pass-qr-fallback">{passCode}</div>
+                )}
+              </div>
+              <span className="pass-qr-id font-monospace">{passCode}</span>
               <span className="pass-qr-caption">GATE VERIFICATION QR</span>
             </div>
           </section>

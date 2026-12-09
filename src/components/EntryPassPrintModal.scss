@@ -243,33 +243,61 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.45rem;
-  border-radius: 10px;
+  gap: 0.35rem;
+  padding: 0.65rem;
   border: 1px solid #cbd5e1;
-  background: #ffffff;
+  background: #ffffff !important;
+  color: #0f172a !important;
   flex-shrink: 0;
+  filter: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
+}
+
+.pass-qr-frame {
+  background: #ffffff !important;
+  padding: 6px;
+  border-radius: 0;
+  overflow: visible;
+  filter: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
 }
 
 .pass-qr-img {
-  width: 102px;
-  height: 102px;
+  width: 184px;
+  height: 184px;
   display: block;
+  border-radius: 0 !important;
+  image-rendering: pixelated;
+  filter: none !important;
+  opacity: 1 !important;
+  mix-blend-mode: normal !important;
+  transform: none !important;
 }
 
 .pass-qr-fallback {
-  width: 102px;
-  height: 102px;
+  width: 184px;
+  height: 184px;
   display: flex;
   align-items: center;
   justify-content: center;
   font-family: monospace;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
   font-weight: 700;
   text-align: center;
   padding: 0.35rem;
   border: 1px dashed #94a3b8;
   color: #334155;
+}
+
+.pass-qr-id {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #0f172a;
 }
 
 .pass-qr-caption {
@@ -592,6 +620,12 @@
 
   body.printing-entry-pass .pass-col-fee {
     white-space: nowrap !important;
+  }
+
+  body.printing-entry-pass .pass-qr-img,
+  body.printing-entry-pass .pass-qr-fallback {
+    width: 3.8cm !important;
+    height: 3.8cm !important;
   }
 
   .no-print {

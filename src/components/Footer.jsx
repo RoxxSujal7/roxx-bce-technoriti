@@ -12,17 +12,10 @@ import { prefetchRoute } from "../lib/routePrefetch";
 import { DEVELOPERS_LIST } from "../content/developers";
 import "./Footer.scss";
 
-const ADMIN_STAFF_ROLES = new Set(["super_admin", "admin", "coordinator"]);
-
 const Footer = () => {
   const { isLight } = useTheme();
-  const { session, profile, registrationOpen: ctxRegOpen } = useAuth();
+  const { session, registrationOpen: ctxRegOpen } = useAuth();
   const isSignedIn = Boolean(session);
-  const isStaff = Boolean(
-    isSignedIn &&
-      profile?.is_active === true &&
-      ADMIN_STAFF_ROLES.has(profile?.role)
-  );
   const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
   const { pathname } = useLocation();
   const [devMenuOpen, setDevMenuOpen] = useState(false);
@@ -157,9 +150,6 @@ const Footer = () => {
                 <>
                   <li><Link to="/register" {...prefetchProps("/register")} onClick={() => handleFooterNavClick("/register")}>Event Participation</Link></li>
                   <li><Link to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleFooterNavClick("/dashboard")}>Delegate Dashboard</Link></li>
-                  {isStaff && (
-                    <li><Link to="/admin" {...prefetchProps("/admin")} onClick={() => handleFooterNavClick("/admin")}>Admin Desk</Link></li>
-                  )}
                 </>
               ) : (
                 <>
@@ -170,11 +160,12 @@ const Footer = () => {
                     </>
                   )}
                   <li><Link to="/signin" {...prefetchProps("/signin")} onClick={() => handleFooterNavClick("/signin")}>Participant Sign In</Link></li>
-                  <li><Link to="/admin-login" {...prefetchProps("/admin-login")} onClick={() => handleFooterNavClick("/admin-login")}>Admin Login</Link></li>
                 </>
               )}
               <li><Link to="/faq" {...prefetchProps("/faq")} onClick={() => handleFooterNavClick("/faq")}>Hospitality FAQs</Link></li>
               <li><Link to="/contact" {...prefetchProps("/contact")} onClick={() => handleFooterNavClick("/contact")}>Helpline & Contacts</Link></li>
+              <li><Link to="/admin-login?redirect=/admin" {...prefetchProps("/admin-login")} onClick={() => handleFooterNavClick("/admin-login")}>Admin Panel</Link></li>
+              <li><Link to="/staff" {...prefetchProps("/staff")} onClick={() => handleFooterNavClick("/staff")}>Staff Attendance</Link></li>
             </ul>
           </div>
 
