@@ -5,7 +5,6 @@ import { team_page_subtitle } from '../content/subtitle_texts';
 import "./Team.scss";
 import { Container } from "react-bootstrap";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
-import GsapFlipCard from "../components/ui/gsap-card-flip";
 import LeaderMorphCard from "../components/LeaderMorphCard";
 import {
     digitalVision,
@@ -17,13 +16,7 @@ const MORPH_TIERS = new Set(["featured", "prominent", "secondary"]);
 
 const Teams = () => {
     const navigate = useNavigate();
-    const [expandedLeaderId, setExpandedLeaderId] = useState(null);
     const [openMorphId, setOpenMorphId] = useState(null);
-
-    const toggleLeaderCard = (leaderId) => {
-        if (!leaderId) return;
-        setExpandedLeaderId((prev) => (prev === leaderId ? null : leaderId));
-    };
 
     return (
         <div className="Teams">
@@ -34,6 +27,9 @@ const Teams = () => {
             {(leadershipSections || []).map((section) => {
                 const members = Array.isArray(section?.members) ? section.members : [];
                 if (!members.length) return null;
+                const isDeveloperSection = section.id === "developers";
+                const isMorphSection = MORPH_TIERS.has(section.tier) || isDeveloperSection;
+                const gridVariant = isDeveloperSection ? "prominent" : section.tier || "grid";
 
                 return (
                     <Container key={section.id || section.title} className="wrapper my-5">
@@ -41,13 +37,13 @@ const Teams = () => {
                             {section.title || "Committee"}
                             <span className="dot_color">.</span>
                         </h2>
-                        <div className={`team-leader-grid team-leader-grid--${section.tier || "grid"}`}>
+                        <div className={`team-leader-grid team-leader-grid--${gridVariant}`}>
                             {members.map((member, idx) => {
                                 const name = member?.name || "";
                                 const designation = member?.designation || "";
                                 const leaderId = member?.id || `${section.id || "sec"}-${name || idx}`;
 
-                                if (MORPH_TIERS.has(section.tier)) {
+                                if (isMorphSection) {
                                     return (
                                         <div
                                             key={`${section.id}-${name || "member"}-${idx}`}
@@ -58,6 +54,13 @@ const Teams = () => {
                                                 roleTitle={section.title || "Leadership"}
                                                 noticeAttribution={noticeAttribution}
                                                 loading={section.tier === "featured" ? "eager" : "lazy"}
+                                                objectPosition={member?.photoPosition}
+                                                actionLabel={isDeveloperSection && member?.route ? "View Profile" : undefined}
+                                                onAction={
+                                                    isDeveloperSection && member?.route
+                                                        ? () => navigate(member.route)
+                                                        : undefined
+                                                }
                                                 open={openMorphId === leaderId}
                                                 onOpenChange={(nextOpen) =>
                                                     setOpenMorphId((prev) =>
@@ -70,76 +73,11 @@ const Teams = () => {
                                 }
 
                                 const photoSrc = member?.img || member?.photo || "";
-                                const routeTarget = member?.route || "";
-                                const rawPhotos = Array.isArray(member?.photos) && member.photos.length
-                                    ? member.photos
-                                    : photoSrc
-                                    ? [photoSrc]
-                                    : [];
-                                const isInteractive = Boolean(routeTarget) || rawPhotos.length > 0;
-                                const isExpanded = !routeTarget && isInteractive && expandedLeaderId === leaderId;
-                                const handleCardActivate = () => {
-                                    if (routeTarget) {
-                                        navigate(routeTarget);
-                                        return;
-                                    }
-                                    if (isInteractive) {
-                                        toggleLeaderCard(leaderId);
-                                    }
-                                };
-
-                                if (isExpanded) {
-                                    const memberItems = rawPhotos.map((src, photoIdx) => ({
-                                        id: `${leaderId}-photo-${photoIdx}`,
-                                        image: src,
-                                        alt: name || "Committee member",
-                                        name,
-                                        role: section.title || "Leadership",
-                                        caption: member?.caption || "",
-                                    }));
-
-                                    return (
-                                        <article
-                                            key={`${section.id}-${name || "member"}-${idx}`}
-                                            className={`team-leader-card team-leader-card--${section.tier || "grid"} team-leader-card--expanded`}
-                                        >
-                                            <GsapFlipCard
-                                                items={memberItems}
-                                                defaultOpened={true}
-                                                closeLabel="Close"
-                                                onClose={() => setExpandedLeaderId(null)}
-                                                showCounter={memberItems.length > 1}
-                                                title={name}
-                                                meta={section.title || "Leadership"}
-                                                description={designation}
-                                                backgroundColor="transparent"
-                                                textColor="var(--site-fg, #ffffff)"
-                                                mutedColor="var(--site-fg-secondary, rgba(255, 255, 255, 0.72))"
-                                                accentColor="var(--site-accent-bright, #93a6ff)"
-                                                rounded={18}
-                                            />
-                                        </article>
-                                    );
-                                }
 
                                 return (
                                     <article
                                         key={`${section.id}-${name || "member"}-${idx}`}
-                                        role={isInteractive ? "button" : undefined}
-                                        tabIndex={isInteractive ? 0 : undefined}
-                                        aria-expanded={!routeTarget && isInteractive ? false : undefined}
-                                        onClick={isInteractive ? handleCardActivate : undefined}
-                                        onKeyDown={
-                                            isInteractive
-                                                ? (e) => {
-                                                    if (e.key === "Enter" || e.key === " ") {
-                                                        e.preventDefault();
-                                                        handleCardActivate();
-                                                    }
-                                                }
-                                                : undefined
-                                        }
-                                        className={`team-leader-card team-leader-card--${section.tier || "grid"}${isInteractive ? " team-leader-card--interactive" : ""}`}
+                                        className={`team-leader-card team-leader-card--${section.tier || "grid"}`}
                                     >
                                         <div className="team-leader-portrait-wrap">
                                             {photoSrc ? (
