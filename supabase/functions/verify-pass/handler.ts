@@ -50,6 +50,13 @@ export interface VerifyPassDeps {
   }): Promise<{ checked_in_at: string | null }>;
 }
 
+function readOptionalString(value: unknown): { ok: true; value: string | null } | { ok: false } {
+  if (value === undefined || value === null) return { ok: true, value: null };
+  if (typeof value !== "string") return { ok: false };
+  const trimmed = value.trim();
+  return { ok: true, value: trimmed === "" ? null : trimmed };
+}
+
 function formatStaySummary(accommodationId: unknown, days: unknown, planName: unknown): string {
   const id = String(accommodationId || "none").toLowerCase();
   if (id === "none") return "No Stay";
@@ -151,18 +158,23 @@ export function makeVerifyPassHandler(
         return errorResponse(403, "FORBIDDEN", "Coordinators can only view competition attendance.", corsHeaders);
       }
 
-      const reqDay = body.day_label == null || String(body.day_label).trim() === "" ? null : cleanText(body.day_label, 1, 40)?.toLowerCase() ?? null;
-      if (body.day_label != null && String(body.day_label).trim() !== "" && (!reqDay || !DAY_LABEL_RE.test(reqDay))) {
+      const dayParsed = readOptionalString(body.day_label);
+      if (!dayParsed.ok) {
+        return errorResponse(400, "VALIDATION_ERROR", "Invalid day_label (expected day1..day7).", corsHeaders);
+      }
+      const reqDay = dayParsed.value ? cleanText(dayParsed.value, 1, 40)?.toLowerCase() ?? null : null;
+      if (dayParsed.value !== null && (!reqDay || !DAY_LABEL_RE.test(reqDay))) {
         return errorResponse(400, "VALIDATION_ERROR", "Invalid day_label (expected day1..day7).", corsHeaders);
       }
       if ((effectiveCheckpoint === "mess" || effectiveCheckpoint === "hostel") && !reqDay) {
         return errorResponse(400, "VALIDATION_ERROR", "day_label is required for mess/hostel.", corsHeaders);
       }
 
-      const reqCompId = body.competition_id == null || String(body.competition_id).trim() === "" ? null : String(body.competition_id).trim();
-      if (reqCompId !== null && !isValidCompetitionId(reqCompId)) {
+      const compParsed = readOptionalString(body.competition_id);
+      if (!compParsed.ok || (compParsed.value !== null && !isValidCompetitionId(compParsed.value))) {
         return errorResponse(400, "VALIDATION_ERROR", "Invalid competition_id.", corsHeaders);
       }
+      const reqCompId = compParsed.value;
       if (isCoordinator && reqCompId !== null && !assignedCompIds.has(reqCompId)) {
         return errorResponse(403, "FORBIDDEN", "Competition is outside your coordinator assignment.", corsHeaders);
       }
@@ -325,7 +337,7 @@ export function makeVerifyPassHandler(
       );
     }
 
-    const passCode = String(body.pass_code ?? "").trim().toUpperCase();
+    const passCode = typeof body.pass_code === "string" ? body.pass_code.trim().toUpperCase() : "";
     if (!PASS_CODE_RE.test(passCode)) {
       return errorResponse(400, "VALIDATION_ERROR", "Invalid pass_code format (expected TR27-XXXXXXXXXX).", corsHeaders);
     }
@@ -340,29 +352,26 @@ export function makeVerifyPassHandler(
       return errorResponse(403, "FORBIDDEN", "Coordinators can only check in for their assigned competitions.", corsHeaders);
     }
 
-    const rawDayLabel =
-      body.day_label == null || String(body.day_label).trim() === ""
-        ? null
-        : cleanText(body.day_label, 1, 40)?.toLowerCase() ?? null;
-    if (body.day_label != null && String(body.day_label).trim() !== "" && (!rawDayLabel || !DAY_LABEL_RE.test(rawDayLabel))) {
+    const dayParsed = readOptionalString(body.day_label);
+    if (!dayParsed.ok) {
+      return errorResponse(400, "VALIDATION_ERROR", "Invalid day_label (expected day1..day7).", corsHeaders);
+    }
+    const rawDayLabel = dayParsed.value ? cleanText(dayParsed.value, 1, 40)?.toLowerCase() ?? null : null;
+    if (dayParsed.value !== null && (!rawDayLabel || !DAY_LABEL_RE.test(rawDayLabel))) {
       return errorResponse(400, "VALIDATION_ERROR", "Invalid day_label (expected day1..day7).", corsHeaders);
     }
 
-    const rawCompId =
-      body.competition_id == null || String(body.competition_id).trim() === ""
-        ? null
-        : String(body.competition_id).trim();
-    if (rawCompId !== null && !isValidCompetitionId(rawCompId)) {
+    const compParsed = readOptionalString(body.competition_id);
+    if (!compParsed.ok || (compParsed.value !== null && !isValidCompetitionId(compParsed.value))) {
       return errorResponse(400, "VALIDATION_ERROR", "Invalid competition_id.", corsHeaders);
     }
+    const rawCompId = compParsed.value;
 
-    const rawMemberId =
-      body.member_id == null || String(body.member_id).trim() === ""
-        ? null
-        : String(body.member_id).trim();
-    if (rawMemberId !== null && !isValidUuid(rawMemberId)) {
+    const memberParsed = readOptionalString(body.member_id);
+    if (!memberParsed.ok || (memberParsed.value !== null && !isValidUuid(memberParsed.value))) {
       return errorResponse(400, "VALIDATION_ERROR", "Invalid member_id UUID.", corsHeaders);
     }
+    const rawMemberId = memberParsed.value;
 
     const { data: reg, error: regErr } = await deps.lookupRegistrationByPassCode(passCode);
     if (regErr) {

@@ -2841,7 +2841,66 @@ Deno.test("submit-utr and verify-payment handle separate individual accommodatio
 Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes & checkpoints, denied 403 on list and all other privileged Edge Functions", async () => {
   let insertedBy: string | null = null;
   let coordLookupCalls = 0;
+  let listBatchCalls = 0;
+  let conflictNextInsert = false;
   const storedCheckins: Record<string, unknown>[] = [];
+
+  const verifiedRow = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    pass_code: "TR27-AABBCCDDEE",
+    full_name: "Test Leader",
+    roll_number: "24CSE01",
+    college: "BCE Bhagalpur",
+    team_name: "RoboSquad",
+    team_size: 2,
+    status: "VERIFIED",
+    accommodation_id: "both",
+    accommodation_days: 2,
+    accommodation_payment_mode: "team",
+    leader_accommodation_payment_status: "verified",
+    primary_arena_id: "robowar",
+    primary_competition: { id: "robowar", title: "RoboWar" },
+    accommodation_plan: { id: "both", name: "Complete Stay" },
+    arenas: [{ competition_id: "robowar", is_primary: true, competition: { id: "robowar", title: "RoboWar" } }],
+  };
+
+  const hackathonRow = {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    pass_code: "TR27-1122334455",
+    full_name: "Hack Leader",
+    roll_number: "24CSE02",
+    college: "BCE Bhagalpur",
+    team_name: "HackSquad",
+    team_size: 1,
+    status: "VERIFIED",
+    accommodation_id: "none",
+    accommodation_days: 0,
+    accommodation_payment_mode: "team",
+    leader_accommodation_payment_status: "not_required",
+    primary_arena_id: "hackathon",
+    primary_competition: { id: "hackathon", title: "The Limited-AI Hackathon" },
+    accommodation_plan: null,
+    arenas: [{ competition_id: "hackathon", is_primary: true, competition: { id: "hackathon", title: "The Limited-AI Hackathon" } }],
+  };
+
+  const unverifiedRow = {
+    id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    pass_code: "TR27-0000000000",
+    full_name: "Pending Leader",
+    roll_number: "24CSE03",
+    college: "BCE Bhagalpur",
+    team_name: "",
+    team_size: 1,
+    status: "PENDING_PAYMENT",
+    accommodation_id: "none",
+    accommodation_days: 0,
+    accommodation_payment_mode: "team",
+    leader_accommodation_payment_status: "not_required",
+    primary_arena_id: "hackathon",
+    primary_competition: { id: "hackathon", title: "The Limited-AI Hackathon" },
+    accommodation_plan: null,
+    arenas: [{ competition_id: "hackathon", is_primary: true, competition: { id: "hackathon", title: "The Limited-AI Hackathon" } }],
+  };
 
   const verifyPassHandler = makeVerifyPassHandler(
     {
@@ -2851,46 +2910,37 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
         coordLookupCalls += 1;
         return ["hackathon"];
       },
-      async fetchVerifiedRegistrationsBatch() {
-        return { rows: [], error: false };
+      async fetchVerifiedRegistrationsBatch(offset) {
+        listBatchCalls += 1;
+        return { rows: offset === 0 ? [verifiedRow, hackathonRow] : [], error: false };
       },
       async fetchPassCheckinsBatch() {
-        return { rows: [], error: false };
+        return { rows: [...storedCheckins], error: false };
       },
       async lookupRegistrationByPassCode(passCode) {
-        if (passCode !== "TR27-AABBCCDDEE") return { data: null, error: false };
-        return {
-          data: {
-            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
-            pass_code: "TR27-AABBCCDDEE",
-            full_name: "Test Leader",
-            roll_number: "24CSE01",
-            college: "BCE Bhagalpur",
-            team_name: "RoboSquad",
-            team_size: 2,
-            status: "VERIFIED",
-            accommodation_id: "both",
-            accommodation_days: 2,
-            accommodation_payment_mode: "team",
-            leader_accommodation_payment_status: "verified",
-            primary_arena_id: "robowar",
-            primary_competition: { id: "robowar", title: "RoboWar" },
-            accommodation_plan: { id: "both", name: "Complete Stay" },
-            arenas: [{ competition_id: "robowar", is_primary: true, competition: { id: "robowar", title: "RoboWar" } }],
-          },
-          error: false,
-        };
+        if (passCode === "TR27-AABBCCDDEE") return { data: verifiedRow, error: false };
+        if (passCode === "TR27-1122334455") return { data: hackathonRow, error: false };
+        if (passCode === "TR27-0000000000") return { data: unverifiedRow, error: false };
+        return { data: null, error: false };
       },
       async fetchRegistrationMembers() {
         return { rows: [], error: false };
       },
-      async fetchRegistrationCheckins() {
-        return { rows: [...storedCheckins], error: false };
+      async fetchRegistrationCheckins(registrationId) {
+        return {
+          rows: storedCheckins.filter((c) => c.registration_id === registrationId),
+          error: false,
+        };
       },
       async insertPassCheckin(row) {
         insertedBy = row.checked_in_by;
+        if (conflictNextInsert) {
+          conflictNextInsert = false;
+          return { data: null, conflict: true, error: true };
+        }
         const created = {
           id: `ci-${storedCheckins.length + 1}`,
+          registration_id: row.registration_id,
           registration_member_id: row.registration_member_id,
           checkpoint: row.checkpoint,
           day_label: row.day_label,
@@ -2907,6 +2957,26 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
     },
     ["http://localhost:3000"],
   );
+
+  // Non-privileged participant rejected 403
+  const participantRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(participantRes.status, 403);
+
+  // Non-string object inputs reject cleanly with 400 VALIDATION_ERROR (never 500 TypeError)
+  for (const badBody of [
+    { action: "lookup", pass_code: { toString: null } },
+    { action: "lookup", pass_code: "TR27-AABBCCDDEE", day_label: { toString: null } },
+    { action: "lookup", pass_code: "TR27-AABBCCDDEE", competition_id: { toString: null } },
+    { action: "lookup", pass_code: "TR27-AABBCCDDEE", member_id: { toString: null } },
+    { action: "list", checkpoint: "mess", day_label: { toString: null } },
+  ]) {
+    const actorTok = badBody.action === "list" ? "tok-admin" : "tok-gate";
+    const badRes = await verifyPassHandler(makeJsonReq("http://localhost/fn", "POST", actorTok, badBody));
+    assertEquals(badRes.status, 400);
+    assertEquals((await badRes.json()).error.code, "VALIDATION_ERROR");
+  }
 
   // Allowed on lookup across all passes/checkpoints with no coordinator_assignments read
   const lookupRes = await verifyPassHandler(
@@ -2941,6 +3011,35 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
     assertEquals(insertedBy, ACTORS["tok-gate"].id);
   }
 
+  // Unverified pass & duplicate checkin / 23505 race responses return 200 ok:false without corrupting state
+  const unverifiedCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "checkin", pass_code: "TR27-0000000000", checkpoint: "gate" }),
+  );
+  assertEquals(unverifiedCi.status, 200);
+  const unverifiedCiBody = await unverifiedCi.json();
+  assertEquals(unverifiedCiBody.ok, false);
+  assertEquals(unverifiedCiBody.status, "not verified");
+
+  const dupCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "checkin", pass_code: "TR27-AABBCCDDEE", checkpoint: "gate" }),
+  );
+  assertEquals(dupCi.status, 200);
+  assertEquals((await dupCi.json()).ok, false);
+
+  conflictNextInsert = true;
+  const conflictCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABBCCDDEE",
+      checkpoint: "mess",
+      day_label: "day2",
+    }),
+  );
+  assertEquals(conflictCi.status, 200);
+  const conflictBody = await conflictCi.json();
+  assertEquals(conflictBody.ok, false);
+  assertEquals(String(conflictBody.status).startsWith("already checked in"), true);
+
   // Identical 404 on unknown pass
   const notFoundRes = await verifyPassHandler(
     makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-9999999999" }),
@@ -2954,23 +3053,64 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
   assertEquals(mfaBlockedRes.status, 403);
   assertEquals((await mfaBlockedRes.json()).error.code, "MFA_REQUIRED");
 
-  // Denied 403 on verify-pass action "list"
+  // Denied 403 on verify-pass action "list" without touching DB batch queries
   for (const cp of ["gate", "mess", "hostel", "competition"]) {
     const listRes = await verifyPassHandler(
       makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "list", checkpoint: cp, day_label: "day1" }),
     );
     assertEquals(listRes.status, 403);
   }
+  assertEquals(listBatchCalls, 0);
 
-  // Coordinator still scoped strictly to coordinator_assignments and blocked on gate/mess/hostel
-  const coordDeniedList = await verifyPassHandler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "list", checkpoint: "gate" }),
-  );
-  assertEquals(coordDeniedList.status, 403);
+  // Coordinator still scoped strictly to coordinator_assignments and blocked on gate/mess/hostel; admin list works
+  for (const cp of ["gate", "mess", "hostel"]) {
+    const coordDeniedList = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "list", checkpoint: cp, day_label: "day1" }),
+    );
+    assertEquals(coordDeniedList.status, 403);
+    const coordDeniedCi = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
+        action: "checkin",
+        pass_code: "TR27-1122334455",
+        checkpoint: cp,
+        ...(cp === "gate" ? {} : { day_label: "day1" }),
+      }),
+    );
+    assertEquals(coordDeniedCi.status, 403);
+  }
   const coordOutOfScopePass = await verifyPassHandler(
     makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
   );
   assertEquals(coordOutOfScopePass.status, 404);
+
+  const coordInScopeLookup = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-1122334455" }),
+  );
+  assertEquals(coordInScopeLookup.status, 200);
+  const coordInScopeCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
+      action: "checkin",
+      pass_code: "TR27-1122334455",
+      checkpoint: "competition",
+      competition_id: "hackathon",
+    }),
+  );
+  assertEquals(coordInScopeCi.status, 200);
+  assertEquals((await coordInScopeCi.json()).checked_in, true);
+
+  const coordListRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "list", checkpoint: "competition" }),
+  );
+  assertEquals(coordListRes.status, 200);
+  const coordListBody = await coordListRes.json();
+  assertEquals(coordListBody.rows.length, 1);
+  assertEquals(coordListBody.rows[0].competition_id, "hackathon");
+
+  const adminListRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", { action: "list", checkpoint: "gate" }),
+  );
+  assertEquals(adminListRes.status, 200);
+  assertEquals((await adminListRes.json()).rows.length, 2);
 
   // Denied 403 on every other privileged Edge Function
   const coordHandler = makeGetCoordinatorRegistrationsHandler(

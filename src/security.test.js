@@ -5680,7 +5680,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(await screen.findByText(/ALREADY CHECKED IN/i)).toBeInTheDocument();
       r5.unmount();
 
-      // 6) Coordinator still sees Attendance List and lands on /admin from /admin-login
+      // 6) Coordinator still sees Attendance List on /staff and lands on /admin from /admin-login
       useAuthSpy.mockReturnValue({
         ...gateAuth,
         profile: { id: 'coord-1', role: 'coordinator', is_active: true, full_name: 'Coord One' },
@@ -5696,6 +5696,18 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       );
       await waitFor(() => expect(screen.getByText('COORD ADMIN TARGET')).toBeInTheDocument());
       r6.unmount();
+
+      const r7 = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <NavigationBar />
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /Attendance List/i })).toHaveAttribute('href', '/staff/list');
+      expect(screen.getByRole('link', { name: /^Admin$/i })).toHaveAttribute('href', '/admin');
+      r7.unmount();
     } finally {
       callEdgeSpy.mockRestore();
       useAuthSpy.mockRestore();
