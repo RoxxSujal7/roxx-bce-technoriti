@@ -12,7 +12,7 @@ import {
 export const POST_AUTH_REDIRECT_KEY = 'technoriti_post_auth_redirect';
 export const POST_AUTH_ORIGIN_KEY = 'technoriti_post_auth_origin';
 export const PASSWORD_RECOVERY_ORIGIN_KEY = 'technoriti_recovery_origin';
-const ALLOWED_REDIRECT_PATHS = new Set(['/', '/dashboard', '/register', '/admin', '/admin-login']);
+const ALLOWED_REDIRECT_PATHS = new Set(['/', '/dashboard', '/register', '/admin', '/admin-login', '/staff', '/staff/list']);
 
 export function sanitizeInternalRedirect(raw, fallback = '/dashboard') {
   if (typeof raw !== 'string') return fallback;
