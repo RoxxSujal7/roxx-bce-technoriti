@@ -414,12 +414,12 @@ export async function checkTeamNameAvailability(
  * Checks whether the currently authenticated user has a password configured.
  * Returns { hasPassword: boolean | null, error: unknown }.
  */
-export async function fetchMyAuthPasswordStatus() {
-  if (!isSupabaseConfigured || !supabase || typeof supabase.rpc !== 'function') {
+export async function fetchMyAuthPasswordStatus(client = supabase) {
+  if (!client || typeof client.rpc !== 'function') {
     return { hasPassword: null, error: null };
   }
   try {
-    const { data, error } = await supabase.rpc('get_my_auth_password_status');
+    const { data, error } = await client.rpc('get_my_auth_password_status');
     if (error) {
       return { hasPassword: null, error };
     }

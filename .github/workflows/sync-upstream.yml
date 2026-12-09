@@ -1,0 +1,39 @@
+name: Sync Upstream Main
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-upstream-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'technoritibce27-hub/roxx-bce-technoriti'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fetch and merge upstream main
+        run: |
+          git remote add upstream https://github.com/RoxxSujal7/roxx-bce-technoriti.git
+          git fetch upstream main
+          AHEAD_COUNT=$(git rev-list --count HEAD..upstream/main)
+          echo "Upstream commits ahead of origin/main: $AHEAD_COUNT"
+          if [ "$AHEAD_COUNT" -eq 0 ]; then
+            echo "Already up to date with RoxxSujal7/roxx-bce-technoriti main."
+            exit 0
+          fi
+          git config user.name "technoritibce27-hub"
+          git config user.email "technoritibce27-hub@users.noreply.github.com"
+          git merge --no-edit upstream/main
+          git push origin main

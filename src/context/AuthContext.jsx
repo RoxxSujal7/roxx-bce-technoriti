@@ -365,7 +365,7 @@ export function AuthProvider({ children }) {
           const [profRes, resolvedMfa, pwRes] = await Promise.all([
             fetchProfileRecord(nextSession.user.id, reqId),
             fetchMfaState(),
-            fetchMyAuthPasswordStatus(),
+            fetchMyAuthPasswordStatus(supabase),
           ]);
           if (!active || !mountedRef.current || profRes.stale || mfaReqRef.current !== mfaId || authEventSeqRef.current !== eventSeq) {
             return;
@@ -477,7 +477,7 @@ export function AuthProvider({ children }) {
           const [profRes, resolvedMfa, pwRes] = await Promise.all([
             fetchProfileRecord(activeSession.user.id, reqId),
             fetchMfaState(),
-            fetchMyAuthPasswordStatus(),
+            fetchMyAuthPasswordStatus(supabase),
           ]);
           if (!active || !mountedRef.current || listenerStarted || initialResolved || profRes.stale || mfaReqRef.current !== mfaId) {
             return;
@@ -533,7 +533,7 @@ export function AuthProvider({ children }) {
 
   const refreshPasswordStatus = useCallback(async () => {
     const reqId = ++passwordReqRef.current;
-    const res = await fetchMyAuthPasswordStatus();
+    const res = await fetchMyAuthPasswordStatus(supabase);
     if (!mountedRef.current || passwordReqRef.current !== reqId) {
       return res.hasPassword;
     }

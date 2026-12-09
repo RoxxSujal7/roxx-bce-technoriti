@@ -1342,7 +1342,7 @@ export function EmailOtpForm({
         }
       }
 
-      const pwStatus = await fetchMyAuthPasswordStatus();
+      const pwStatus = await fetchMyAuthPasswordStatus(supabase);
       if (!mountedRef.current) return;
       if (pwStatus.hasPassword === true) {
         completeOtpPasswordSetup?.();

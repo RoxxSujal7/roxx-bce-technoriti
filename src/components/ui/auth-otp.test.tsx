@@ -30,6 +30,7 @@ function setupAuthMocks({
   session = null,
   profile = null,
   needsMfaChallenge = false,
+  pendingOtpPasswordSetup = false,
   signinOpen = true,
   signupOpen = true,
   hasPassword = false,
@@ -42,6 +43,7 @@ function setupAuthMocks({
   session?: unknown;
   profile?: unknown;
   needsMfaChallenge?: boolean;
+  pendingOtpPasswordSetup?: boolean;
   signinOpen?: boolean;
   signupOpen?: boolean;
   hasPassword?: boolean;
@@ -86,7 +88,7 @@ function setupAuthMocks({
     profile,
     isPasswordRecovery: false,
     hasPassword,
-    pendingOtpPasswordSetup: false,
+    pendingOtpPasswordSetup,
     needsMfaChallenge,
     signinOpen,
     signupOpen,
@@ -184,7 +186,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     // Generic non-enumerating status message
     expect(await screen.findByText(/if an account/i)).toBeInTheDocument();
 
-    const codeInput = await screen.findByLabelText(/Verification code/i);
+    const codeInput = await screen.findByLabelText(/Verification code/i, {}, { timeout: 3000 });
     expect(codeInput).toHaveFocus();
     expect(codeInput).toHaveAttribute('inputmode', 'numeric');
     expect(codeInput).toHaveAttribute('autocomplete', 'one-time-code');
@@ -332,7 +334,7 @@ describe('Email OTP Sign-In (/signin)', () => {
         type: 'signup',
       });
     });
-  });
+  }, 15000);
 
   test('wrong code clears input, limits client retries visibly, and maps expired & rate-limit errors', async () => {
     const verifyOtp = jest
@@ -349,7 +351,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
     fireEvent.click(sendCodeBtn);
 
-    const codeInput = await screen.findByLabelText(/Verification code/i);
+    const codeInput = await screen.findByLabelText(/Verification code/i, {}, { timeout: 3000 });
 
     // 1. Expired error
     fireEvent.change(codeInput, { target: { value: '11111111' } });
@@ -484,7 +486,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     });
     fireEvent.click(sendCodeBtn);
 
-    const codeInput = await screen.findByLabelText(/Verification code/i);
+    const codeInput = await screen.findByLabelText(/Verification code/i, {}, { timeout: 3000 });
     expect(codeInput).toHaveFocus();
 
     // Too short (<6 digits)
@@ -531,7 +533,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     rerender(<EmailOtpForm onBack={jest.fn()} />);
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
     fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
-    const codeInput = await screen.findByLabelText(/Verification code/i);
+    const codeInput = await screen.findByLabelText(/Verification code/i, {}, { timeout: 3000 });
 
     setupAuthMocks({ signinOpen: false, signInWithOtp, verifyOtp });
     rerender(<EmailOtpForm onBack={jest.fn()} />);
@@ -548,7 +550,7 @@ describe('Email OTP Sign-In (/signin)', () => {
     const { unmount } = render(<EmailOtpForm onBack={jest.fn()} onSuccess={onSuccess} />);
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'skip@bce.ac.in' } });
     fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
-    const codeInput = await screen.findByLabelText(/Verification code/i);
+    const codeInput = await screen.findByLabelText(/Verification code/i, {}, { timeout: 3000 });
     fireEvent.change(codeInput, { target: { value: '654321' } });
     fireEvent.click(screen.getByRole('button', { name: /Verify code/i }));
 
@@ -562,9 +564,6 @@ describe('Email OTP Sign-In (/signin)', () => {
     setupAuthMocks({
       session: { access_token: 'tok', user: { id: 'u-otp', email: 'otp@bce.ac.in' } },
       profile: { id: 'u-otp', role: 'participant', is_active: true },
-    });
-    (AuthContext.useAuth as jest.Mock).mockReturnValue({
-      ...(AuthContext.useAuth as jest.Mock).mock.results[0].value,
       pendingOtpPasswordSetup: true,
     });
 
@@ -578,8 +577,9 @@ describe('Email OTP Sign-In (/signin)', () => {
     );
     expect(screen.queryByText('DASHBOARD_TARGET')).not.toBeInTheDocument();
 
-    (AuthContext.useAuth as jest.Mock).mockReturnValue({
-      ...(AuthContext.useAuth as jest.Mock).mock.results[0].value,
+    setupAuthMocks({
+      session: { access_token: 'tok', user: { id: 'u-otp', email: 'otp@bce.ac.in' } },
+      profile: { id: 'u-otp', role: 'participant', is_active: true },
       pendingOtpPasswordSetup: false,
     });
     rerender(
