@@ -5208,10 +5208,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
   test('Google OAuth button resets Redirecting to Google state on bfcache pageshow, popstate, tab return, and timeout', async () => {
     const { AuthUI } = require('./components/ui/auth-fuse');
-    const supabaseMod = require('./lib/supabaseClient');
     const authCtxMod = require('./context/AuthContext');
     const signInWithOAuth = jest.fn().mockResolvedValue({ data: {}, error: null });
-    const prevSupabase = supabaseMod.supabase;
     const useAuthSpy = jest.spyOn(authCtxMod, 'useAuth').mockReturnValue({
       configured: true,
       loading: false,
@@ -5222,13 +5220,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       pendingOtpPasswordSetup: false,
       completeOtpPasswordSetup: jest.fn(),
     });
-    supabaseMod.supabase = {
-      ...(prevSupabase || {}),
+    supabaseClientModule.__setMockSupabase({
       auth: {
-        ...((prevSupabase && prevSupabase.auth) || {}),
         signInWithOAuth,
       },
-    };
+    });
 
     try {
       const { unmount } = render(
@@ -5268,7 +5264,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(getGoogleBtn()).not.toBeDisabled();
       unmount();
     } finally {
-      supabaseMod.supabase = prevSupabase;
+      supabaseClientModule.__resetMockSupabase();
       useAuthSpy.mockRestore();
       sessionStorage.removeItem(authCtxMod.POST_AUTH_REDIRECT_KEY);
       sessionStorage.removeItem(authCtxMod.POST_AUTH_ORIGIN_KEY);
