@@ -118,8 +118,8 @@ describe('Email OTP Sign-In (/signin)', () => {
     (supabaseClientModule as unknown as { __setMockSupabase: (v: unknown) => void }).__setMockSupabase(null);
   });
 
-  test('new and existing users can request an email code (no redirect link) and verify 6-10 digit trimmed code with no storage persistence', async () => {
-    const { signInWithOtp, verifyOtp } = setupAuthMocks();
+  test('/signin omits the Sign in with email code button below Continue with Google', () => {
+    setupAuthMocks();
 
     render(
       <MemoryRouter initialEntries={['/signin']}>
@@ -127,7 +127,14 @@ describe('Email OTP Sign-In (/signin)', () => {
       </MemoryRouter>,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Sign in with email code/i })).not.toBeInTheDocument();
+  });
+
+  test('new and existing users can request an email code (no redirect link) and verify 6-10 digit trimmed code with no storage persistence', async () => {
+    const { signInWithOtp, verifyOtp } = setupAuthMocks();
+
+    render(<EmailOtpForm onBack={jest.fn()} />);
 
     const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     const emailInput = screen.getByLabelText(/Email/i);
@@ -189,13 +196,8 @@ describe('Email OTP Sign-In (/signin)', () => {
 
     setupAuthMocks({ verifyOtp });
 
-    render(
-      <MemoryRouter initialEntries={['/signin']}>
-        <Auth />
-      </MemoryRouter>,
-    );
+    render(<EmailOtpForm onBack={jest.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
     const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
     fireEvent.click(sendCodeBtn);
@@ -229,13 +231,8 @@ describe('Email OTP Sign-In (/signin)', () => {
   test('resend button enforces 60-second cooldown timer and allows resending after 60s', async () => {
     const { signInWithOtp } = setupAuthMocks();
 
-    render(
-      <MemoryRouter initialEntries={['/signin']}>
-        <Auth />
-      </MemoryRouter>,
-    );
+    render(<EmailOtpForm onBack={jest.fn()} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
     const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     jest.useFakeTimers();
     fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'user@bce.ac.in' } });
@@ -330,14 +327,10 @@ describe('Email OTP Sign-In (/signin)', () => {
 
   test('validates 6-10 digit code length client-side and supports Change email and Back to Sign In', async () => {
     const { verifyOtp } = setupAuthMocks();
+    const onBack = jest.fn();
 
-    render(
-      <MemoryRouter initialEntries={['/signin']}>
-        <Auth />
-      </MemoryRouter>,
-    );
+    render(<EmailOtpForm onBack={onBack} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /Sign in with email code/i }));
     const sendCodeBtn = await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 });
     fireEvent.change(screen.getByLabelText(/Email/i), {
       target: { value: 'student@bce.ac.in' },
@@ -357,9 +350,9 @@ describe('Email OTP Sign-In (/signin)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Change$/i }));
     expect(await screen.findByRole('button', { name: /Send sign-in code/i }, { timeout: 3000 })).toBeInTheDocument();
 
-    // Back to Sign In returns to standard sign-in view
+    // Back to Sign In invokes onBack
     fireEvent.click(screen.getByRole('button', { name: /Back to Sign In/i }));
-    expect(await screen.findByRole('button', { name: /Sign in with email code/i })).toBeInTheDocument();
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 
   test('blocks EmailOtpForm send and verify when signinOpen is false, and allows when signinOpen is true', async () => {

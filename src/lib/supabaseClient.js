@@ -409,3 +409,25 @@ export async function checkTeamNameAvailability(
     ? data
     : { available: true, conflicting_competition_ids: [] };
 }
+
+/**
+ * Checks whether the currently authenticated user has a password configured.
+ * Returns { hasPassword: boolean | null, error: unknown }.
+ */
+export async function fetchMyAuthPasswordStatus() {
+  if (!isSupabaseConfigured || !supabase || typeof supabase.rpc !== 'function') {
+    return { hasPassword: null, error: null };
+  }
+  try {
+    const { data, error } = await supabase.rpc('get_my_auth_password_status');
+    if (error) {
+      return { hasPassword: null, error };
+    }
+    return {
+      hasPassword: typeof data?.has_password === 'boolean' ? data.has_password : null,
+      error: null,
+    };
+  } catch (err) {
+    return { hasPassword: null, error: err };
+  }
+}

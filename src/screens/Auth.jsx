@@ -11,19 +11,20 @@ const DemoOne = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { isLight, toggleTheme } = useTheme();
-  const { session, profile, isPasswordRecovery, needsMfaChallenge, mfaLoadError, loading } = useAuth();
+  const { session, profile, isPasswordRecovery, needsMfaChallenge, mfaLoadError, loading, pendingOtpPasswordSetup, completeOtpPasswordSetup } = useAuth();
   const isSignInRoute = location.pathname !== "/signup";
 
   const params = new URLSearchParams(location.search);
   const safeRedirect = sanitizeInternalRedirect(params.get("redirect") || "/dashboard");
 
   useEffect(() => {
-    if (!loading && session && profile?.is_active !== false && !isPasswordRecovery && !needsMfaChallenge && !mfaLoadError) {
+    if (!loading && session && profile?.is_active !== false && !isPasswordRecovery && !needsMfaChallenge && !mfaLoadError && !pendingOtpPasswordSetup) {
       navigate(safeRedirect, { replace: true });
     }
-  }, [loading, session, profile?.is_active, isPasswordRecovery, needsMfaChallenge, mfaLoadError, navigate, safeRedirect]);
+  }, [loading, session, profile?.is_active, isPasswordRecovery, needsMfaChallenge, mfaLoadError, pendingOtpPasswordSetup, navigate, safeRedirect]);
 
   const handleToggleMode = () => {
+    completeOtpPasswordSetup?.();
     const targetPath = isSignInRoute ? "/signup" : "/signin";
     const qs = params.get("redirect") ? `?redirect=${encodeURIComponent(safeRedirect)}` : "";
     navigate(`${targetPath}${qs}`);
@@ -47,6 +48,7 @@ const DemoOne = () => {
       {/* Return to Home Brand Link */}
       <Link
         to="/"
+        onClick={() => completeOtpPasswordSetup?.()}
         className={
           isLight
             ? "absolute top-6 left-6 z-50 flex items-center gap-2 text-[#14111a]/80 hover:text-[#14111a] transition-colors"

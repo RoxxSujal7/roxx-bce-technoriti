@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  fetchMyAuthPasswordStatus,
   fetchPublicRegistrationStatus,
   isPrizesVisible,
   isRegistrationOpen,
@@ -41,6 +42,8 @@ const AuthContext = createContext({
   mfaLoadError: false,
   authError: null,
   isPasswordRecovery: false,
+  hasPassword: null,
+  pendingOtpPasswordSetup: false,
   aal: { currentLevel: null, nextLevel: null },
   mfaFactors: [],
   needsMfaChallenge: false,
@@ -51,6 +54,9 @@ const AuthContext = createContext({
   registrationStatusLoading: false,
   clearAuthError: () => {},
   clearPasswordRecovery: () => {},
+  beginOtpPasswordSetup: () => {},
+  completeOtpPasswordSetup: () => {},
+  refreshPasswordStatus: async () => null,
   refreshProfile: async () => null,
   refreshRegistrationStatus: async () => null,
   refreshMfaStatus: async () => ({ currentLevel: null, nextLevel: null, factors: [], mfaError: false }),
@@ -91,6 +97,8 @@ export function AuthProvider({ children }) {
   const [profileLoadError, setProfileLoadError] = useState(false);
   const [mfaLoadError, setMfaLoadError] = useState(false);
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [hasPassword, setHasPassword] = useState(null);
+  const [pendingOtpPasswordSetup, setPendingOtpPasswordSetup] = useState(false);
   const [aal, setAal] = useState({ currentLevel: null, nextLevel: null });
   const [mfaFactors, setMfaFactors] = useState([]);
   const [registrationOpen, setRegistrationOpen] = useState(() => isRegistrationOpen());
@@ -101,6 +109,7 @@ export function AuthProvider({ children }) {
 
   const profileReqRef = useRef(0);
   const mfaReqRef = useRef(0);
+  const passwordReqRef = useRef(0);
   const regStatusReqRef = useRef(0);
   const authEventSeqRef = useRef(0);
   const mountedRef = useRef(true);
@@ -317,6 +326,9 @@ export function AuthProvider({ children }) {
         setAal({ currentLevel: null, nextLevel: null });
         setMfaFactors([]);
         setIsPasswordRecovery(false);
+        setHasPassword(null);
+        setPendingOtpPasswordSetup(false);
+        passwordReqRef.current += 1;
         initialResolved = true;
         setLoading(false);
         return;
@@ -349,9 +361,11 @@ export function AuthProvider({ children }) {
         if (nextSession?.user?.id) {
           const reqId = ++profileReqRef.current;
           const mfaId = ++mfaReqRef.current;
-          const [profRes, resolvedMfa] = await Promise.all([
+          const pwId = ++passwordReqRef.current;
+          const [profRes, resolvedMfa, pwRes] = await Promise.all([
             fetchProfileRecord(nextSession.user.id, reqId),
             fetchMfaState(),
+            fetchMyAuthPasswordStatus(),
           ]);
           if (!active || !mountedRef.current || profRes.stale || mfaReqRef.current !== mfaId || authEventSeqRef.current !== eventSeq) {
             return;
@@ -365,16 +379,22 @@ export function AuthProvider({ children }) {
           setMfaLoadError(Boolean(resolvedMfa.mfaError));
           setAal({ currentLevel: resolvedMfa.currentLevel, nextLevel: resolvedMfa.nextLevel });
           setMfaFactors(resolvedMfa.factors);
+          if (passwordReqRef.current === pwId) {
+            setHasPassword(pwRes.hasPassword);
+          }
           shouldResolveLoading = true;
         } else {
           profileReqRef.current += 1;
           mfaReqRef.current += 1;
+          passwordReqRef.current += 1;
           setSession(null);
           setProfile(null);
           setProfileLoadError(false);
           setMfaLoadError(false);
           setAal({ currentLevel: null, nextLevel: null });
           setMfaFactors([]);
+          setHasPassword(null);
+          setPendingOtpPasswordSetup(false);
           shouldResolveLoading = true;
         }
       } catch (err) {
@@ -453,9 +473,11 @@ export function AuthProvider({ children }) {
         if (activeSession?.user?.id) {
           const reqId = ++profileReqRef.current;
           const mfaId = ++mfaReqRef.current;
-          const [profRes, resolvedMfa] = await Promise.all([
+          const pwId = ++passwordReqRef.current;
+          const [profRes, resolvedMfa, pwRes] = await Promise.all([
             fetchProfileRecord(activeSession.user.id, reqId),
             fetchMfaState(),
+            fetchMyAuthPasswordStatus(),
           ]);
           if (!active || !mountedRef.current || listenerStarted || initialResolved || profRes.stale || mfaReqRef.current !== mfaId) {
             return;
@@ -468,9 +490,13 @@ export function AuthProvider({ children }) {
           setMfaLoadError(Boolean(resolvedMfa.mfaError));
           setAal({ currentLevel: resolvedMfa.currentLevel, nextLevel: resolvedMfa.nextLevel });
           setMfaFactors(resolvedMfa.factors);
+          if (passwordReqRef.current === pwId) {
+            setHasPassword(pwRes.hasPassword);
+          }
         } else {
           setSession(null);
           setMfaLoadError(false);
+          setHasPassword(null);
         }
         if (active && mountedRef.current && !initialResolved) {
           initialResolved = true;
@@ -502,6 +528,18 @@ export function AuthProvider({ children }) {
 
   const clearAuthError = useCallback(() => setAuthError(null), []);
   const clearPasswordRecovery = useCallback(() => setIsPasswordRecovery(false), []);
+  const beginOtpPasswordSetup = useCallback(() => setPendingOtpPasswordSetup(true), []);
+  const completeOtpPasswordSetup = useCallback(() => setPendingOtpPasswordSetup(false), []);
+
+  const refreshPasswordStatus = useCallback(async () => {
+    const reqId = ++passwordReqRef.current;
+    const res = await fetchMyAuthPasswordStatus();
+    if (!mountedRef.current || passwordReqRef.current !== reqId) {
+      return res.hasPassword;
+    }
+    setHasPassword(res.hasPassword);
+    return res.hasPassword;
+  }, []);
 
   const refreshProfile = useCallback(async () => {
     if (!session?.user?.id) return null;
@@ -511,6 +549,7 @@ export function AuthProvider({ children }) {
   const signOut = useCallback(async () => {
     profileReqRef.current += 1;
     mfaReqRef.current += 1;
+    passwordReqRef.current += 1;
     explicitSignOutRef.current = true;
     hadActiveSessionRef.current = false;
     try {
@@ -546,6 +585,8 @@ export function AuthProvider({ children }) {
         setAal({ currentLevel: null, nextLevel: null });
         setMfaFactors([]);
         setIsPasswordRecovery(false);
+        setHasPassword(null);
+        setPendingOtpPasswordSetup(false);
       }
     }
     return { error: signOutErr };
@@ -568,6 +609,8 @@ export function AuthProvider({ children }) {
       mfaLoadError,
       authError,
       isPasswordRecovery,
+      hasPassword,
+      pendingOtpPasswordSetup,
       aal,
       mfaFactors,
       needsMfaChallenge,
@@ -578,12 +621,15 @@ export function AuthProvider({ children }) {
       registrationStatusLoading,
       clearAuthError,
       clearPasswordRecovery,
+      beginOtpPasswordSetup,
+      completeOtpPasswordSetup,
+      refreshPasswordStatus,
       refreshProfile,
       refreshRegistrationStatus,
       refreshMfaStatus: loadMfaStatus,
       signOut,
     }),
-    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationStatusLoading, clearAuthError, clearPasswordRecovery, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
+    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, hasPassword, pendingOtpPasswordSetup, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationStatusLoading, clearAuthError, clearPasswordRecovery, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
   );
 
   return (

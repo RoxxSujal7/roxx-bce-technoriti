@@ -6,7 +6,7 @@ import { Link, useInRouterContext } from "react-router-dom";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Eye, EyeOff, Mail } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -1662,7 +1662,6 @@ function AuthFormContainer({
   const [authStep, setAuthStep] = useState<"email" | "details">("email");
   const [committedEmail, setCommittedEmail] = useState("");
   const [showRecovery, setShowRecovery] = useState(false);
-  const [showEmailOtp, setShowEmailOtp] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
 
@@ -1670,7 +1669,6 @@ function AuthFormContainer({
     setAuthStep("email");
     setCommittedEmail("");
     setShowRecovery(false);
-    setShowEmailOtp(false);
     setOauthError(null);
     setOauthLoading(false);
   }, [isSignIn]);
@@ -1722,11 +1720,6 @@ function AuthFormContainer({
     onVisualSwitch?.(show ? 1 : -1);
   };
 
-  const handleShowEmailOtp = (show: boolean) => {
-    setShowEmailOtp(show);
-    onVisualSwitch?.(show ? 1 : -1);
-  };
-
   if (session && mfaLoadError) {
     return (
       <div className="w-full grid gap-4 text-center">
@@ -1753,14 +1746,12 @@ function AuthFormContainer({
     );
   }
 
-  if (needsMfaChallenge || isPasswordRecovery || showRecovery || showEmailOtp) {
+  if (needsMfaChallenge || isPasswordRecovery || showRecovery) {
     const viewKey = needsMfaChallenge
       ? "mfa"
       : isPasswordRecovery
         ? "recovery-update"
-        : showRecovery
-          ? "recovery-request"
-          : "email-otp";
+        : "recovery-request";
     return (
       <AuthSlideTransition motionKey={viewKey} direction={1}>
         <div className="w-full grid gap-4">
@@ -1768,14 +1759,8 @@ function AuthFormContainer({
             <MfaChallengeForm onSuccess={() => onAuthSuccess?.()} />
           ) : isPasswordRecovery ? (
             <UpdatePasswordForm onDone={() => onAuthSuccess?.()} />
-          ) : showRecovery ? (
-            <RecoveryRequestForm initialEmail={committedEmail} onBack={() => handleShowRecovery(false)} />
           ) : (
-            <EmailOtpForm
-              initialEmail={committedEmail}
-              onBack={() => handleShowEmailOtp(false)}
-              onSuccess={onAuthSuccess}
-            />
+            <RecoveryRequestForm initialEmail={committedEmail} onBack={() => handleShowRecovery(false)} />
           )}
         </div>
       </AuthSlideTransition>
@@ -1829,18 +1814,6 @@ function AuthFormContainer({
                 <GoogleMarkIcon className="h-4 w-4 shrink-0" />
                 <span className="text-white">{oauthLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
               </Button>
-              {isSignIn && (
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={oauthLoading}
-                  onClick={() => handleShowEmailOtp(true)}
-                  className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
-                >
-                  <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="text-white">Sign in with email code</span>
-                </Button>
-              )}
             </motion.div>
           )}
         </AnimatePresence>
