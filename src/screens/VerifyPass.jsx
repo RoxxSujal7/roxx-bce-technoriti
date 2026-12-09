@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, Search, ShieldAlert, ShieldCheck, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction } from '../lib/supabaseClient';
@@ -25,6 +25,11 @@ const VerifyPass = () => {
     session &&
       profile?.is_active !== false &&
       STAFF_VERIFY_ROLES.has(String(profile?.role || '').toLowerCase()),
+  );
+  const isGateStaff = Boolean(
+    session &&
+      profile?.is_active !== false &&
+      String(profile?.role || '').toLowerCase() === 'gate_staff',
   );
 
   useEffect(() => {
@@ -105,6 +110,9 @@ const VerifyPass = () => {
   }
 
   if (!isAdmin) {
+    if (isGateStaff) {
+      return <Navigate to="/staff" replace />;
+    }
     const signInTarget = `/admin-login?redirect=${encodeURIComponent(location.pathname)}`;
     return (
       <div className="container py-5" style={{ minHeight: '72vh', paddingTop: '110px' }}>

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import {
   AlertCircle,
@@ -1708,6 +1708,9 @@ const Admin = () => {
   }
 
   if (!isActiveStaff) {
+    if (session && profile?.is_active && role === 'gate_staff') {
+      return <Navigate to="/staff" replace />;
+    }
     return (
       <AdminPortalGateCard
         badgeText="Restricted Access"

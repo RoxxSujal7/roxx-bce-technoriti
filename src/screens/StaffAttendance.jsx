@@ -6,7 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
 
-const STAFF_ROLES = new Set(['admin', 'super_admin', 'coordinator']);
+const STAFF_ROLES = new Set(['admin', 'super_admin', 'coordinator', 'gate_staff']);
 const PASS_CODE_EXTRACT_RE = /TR27-[0-9A-F]{10}/;
 const PASS_CODE_EXACT_RE = /^TR27-[0-9A-F]{10}$/;
 const FOCUS_STORAGE_KEY = 'technoriti_staff_focus_checkpoint';
@@ -44,6 +44,7 @@ const StaffAttendance = () => {
   const role = String(profile?.role || '').toLowerCase();
   const isStaff = Boolean(session && profile?.is_active !== false && STAFF_ROLES.has(role));
   const isCoordinator = role === 'coordinator';
+  const isGateStaff = role === 'gate_staff';
 
   const handleFocusChange = (next) => {
     setFocusCheckpoint(next);
@@ -239,17 +240,23 @@ const StaffAttendance = () => {
           <div>
             <h1 className="h4 fw-bold text-white mb-0">Attendance &amp; Verify</h1>
             <div className="text-white-50 small">
-              {isCoordinator ? 'Coordinator · Assigned Competitions' : 'Admin · Gate, Competitions, Mess & Hostel'}
+              {isCoordinator
+                ? 'Coordinator · Assigned Competitions'
+                : isGateStaff
+                  ? 'Gate Staff · Pass Check-in'
+                  : 'Admin · Gate, Competitions, Mess & Hostel'}
             </div>
           </div>
-          <Link
-            to="/staff/list"
-            className="btn btn-outline-light rounded-pill px-3 d-inline-flex align-items-center gap-2 fw-semibold"
-            style={{ minHeight: 48 }}
-          >
-            <ListChecks size={18} aria-hidden="true" />
-            <span>Attendance List</span>
-          </Link>
+          {!isGateStaff && (
+            <Link
+              to="/staff/list"
+              className="btn btn-outline-light rounded-pill px-3 d-inline-flex align-items-center gap-2 fw-semibold"
+              style={{ minHeight: 48 }}
+            >
+              <ListChecks size={18} aria-hidden="true" />
+              <span>Attendance List</span>
+            </Link>
+          )}
         </div>
 
         {/* Scanner + Manual Entry Controls */}

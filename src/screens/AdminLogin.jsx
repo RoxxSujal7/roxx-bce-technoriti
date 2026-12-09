@@ -3,13 +3,12 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import NeuralAccessLogin from '../components/ui/neural-access-login';
 import { sanitizeInternalRedirect, useAuth } from '../context/AuthContext';
 
-const ALLOWED_ADMIN_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
+const ALLOWED_ADMIN_ROLES = new Set(['super_admin', 'admin', 'coordinator', 'gate_staff']);
 
 const AdminLogin = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const redirectParam = new URLSearchParams(location.search).get('redirect');
-  const postLoginTarget = redirectParam ? sanitizeInternalRedirect(redirectParam, '/admin') : '/admin';
   const {
     loading,
     session,
@@ -18,6 +17,8 @@ const AdminLogin = () => {
     needsMfaChallenge,
     mfaLoadError,
   } = useAuth();
+  const requestedTarget = redirectParam ? sanitizeInternalRedirect(redirectParam, '/admin') : '/admin';
+  const postLoginTarget = profile?.role === 'gate_staff' ? '/staff' : requestedTarget;
 
   const isActiveStaff = Boolean(
     session &&

@@ -5497,4 +5497,220 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       useAuthSpy.mockRestore();
     }
   });
+
+  test('gate_staff is locked to /staff (lookup & checkin only, no Attendance List) and redirected away from /admin, /staff/list, and /verify', async () => {
+    const StaffAttendance = require('./screens/StaffAttendance').default;
+    const StaffList = require('./screens/StaffList').default;
+    const VerifyPass = require('./screens/VerifyPass').default;
+
+    const gateAuth = {
+      configured: true,
+      loading: false,
+      session: { access_token: 'gate-jwt', user: { id: 'gate-1', email: 'gate1@technoritibce.in' } },
+      user: { id: 'gate-1', email: 'gate1@technoritibce.in' },
+      profile: { id: 'gate-1', role: 'gate_staff', is_active: true, full_name: 'Gate One' },
+      profileLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: 'aal1', nextLevel: 'aal1' },
+      mfaFactors: [],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    };
+
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName, opts) => {
+      if (fnName === 'verify-pass' && opts?.body?.action === 'lookup') {
+        return {
+          ok: true,
+          pass_code: 'TR27-AABBCC0001',
+          verified: true,
+          holder_name: 'Rohan Das',
+          college: 'BCE Bhagalpur',
+          team_size: 1,
+          arenas: [{ id: 'hackathon', title: 'The Limited-AI Hackathon' }],
+          stay_summary: 'No Stay',
+          people: [
+            {
+              member_id: null,
+              full_name: 'Rohan Das',
+              roll_number: '24CSE10',
+              role: 'Solo Entry',
+              verified: true,
+              checkpoints: [
+                {
+                  key: 'gate',
+                  checkpoint: 'gate',
+                  day_label: null,
+                  competition_id: null,
+                  label: 'Gate Entry',
+                  status: 'valid',
+                },
+              ],
+            },
+          ],
+        };
+      }
+      if (fnName === 'verify-pass' && opts?.body?.action === 'checkin') {
+        return {
+          ok: true,
+          checked_in: true,
+          pass_code: 'TR27-AABBCC0001',
+          verified: true,
+          holder_name: 'Rohan Das',
+          college: 'BCE Bhagalpur',
+          team_size: 1,
+          arenas: [{ id: 'hackathon', title: 'The Limited-AI Hackathon' }],
+          stay_summary: 'No Stay',
+          people: [
+            {
+              member_id: null,
+              full_name: 'Rohan Das',
+              roll_number: '24CSE10',
+              role: 'Solo Entry',
+              verified: true,
+              checkpoints: [
+                {
+                  key: 'gate',
+                  checkpoint: 'gate',
+                  day_label: null,
+                  competition_id: null,
+                  label: 'Gate Entry',
+                  status: 'already_checked_in',
+                  checked_in_at: '2026-12-10T01:05:00Z',
+                  staff_name: 'Gate One',
+                },
+              ],
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected edge call: ${fnName}`);
+    });
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue(gateAuth);
+
+    try {
+      // 1) /admin-login?redirect=%2Fadmin forces gate_staff to /staff
+      const r1 = render(
+        <MemoryRouter initialEntries={['/admin-login?redirect=%2Fadmin']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF SCANNER LANDING</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER LANDING')).toBeInTheDocument());
+      r1.unmount();
+
+      // 2) /admin redirects gate_staff to /staff without fetching admin/coordinator data
+      const r2 = render(
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/staff" element={<div>STAFF SCANNER FROM ADMIN</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER FROM ADMIN')).toBeInTheDocument());
+      expect(callEdgeSpy).not.toHaveBeenCalled();
+      r2.unmount();
+
+      // 3) /staff/list redirects gate_staff to /staff without calling verify-pass list
+      const r3 = render(
+        <MemoryRouter initialEntries={['/staff/list']}>
+          <Routes>
+            <Route path="/staff/list" element={<StaffList />} />
+            <Route path="/staff" element={<div>STAFF SCANNER FROM LIST</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER FROM LIST')).toBeInTheDocument());
+      expect(callEdgeSpy).not.toHaveBeenCalled();
+      r3.unmount();
+
+      // 4) /verify/:code redirects gate_staff to /staff
+      const r4 = render(
+        <MemoryRouter initialEntries={['/verify/TR27-AABBCC0001']}>
+          <Routes>
+            <Route path="/verify/:code" element={<VerifyPass />} />
+            <Route path="/staff" element={<div>STAFF SCANNER FROM VERIFY</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER FROM VERIFY')).toBeInTheDocument());
+      expect(callEdgeSpy).not.toHaveBeenCalled();
+      r4.unmount();
+
+      // 5) Navbar shows Staff (/staff) and hides Admin (/admin) for gate_staff; /staff hides Attendance List and supports lookup & checkin
+      const r5 = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <NavigationBar />
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /^Staff$/i })).toHaveAttribute('href', '/staff');
+      expect(screen.queryByRole('link', { name: /^Admin$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Attendance List/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/Gate Staff · Pass Check-in/i)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/Manual Pass ID/i), { target: { value: 'TR27-AABBCC0001' } });
+      fireEvent.click(screen.getByRole('button', { name: /Lookup/i }));
+      await screen.findAllByText('Rohan Das');
+
+      fireEvent.click(screen.getByRole('button', { name: /Check in · Gate Entry/i }));
+      await waitFor(() => {
+        expect(callEdgeSpy).toHaveBeenCalledWith('verify-pass', {
+          method: 'POST',
+          body: {
+            pass_code: 'TR27-AABBCC0001',
+            action: 'checkin',
+            member_id: null,
+            checkpoint: 'gate',
+            day_label: null,
+            competition_id: null,
+          },
+        });
+      });
+      expect(await screen.findByText(/ALREADY CHECKED IN/i)).toBeInTheDocument();
+      r5.unmount();
+
+      // 6) Coordinator still sees Attendance List on /staff and lands on /admin from /admin-login
+      useAuthSpy.mockReturnValue({
+        ...gateAuth,
+        profile: { id: 'coord-1', role: 'coordinator', is_active: true, full_name: 'Coord One' },
+      });
+      const r6 = render(
+        <MemoryRouter initialEntries={['/admin-login']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>COORD ADMIN TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF TARGET</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('COORD ADMIN TARGET')).toBeInTheDocument());
+      r6.unmount();
+
+      const r7 = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <NavigationBar />
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /Attendance List/i })).toHaveAttribute('href', '/staff/list');
+      expect(screen.getByRole('link', { name: /^Admin$/i })).toHaveAttribute('href', '/admin');
+      r7.unmount();
+    } finally {
+      callEdgeSpy.mockRestore();
+      useAuthSpy.mockRestore();
+    }
+  });
 });

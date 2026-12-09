@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { ArrowLeft, Download, Search, ShieldAlert } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { callEdgeFunction } from '../lib/supabaseClient';
@@ -116,6 +116,9 @@ const StaffList = () => {
   }
 
   if (!isStaff) {
+    if (session && profile?.is_active !== false && role === 'gate_staff') {
+      return <Navigate to="/staff" replace />;
+    }
     return (
       <div className="container px-3 pb-5" style={{ minHeight: '72vh', paddingTop: '96px' }}>
         <div
