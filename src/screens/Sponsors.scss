@@ -21,12 +21,23 @@
   }
 
   .text-purple {
-    color: var(--site-accent, #6071e4) !important;
+    color: var(--site-accent-bright, #93a6ff) !important;
   }
 
   .bg-purple-subtle {
-    background-color: var(--site-accent-soft, rgba(96, 113, 228, 0.15));
-    border: 1px solid var(--site-accent-border, rgba(96, 113, 228, 0.3));
+    background-color: var(--site-accent-soft, rgba(96, 113, 228, 0.18));
+    border: 1px solid var(--site-accent-border, rgba(147, 166, 255, 0.38));
+  }
+
+  .sponsor-tier-badge {
+    color: #c7d2fe !important;
+    letter-spacing: 0.04em;
+    font-weight: 600;
+  }
+
+  .sponsor-desc {
+    color: var(--site-fg-secondary, rgba(255, 255, 255, 0.82)) !important;
+    line-height: 1.55;
   }
 
   .sponsor-logo-box {
@@ -87,5 +98,38 @@
       color: #ffffff;
       transform: translateY(-1px);
     }
+  }
+}
+
+html:not(.site-theme-light) .sponsors-page-wrapper {
+  [class*="mk-holo-"] {
+    --mk-holo-blend: screen;
+    --mk-holo-foil-o: 0.11;
+    --mk-holo-glare: rgba(147, 166, 255, 0.18);
+    --mk-holo-stroke: rgba(147, 166, 255, 0.22);
+    --mk-holo-shadow: rgba(0, 0, 0, 0.72);
+  }
+
+  .mk-holo-card {
+    border-color: rgba(133, 151, 247, 0.28) !important;
+    transition: border-color 0.2s ease;
+  }
+
+  .mk-holo-card:hover {
+    border-color: rgba(147, 166, 255, 0.5) !important;
+  }
+
+  .mk-holo-glare {
+    opacity: 0.16 !important;
+  }
+}
+
+html.site-theme-light .sponsors-page-wrapper {
+  .text-purple {
+    color: var(--site-accent, #4338ca) !important;
+  }
+
+  .sponsor-tier-badge {
+    color: var(--site-accent, #4338ca) !important;
   }
 }

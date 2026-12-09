@@ -132,10 +132,10 @@ const Sponsors = () => {
                 className="h-100"
                 style={{
                   '--motiq-accent': 'var(--site-accent, #6071e4)',
-                  '--motiq-secondary-accent': 'var(--site-accent-bright, #818cf8)',
-                  '--motiq-surface': 'var(--site-card-bg, #1d1c1c)',
-                  '--motiq-surface-2': 'var(--site-surface-alt, #141318)',
-                  '--motiq-border-strong': 'var(--site-border-strong, rgba(255, 255, 255, 0.16))',
+                  '--motiq-secondary-accent': 'var(--site-accent-bright, #93a6ff)',
+                  '--motiq-surface': 'var(--site-surface, #121115)',
+                  '--motiq-surface-2': 'var(--site-card-bg, #1a1922)',
+                  '--motiq-border-strong': 'var(--site-accent-border, rgba(133, 151, 247, 0.34))',
                 }}
               >
                 <div>
@@ -145,11 +145,11 @@ const Sponsors = () => {
                       abbr={sponsor.abbr}
                       logo={sponsor.logo}
                     />
-                    <span className="badge bg-purple-subtle text-purple">{sponsor.tier}</span>
+                    <span className="badge sponsor-tier-badge bg-purple-subtle text-purple">{sponsor.tier}</span>
                   </div>
                   <h4 className="text-white mb-1">{sponsor.name}</h4>
-                  <div className="text-purple small fw-bold mb-3">{sponsor.role}</div>
-                  <p className="text-white-50 small mb-0">{sponsor.desc}</p>
+                  <div className="sponsor-role text-purple small fw-bold mb-3">{sponsor.role}</div>
+                  <p className="sponsor-desc text-white-50 small mb-0">{sponsor.desc}</p>
                 </div>
               </HoloCard>
             </Col>
