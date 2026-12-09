@@ -2743,4 +2743,78 @@ Deno.test("submit-utr and verify-payment handle separate individual accommodatio
   assertEquals(rejectedRes.status, 200);
   const rejectedJson = await rejectedRes.json();
   assertEquals(rejectedJson.accommodation_payment.accommodation_payment_status, "rejected");
+
+  // Accommodation VERIFIED/REJECTED triggers email notification and swallows email send failures safely
+  const sentSubjects: string[] = [];
+  let shouldThrowOnEmail = false;
+  const emailVerifyHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+      async verifyAccommodationPaymentRpc(params: Record<string, unknown>) {
+        return {
+          data: {
+            target_type: params.p_target_type,
+            member_id: params.p_target_id,
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            pass_code: "TR27-ACCOM1",
+            fee_inr: 125,
+            accommodation_payment_status: params.p_decision === "VERIFIED" ? "verified" : "rejected",
+            rejection_reason: params.p_rejection_reason,
+            verified_at: "2026-12-07T18:05:00Z",
+          },
+          error: null,
+        };
+      },
+      async fetchPaymentOwnerContext() {
+        return { pass_code: "TR27-ACCOM1", full_name: "Leader One", email: "leader@example.com" };
+      },
+      async fetchMemberOwnerContext() {
+        return {
+          registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          pass_code: "TR27-ACCOM1",
+          full_name: "Member One",
+          email: "member@example.com",
+        };
+      },
+      async sendEmail(opts) {
+        if (shouldThrowOnEmail) throw new Error("resend_down");
+        sentSubjects.push(`${opts.eventType}:${opts.recipientEmail}:${opts.subject}`);
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const accomEmailVerified = await emailVerifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "VERIFIED",
+      confirmed_amount_inr: 125,
+    }),
+  );
+  assertEquals(accomEmailVerified.status, 200);
+  const accomEmailVerifiedJson = await accomEmailVerified.json();
+  assertEquals(accomEmailVerifiedJson.notification.status, "SENT");
+  assertEquals(sentSubjects[0]?.startsWith("PAYMENT_VERIFIED:member@example.com:"), true);
+
+  shouldThrowOnEmail = true;
+  const accomEmailFailure = await emailVerifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "leader",
+      target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      decision: "REJECTED",
+      rejection_reason: "Invalid reference",
+    }),
+  );
+  assertEquals(accomEmailFailure.status, 200);
+  const accomEmailFailureJson = await accomEmailFailure.json();
+  assertEquals(accomEmailFailureJson.accommodation_payment.accommodation_payment_status, "rejected");
+  assertEquals(accomEmailFailureJson.notification.status, "FAILED");
 });
