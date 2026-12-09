@@ -121,6 +121,9 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
     if (body.day_label != null && String(body.day_label).trim() !== "" && (!reqDay || !DAY_LABEL_RE.test(reqDay))) {
       return errorResponse(400, "VALIDATION_ERROR", "Invalid day_label (expected day1..day7).", corsHeaders);
     }
+    if ((effectiveCheckpoint === "mess" || effectiveCheckpoint === "hostel") && !reqDay) {
+      return errorResponse(400, "VALIDATION_ERROR", "day_label is required for mess/hostel.", corsHeaders);
+    }
 
     const reqCompId = body.competition_id == null || String(body.competition_id).trim() === "" ? null : String(body.competition_id).trim();
     if (reqCompId !== null && !isValidCompetitionId(reqCompId)) {
@@ -232,9 +235,9 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
         if (effectiveCheckpoint === "mess" || effectiveCheckpoint === "hostel") {
           const okPlan = effectiveCheckpoint === "mess" ? hasMessAccess(p.accomId) : hasHostelAccess(p.accomId);
           if (!okPlan || !p.stayVerified) continue;
-          const dayNum = reqDay ? Number(reqDay.replace("day", "")) : 1;
-          if (reqDay && dayNum > p.accomDays) continue;
-          const dLabel = reqDay || "day1";
+          const dayNum = Number(String(reqDay).replace("day", ""));
+          if (dayNum > p.accomDays) continue;
+          const dLabel = String(reqDay);
           const ci = checkinMap.get(`${r.id}::${p.member_id ?? ""}::${dLabel}::`);
           rows.push({
             pass_code: String(r.pass_code),
@@ -516,7 +519,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
       roll_number: String(regAny.roll_number || ""),
       role: Number(regAny.team_size || 1) > 1 ? "Team Leader" : "Solo Entry",
       verified: leaderVerified,
-      stay_verified: leaderStayVerified,
+      ...(isCoordinator ? {} : { stay_verified: leaderStayVerified }),
       already_checked_in: Boolean(leaderGateCi),
       checked_in_at: leaderGateCi?.checked_in_at ?? null,
       checkpoints: buildPersonRows(null, leaderVerified, leaderStayVerified, leaderAccomId, leaderAccomDays, cleanList),
@@ -537,7 +540,7 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
         roll_number: String(m.roll_number || ""),
         role: "Team Member",
         verified: mPassOk,
-        stay_verified: mStayOk,
+        ...(isCoordinator ? {} : { stay_verified: mStayOk }),
         already_checked_in: Boolean(mGateCi),
         checked_in_at: mGateCi?.checked_in_at ?? null,
         checkpoints: buildPersonRows(mId, mPassOk, mStayOk, mAccomId, mAccomDays, cleanList),
@@ -568,11 +571,12 @@ Deno.serve(createEdgeHandler(["POST"], async (req, corsHeaders) => {
 
   // Validate target checkpoint params for checkin
   if (checkpoint === "competition") {
-    if (!rawCompId || !allArenas.some((a) => a.id === rawCompId)) {
+    if (isCoordinator) {
+      if (!rawCompId || !visibleArenas.some((a) => a.id === rawCompId)) {
+        return errorResponse(404, "NOT_FOUND", "Pass not found.", corsHeaders);
+      }
+    } else if (!rawCompId || !allArenas.some((a) => a.id === rawCompId)) {
       return errorResponse(400, "VALIDATION_ERROR", "competition_id does not belong to this registration.", corsHeaders);
-    }
-    if (isCoordinator && !assignedCompIds.has(rawCompId)) {
-      return errorResponse(403, "FORBIDDEN", "Competition is outside your coordinator assignment.", corsHeaders);
     }
     if (rawDayLabel !== null) {
       return errorResponse(400, "VALIDATION_ERROR", "day_label is not valid for competition checkpoint.", corsHeaders);
