@@ -10,6 +10,8 @@ const STAFF_ROLES = new Set(['admin', 'super_admin', 'coordinator']);
 const PASS_CODE_EXTRACT_RE = /TR27-[0-9A-F]{10}/;
 const PASS_CODE_EXACT_RE = /^TR27-[0-9A-F]{10}$/;
 const FOCUS_STORAGE_KEY = 'technoriti_staff_focus_checkpoint';
+const NO_QR_CODE_FOUND_MSG = QrScanner?.NO_QR_CODE_FOUND || 'No QR code found';
+const BARCODE_DETECTOR_EMPTY_MSG = `Scanner error: ${NO_QR_CODE_FOUND_MSG}`;
 
 function extractPassCode(raw) {
   const text = String(raw || '').trim().toUpperCase();
@@ -20,7 +22,7 @@ function extractPassCode(raw) {
 const StaffAttendance = () => {
   const location = useLocation();
   const { loading: authLoading, session, profile } = useAuth();
-  const videoRef = useRef(null);
+  const videoHostRef = useRef(null);
   const scannerRef = useRef(null);
   const cameFromScannerRef = useRef(false);
 
@@ -51,12 +53,19 @@ const StaffAttendance = () => {
   };
 
   const stopScanner = useCallback(() => {
-    if (scannerRef.current) {
-      try {
-        scannerRef.current.stop();
-        scannerRef.current.destroy();
-      } catch (_) {}
+    const activeInstance = scannerRef.current;
+    if (activeInstance) {
       scannerRef.current = null;
+      const { scanner, videoEl } = activeInstance;
+      try {
+        Promise.resolve(scanner?._qrEnginePromise).catch(() => {});
+        void scanner?.pause?.(true);
+        scanner?.destroy?.();
+        scanner?.$overlay?.remove?.();
+      } catch (_) {}
+      try {
+        videoEl?.remove?.();
+      } catch (_) {}
     }
   }, []);
 
@@ -84,19 +93,36 @@ const StaffAttendance = () => {
   }, []);
 
   useEffect(() => {
-    if (!scannerOpen || !videoRef.current) {
+    if (!isStaff || !scannerOpen || !videoHostRef.current) {
       stopScanner();
       return undefined;
     }
     let active = true;
     setCameraError('');
+
+    const hostEl = videoHostRef.current;
+    const videoEl = document.createElement('video');
+    videoEl.playsInline = true;
+    videoEl.muted = true;
+    videoEl.autoplay = true;
+    videoEl.setAttribute('playsinline', '');
+    videoEl.setAttribute('muted', '');
+    videoEl.style.cssText = 'width:100%;max-height:300px;object-fit:cover;display:block;';
+    hostEl.replaceChildren(videoEl);
+
     const scanner = new QrScanner(
-      videoRef.current,
+      videoEl,
       (result) => {
         if (!active) return;
         const code = extractPassCode(result?.data ?? result);
-        if (!code) return;
+        if (!code) {
+          const invalidMsg = 'QR code scanned, but no valid TR27 Pass ID was found.';
+          setCameraError((prev) => (prev === invalidMsg ? prev : invalidMsg));
+          return;
+        }
+        active = false;
         cameFromScannerRef.current = true;
+        setCameraError('');
         setManualInput(code);
         setScannerOpen(false);
         stopScanner();
@@ -106,19 +132,32 @@ const StaffAttendance = () => {
         preferredCamera: 'environment',
         highlightScanRegion: true,
         highlightCodeOutline: true,
+        onDecodeError: (err) => {
+          if (!active) return;
+          const msg = String(err?.message ?? err ?? '');
+          if (!msg || msg === NO_QR_CODE_FOUND_MSG || msg === BARCODE_DETECTOR_EMPTY_MSG) {
+            return;
+          }
+          active = false;
+          setCameraError('QR scanner engine unavailable in this browser. Use the manual Pass ID box below.');
+          setScannerOpen(false);
+          stopScanner();
+        },
       },
     );
-    scannerRef.current = scanner;
+    scannerRef.current = { scanner, videoEl };
     scanner.start().catch(() => {
       if (!active) return;
+      active = false;
       setCameraError('Camera access denied or unavailable. Use the manual Pass ID box below.');
       setScannerOpen(false);
+      stopScanner();
     });
     return () => {
       active = false;
       stopScanner();
     };
-  }, [scannerOpen, stopScanner, runLookup]);
+  }, [isStaff, scannerOpen, stopScanner, runLookup]);
 
   const handleManualSubmit = (e) => {
     e.preventDefault();
@@ -251,12 +290,7 @@ const StaffAttendance = () => {
 
           {scannerOpen && (
             <div className="mb-3 rounded-3 overflow-hidden border position-relative bg-black">
-              <video
-                ref={videoRef}
-                playsInline
-                muted
-                style={{ width: '100%', maxHeight: 300, objectFit: 'cover', display: 'block' }}
-              />
+              <div ref={videoHostRef} className="position-relative" />
               <div className="p-2 text-center text-white-50 small d-flex align-items-center justify-content-center gap-2">
                 <Camera size={14} aria-hidden="true" />
                 <span>Point rear camera at Official Entry Pass QR</span>
