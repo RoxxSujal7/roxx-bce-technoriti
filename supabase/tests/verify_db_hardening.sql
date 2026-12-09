@@ -1,0 +1,65 @@
+-- ============================================================================
+-- READ-ONLY Verification Queries (Part 3.2)
+-- Run these SELECT queries manually in Supabase SQL Editor AFTER reviewing and
+-- applying migrations 20261209000004 .. 20261209000007. Zero writes.
+-- ============================================================================
+
+-- 1. Verify submit_utr_tx & submit_member_utr_tx call private.is_utr_already_used
+SELECT p.proname,
+       p.prosecdef,
+       p.proconfig,
+       (pg_get_functiondef(p.oid) ILIKE '%private.is_utr_already_used%') AS checks_cross_column_utr
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname IN ('submit_utr_tx', 'submit_member_utr_tx')
+ORDER BY p.proname;
+
+-- 2. Verify get_coordinator_roster_page has ONLY the 4-arg (..., p_mask_phone DEFAULT true) signature
+--    and defaults to masking phones unless service_role passes p_mask_phone => false
+SELECT p.proname,
+       pg_get_function_identity_arguments(p.oid) AS args,
+       p.prosecdef,
+       p.proconfig,
+       (pg_get_functiondef(p.oid) ILIKE '%******%') AS masks_phone
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname = 'get_coordinator_roster_page';
+
+-- 3. Verify preview_registration_by_code enforces exact ^TR27-[0-9A-F]{10}$ and omits starts_with
+SELECT p.proname,
+       p.proconfig,
+       (pg_get_functiondef(p.oid) ILIKE '%^TR27-[0-9A-F]{10}$%') AS exact_regex,
+       (pg_get_functiondef(p.oid) ILIKE '%starts_with%') AS has_prefix_scan
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname = 'preview_registration_by_code';
+
+-- 4. Verify check_team_name_availability uses VOLATILE rate limiting and verify EXECUTE privileges
+SELECT p.proname,
+       p.provolatile,
+       p.prosecdef,
+       p.proconfig,
+       (pg_get_functiondef(p.oid) ILIKE '%check_and_increment_rate_limit%') AS has_rate_limit
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname = 'check_team_name_availability';
+
+-- 5. Audit all SECURITY DEFINER function EXECUTE grants across public & private schemas
+SELECT n.nspname AS schema_name,
+       p.proname AS function_name,
+       pg_get_function_identity_arguments(p.oid) AS args,
+       p.proconfig AS config_vars,
+       COALESCE(array_agg(DISTINCT g.grantee) FILTER (WHERE g.grantee IS NOT NULL), ARRAY[]::text[]) AS grantees
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+LEFT JOIN information_schema.routine_privileges g
+  ON g.routine_schema = n.nspname
+ AND g.routine_name = p.proname
+WHERE n.nspname IN ('public', 'private')
+  AND p.prosecdef = true
+GROUP BY n.nspname, p.proname, p.oid, p.proconfig
+ORDER BY n.nspname, p.proname;
