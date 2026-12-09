@@ -54,7 +54,7 @@ BEGIN
   IF v_clean_shot IS NOT NULL THEN
     IF left(v_clean_shot, char_length(v_expected_prefix)) <> v_expected_prefix
        OR v_clean_shot LIKE '%..%'
-       OR v_clean_shot !~ '^[0-9a-f-]+/(reg|member)/[0-9a-f-]+/[0-9a-zA-Z._-]+\.(webp|jpg|jpeg|png)$' THEN
+       OR v_clean_shot !~ '^[0-9a-fA-F-]+/(reg|member)/[0-9a-fA-F-]+/[0-9a-zA-Z._-]+\.(webp|jpg|jpeg|png)$' THEN
       RAISE EXCEPTION 'Invalid payment screenshot path' USING ERRCODE = '22023';
     END IF;
   END IF;
@@ -149,7 +149,7 @@ BEGIN
   IF v_clean_shot IS NOT NULL THEN
     IF left(v_clean_shot, char_length(v_expected_prefix)) <> v_expected_prefix
        OR v_clean_shot LIKE '%..%'
-       OR v_clean_shot !~ '^[0-9a-f-]+/(reg|member)/[0-9a-f-]+/[0-9a-zA-Z._-]+\.(webp|jpg|jpeg|png)$' THEN
+       OR v_clean_shot !~ '^[0-9a-fA-F-]+/(reg|member)/[0-9a-fA-F-]+/[0-9a-zA-Z._-]+\.(webp|jpg|jpeg|png)$' THEN
       RAISE EXCEPTION 'Invalid payment screenshot path' USING ERRCODE = '22023';
     END IF;
   END IF;

@@ -37,12 +37,15 @@ JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
   AND p.proname = 'preview_registration_by_code';
 
--- 4. Verify check_team_name_availability uses VOLATILE rate limiting and verify EXECUTE privileges
+-- 4. Verify check_team_name_availability uses VOLATILE rate limiting and revokes PUBLIC/anon EXECUTE
 SELECT p.proname,
        p.provolatile,
        p.prosecdef,
        p.proconfig,
-       (pg_get_functiondef(p.oid) ILIKE '%check_and_increment_rate_limit%') AS has_rate_limit
+       has_function_privilege('anon', p.oid, 'EXECUTE') AS anon_can_execute,
+       has_function_privilege('authenticated', p.oid, 'EXECUTE') AS authenticated_can_execute,
+       (pg_get_functiondef(p.oid) ILIKE '%check_and_increment_rate_limit%') AS has_rate_limit,
+       (pg_get_functiondef(p.oid) ILIKE '%x-real-ip%') AS uses_client_ip_header
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'

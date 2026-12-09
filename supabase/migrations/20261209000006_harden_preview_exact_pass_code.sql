@@ -1,20 +1,21 @@
 -- ============================================================================
 -- Migration: 20261209000006_harden_preview_exact_pass_code.sql
--- Problem:   preview_registration_by_code (20261208000082) accepted partial
---            pass codes >= 4 characters and ran starts_with(r.pass_code, ...)
---            returning up to 3 rows, letting any authenticated user enumerate
---            valid team codes, team names, leader names, and arenas.
--- Fix:       Require an exact, full-length pass code matching
---            ^TR27-[0-9A-F]{10}$, remove starts_with() prefix matching, limit to
---            at most 1 exact match, and return the same '[]'::jsonb for invalid
---            input, not-found, and inactive-or-disallowed states where
---            possible (unauthenticated/inactive still raises 42501 or returns
---            empty). Keep service_role-only grants and search_path pinned.
--- Risk:      Low — Dashboard Join Team users must enter the complete team code
---            (TR27-XXXXXXXXXX) rather than a 4-char prefix to preview before join.
--- Rollback:  Re-run CREATE OR REPLACE FUNCTION public.preview_registration_by_code(
---            UUID, TEXT) from
---            supabase/migrations/20261208000082_verified_only_team_membership.sql.
+-- Problem:   preview_registration_by_code accepted partial pass codes >= 4 chars
+--            and ran starts_with(r.pass_code, ...) returning up to 3 rows,
+--            letting authenticated users enumerate valid team codes, team
+--            names, leader names, and arenas.
+-- Fix:       Based on the live database definition (preserving 42501 auth/profile
+--            checks and live all-member slot counts in occupied_slots /
+--            remaining_slots / can_join), require an exact full pass code
+--            matching ^TR27-[0-9A-F]{10}$, remove v_prefixed and starts_with(),
+--            and match WHERE r.pass_code = v_clean LIMIT 1. Malformed and
+--            not-found pass codes both return '[]'::jsonb. Keeps service_role
+--            EXECUTE-only and pinned search_path. No data changes.
+-- Risk:      Low — Dashboard Join Team users must enter the complete pass code
+--            (TR27-XXXXXXXXXX) rather than a partial prefix to preview.
+-- Rollback:  Re-run the pre-hardening CREATE OR REPLACE FUNCTION
+--            public.preview_registration_by_code(UUID, TEXT) definition with
+--            v_prefixed / starts_with() / LIMIT 3 (e.g. from 20261207000080).
 -- ============================================================================
 
 CREATE OR REPLACE FUNCTION public.preview_registration_by_code(
@@ -24,7 +25,7 @@ CREATE OR REPLACE FUNCTION public.preview_registration_by_code(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path TO 'public', 'pg_temp'
 AS $$
 DECLARE
   v_profile public.profiles%ROWTYPE;
@@ -35,12 +36,12 @@ DECLARE
   v_result JSONB := '[]'::jsonb;
 BEGIN
   IF p_user_id IS NULL THEN
-    RETURN '[]'::jsonb;
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
   END IF;
 
   SELECT * INTO v_profile FROM public.profiles WHERE id = p_user_id AND is_active = true;
   IF NOT FOUND THEN
-    RETURN '[]'::jsonb;
+    RAISE EXCEPTION 'Active account profile required' USING ERRCODE = '42501';
   END IF;
 
   v_clean := upper(regexp_replace(coalesce(p_pass_code, ''), '\s+', '', 'g'));
@@ -74,16 +75,12 @@ BEGIN
       'competition_title', COALESCE(c.title, r.primary_arena_id),
       'team_size', COALESCE(r.team_size, 1),
       'occupied_slots', 1 + COALESCE((
-        SELECT count(*)::integer
-        FROM public.registration_members m
-        WHERE m.registration_id = r.id AND m.payment_status = 'VERIFIED'
+        SELECT count(*)::integer FROM public.registration_members m WHERE m.registration_id = r.id
       ), 0),
       'remaining_slots', GREATEST(
         0,
         COALESCE(r.team_size, 1) - (1 + COALESCE((
-          SELECT count(*)::integer
-          FROM public.registration_members m
-          WHERE m.registration_id = r.id AND m.payment_status = 'VERIFIED'
+          SELECT count(*)::integer FROM public.registration_members m WHERE m.registration_id = r.id
         ), 0))
       ),
       'is_leader', (r.user_id = p_user_id),
@@ -120,9 +117,7 @@ BEGIN
         AND conflict_info.conflict_title IS NULL
         AND NOT EXISTS (SELECT 1 FROM public.registration_members m WHERE m.registration_id = r.id AND m.user_id = p_user_id)
         AND COALESCE(r.team_size, 1) > (1 + COALESCE((
-          SELECT count(*)::integer
-          FROM public.registration_members m
-          WHERE m.registration_id = r.id AND m.payment_status = 'VERIFIED'
+          SELECT count(*)::integer FROM public.registration_members m WHERE m.registration_id = r.id
         ), 0))
       ),
       'additional_arenas', COALESCE((
