@@ -8,11 +8,10 @@ export const MONOGRAM_PATHS = [
 
 export const SHIROKEKHA_PATHS = {
   full:
-    'M 116 772 C 118 764, 125 761, 138 761 L 876 761 C 881 761, 884 757, 886 752 C 888 757, 891 761, 897 761 L 900 761 L 904 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
+    'M 116 772 C 118 764, 125 761, 138 761 L 748 761 L 742 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
   title:
     'M 116 772 C 118 764, 125 761, 138 761 L 748 761 L 742 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
-  year:
-    'M 754 761 L 876 761 C 881 761, 884 757, 886 752 C 888 757, 891 761, 897 761 L 900 761 L 904 770 L 749 770 Z',
+  year: null,
 };
 
 export const WORDMARK_GLYPHS = [
@@ -361,7 +360,7 @@ export function TechnoritiWordmark({
           <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
         <clipPath id={clipId}>
-          <path d={segmentConfig.shirorekha} />
+          {segmentConfig.shirorekha && <path d={segmentConfig.shirorekha} />}
           {segmentGlyphs.flatMap((glyph) =>
             glyph.paths
               .filter((p) => !p.isStar)
@@ -372,7 +371,9 @@ export function TechnoritiWordmark({
         </clipPath>
       </defs>
       <g>
-        <path d={segmentConfig.shirorekha} fill={`url(#${gradId})`} />
+        {segmentConfig.shirorekha && (
+          <path d={segmentConfig.shirorekha} fill={`url(#${gradId})`} />
+        )}
         {segmentGlyphs.map((glyph) =>
           glyph.paths.map((p, pIdx) =>
             p.isStar ? (
