@@ -136,8 +136,8 @@ export default function ReadingMorphCard({
   open,
   onOpenChange,
   pauseClose = false,
-  width = "min(460px, 100%)",
-  height = "544px",
+  width = "min(340px, 100%)",
+  height = "400px",
   fontHref = null,
   objectPosition = "50% 25%",
   loading = "lazy",
@@ -253,7 +253,7 @@ export default function ReadingMorphCard({
     if (L.title) {
       place(L.title, t);
       L.title.style.width = t.w + 1 + "px";
-      L.title.style.fontSize = lerp(22, 26, mt) + "px";
+      L.title.style.fontSize = lerp(18, 21, mt) + "px";
       ink(L.title, t, fb);
     }
     const a = at(g.author, mt);

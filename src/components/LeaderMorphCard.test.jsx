@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import Team from '../screens/Team';
 import About from '../screens/About';
@@ -127,68 +127,23 @@ describe('LeaderMorphCard & Team/About integration', () => {
     expect(patronCard).toHaveAttribute('data-open', 'false');
   });
 
-  test('hides Read Message button for members without caption and opens accessible dialog with focus trap for members with caption', async () => {
-    const memberNoCaption = leadershipSections
-      .find((s) => s.id === 'convenors')
-      .members.find((m) => !m.caption);
-
-    const { rerender } = render(
+  test('omits Read Message pill button while keeping compact sizing and morph synopsis reveal', () => {
+    const patron = leadershipSections.find((s) => s.id === 'patron').members[0];
+    render(
       <LeaderMorphCard
-        member={memberNoCaption}
-        roleTitle="Convenor & Co-Convenors"
+        member={patron}
+        roleTitle="Patron"
         noticeAttribution={noticeAttribution}
       />,
     );
 
     expect(screen.queryByRole('button', { name: /Read Message/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Read Message/i)).not.toBeInTheDocument();
 
-    const patron = leadershipSections.find((s) => s.id === 'patron').members[0];
-    rerender(
-      <div id="root" data-testid="app-root">
-        <LeaderMorphCard
-          member={patron}
-          roleTitle="Patron"
-          noticeAttribution={noticeAttribution}
-        />
-      </div>,
-    );
-
-    const rootEl = screen.getByTestId('app-root');
-    const readBtn = screen.getByRole('button', { name: /Read Message/i });
-    act(() => {
-      readBtn.focus();
-    });
-    fireEvent.click(readBtn);
-
-    const dialog = screen.getByRole('dialog');
-    expect(dialog).toHaveTextContent(patron.caption);
-    expect(rootEl.inert).toBe(true);
-    expect(rootEl).toHaveAttribute('aria-hidden', 'true');
-    expect(document.body.style.overflow).toBe('hidden');
-    const closeBtn = screen.getByRole('button', { name: /Close message/i });
-    await waitFor(() => expect(closeBtn).toHaveFocus());
-
-    // Tab and Shift+Tab stay trapped inside dialog
-    fireEvent.keyDown(dialog, { key: 'Tab' });
-    expect(closeBtn).toHaveFocus();
-    act(() => {
-      dialog.focus();
-    });
-    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
-    expect(closeBtn).toHaveFocus();
-
-    // Clicking close button closes dialog and restores body overflow + focus
-    fireEvent.click(closeBtn);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(document.body.style.overflow).toBe('');
-    expect(rootEl.inert).toBe(false);
-    expect(rootEl).not.toHaveAttribute('aria-hidden');
-    expect(readBtn).toHaveFocus();
-
-    // Re-open and close via Escape
-    fireEvent.click(readBtn);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const card = screen.getByRole('group', { name: new RegExp(patron.name, 'i') });
+    expect(card).toHaveStyle({ width: 'min(340px, 100%)', height: '400px' });
+    fireEvent.pointerEnter(card, { pointerType: 'mouse' });
+    expect(card).toHaveAttribute('data-open', 'true');
+    expect(screen.getAllByText(patron.caption).length).toBeGreaterThan(0);
   });
 });
