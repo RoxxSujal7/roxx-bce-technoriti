@@ -74,11 +74,29 @@ const Footer = () => {
               <p className="inst-college-meta">
                 Estd. 1960 • BCE Campus Sabour, Bhagalpur, Bihar – 813210
               </p>
-              <div className="inst-contact-desk">
-                <span className="desk-prefix">Official Desk:</span>
-                <a href="mailto:technoriti@bcebhagalpur.ac.in" className="desk-mail-link">
-                  technoriti@bcebhagalpur.ac.in
-                </a>
+              <div className="inst-website-list">
+                <div className="inst-contact-desk">
+                  <span className="desk-prefix">College Website:</span>
+                  <a
+                    href="https://www.bcebhagalpur.ac.in/"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="desk-mail-link"
+                  >
+                    www.bcebhagalpur.ac.in
+                  </a>
+                </div>
+                <div className="inst-contact-desk">
+                  <span className="desk-prefix">College Journal:</span>
+                  <a
+                    href="https://journal.bcebhagalpur.ac.in/ojd-database1"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="desk-mail-link"
+                  >
+                    journal.bcebhagalpur.ac.in/ojd-database1
+                  </a>
+                </div>
               </div>
             </div>
           </div>

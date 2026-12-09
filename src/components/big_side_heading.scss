@@ -177,6 +177,42 @@
     font-weight: 600;
 }
 
+.bs_college_links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 0.25rem;
+}
+
+.bs_college_link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+    padding: 0.45rem 0.9rem;
+    border-radius: 9999px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+    color: var(--site-accent-bright, #93a6ff);
+    background: var(--site-accent-soft, rgba(96, 113, 228, 0.14));
+    border: 1px solid var(--site-accent-border, rgba(133, 151, 247, 0.36));
+    text-decoration: none;
+    transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+
+    &:hover {
+        color: #ffffff;
+        background: rgba(96, 113, 228, 0.28);
+        border-color: var(--site-accent-bright, #93a6ff);
+        transform: translateY(-1px);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--site-accent-bright, #93a6ff);
+        outline-offset: 2px;
+    }
+}
+
 html.site-theme-light {
     .bs_lead_highlight {
         background: rgba(67, 56, 202, 0.06);
@@ -187,5 +223,17 @@ html.site-theme-light {
         color: #14111a;
         background: linear-gradient(120deg, rgba(67, 56, 202, 0.14) 0%, rgba(168, 184, 255, 0.18) 100%);
         border-bottom-color: #4338ca;
+    }
+
+    .bs_college_link {
+        color: #4338ca;
+        background: rgba(67, 56, 202, 0.08);
+        border-color: rgba(67, 56, 202, 0.28);
+
+        &:hover {
+            color: #312e81;
+            background: rgba(67, 56, 202, 0.15);
+            border-color: #4338ca;
+        }
     }
 }

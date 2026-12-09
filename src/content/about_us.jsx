@@ -48,6 +48,25 @@ export const about_college_text = (
       In <strong className="bs_text_accent">January 2027</strong>, BCE Bhagalpur welcomes student teams from across the
       country for TECHNORITI &apos;27.
     </p>
+
+    <div className="bs_college_links">
+      <a
+        href="https://www.bcebhagalpur.ac.in/"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="bs_college_link"
+      >
+        Official Website: www.bcebhagalpur.ac.in ↗
+      </a>
+      <a
+        href="https://journal.bcebhagalpur.ac.in/ojd-database1"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="bs_college_link"
+      >
+        Journal Portal: journal.bcebhagalpur.ac.in/ojd-database1 ↗
+      </a>
+    </div>
   </div>
 );
 

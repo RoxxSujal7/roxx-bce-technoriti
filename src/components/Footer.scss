@@ -125,13 +125,19 @@
         max-width: 34ch;
       }
 
+      .inst-website-list {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
       .inst-contact-desk {
         display: flex;
         flex-wrap: wrap;
         align-items: baseline;
         gap: 4px 6px;
         font-family: 'JetBrains Mono', 'SF Mono', monospace;
-        font-size: clamp(12.5px, 0.92vw, 14px);
+        font-size: clamp(12px, 0.9vw, 13.5px);
         letter-spacing: 0.02em;
         line-height: 1.55;
 
@@ -145,14 +151,9 @@
           color: var(--site-accent-bright, #93a6ff);
           text-decoration: none;
           font-weight: 600;
-          white-space: nowrap;
-          overflow-wrap: normal;
+          white-space: normal;
+          overflow-wrap: anywhere;
           transition: color 0.18s ease, text-shadow 0.18s ease;
-
-          @media (max-width: 359px) {
-            white-space: normal;
-            overflow-wrap: anywhere;
-          }
 
           &:hover {
             color: var(--site-accent, #c7d2fe);
