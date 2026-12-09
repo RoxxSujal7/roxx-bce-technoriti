@@ -4,8 +4,8 @@
     background-color: var(--site-bg, black);
     color: var(--site-fg, white);
     padding: clamp(1.5rem, 4vh, 3rem) 0;
-    transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .big_side_heading {
@@ -17,8 +17,8 @@
     max-width: 1320px;
     margin: 0 auto;
     overflow-x: clip;
-    transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .bs_grid_layout {

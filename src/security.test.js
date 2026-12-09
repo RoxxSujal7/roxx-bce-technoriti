@@ -2272,6 +2272,54 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   });
 
+  test('ThemeProvider uses View Transitions API when available without fighting CSS transitions and cleans up fallback class', () => {
+    const { ThemeProvider, useTheme } = require('./context/ThemeContext');
+    const origStartVT = document.startViewTransition;
+
+    function Probe() {
+      const { theme, toggleTheme } = useTheme();
+      return (
+        <button type="button" onClick={toggleTheme}>
+          Theme:{theme}
+        </button>
+      );
+    }
+
+    try {
+      const vtMock = jest.fn((cb) => {
+        cb();
+        return { finished: Promise.resolve(), skipTransition: jest.fn() };
+      });
+      document.startViewTransition = vtMock;
+
+      const { unmount } = render(
+        <ThemeProvider>
+          <Probe />
+        </ThemeProvider>,
+      );
+
+      const btn = screen.getByRole('button', { name: /Theme:dark/i });
+      fireEvent.click(btn);
+      expect(vtMock).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: /Theme:light/i })).toBeInTheDocument();
+      expect(document.documentElement).toHaveClass('site-theme-light');
+      expect(document.documentElement).not.toHaveClass('site-theme-transitioning');
+
+      fireEvent.click(screen.getByRole('button', { name: /Theme:light/i }));
+      expect(vtMock).toHaveBeenCalledTimes(2);
+      expect(document.documentElement).not.toHaveClass('site-theme-light');
+      unmount();
+    } finally {
+      if (origStartVT === undefined) {
+        delete document.startViewTransition;
+      } else {
+        document.startViewTransition = origStartVT;
+      }
+      window.localStorage.removeItem('technoriti_site_theme');
+      document.documentElement.classList.remove('site-theme-light', 'site-theme-transitioning');
+    }
+  });
+
   test('TitleJumbotron switches active video node and plays on repeated theme toggles while respecting reduced-motion & save-data', () => {
     const ThemeContext = require('./context/ThemeContext');
     const useThemeSpy = jest.spyOn(ThemeContext, 'useTheme');

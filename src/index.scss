@@ -1,8 +1,8 @@
 html {
     color-scheme: dark;
     background-color: var(--site-bg, #000000);
-    transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html.site-theme-light {
@@ -13,24 +13,44 @@ body {
     background-color: var(--site-bg, #000000);
     color: var(--site-fg, white);
     overflow-x: clip;
-    transition: background-color 520ms cubic-bezier(0.22, 1, 0.36, 1),
-        color 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+        color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html:not(.site-theme-light) body {
     background-color: var(--site-bg, #000000);
 }
 
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 220ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+    z-index: 1;
+}
+
+::view-transition-new(root) {
+    z-index: 2;
+}
+
 html.site-theme-transitioning,
 html.site-theme-transitioning body,
 html.site-theme-transitioning .site-public-shell,
 html.site-theme-transitioning .site-public-shell *:not(canvas):not(video):not(.hero-bg-video):not(.hero-video-stack):not(.clc-ch):not(.clc-cap):not(.clc-bar > span):not(.synergy_is):not(.back_dot):not(.intro_text) {
-    transition-property: background-color, color, border-color, outline-color, box-shadow, fill, stroke, -webkit-text-stroke-color !important;
-    transition-duration: 520ms !important;
+    transition-property: background-color, color, border-color !important;
+    transition-duration: 200ms !important;
     transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 0.01ms !important;
+    }
+
     html,
     body,
     html.site-theme-transitioning,
