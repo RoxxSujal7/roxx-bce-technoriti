@@ -1280,6 +1280,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(linkEl).toHaveAttribute('href', '/admin-login');
     });
     expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
+    expect(screen.getAllByRole('link', { name: /^Sponsors$/i })[0]).toHaveAttribute('href', '/sponsors');
+    expect(screen.queryByRole('link', { name: /^Register$/i })).not.toBeInTheDocument();
   });
 
   test('AuthProvider resolves missing profile fail-closed as profileLoadError without infinite spinner, and Admin blocks sole-factor removal in UI', async () => {
