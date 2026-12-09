@@ -451,7 +451,7 @@ export default function HalftoneWordmarkFooter({
       root.removeEventListener("pointerleave", onLeave)
       root.removeEventListener("pointerdown", onDown)
     }
-  }, [key])
+  }, [key, useStaticFallback])
 
   const toTop = () => {
     window.scrollTo({ top: 0, behavior: "smooth" })
