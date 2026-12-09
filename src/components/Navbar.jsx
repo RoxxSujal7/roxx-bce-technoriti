@@ -19,6 +19,7 @@ const NavigationBar = () => {
     const { session, profile } = useAuth();
     const { isLight, toggleTheme } = useTheme();
     const isStaff = Boolean(profile?.is_active && ["super_admin", "admin", "coordinator"].includes(profile.role));
+    const isGateStaff = Boolean(profile?.is_active && profile?.role === "gate_staff");
 
     const isPathActive = (target) => {
         if (target === "/") return pathname === "/";
@@ -109,6 +110,7 @@ const NavigationBar = () => {
                             {!session && <Nav.Link as={Link} to="/signin" {...prefetchProps("/signin")} onClick={() => handleNavClick("/signin")} className={`nav-item${isPathActive("/signin") ? " active" : ""}`}>Sign In</Nav.Link>}
                             {session && <Nav.Link as={Link} to="/dashboard" {...prefetchProps("/dashboard")} onClick={() => handleNavClick("/dashboard")} className={`nav-item${isPathActive("/dashboard") ? " active" : ""}`}>Dashboard</Nav.Link>}
                             {isStaff && <Nav.Link as={Link} to="/admin" {...prefetchProps("/admin")} onClick={() => handleNavClick("/admin")} className={`nav-item nav-item-admin${isPathActive("/admin") ? " active" : ""}`}>Admin</Nav.Link>}
+                            {isGateStaff && <Nav.Link as={Link} to="/staff" {...prefetchProps("/staff")} onClick={() => handleNavClick("/staff")} className={`nav-item nav-item-admin${isPathActive("/staff") ? " active" : ""}`}>Staff</Nav.Link>}
                         </Nav>
                         <div className="d-flex align-items-center">
                             <span className="nav-icons">

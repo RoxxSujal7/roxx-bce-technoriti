@@ -11,8 +11,10 @@ import { makeGetAdminRegistrationsHandler, sanitizeAuditLogRow } from "../functi
 import { makeManageAdminsHandler } from "../functions/manage-admins/handler.ts";
 import { createManageAdminsDeps } from "../functions/manage-admins/deps.ts";
 import { makeManageCompetitionsHandler } from "../functions/manage-competitions/handler.ts";
+import { makeManageDocumentsHandler } from "../functions/manage-documents/handler.ts";
 import { makeGetCoordinatorRegistrationsHandler } from "../functions/get-coordinator-registrations/handler.ts";
 import { makeGetMyRegistrationsHandler } from "../functions/get-my-registrations/handler.ts";
+import { makeVerifyPassHandler } from "../functions/verify-pass/handler.ts";
 import { getAllowedOrigins } from "../functions/_shared/cors.ts";
 
 const ACTORS: Record<string, AuthenticatedActor> = {
@@ -22,6 +24,16 @@ const ACTORS: Record<string, AuthenticatedActor> = {
   "tok-admin": { id: "44444444-4444-4444-8444-444444444444", email: "admin@example.com", full_name: "Admin", role: "admin", is_active: true },
   "tok-super": { id: "55555555-5555-4555-8555-555555555555", email: "super@example.com", full_name: "Super", role: "super_admin", is_active: true },
   "tok-disabled": { id: "66666666-6666-4666-8666-666666666666", email: "disabled@example.com", full_name: "Disabled", role: "admin", is_active: false },
+  "tok-gate": { id: "77777777-7777-4777-8777-777777777777", email: "gate1@technoritibce.in", full_name: "Gate Staff", role: "gate_staff", is_active: true },
+  "tok-gate-aal1": {
+    id: "88888888-8888-4888-8888-888888888888",
+    email: "gatemfa@technoritibce.in",
+    full_name: "Gate MFA",
+    role: "gate_staff",
+    is_active: true,
+    aal: "aal1",
+    hasVerifiedMfaFactor: true,
+  },
 };
 
 const authLookup: AuthLookup = {
@@ -2824,4 +2836,235 @@ Deno.test("submit-utr and verify-payment handle separate individual accommodatio
   const accomEmailFailureJson = await accomEmailFailure.json();
   assertEquals(accomEmailFailureJson.accommodation_payment.accommodation_payment_status, "rejected");
   assertEquals(accomEmailFailureJson.notification.status, "FAILED");
+});
+
+Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes & checkpoints, denied 403 on list and all other privileged Edge Functions", async () => {
+  let insertedBy: string | null = null;
+  let coordLookupCalls = 0;
+  const storedCheckins: Record<string, unknown>[] = [];
+
+  const verifyPassHandler = makeVerifyPassHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async getCoordinatorCompetitions() {
+        coordLookupCalls += 1;
+        return ["hackathon"];
+      },
+      async fetchVerifiedRegistrationsBatch() {
+        return { rows: [], error: false };
+      },
+      async fetchPassCheckinsBatch() {
+        return { rows: [], error: false };
+      },
+      async lookupRegistrationByPassCode(passCode) {
+        if (passCode !== "TR27-AABBCCDDEE") return { data: null, error: false };
+        return {
+          data: {
+            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            pass_code: "TR27-AABBCCDDEE",
+            full_name: "Test Leader",
+            roll_number: "24CSE01",
+            college: "BCE Bhagalpur",
+            team_name: "RoboSquad",
+            team_size: 2,
+            status: "VERIFIED",
+            accommodation_id: "both",
+            accommodation_days: 2,
+            accommodation_payment_mode: "team",
+            leader_accommodation_payment_status: "verified",
+            primary_arena_id: "robowar",
+            primary_competition: { id: "robowar", title: "RoboWar" },
+            accommodation_plan: { id: "both", name: "Complete Stay" },
+            arenas: [{ competition_id: "robowar", is_primary: true, competition: { id: "robowar", title: "RoboWar" } }],
+          },
+          error: false,
+        };
+      },
+      async fetchRegistrationMembers() {
+        return { rows: [], error: false };
+      },
+      async fetchRegistrationCheckins() {
+        return { rows: [...storedCheckins], error: false };
+      },
+      async insertPassCheckin(row) {
+        insertedBy = row.checked_in_by;
+        const created = {
+          id: `ci-${storedCheckins.length + 1}`,
+          registration_member_id: row.registration_member_id,
+          checkpoint: row.checkpoint,
+          day_label: row.day_label,
+          competition_id: row.competition_id,
+          checked_in_at: "2026-12-10T01:00:00Z",
+          staff: { full_name: "Gate Staff" },
+        };
+        storedCheckins.unshift(created);
+        return { data: created, conflict: false, error: false };
+      },
+      async findExistingPassCheckin() {
+        return { checked_in_at: "2026-12-10T01:00:00Z" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Allowed on lookup across all passes/checkpoints with no coordinator_assignments read
+  const lookupRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(lookupRes.status, 200);
+  const lookupBody = await lookupRes.json();
+  assertEquals(coordLookupCalls, 0);
+  assertEquals(lookupBody.arenas.length, 1);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "gate"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess" && c.day_label === "day1"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "hostel" && c.day_label === "day1"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "competition" && c.competition_id === "robowar"), true);
+
+  // Allowed on checkin for gate, mess, hostel, competition and audits checked_in_by = actor.id
+  for (const cpReq of [
+    { checkpoint: "gate" },
+    { checkpoint: "mess", day_label: "day1" },
+    { checkpoint: "hostel", day_label: "day1" },
+    { checkpoint: "competition", competition_id: "robowar" },
+  ]) {
+    const ciRes = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+        action: "checkin",
+        pass_code: "TR27-AABBCCDDEE",
+        ...cpReq,
+      }),
+    );
+    assertEquals(ciRes.status, 200);
+    const ciBody = await ciRes.json();
+    assertEquals(ciBody.checked_in, true);
+    assertEquals(insertedBy, ACTORS["tok-gate"].id);
+  }
+
+  // Identical 404 on unknown pass
+  const notFoundRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-9999999999" }),
+  );
+  assertEquals(notFoundRes.status, 404);
+
+  // Enrolled MFA at AAL1 blocked just like coordinator
+  const mfaBlockedRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate-aal1", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(mfaBlockedRes.status, 403);
+  assertEquals((await mfaBlockedRes.json()).error.code, "MFA_REQUIRED");
+
+  // Denied 403 on verify-pass action "list"
+  for (const cp of ["gate", "mess", "hostel", "competition"]) {
+    const listRes = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "list", checkpoint: cp, day_label: "day1" }),
+    );
+    assertEquals(listRes.status, 403);
+  }
+
+  // Coordinator still scoped strictly to coordinator_assignments and blocked on gate/mess/hostel
+  const coordDeniedList = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "list", checkpoint: "gate" }),
+  );
+  assertEquals(coordDeniedList.status, 403);
+  const coordOutOfScopePass = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(coordOutOfScopePass.status, 404);
+
+  // Denied 403 on every other privileged Edge Function
+  const coordHandler = makeGetCoordinatorRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async getAssignedCompetitionIds() {
+        return [];
+      },
+      async fetchCoordinatorRegistrations() {
+        return { rows: [], total: 0, analytics: null, error: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  assertEquals((await coordHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
+
+  const adminRegsHandler = makeGetAdminRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async queryRegistrations() {
+        return { rows: [], count: 0, error: null };
+      },
+      async createSignedScreenshotUrl() {
+        return "";
+      },
+      async querySummaryStats() {
+        return { pending: 0, rejected: 0, verified: 0, unsubmitted: 0, total: 0 };
+      },
+      async queryAdminAnalytics() {
+        return null;
+      },
+      async queryAuditLogs() {
+        return { rows: [], count: 0, error: null };
+      },
+      async queryUsers() {
+        return { rows: [], count: 0, summary: {}, error: null };
+      },
+      async queryMemberPayments() {
+        return { rows: [], error: null };
+      },
+    } as unknown as Parameters<typeof makeGetAdminRegistrationsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals((await adminRegsHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
+
+  const verifyPayHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+    } as unknown as Parameters<typeof makeVerifyPaymentHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals(
+    (await verifyPayHandler(makeJsonReq("http://localhost/fn", "POST", "tok-gate", { payment_id: "1", decision: "VERIFIED" }))).status,
+    403,
+  );
+
+  const manageAdminsHandler = makeManageAdminsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listStaffAndAssignments() {
+        return { staff: [], assignments: [], error: null };
+      },
+    } as unknown as Parameters<typeof makeManageAdminsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals(
+    (await manageAdminsHandler(makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "list_staff" }))).status,
+    403,
+  );
+
+  const manageCompsHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      listCompetitions: async () => ({ competitions: [], accommodationPlans: [], pricingSettings: null, paymentSettings: null, error: null }),
+    } as unknown as Parameters<typeof makeManageCompetitionsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals((await manageCompsHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
+
+  const manageDocsHandler = makeManageDocumentsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      listDocuments: async () => ({ documents: [], error: null }),
+    } as unknown as Parameters<typeof makeManageDocumentsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals((await manageDocsHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
 });

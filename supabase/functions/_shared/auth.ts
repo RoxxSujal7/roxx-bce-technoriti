@@ -1,6 +1,6 @@
 import { errorResponse, logSecurityEvent } from "./http.ts";
 
-export type UserRole = "super_admin" | "admin" | "coordinator" | "participant";
+export type UserRole = "super_admin" | "admin" | "coordinator" | "gate_staff" | "participant";
 
 export interface AuthenticatedActor {
   id: string;
@@ -148,7 +148,7 @@ export function requirePrivilegedMfa(
   actor: AuthenticatedActor,
   corsHeaders: Record<string, string>,
 ): Response | null {
-  if (!["super_admin", "admin", "coordinator"].includes(actor.role)) {
+  if (!["super_admin", "admin", "coordinator", "gate_staff"].includes(actor.role)) {
     return null;
   }
   const strictMode = Deno.env.get("ENFORCE_PRIVILEGED_MFA") === "true" || actor.enforcePrivilegedMfa === true;
