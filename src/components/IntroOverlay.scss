@@ -269,7 +269,8 @@
     animation: tiThrusterPulse 0.38s ease-in-out infinite;
   }
 
-  .glyph-item {
+  .glyph-item,
+  .intro-shirorekha-bar {
     opacity: 0;
     transform-box: fill-box;
     transform-origin: center;
@@ -278,6 +279,10 @@
   .is-playing .glyph-item {
     animation: tiGlyphReveal 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
     animation-delay: calc(1.65s + var(--idx) * 0.042s);
+  }
+
+  .is-playing .intro-shirorekha-bar {
+    animation: tiGlyphReveal 0.65s cubic-bezier(0.16, 1, 0.3, 1) 1.65s forwards;
   }
 
   .is-playing .sheen-bar {
@@ -336,7 +341,8 @@
     .anim-star,
     .anim-t-left,
     .anim-t-right,
-    .glyph-item {
+    .glyph-item,
+    .intro-shirorekha-bar {
       opacity: 1;
       animation: none !important;
       transform: none !important;

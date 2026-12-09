@@ -70,15 +70,33 @@ const DemoOne = () => {
         />
         <TechnoritiEmblem style={{ height: "24px", width: "auto" }} />
         <div className="flex flex-col items-start leading-none">
-          <TechnoritiWordmark style={{ height: "14px", width: "auto" }} />
-          <span
-            className={
-              isLight
-                ? "mt-0.5 text-[9px] font-semibold tracking-[0.14em] text-[#4338ca] uppercase"
-                : "mt-0.5 text-[9px] font-semibold tracking-[0.14em] text-[#93a6ff] uppercase"
-            }
-          >
-            BCE BHAGALPUR
+          <TechnoritiWordmark style={{ height: "18px", width: "auto" }} />
+          <span className="mt-0.5 flex w-full items-center gap-1.5">
+            <span
+              aria-hidden="true"
+              className={
+                isLight
+                  ? "h-[3px] flex-1 border-y border-[#4338ca]/55"
+                  : "h-[3px] flex-1 border-y border-[#93a6ff]/55"
+              }
+            />
+            <span
+              className={
+                isLight
+                  ? "text-[8.5px] font-semibold tracking-[0.22em] pl-[0.22em] text-[#4338ca] uppercase whitespace-nowrap"
+                  : "text-[8.5px] font-semibold tracking-[0.22em] pl-[0.22em] text-[#93a6ff] uppercase whitespace-nowrap"
+              }
+            >
+              BCE BHAGALPUR
+            </span>
+            <span
+              aria-hidden="true"
+              className={
+                isLight
+                  ? "h-[3px] flex-1 border-y border-[#4338ca]/55"
+                  : "h-[3px] flex-1 border-y border-[#93a6ff]/55"
+              }
+            />
           </span>
         </div>
       </Link>

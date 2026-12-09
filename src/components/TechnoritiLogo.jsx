@@ -6,14 +6,22 @@ export const MONOGRAM_PATHS = [
   'M 415 355 L 496 355 L 496 576 L 516 596 L 516 610 L 485 641 L 454 610 L 454 388 L 382 388 Z',
 ];
 
+export const SHIROKEKHA_PATHS = {
+  full:
+    'M 116 772 C 118 764, 125 761, 138 761 L 876 761 C 881 761, 884 757, 886 752 C 888 757, 891 761, 897 761 L 900 761 L 904 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
+  title:
+    'M 116 772 C 118 764, 125 761, 138 761 L 748 761 L 742 770 L 130 770 C 122 770, 118 775, 117 784 C 113 780, 113 776, 116 772 Z',
+  year:
+    'M 754 761 L 876 761 C 881 761, 884 757, 886 752 C 888 757, 891 761, 897 761 L 900 761 L 904 770 L 749 770 Z',
+};
+
 export const WORDMARK_GLYPHS = [
   {
     key: 'T-start',
     idx: 0,
     paths: [
       {
-        // Continuous Shirorekha over T + Devanagari curved left hook + sharp bottom tail
-        d: 'M 140 755 L 214 755 L 214 767 L 184 767 L 184 824 C 184 841, 173 851, 158 855 C 166 845, 170 835, 170 822 L 170 767 L 154 767 C 146 767, 142 773, 138 781 C 134 771, 135 761, 140 755 Z',
+        d: 'M 131 763 C 134 748, 144 738, 159 733 C 150 744, 150 754, 156 763 L 175 768 L 175 824 C 175 842, 163 859, 144 873 C 154 856, 160 842, 160 824 L 160 768 L 131 768 Z',
       },
     ],
   },
@@ -22,8 +30,7 @@ export const WORDMARK_GLYPHS = [
     idx: 1,
     paths: [
       {
-        // Connected top bar + calligraphic E stroke
-        d: 'M 212 755 L 266 755 L 266 767 L 226 767 L 226 789 L 256 789 L 251 800 L 226 800 L 226 820 L 263 820 L 257 832 L 224 832 C 215 832, 212 826, 212 816 L 212 755 Z',
+        d: 'M 188 785 L 222 771 L 243 771 L 238 783 C 231 785, 224 785, 214 786 L 214 800 L 238 800 L 244 794 L 237 812 L 214 812 L 214 824 C 214 829, 217 831, 223 831 L 236 831 C 241 831, 245 828, 249 823 L 242 842 L 217 842 C 204 842, 199 835, 199 823 L 199 787 C 194 787, 191 786, 188 785 Z',
       },
     ],
   },
@@ -32,8 +39,7 @@ export const WORDMARK_GLYPHS = [
     idx: 2,
     paths: [
       {
-        // Connected top bar + sharp curved C
-        d: 'M 264 755 L 320 755 L 320 767 L 296 767 C 286 767, 282 776, 282 795 C 282 814, 286 821, 297 821 C 304 821, 311 819, 318 816 L 314 829 C 306 832, 299 833, 292 833 C 274 833, 268 818, 268 795 C 268 778, 272 769, 279 767 L 264 767 Z',
+        d: 'M 271 774 L 301 774 L 294 792 C 288 793, 283 791, 279 789 L 273 789 C 266 789, 263 796, 263 809 C 263 822, 269 830, 282 830 C 288 830, 294 828, 300 824 L 293 842 C 287 844, 280 845, 273 845 C 254 845, 248 830, 248 809 C 248 789, 255 774, 271 774 Z',
       },
     ],
   },
@@ -42,8 +48,11 @@ export const WORDMARK_GLYPHS = [
     idx: 3,
     paths: [
       {
-        // Samarkan signature split-arch H with Devanagari bottom curve
-        d: 'M 318 755 L 386 755 L 386 767 L 379 767 L 379 823 C 379 839, 370 849, 357 853 C 363 844, 366 835, 366 822 L 366 798 L 357 798 L 357 816 L 347 816 L 347 798 L 339 798 L 339 832 L 326 832 L 326 767 L 318 767 Z M 339 767 L 339 788 L 347 788 L 347 773 L 357 773 L 357 788 L 366 788 L 366 767 Z',
+        d: 'M 321 763 C 322 748, 331 738, 347 733 C 338 744, 335 754, 337 763 L 337 794 C 345 786, 355 783, 366 783 C 379 783, 386 792, 386 811 L 386 827 C 386 841, 378 852, 362 859 C 367 848, 371 839, 371 828 L 371 812 C 371 800, 365 795, 354 795 C 346 795, 340 799, 337 807 L 337 831 C 337 843, 329 852, 315 857 C 320 847, 321 838, 321 828 L 321 768 Z',
+      },
+      {
+        d: 'M 354 800 Q 355.2 813 367 814.5 Q 355.2 816 354 829 Q 352.8 816 341 814.5 Q 352.8 813 354 800 Z',
+        isStar: true,
       },
     ],
   },
@@ -52,8 +61,7 @@ export const WORDMARK_GLYPHS = [
     idx: 4,
     paths: [
       {
-        // Connected top bar + sharp N with lower curve
-        d: 'M 384 755 L 452 755 L 452 767 L 446 767 L 446 824 C 446 836, 440 844, 430 848 C 433 840, 434 832, 434 822 L 407 784 L 407 832 L 394 832 L 394 767 L 384 767 Z M 407 767 L 434 805 L 434 767 Z',
+        d: 'M 396 769 L 413 769 L 438 805 L 438 769 L 451 769 L 451 827 C 451 841, 444 851, 430 859 C 435 848, 438 838, 438 826 L 410 788 L 410 827 C 410 835, 412 841, 418 846 C 409 844, 399 844, 391 846 C 395 840, 396 833, 396 825 Z',
       },
     ],
   },
@@ -62,8 +70,16 @@ export const WORDMARK_GLYPHS = [
     idx: 5,
     paths: [
       {
-        // Samarkan signature split-circle O (left arc + right arc + center vertical bar)
-        d: 'M 450 755 L 534 755 L 534 767 L 502 767 C 519 770, 529 782, 529 799 C 529 818, 514 833, 492 833 C 470 833, 455 818, 455 799 C 455 782, 465 770, 482 767 L 450 767 Z M 488 776 C 476 778, 469 787, 469 799 C 469 811, 476 820, 488 822 Z M 496 776 L 496 822 C 508 820, 515 811, 515 799 C 515 787, 508 778, 496 776 Z',
+        d: 'M 491.5 771 L 491.5 783 C 479 785, 471 795, 471 809 C 471 823, 479 833, 491.5 835 L 491.5 846 C 469 845, 456 830, 456 809 C 456 788, 469 772, 491.5 771 Z',
+      },
+      {
+        d: 'M 484.5 777 L 491.5 777 L 491.5 840 L 484.5 840 Z',
+      },
+      {
+        d: 'M 496.5 771 C 519 772, 532 788, 532 809 C 532 830, 519 845, 496.5 846 L 496.5 835 C 509 833, 517 823, 517 809 C 517 795, 509 785, 496.5 783 Z',
+      },
+      {
+        d: 'M 496.5 777 L 503.5 777 L 503.5 840 L 496.5 840 Z',
       },
     ],
   },
@@ -72,8 +88,7 @@ export const WORDMARK_GLYPHS = [
     idx: 6,
     paths: [
       {
-        // Connected top bar + calligraphic R with elongated curved leg
-        d: 'M 532 755 L 596 755 L 596 767 L 584 767 C 590 771, 593 778, 593 786 C 593 797, 586 804, 575 806 L 596 835 C 588 835, 581 832, 576 825 L 560 806 L 552 806 L 552 832 L 539 832 L 539 767 L 532 767 Z M 552 767 L 552 795 L 569 795 C 576 795, 580 791, 580 785 C 580 778, 576 767, 569 767 Z',
+        d: 'M 544 769 L 598 769 C 614 769, 622 778, 622 793 C 622 806, 613 815, 597 817 L 593 817 C 603 835, 616 849, 634 857 C 643 861, 651 862, 659 860 C 647 867, 631 867, 615 860 C 597 851, 583 836, 571 817 L 559 817 L 559 831 C 559 840, 551 848, 535 853 C 541 844, 544 835, 544 825 L 544 788 L 534 783 C 536 777, 539 772, 544 769 Z M 559 783 L 559 804 L 592 804 C 602 804, 607 800, 607 794 C 607 787, 602 783, 592 783 Z',
       },
     ],
   },
@@ -82,8 +97,7 @@ export const WORDMARK_GLYPHS = [
     idx: 7,
     paths: [
       {
-        // Connected top bar + curved bottom tail I
-        d: 'M 594 755 L 622 755 L 622 767 L 615 767 L 615 824 C 615 838, 607 847, 596 851 C 600 843, 602 835, 602 823 L 602 767 L 594 767 Z',
+        d: 'M 632 763 C 633 748, 641 738, 657 733 C 648 744, 646 754, 647 763 L 647 829 C 647 837, 649 842, 652 846 L 628 854 C 631 847, 632 839, 632 829 Z',
       },
     ],
   },
@@ -92,8 +106,7 @@ export const WORDMARK_GLYPHS = [
     idx: 8,
     paths: [
       {
-        // Connected top bar + mid T with curved bottom hook
-        d: 'M 620 755 L 680 755 L 680 767 L 657 767 L 657 824 C 657 838, 649 847, 638 851 C 642 843, 644 835, 644 823 L 644 767 L 620 767 Z',
+        d: 'M 680 768 L 693 768 L 693 778 L 713 778 L 705 796 L 693 796 L 693 829 C 693 838, 695 843, 698 846 L 672 856 C 676 848, 678 840, 678 829 L 678 796 L 660 796 L 664 778 L 680 778 Z',
       },
     ],
   },
@@ -102,8 +115,7 @@ export const WORDMARK_GLYPHS = [
     idx: 9,
     paths: [
       {
-        // Connected top bar + curved bottom tail I
-        d: 'M 678 755 L 708 755 L 708 767 L 701 767 L 701 824 C 701 838, 693 847, 682 851 C 686 843, 688 835, 688 823 L 688 767 L 678 767 Z',
+        d: 'M 724 763 C 725 748, 733 738, 749 733 C 740 744, 738 754, 739 763 L 739 829 C 739 837, 741 842, 744 846 L 718 858 C 722 849, 724 839, 724 829 Z',
       },
     ],
   },
@@ -112,8 +124,7 @@ export const WORDMARK_GLYPHS = [
     idx: 10,
     paths: [
       {
-        // Devanagari-styled comma/apostrophe matching top bar height
-        d: 'M 720 753 C 731 753, 733 761, 730 771 C 728 779, 720 785, 712 787 C 717 780, 719 774, 718 767 C 718 760, 717 755, 720 753 Z',
+        d: 'M 761 776 L 775 776 C 780 788, 777 803, 760 813 C 766 804, 767 792, 761 776 Z',
       },
     ],
   },
@@ -122,8 +133,7 @@ export const WORDMARK_GLYPHS = [
     idx: 11,
     paths: [
       {
-        // Bold Samarkan-styled '2' with extended Shirorekha above
-        d: 'M 738 755 L 798 755 L 798 767 L 779 767 C 789 770, 795 777, 795 787 C 795 798, 787 805, 773 814 L 761 821 L 796 821 L 791 832 L 742 832 L 742 821 L 766 805 C 776 798, 781 793, 781 787 C 781 780, 776 775, 768 775 C 760 775, 755 779, 752 787 L 741 783 C 744 774, 749 769, 756 767 L 738 767 Z',
+        d: 'M 791 776 L 823 776 C 839 776, 846 787, 846 799 C 846 811, 837 820, 822 829 L 814 832 L 847 832 L 841 845 L 790 845 L 790 833 L 816 815 C 827 807, 831 802, 831 796 C 831 790, 826 787, 818 787 C 807 787, 800 793, 795 803 C 791 794, 790 785, 791 776 Z',
       },
     ],
   },
@@ -132,8 +142,7 @@ export const WORDMARK_GLYPHS = [
     idx: 12,
     paths: [
       {
-        // Bold Samarkan-styled '7' with extended right Shirorekha tip
-        d: 'M 796 755 L 860 755 L 855 767 L 825 832 L 810 832 L 838 767 L 796 767 Z',
+        d: 'M 853 776 L 899 776 L 891 791 L 866 845 C 860 851, 854 856, 846 860 C 852 848, 858 836, 864 822 L 879 790 L 861 790 L 855 796 Z',
       },
     ],
   },
@@ -272,18 +281,21 @@ export function TechnoritiEmblem({
 
 const WORDMARK_SEGMENTS = {
   full: {
-    viewBox: '132 746 734 114',
-    clipRect: { x: 132, y: 746, width: 734, height: 114 },
+    viewBox: '110 730 798 146',
+    clipRect: { x: 110, y: 730, width: 798, height: 146 },
+    shirorekha: SHIROKEKHA_PATHS.full,
     filter: () => true,
   },
   title: {
-    viewBox: '132 746 580 114',
-    clipRect: { x: 132, y: 746, width: 580, height: 114 },
+    viewBox: '110 730 646 146',
+    clipRect: { x: 110, y: 730, width: 646, height: 146 },
+    shirorekha: SHIROKEKHA_PATHS.title,
     filter: (glyph) => glyph.idx < 10,
   },
   year: {
-    viewBox: '710 746 156 114',
-    clipRect: { x: 710, y: 746, width: 156, height: 114 },
+    viewBox: '746 730 186 146',
+    clipRect: { x: 746, y: 730, width: 186, height: 146 },
+    shirorekha: SHIROKEKHA_PATHS.year,
     filter: (glyph) => glyph.idx >= 10,
   },
 };
@@ -320,7 +332,7 @@ export function TechnoritiWordmark({
       aria-label={ariaHidden ? undefined : ariaLabel}
     >
       <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="0%" y2="100%">
+        <linearGradient id={gradId} gradientUnits="userSpaceOnUse" x1="0" y1="736" x2="0" y2="868">
           <stop offset="0%" stopColor={useLightPalette ? '#0F172A' : '#FFFFFF'} />
           <stop offset="32%" stopColor={useLightPalette ? '#1E1B4B' : '#EEF2FF'} />
           <stop offset="68%" stopColor={useLightPalette ? '#4338CA' : '#A8B8FF'} />
@@ -335,20 +347,21 @@ export function TechnoritiWordmark({
           <stop offset="52%" stopColor={useLightPalette ? '#4338CA' : '#6071E4'} />
           <stop offset="100%" stopColor={useLightPalette ? '#0891B2' : '#56D4D8'} />
         </linearGradient>
-        <linearGradient id={bevelGradId} x1="15%" y1="0%" x2="85%" y2="100%">
+        <linearGradient id={bevelGradId} gradientUnits="userSpaceOnUse" x1="110" y1="730" x2="908" y2="876">
           <stop
             offset="0%"
             stopColor={useLightPalette ? '#818CF8' : '#FFFFFF'}
-            stopOpacity={useLightPalette ? '0.18' : '0.42'}
+            stopOpacity={useLightPalette ? '0.16' : '0.35'}
           />
           <stop
             offset="48%"
             stopColor={useLightPalette ? '#6366F1' : '#E0E7FF'}
-            stopOpacity={useLightPalette ? '0.08' : '0.14'}
+            stopOpacity={useLightPalette ? '0.07' : '0.12'}
           />
           <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0" />
         </linearGradient>
         <clipPath id={clipId}>
+          <path d={segmentConfig.shirorekha} />
           {segmentGlyphs.flatMap((glyph) =>
             glyph.paths
               .filter((p) => !p.isStar)
@@ -359,6 +372,7 @@ export function TechnoritiWordmark({
         </clipPath>
       </defs>
       <g>
+        <path d={segmentConfig.shirorekha} fill={`url(#${gradId})`} />
         {segmentGlyphs.map((glyph) =>
           glyph.paths.map((p, pIdx) =>
             p.isStar ? (
@@ -388,7 +402,7 @@ export function TechnoritiWordmark({
         />
       </g>
       {segment === 'year' && showDot && (
-        <circle cx="852" cy="824" r="8" fill={`url(#${dotGradId})`} />
+        <circle cx="914" cy="836" r="9.5" fill={`url(#${dotGradId})`} />
       )}
     </svg>
   );

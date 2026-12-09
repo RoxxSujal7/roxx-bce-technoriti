@@ -2412,8 +2412,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const yearSvg = container.querySelector('svg.hero_brand_wordmark--year');
     expect(titleSvg).not.toBeNull();
     expect(yearSvg).not.toBeNull();
-    expect(titleSvg.getAttribute('viewBox')).toBe('138 748 572 110');
-    expect(yearSvg.getAttribute('viewBox')).toBe('714 748 148 110');
+    expect(titleSvg.getAttribute('viewBox')).toBe('110 730 646 146');
+    expect(yearSvg.getAttribute('viewBox')).toBe('746 730 186 146');
     expect(yearSvg.querySelector('circle')).not.toBeNull();
     expect(container.querySelector('.back_dot_text')).toBeNull();
   });

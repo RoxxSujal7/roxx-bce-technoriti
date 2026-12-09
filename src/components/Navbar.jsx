@@ -73,9 +73,13 @@ const NavigationBar = () => {
                         <TechnoritiEmblem className="navlogo me-2" ariaLabel="TECHNORITI '27 Logo" ariaHidden={false} />
                         <div className="d-flex flex-column brand-text-wrap" style={{ lineHeight: "1.05" }}>
                             <TechnoritiWordmark className="brand-wordmark" />
-                            <span className="brand-subtitle">
-                                BCE BHAGALPUR
-                            </span>
+                            <div className="brand-subtitle-row">
+                                <span className="brand-double-rule" aria-hidden="true" />
+                                <span className="brand-subtitle">
+                                    BCE BHAGALPUR
+                                </span>
+                                <span className="brand-double-rule" aria-hidden="true" />
+                            </div>
                         </div>
                     </Navbar.Brand>
                     <div className="navbar-controls d-flex align-items-center gap-2 order-lg-last">

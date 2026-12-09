@@ -2393,7 +2393,7 @@ const Dashboard = () => {
                     <div className="min-w-0 animated-sidebar-hide-collapsed">
                       <TechnoritiWordmark
                         className="d-block"
-                        style={{ height: '14px', width: 'auto', maxWidth: '100%' }}
+                        style={{ height: '18px', width: 'auto', maxWidth: '100%' }}
                       />
                       <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)', marginTop: '2px' }}>
                         {profile?.full_name || session?.user?.email}
