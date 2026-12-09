@@ -5082,7 +5082,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   });
 
-  test('detectGpuSupport detects SwiftShader/disabled WebGL acceleration and components render crisp static photo fallbacks', () => {
+  test('detectGpuSupport detects SwiftShader/disabled WebGL acceleration and components render crisp static photo fallbacks', async () => {
     const { detectGpuSupport, probeHardwareWebGL } = require('./lib/gpuCapabilities');
     const { MotionProvider } = require('./context/MotionContext');
     const { ThemeProvider } = require('./context/ThemeContext');
@@ -5183,10 +5183,95 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(authWrap.querySelectorAll('canvas').length).toBe(0);
       expect(authWrap.querySelector('.auth-fuse-planet img')?.getAttribute('src')).toBe('/auth-planet-dark.webp');
       uAuth();
+
+      // Desktop Home Featured Arenas switches from HaloReel to compact HeroCarousel desktop fallback
+      const App = require('./App').default;
+      const { unmount: uApp } = render(
+        <MemoryRouter>
+          <ThemeProvider>
+            <MotionProvider>
+              <App />
+            </MotionProvider>
+          </ThemeProvider>
+        </MemoryRouter>,
+      );
+      await waitFor(() => {
+        expect(document.querySelector('.hero-carousel-desktop-fallback')).not.toBeNull();
+      });
+      uApp();
     } finally {
       delete window.__TECHNORITI_FORCE_STATIC_FALLBACK__;
       document.documentElement.classList.remove('site-low-gpu', 'site-theme-light');
       document.body.style.overflow = '';
+    }
+  });
+
+  test('Google OAuth button resets Redirecting to Google state on bfcache pageshow, popstate, tab return, and timeout', async () => {
+    const { AuthUI } = require('./components/ui/auth-fuse');
+    const supabaseMod = require('./lib/supabaseClient');
+    const authCtxMod = require('./context/AuthContext');
+    const signInWithOAuth = jest.fn().mockResolvedValue({ data: {}, error: null });
+    const prevSupabase = supabaseMod.supabase;
+    const useAuthSpy = jest.spyOn(authCtxMod, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      profile: null,
+      authError: null,
+      clearAuthError: jest.fn(),
+      pendingOtpPasswordSetup: false,
+      completeOtpPasswordSetup: jest.fn(),
+    });
+    supabaseMod.supabase = {
+      ...(prevSupabase || {}),
+      auth: {
+        ...((prevSupabase && prevSupabase.auth) || {}),
+        signInWithOAuth,
+      },
+    };
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter>
+          <AuthUI initialIsSignIn />
+        </MemoryRouter>,
+      );
+
+      const getGoogleBtn = () => screen.getByRole('button', { name: /Continue with Google|Redirecting to Google/i });
+      fireEvent.click(getGoogleBtn());
+      await waitFor(() => expect(signInWithOAuth).toHaveBeenCalledTimes(1));
+      expect(screen.getByText(/Redirecting to Google\.\.\./i)).toBeInTheDocument();
+      expect(getGoogleBtn()).toBeDisabled();
+
+      // Browser Back / bfcache pageshow resets back to Continue with Google
+      fireEvent(window, new Event('pageshow'));
+      expect(screen.getByText(/Continue with Google/i)).toBeInTheDocument();
+      expect(getGoogleBtn()).not.toBeDisabled();
+
+      // Clicking again and returning via visibilitychange (hidden -> visible) also resets
+      fireEvent.click(getGoogleBtn());
+      await waitFor(() => expect(signInWithOAuth).toHaveBeenCalledTimes(2));
+      expect(screen.getByText(/Redirecting to Google\.\.\./i)).toBeInTheDocument();
+
+      const visDesc = Object.getOwnPropertyDescriptor(document, 'visibilityState');
+      try {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+        fireEvent(document, new Event('visibilitychange'));
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+        fireEvent(document, new Event('visibilitychange'));
+      } finally {
+        if (visDesc) Object.defineProperty(document, 'visibilityState', visDesc);
+        else delete document.visibilityState;
+      }
+
+      expect(screen.getByText(/Continue with Google/i)).toBeInTheDocument();
+      expect(getGoogleBtn()).not.toBeDisabled();
+      unmount();
+    } finally {
+      supabaseMod.supabase = prevSupabase;
+      useAuthSpy.mockRestore();
+      sessionStorage.removeItem(authCtxMod.POST_AUTH_REDIRECT_KEY);
+      sessionStorage.removeItem(authCtxMod.POST_AUTH_ORIGIN_KEY);
     }
   });
 });

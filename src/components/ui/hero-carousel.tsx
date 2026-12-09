@@ -267,9 +267,9 @@ export function HeroCarousel({
   };
 
   const gapPx = Math.max(8, Math.round(box.w * GAP));
-  const cardW = Math.max(60, Math.round(Math.min(box.w * 0.28, 128)));
-  const fullH = Math.max(96, Math.round(box.h * FULL_RATIO));
-  const halfH = Math.max(48, Math.round(fullH * HALF_RATIO));
+  const cardW = Math.max(60, Math.round(Math.min(box.w * 0.24, 118)));
+  const fullH = Math.max(84, Math.round(box.h * FULL_RATIO));
+  const halfH = Math.max(46, Math.round(fullH * HALF_RATIO));
   const step = cardW + gapPx;
   const trackX = box.w / 2 - cardW / 2 - safeIndex * step;
 
@@ -288,8 +288,8 @@ export function HeroCarousel({
   if (!active) return null;
 
   const safeHref = getSafeHref(active.href);
-  const titleSize = Math.max(24, Math.min(48, Math.round(box.h * TITLE_SIZE)));
-  const labelSize = Math.max(11, Math.round(box.h * LABEL_SIZE));
+  const titleSize = Math.max(22, Math.min(40, Math.round(box.h * TITLE_SIZE)));
+  const labelSize = Math.max(11, Math.min(13, Math.round(box.h * LABEL_SIZE)));
   const titleLines = active.title.split("\n");
 
   const cardTransition = prefersReduced
@@ -310,8 +310,8 @@ export function HeroCarousel({
       onPointerUp={handleStagePointerUp}
       onPointerCancel={handleStagePointerCancel}
       style={{
-        height: "80svh",
-        minHeight: "24rem",
+        height: "var(--hero-carousel-height, 80svh)",
+        minHeight: "var(--hero-carousel-min-height, 24rem)",
         touchAction: "pan-y",
         backgroundColor: "#000000",
         color: "#ffffff",

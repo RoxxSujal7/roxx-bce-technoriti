@@ -1,6 +1,7 @@
 html {
     color-scheme: dark;
     background-color: var(--site-bg, #000000);
+    overflow-x: clip;
     transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
         color 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }

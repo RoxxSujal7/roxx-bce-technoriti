@@ -15,6 +15,7 @@ import { SpotlightCard } from "./spotlight-card";
 import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_KEY, useAuth } from "../../context/AuthContext";
 import { useMotion } from "../../context/MotionContext";
 import { useTheme } from "../../context/ThemeContext";
+import { useOAuthLoadingGuard } from "../../lib/useOAuthLoadingGuard";
 import { fetchMyAuthPasswordStatus, isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
 
@@ -1894,6 +1895,10 @@ function AuthFormContainer({
   const [showEmailOtp, setShowEmailOtp] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthLoading, setOauthLoading] = useState(false);
+
+  useOAuthLoadingGuard(oauthLoading, setOauthLoading, {
+    storageKeys: [POST_AUTH_REDIRECT_KEY, POST_AUTH_ORIGIN_KEY],
+  });
 
   useEffect(() => {
     setAuthStep("email");

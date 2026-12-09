@@ -17,6 +17,7 @@ import {
 import { supabase } from '../../lib/supabaseClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useMotion } from '../../context/MotionContext';
+import { useOAuthLoadingGuard } from '../../lib/useOAuthLoadingGuard';
 import { cn } from '../../lib/utils';
 import './neural-access-login.scss';
 
@@ -142,6 +143,10 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   // Google OAuth state
   const [oauthLoading, setOauthLoading] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
+
+  useOAuthLoadingGuard(oauthLoading, setOauthLoading, {
+    storageKeys: [POST_AUTH_REDIRECT_KEY, POST_AUTH_ORIGIN_KEY],
+  });
 
   // Recovery request state
   const [showRecovery, setShowRecovery] = useState(false);

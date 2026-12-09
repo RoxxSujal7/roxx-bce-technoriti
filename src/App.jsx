@@ -141,7 +141,11 @@ function HaloFeaturedShowcase() {
                 />
               }
             >
-              <HeroCarousel items={heroCarouselItems} autoplay={false} />
+              <HeroCarousel
+                items={heroCarouselItems}
+                autoplay={false}
+                className={!isPhone && useStaticFallback ? 'hero-carousel-desktop-fallback' : undefined}
+              />
             </Suspense>
           </HeroCarouselErrorBoundary>
         ) : (

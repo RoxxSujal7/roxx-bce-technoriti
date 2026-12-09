@@ -48,6 +48,7 @@
     }
 
     @media (max-width: 767px) {
+      --ea-gutter: 12px;
       min-height: calc(100vh - 59px);
       min-height: calc(100svh - 59px);
     }
@@ -63,22 +64,31 @@
     }
 
     .ea-canvas {
+      width: 100%;
+      max-width: 100%;
       grid-template-areas:
         "figure"
         "book"
         "pad";
-      row-gap: 26px;
+      row-gap: 24px;
+    }
+
+    .ea-figure,
+    .ea-book,
+    .ea-pad {
+      min-width: 0;
+      max-width: 100%;
     }
 
     .ea-name-first {
-      font-size: 15.2cqw;
+      font-size: 14.5cqw;
       margin-left: -0.02em;
     }
 
     .ea-name-last {
-      font-size: 13.4cqw;
+      font-size: 13.2cqw;
       margin-top: 0.08em;
-      margin-right: -0.02em;
+      margin-right: -0.01em;
     }
 
     .ea-figure::after {
@@ -123,12 +133,17 @@
       white-space: normal;
     }
 
+    .ea-pad {
+      overflow: hidden;
+      padding: 4px 2px 14px;
+    }
+
     .ea-pad-inner {
-      min-height: 280px;
+      min-height: 270px;
     }
 
     .ea-letter-sheet {
-      border-radius: 10px;
+      border-radius: 12px;
       border: 1px solid rgba(23, 20, 18, 0.08);
     }
 
@@ -218,6 +233,8 @@
         left: calc(700 * var(--ea-u));
         width: calc(100% - 700 * var(--ea-u));
         height: calc(100% - var(--ea-last-base) - 20 * var(--ea-u));
+        overflow: visible;
+        padding: 0;
       }
 
       .ea-pad-inner {

@@ -70,7 +70,7 @@
 .ea-hero {
   --ea-gutter: 16px;
   --ea-nav-h: 84px;
-  --ea-w: min(100cqw - 2 * var(--ea-gutter), 1440px);
+  --ea-w: min(100% - 2 * var(--ea-gutter), 1440px);
   container-type: inline-size;
   min-height: 100vh;
   min-height: 100svh;
@@ -90,7 +90,7 @@
 }
 
 .ea-wrap {
-  width: var(--ea-w);
+  width: min(100% - 2 * var(--ea-gutter), 1440px);
   margin-inline: auto;
 }
 
