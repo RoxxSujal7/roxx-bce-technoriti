@@ -18,7 +18,7 @@ Deno.serve((req) => {
       }
       return (data ?? []).map((r) => String(r.competition_id));
     },
-    async fetchCoordinatorRegistrations({ competitionIds, assignedCompetitionIds, offset, limit }) {
+    async fetchCoordinatorRegistrations({ competitionIds, assignedCompetitionIds, offset, limit, maskPhone }) {
       const analyticsPromise = assignedCompetitionIds.length > 0
         ? admin.rpc("get_coordinator_dashboard_analytics", { p_competition_ids: assignedCompetitionIds })
         : Promise.resolve({ data: null, error: null });
@@ -27,6 +27,7 @@ Deno.serve((req) => {
         p_competition_ids: competitionIds.length > 0 ? competitionIds : null,
         p_limit: limit,
         p_offset: offset,
+        p_mask_phone: maskPhone,
       });
 
       const [pageRes, analyticsRes] = await Promise.all([pagePromise, analyticsPromise]);

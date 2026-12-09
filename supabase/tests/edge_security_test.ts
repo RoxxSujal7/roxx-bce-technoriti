@@ -499,7 +499,8 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", { target: "accommodation", id: "both", price_per_person_inr: 175 }))).status, 200);
 });
 
-Deno.test("get-coordinator-registrations restricts access strictly to assigned competitions", async () => {
+Deno.test("get-coordinator-registrations restricts access strictly to assigned competitions and derives maskPhone from verified actor role", async () => {
+  const seenMaskPhone: boolean[] = [];
   const handler = makeGetCoordinatorRegistrationsHandler(
     {
       authLookup,
@@ -507,7 +508,8 @@ Deno.test("get-coordinator-registrations restricts access strictly to assigned c
       async getAssignedCompetitionIds() {
         return ["robowar"];
       },
-      async fetchCoordinatorRegistrations({ competitionIds }) {
+      async fetchCoordinatorRegistrations({ competitionIds, maskPhone }) {
+        seenMaskPhone.push(maskPhone);
         return {
           rows: [{ pass_code: "TR26-1", competitions: competitionIds }],
           total: 1,
@@ -527,12 +529,17 @@ Deno.test("get-coordinator-registrations restricts access strictly to assigned c
   assertEquals((await handler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"))).status, 403);
   // Unassigned event denied
   assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=hackathon", "GET", "tok-coord"))).status, 403);
-  // Assigned event allowed
-  const ok = await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-coord"));
+  // Assigned event allowed for coordinator -> maskPhone strictly true even if request tries p_mask_phone=false
+  const ok = await handler(makeJsonReq("http://localhost/fn?competition_id=robowar&p_mask_phone=false&mask_phone=false", "GET", "tok-coord"));
   assertEquals(ok.status, 200);
   const okBody = await ok.json();
   assertEquals(okBody.analytics.kpis.verified_registrations, 1);
   assertEquals(okBody.analytics.kpis.verified_collections_inr, undefined);
+
+  // Admin and super_admin receive unmasked roster (maskPhone = false)
+  assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-admin"))).status, 200);
+  assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-super"))).status, 200);
+  assertEquals(seenMaskPhone, [true, false, false]);
 });
 
 Deno.test("Privileged Edge Functions block enrolled MFA accounts at AAL1 and enforce ENFORCE_PRIVILEGED_MFA when enabled", async () => {
@@ -2743,4 +2750,78 @@ Deno.test("submit-utr and verify-payment handle separate individual accommodatio
   assertEquals(rejectedRes.status, 200);
   const rejectedJson = await rejectedRes.json();
   assertEquals(rejectedJson.accommodation_payment.accommodation_payment_status, "rejected");
+
+  // Accommodation VERIFIED/REJECTED triggers email notification and swallows email send failures safely
+  const sentSubjects: string[] = [];
+  let shouldThrowOnEmail = false;
+  const emailVerifyHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+      async verifyAccommodationPaymentRpc(params: Record<string, unknown>) {
+        return {
+          data: {
+            target_type: params.p_target_type,
+            member_id: params.p_target_id,
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            pass_code: "TR27-ACCOM1",
+            fee_inr: 125,
+            accommodation_payment_status: params.p_decision === "VERIFIED" ? "verified" : "rejected",
+            rejection_reason: params.p_rejection_reason,
+            verified_at: "2026-12-07T18:05:00Z",
+          },
+          error: null,
+        };
+      },
+      async fetchPaymentOwnerContext() {
+        return { pass_code: "TR27-ACCOM1", full_name: "Leader One", email: "leader@example.com" };
+      },
+      async fetchMemberOwnerContext() {
+        return {
+          registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          pass_code: "TR27-ACCOM1",
+          full_name: "Member One",
+          email: "member@example.com",
+        };
+      },
+      async sendEmail(opts) {
+        if (shouldThrowOnEmail) throw new Error("resend_down");
+        sentSubjects.push(`${opts.eventType}:${opts.recipientEmail}:${opts.subject}`);
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const accomEmailVerified = await emailVerifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "VERIFIED",
+      confirmed_amount_inr: 125,
+    }),
+  );
+  assertEquals(accomEmailVerified.status, 200);
+  const accomEmailVerifiedJson = await accomEmailVerified.json();
+  assertEquals(accomEmailVerifiedJson.notification.status, "SENT");
+  assertEquals(sentSubjects[0]?.startsWith("PAYMENT_VERIFIED:member@example.com:"), true);
+
+  shouldThrowOnEmail = true;
+  const accomEmailFailure = await emailVerifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "leader",
+      target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      decision: "REJECTED",
+      rejection_reason: "Invalid reference",
+    }),
+  );
+  assertEquals(accomEmailFailure.status, 200);
+  const accomEmailFailureJson = await accomEmailFailure.json();
+  assertEquals(accomEmailFailureJson.accommodation_payment.accommodation_payment_status, "rejected");
+  assertEquals(accomEmailFailureJson.notification.status, "FAILED");
 });

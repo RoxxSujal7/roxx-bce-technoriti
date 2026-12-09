@@ -104,7 +104,46 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
         logSecurityEvent("verify_accommodation_payment_rpc_failed", { adminId: actor.id, code });
         return errorResponse(500, "VERIFICATION_FAILED", "Could not verify accommodation payment.", corsHeaders);
       }
-      return jsonResponse({ accommodation_payment: data }, 200, corsHeaders);
+      let emailOutcome: EmailOutcome = { sent: false, status: "SKIPPED_UNCONFIGURED" };
+      try {
+        const ownerCtx = targetType === "member" && deps.fetchMemberOwnerContext
+          ? await deps.fetchMemberOwnerContext(String(data.member_id ?? targetId))
+          : await deps.fetchPaymentOwnerContext(String(data.registration_id));
+        if (ownerCtx?.email) {
+          const passCode = String(data.pass_code ?? ownerCtx.pass_code ?? "");
+          const regId = String(data.registration_id ?? (ownerCtx as { registration_id?: string }).registration_id ?? "");
+          const feeInr = Number(data.fee_inr ?? 0);
+          const idempSuffix = `${targetType}:${String(targetId)}:${String(data.verified_at ?? "")}`;
+          if (decision === "VERIFIED") {
+            emailOutcome = await deps.sendEmail({
+              registrationId: regId || undefined,
+              eventType: "PAYMENT_VERIFIED",
+              recipientEmail: ownerCtx.email,
+              subject: `TECHNORITI '27 Stay/Mess Payment Confirmed (${passCode})`,
+              html: `<p>Hello ${escapeHtml(ownerCtx.full_name)},</p><p>Your stay/mess fee of <strong>Rs. ${feeInr}</strong> has been verified by the BCE Bhagalpur Accounts Desk for pass <strong>${escapeHtml(passCode)}</strong>.</p>`,
+              idempotencyKey: `accom_pay_verified:${idempSuffix}`,
+            });
+          } else {
+            emailOutcome = await deps.sendEmail({
+              registrationId: regId || undefined,
+              eventType: "PAYMENT_REJECTED",
+              recipientEmail: ownerCtx.email,
+              subject: `TECHNORITI '27 Stay/Mess Payment Action Required (${passCode})`,
+              html: `<p>Hello ${escapeHtml(ownerCtx.full_name)},</p><p>Your submitted stay/mess UTR for pass <strong>${escapeHtml(passCode)}</strong> could not be verified. Reason: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>Please sign in to submit a valid UTR retry from your dashboard.</p>`,
+              idempotencyKey: `accom_pay_rejected:${idempSuffix}`,
+            });
+          }
+        }
+      } catch (emailErr) {
+        logSecurityEvent("accommodation_notification_failed", {
+          adminId: actor.id,
+          targetType,
+          decision,
+          error: emailErr instanceof Error ? emailErr.message : "unknown",
+        });
+        emailOutcome = { sent: false, status: "FAILED" };
+      }
+      return jsonResponse({ accommodation_payment: data, notification: emailOutcome }, 200, corsHeaders);
     }
 
     if (isValidUuid(memberId)) {
