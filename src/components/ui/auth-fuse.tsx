@@ -16,7 +16,6 @@ import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_
 import { useTheme } from "../../context/ThemeContext";
 import { fetchMyAuthPasswordStatus, isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
-import bceLogo from "../../assets/bce-logo.webp";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
 
@@ -2216,37 +2215,22 @@ function AuthBrandLockup({ isLight }: { isLight: boolean }) {
     <div
       className={
         isLight
-          ? "mb-3.5 flex items-center justify-center gap-2.5 pb-3 border-0 border-b border-solid border-[#14111a]/15"
-          : "mb-3.5 flex items-center justify-center gap-2.5 pb-3 border-0 border-b border-solid border-white/10"
+          ? "mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-[#14111a]/15"
+          : "mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-white/10"
       }
     >
-      <img
-        src={bceLogo}
-        alt="Bhagalpur College of Engineering Seal"
-        className={
-          isLight
-            ? "h-8 w-8 shrink-0 rounded-full object-contain bg-white p-0.5 ring-1 ring-[#4338ca]/25 shadow-sm"
-            : "h-8 w-8 shrink-0 rounded-full object-contain bg-white p-0.5 ring-1 ring-[#93a6ff]/35 shadow-sm"
-        }
-      />
-      <span
-        aria-hidden="true"
-        className={isLight ? "h-5 w-px bg-[#14111a]/15" : "h-5 w-px bg-white/20"}
-      />
-      <div className="flex items-center gap-2">
-        <TechnoritiEmblem className="h-6 w-auto shrink-0" />
-        <div className="flex flex-col items-start leading-none">
-          <TechnoritiWordmark className="h-[13px] w-auto shrink-0" />
-          <span
-            className={
-              isLight
-                ? "mt-0.5 text-[9px] font-semibold tracking-[0.16em] text-[#4338ca] uppercase"
-                : "mt-0.5 text-[9px] font-semibold tracking-[0.16em] text-[#93a6ff] uppercase"
-            }
-          >
-            BCE BHAGALPUR
-          </span>
-        </div>
+      <TechnoritiEmblem className="h-7 w-auto shrink-0" />
+      <div className="flex flex-col items-start leading-none">
+        <TechnoritiWordmark className="h-[15px] w-auto shrink-0" />
+        <span
+          className={
+            isLight
+              ? "mt-1 text-[9px] font-semibold tracking-[0.2em] text-[#4338ca] uppercase"
+              : "mt-1 text-[9px] font-semibold tracking-[0.2em] text-[#93a6ff] uppercase"
+          }
+        >
+          BCE BHAGALPUR
+        </span>
       </div>
     </div>
   );
