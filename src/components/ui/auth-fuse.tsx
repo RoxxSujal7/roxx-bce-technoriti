@@ -2221,8 +2221,8 @@ function AuthBrandLockup({ isLight }: { isLight: boolean }) {
     <div
       className={
         isLight
-          ? "mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-[#14111a]/15"
-          : "mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-white/10"
+          ? "auth-brand-lockup mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-[#14111a]/15"
+          : "auth-brand-lockup mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-white/10"
       }
     >
       <TechnoritiEmblem className="h-7 w-auto shrink-0" />

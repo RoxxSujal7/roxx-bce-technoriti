@@ -894,6 +894,23 @@ html.site-low-gpu.site-theme-light .auth-fuse-shell .auth-fuse-card {
   background: rgba(250, 248, 252, 0.95);
 }
 
+@media (max-width: 767px) {
+  .auth-fuse-shell .auth-brand-lockup {
+    display: none;
+  }
+
+  .auth-fuse-shell .auth-fuse-card,
+  html.site-theme-light .auth-fuse-shell .auth-fuse-card,
+  html.site-low-gpu .auth-fuse-shell .auth-fuse-card,
+  html.site-low-gpu.site-theme-light .auth-fuse-shell .auth-fuse-card {
+    background: transparent !important;
+    border-color: transparent !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+}
+
 html.site-low-gpu .mercury-topbar-link,
 html.site-low-gpu .mercury-theme-btn,
 html.site-low-gpu .mercury-auth-container,

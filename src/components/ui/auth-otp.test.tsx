@@ -165,6 +165,35 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(screen.queryByRole('button', { name: /Sign in with email code/i })).not.toBeInTheDocument();
   });
 
+  test('/signin and /signup keep heading, email input, Continue and Google buttons, and navbar logos', () => {
+    setupAuthMocks();
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { name: /Sign in to your account/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /TECHNORITI '27/i }).length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('.auth-brand-lockup')).toBeInTheDocument();
+    unmount();
+
+    render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <Auth />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('heading', { name: /Create (an|your) account/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/Email/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Continue with Google/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('img', { name: /TECHNORITI '27/i }).length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelector('.auth-brand-lockup')).toBeInTheDocument();
+  });
+
   test('new and passwordless users verify OTP, create a strong password via updateUser, and existing password users skip straight in', async () => {
     const onSuccess = jest.fn();
     const { signInWithOtp, verifyOtp, updateUser, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus } = setupAuthMocks({ hasPassword: false });
