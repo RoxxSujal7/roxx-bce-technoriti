@@ -1275,10 +1275,13 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     const adminLoginLinks = screen.getAllByRole('link', { name: /Admin Login/i });
-    expect(adminLoginLinks.length).toBeGreaterThanOrEqual(2);
-    adminLoginLinks.forEach((linkEl) => {
-      expect(linkEl).toHaveAttribute('href', '/admin-login');
-    });
+    expect(adminLoginLinks).toHaveLength(1);
+    expect(adminLoginLinks[0]).toHaveAttribute('href', '/admin-login');
+    expect(screen.getAllByRole('link', { name: /^Admin Panel$/i })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /^Admin Panel$/i })).toHaveAttribute('href', '/admin-login?redirect=/admin');
+    expect(screen.getAllByRole('link', { name: /^Staff Attendance$/i })).toHaveLength(1);
+    expect(screen.getByRole('link', { name: /^Staff Attendance$/i })).toHaveAttribute('href', '/staff');
+    expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
   });
 
@@ -4101,12 +4104,24 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
   test('Footer and public CTAs condition Sign In, Create Account, Admin Login, and Participate/Dashboard links on auth & registration state', () => {
     const About = require('./screens/About').default;
     const FaqPage = require('./screens/FaqPage').default;
+    const StaffAttendance = require('./screens/StaffAttendance').default;
     const prevRegOpen = process.env.REACT_APP_REGISTRATION_OPEN;
     process.env.REACT_APP_REGISTRATION_OPEN = 'true';
 
+    const assertFooterStaffLinks = () => {
+      const adminPanelLinks = screen.getAllByRole('link', { name: /^Admin Panel$/i });
+      expect(adminPanelLinks).toHaveLength(1);
+      expect(adminPanelLinks[0]).toHaveAttribute('href', '/admin-login?redirect=/admin');
+      const staffAttendanceLinks = screen.getAllByRole('link', { name: /^Staff Attendance$/i });
+      expect(staffAttendanceLinks).toHaveLength(1);
+      expect(staffAttendanceLinks[0]).toHaveAttribute('href', '/staff');
+      expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Admin Login/i })).not.toBeInTheDocument();
+    };
+
     try {
-      // 1. Signed-out visitor: Footer shows Sign In, Create Account, Event Registration, and Admin Login
-      jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      // 1. Signed-out visitor: Footer shows Sign In, Create Account, Admin Panel, and Staff Attendance
+      const signedOutAuth = {
         configured: true,
         loading: false,
         session: null,
@@ -4116,7 +4131,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         clearPasswordRecovery: jest.fn(),
         refreshProfile: jest.fn(),
         signOut: jest.fn(),
-      });
+      };
+      jest.spyOn(AuthContext, 'useAuth').mockReturnValue(signedOutAuth);
 
       const { rerender, unmount } = render(
         <MemoryRouter>
@@ -4125,12 +4141,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       );
       expect(screen.getByRole('link', { name: /Participant Sign In/i })).toHaveAttribute('href', '/signin');
       expect(screen.getByRole('link', { name: /Create Account/i })).toHaveAttribute('href', '/signup');
-      expect(screen.getByRole('link', { name: /Admin Login/i })).toHaveAttribute('href', '/admin-login');
       expect(screen.queryByRole('link', { name: /Delegate Dashboard/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
+      assertFooterStaffLinks();
 
-      // 2. Signed-in participant: Footer hides Sign In / Create Account / Admin Login, shows Participate & Dashboard only
-      AuthContext.useAuth.mockReturnValue({
+      // 2. Signed-in participant: Footer hides Sign In / Create Account, shows Participate & Dashboard plus static staff links
+      const participantAuth = {
         configured: true,
         loading: false,
         session: { access_token: 'part-jwt', user: { id: 'p-1', email: 'part@bce.ac.in' } },
@@ -4140,7 +4155,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         clearPasswordRecovery: jest.fn(),
         refreshProfile: jest.fn(),
         signOut: jest.fn(),
-      });
+      };
+      AuthContext.useAuth.mockReturnValue(participantAuth);
       rerender(
         <MemoryRouter>
           <Footer />
@@ -4148,12 +4164,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       );
       expect(screen.queryByRole('link', { name: /Create Account/i })).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: /Participant Sign In/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Admin Login/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
       expect(screen.getByRole('link', { name: /Event Participation/i })).toHaveAttribute('href', '/register');
       expect(screen.getByRole('link', { name: /Delegate Dashboard/i })).toHaveAttribute('href', '/dashboard');
+      assertFooterStaffLinks();
 
-      // 3. Signed-in active staff: Footer additionally shows Admin Desk while still hiding auth links
+      // 3. Signed-in active staff: Footer keeps Admin Panel & Staff Attendance while still hiding auth links
       AuthContext.useAuth.mockReturnValue({
         configured: true,
         loading: false,
@@ -4171,9 +4186,69 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         </MemoryRouter>
       );
       expect(screen.queryByRole('link', { name: /Create Account/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Admin Login/i })).not.toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /Admin Desk/i })).toHaveAttribute('href', '/admin');
+      assertFooterStaffLinks();
       unmount();
+
+      // 3b. Security check: Footer links do not expose staff/admin data; /staff and /admin remain role-gated
+      AuthContext.useAuth.mockReturnValue(signedOutAuth);
+      const { rerender: rerenderStaff, unmount: unmountStaff } = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('heading', { name: /Staff only/i })).toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /Staff Sign In/i })).toHaveAttribute('href', '/admin-login?redirect=%2Fstaff');
+      expect(screen.queryByText(/Attendance & Verify/i)).not.toBeInTheDocument();
+
+      AuthContext.useAuth.mockReturnValue(participantAuth);
+      rerenderStaff(
+        <MemoryRouter initialEntries={['/staff']}>
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('heading', { name: /Staff only/i })).toBeInTheDocument();
+      expect(screen.queryByText(/Attendance & Verify/i)).not.toBeInTheDocument();
+      unmountStaff();
+
+      AuthContext.useAuth.mockReturnValue(signedOutAuth);
+      const { rerender: rerenderAdmin, unmount: unmountAdmin } = render(
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/admin-login" element={<div>ADMIN LOGIN GATE</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByText('ADMIN LOGIN GATE')).toBeInTheDocument();
+
+      AuthContext.useAuth.mockReturnValue(participantAuth);
+      rerenderAdmin(
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/admin-login" element={<AdminLogin />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent('You do not have permission to access the Admin Portal.');
+      unmountAdmin();
+
+      // Restore active staff mock for About & FaqPage CTA checks below
+      AuthContext.useAuth.mockReturnValue({
+        configured: true,
+        loading: false,
+        session: { access_token: 'adm-jwt', user: { id: 'a-1', email: 'admin@bce.ac.in' } },
+        user: { id: 'a-1', email: 'admin@bce.ac.in' },
+        profile: { id: 'a-1', role: 'super_admin', is_active: true },
+        isPasswordRecovery: false,
+        clearPasswordRecovery: jest.fn(),
+        refreshProfile: jest.fn(),
+        signOut: jest.fn(),
+      });
 
       // 4. Logged-in About & FaqPage swap "Register for Festival" / "Register Now" to "Participate Now" (or "Open Dashboard" when closed)
       const { unmount: unmountAbout } = render(
