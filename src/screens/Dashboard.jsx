@@ -82,6 +82,42 @@ function sortPaymentsNewestFirst(payments) {
 
 const STAY_PLAN_ORDER = ['none', 'lodging', 'mess', 'both'];
 
+function DashboardLoadingState({ label, cards = 0 }) {
+  return (
+    <div className="dash-loading-state" role="status" aria-live="polite" aria-busy="true">
+      <div className="dash-loading-status">
+        <span className="dash-loading-spinner" aria-hidden="true">
+          <Loader2 size={15} className="spin-icon" />
+        </span>
+        <span className="dash-loading-label">{label}</span>
+      </div>
+
+      {cards > 0 && (
+        <div className="d-flex flex-column gap-3 mt-3" aria-hidden="true">
+          {Array.from({ length: cards }, (_, idx) => (
+            <div key={idx} className="dashboard-reg-card dash-loading-card p-3 p-sm-4">
+              <div className="dash-loading-topbar">
+                <span className="dash-skeleton-pill dash-skeleton-shimmer" />
+                <span className="dash-skeleton-badge dash-skeleton-shimmer" />
+              </div>
+              <div className="dash-skeleton-title dash-skeleton-shimmer mt-3" />
+              <div className="dash-skeleton-subtitle dash-skeleton-shimmer mt-2" />
+              <div className="dash-loading-meta-grid mt-3">
+                <div className="dash-skeleton-tile dash-skeleton-shimmer" />
+                <div className="dash-skeleton-tile dash-skeleton-shimmer" />
+              </div>
+              <div className="dash-loading-actions mt-3">
+                <span className="dash-skeleton-btn dash-skeleton-shimmer" />
+                <span className="dash-skeleton-btn is-sm dash-skeleton-shimmer" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StayPlanSelector({
   title = 'Choose Your Campus Stay & Dining',
   subtitle = 'Individual stay for you only — billed per day.',
@@ -1785,8 +1821,8 @@ const Dashboard = () => {
             </p>
           </Card>
         ) : authLoading || !session ? (
-          <Card className="registration-card p-4 rounded-4 text-center">
-            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          <Card className="registration-card p-3 p-sm-4 rounded-4">
+            <DashboardLoadingState label="Loading your delegate dashboard..." />
           </Card>
         ) : isEditPage && registrationOpen && !isProfileLocked ? (
           <Row className="justify-content-center">
@@ -1836,8 +1872,8 @@ const Dashboard = () => {
               </div>
 
               {loadingData && !editTargetReg ? (
-                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
-                  <p className="text-white-75 mb-0">Loading registration details...</p>
+                <Card className="registration-card p-3 p-sm-4 rounded-4">
+                  <DashboardLoadingState label="Loading registration details..." cards={1} />
                 </Card>
               ) : !editTargetReg ? (
                 <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
@@ -3407,7 +3443,7 @@ const Dashboard = () => {
                 )}
 
                 {loadingData ? (
-                  <p className="text-white-50 small">Loading your registrations...</p>
+                  <DashboardLoadingState label="Loading your registrations..." cards={2} />
                 ) : (activeSection === 'registrations' && registrations.length === 0) ||
                   (activeSection === 'joined' && joinedRegistrations.length === 0) ||
                   (registrations.length === 0 && joinedRegistrations.length === 0) ? (
