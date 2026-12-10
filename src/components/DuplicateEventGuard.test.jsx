@@ -8,6 +8,24 @@ import * as AuthContext from '../context/AuthContext';
 import * as ThemeContext from '../context/ThemeContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
 
+jest.mock('../lib/supabaseClient', () => {
+  const actual = jest.requireActual('../lib/supabaseClient');
+  let mockConfigured = actual.isSupabaseConfigured;
+  return {
+    __esModule: true,
+    ...actual,
+    get isSupabaseConfigured() {
+      return mockConfigured;
+    },
+    __setMockConfigured: (next) => {
+      mockConfigured = Boolean(next);
+    },
+    __resetMockConfigured: () => {
+      mockConfigured = actual.isSupabaseConfigured;
+    },
+  };
+});
+
 describe('Prevent duplicate team join or re-registration for the same event', () => {
   const origIO = window.IntersectionObserver;
   const origRO = window.ResizeObserver;
@@ -36,6 +54,7 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
   });
 
   afterEach(() => {
+    supabaseClientModule.__resetMockConfigured();
     jest.restoreAllMocks();
   });
 
@@ -263,6 +282,7 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
 
   test('saves only on Save & Pay, shows itemized fee breakdown, and updates same draft on Back without false team conflict', async () => {
     process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    supabaseClientModule.__setMockConfigured(true);
     mockAuthAndTheme();
 
     jest.spyOn(supabaseClientModule, 'fetchPublicCompetitionsCatalog').mockResolvedValue({ data: [], error: null });
@@ -333,14 +353,15 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     await screen.findByText(/Available in The Limited-AI Hackathon/i);
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
 
-    // Step 3 -> keep Mess Only (3d = 375) -> Step 4
-    await screen.findByText(/Stay & Dining/i);
+    // Step 3 -> select 3 Days for Mess Only (3 * 125 = 375) -> Step 4
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
+    fireEvent.click(screen.getByRole('button', { name: /^3 Days$/i }));
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
 
     // Step 4 shows itemized fee breakdown without having saved to DB yet
-    expect(await screen.findByLabelText(/Fee breakdown details/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Itemized Fee Breakdown/i)).toBeInTheDocument();
     expect(screen.getByText(/First Pass Fee/i)).toBeInTheDocument();
-    expect(screen.getByText(/Your Campus Stay · Mess Only/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your Campus Stay · Mess Dining Only/i)).toBeInTheDocument();
     expect(screen.getByText(/₹125\/day × 3 days/i)).toBeInTheDocument();
     expect(screen.getByText(/Applies to you only/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).toHaveTextContent('Save & Pay ₹625');
@@ -349,16 +370,16 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     // Clicking Save & Pay creates draft and opens checkout modal with Fee Breakdown
     fireEvent.click(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
     await waitFor(() => expect(edgeSpy).toHaveBeenCalledWith('create-registration', expect.anything()));
-    expect(await screen.findByText(/Fee Breakdown/i)).toBeInTheDocument();
+    expect(await screen.findByText(/^Fee Breakdown$/i)).toBeInTheDocument();
 
     // Pay Later -> Back -> switching stay plan updates existing draft via PATCH and excludes draft id on team check
-    fireEvent.click(screen.getByRole('button', { name: /Pay Later/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /Pay Later/i }));
     expect(await screen.findByText(/Editing Saved Registration \(TR27-DRAFT99\)/i)).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /< Back/i }));
-    await screen.findByText(/Stay & Dining/i);
-    fireEvent.click(screen.getByText(/^Lodging Only$/i));
+    fireEvent.click(screen.getByRole('button', { name: /Back/i }));
+    await screen.findByText(/03 \/\/ Campus Accommodation/i);
+    fireEvent.click(screen.getByText(/Lodging Only/i));
     fireEvent.click(screen.getByRole('button', { name: /^2 Days$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /< Back/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Back/i }));
     await waitFor(() => {
       expect(checkTeamSpy).toHaveBeenLastCalledWith('Byte Runners', ['hackathon'], 'reg-draft-99');
     });

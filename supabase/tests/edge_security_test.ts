@@ -3494,3 +3494,59 @@ Deno.test("auth-email-gate enforces email/device limits, Turnstile, redirect all
   }));
   assertEquals(unvBlocked.status, 429);
 });
+
+Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and password modes safely", async () => {
+  const limiter = makeInMemoryLimiter();
+  const deviceSecret = "test-device-secret-value-12345";
+  const initHandler = makeDeviceInitHandler({ rateLimiter: limiter, deviceSecret }, ["http://localhost:3000"]);
+  const ua = "Mozilla/5.0 (X11; Linux x86_64) Chrome/126.0";
+  const devId = "33333333-3333-4333-8333-333333333333";
+
+  const init = await (await initHandler(new Request("http://localhost/device-init", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "203.0.113.20", "User-Agent": ua },
+    body: JSON.stringify({ device_id: devId }),
+  }))).json();
+
+  const directory: Record<string, { found: boolean; hasPassword: boolean; providers: string[] }> = {
+    "googleuser@gmail.com": { found: true, hasPassword: false, providers: ["google"] },
+    "mixed@gmail.com": { found: true, hasPassword: true, providers: ["email", "google"] },
+    "otpuser@gmail.com": { found: true, hasPassword: false, providers: ["email"] },
+  };
+
+  const gateHandler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: limiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async lookupEmailProviders(email) {
+        return directory[email] ?? { found: false, hasPassword: false, providers: [] };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const checkEmail = async (email: string) => {
+    const res = await gateHandler(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.20",
+        "User-Agent": ua,
+        "X-Device-Id": devId,
+        "X-Device-Token": init.device_token,
+      },
+      body: JSON.stringify({ email }),
+    }));
+    assertEquals(res.status, 200);
+    return (await res.json()) as { mode: string };
+  };
+
+  assertEquals((await checkEmail("googleuser@gmail.com")).mode, "google_only");
+  assertEquals((await checkEmail("mixed@gmail.com")).mode, "password");
+  assertEquals((await checkEmail("otpuser@gmail.com")).mode, "otp_only");
+  assertEquals((await checkEmail("unknown@gmail.com")).mode, "password");
+});

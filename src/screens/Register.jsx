@@ -864,7 +864,7 @@ const Register = () => {
       items.push({
         key: `add-${addItem.competition_id}`,
         title: `Extra Arena · ${addComp?.title || addItem.competition_id}`,
-        subtitle: `${addItem.team_size === 1 ? 'Solo Entry' : `Team of ${addItem.team_size}`} · Team "${addItem.team_name}"`,
+        subtitle: addItem.team_size === 1 ? 'Solo Entry' : `Team of ${addItem.team_size}`,
         note: 'Additional competition pass fee',
         amount: pricingSettings.repeat_team_fee_inr,
       });

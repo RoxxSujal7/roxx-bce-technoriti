@@ -16,7 +16,7 @@ import { PASSWORD_RECOVERY_ORIGIN_KEY, POST_AUTH_ORIGIN_KEY, POST_AUTH_REDIRECT_
 import { useMotion } from "../../context/MotionContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useOAuthLoadingGuard } from "../../lib/useOAuthLoadingGuard";
-import { fetchMyAuthPasswordStatus, isRegistrationOpen, supabase } from "../../lib/supabaseClient";
+import { canCheckAuthSignInMode, fetchAuthSignInMode, fetchMyAuthPasswordStatus, isRegistrationOpen, supabase } from "../../lib/supabaseClient";
 import {
   getAuthRateCooldownSeconds,
   parseRetryAfterSeconds,
@@ -357,6 +357,7 @@ function EmailStepField({
   label = "Email",
   placeholder = "m@example.com",
   disabled = false,
+  submitLabel = "Continue",
 }: {
   emailId: string;
   email: string;
@@ -364,6 +365,7 @@ function EmailStepField({
   label?: string;
   placeholder?: string;
   disabled?: boolean;
+  submitLabel?: string;
 }) {
   return (
     <>
@@ -382,7 +384,7 @@ function EmailStepField({
         />
       </div>
       <ButtonWithIcon type="submit" disabled={disabled} className="w-full">
-        Continue
+        {submitLabel}
       </ButtonWithIcon>
     </>
   );
@@ -423,6 +425,8 @@ function SelectedEmailBar({
 export function SignInForm({
   onForgotPassword,
   onUseEmailOtp,
+  onGoogleSignIn,
+  googleLoading = false,
   onSuccess,
   onStepChange,
   onEmailCommitted,
@@ -436,6 +440,8 @@ export function SignInForm({
 }: {
   onForgotPassword: () => void;
   onUseEmailOtp?: () => void;
+  onGoogleSignIn?: () => void;
+  googleLoading?: boolean;
   onSuccess?: () => void;
   onStepChange?: (step: "email" | "details") => void;
   onEmailCommitted?: (email: string) => void;
@@ -470,6 +476,8 @@ export function SignInForm({
   const [step, setStep] = useState<"email" | "details">("email");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [signInMode, setSignInMode] = useState<"password" | "google_only" | "otp_only">("password");
+  const [checkingProvider, setCheckingProvider] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -482,7 +490,7 @@ export function SignInForm({
 
   const handleSignIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || checkingProvider) return;
     setErrorMsg(null);
     clearAuthError?.();
     if (signinLocked) {
@@ -501,7 +509,22 @@ export function SignInForm({
       }
       setEmail(cleanEmail);
       onEmailCommitted?.(cleanEmail);
-      updateStep("details");
+      if (!canCheckAuthSignInMode()) {
+        setSignInMode("password");
+        updateStep("details");
+        return;
+      }
+      setCheckingProvider(true);
+      try {
+        const res = await fetchAuthSignInMode(cleanEmail);
+        if (!mountedRef.current) return;
+        setSignInMode(res?.mode || "password");
+        updateStep("details");
+      } finally {
+        if (mountedRef.current) {
+          setCheckingProvider(false);
+        }
+      }
       return;
     }
     if (!configured || !supabase) {
@@ -541,7 +564,13 @@ export function SignInForm({
         <div className="flex flex-col items-center gap-1 text-center">
           <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">{heading}</h1>
           <p className="text-balance text-xs sm:text-sm text-white/75">
-            {step === "email" ? subtitle : detailsSubtitle}
+            {step === "email"
+              ? subtitle
+              : signInMode === "google_only"
+                ? "This account uses Google Sign-In"
+                : signInMode === "otp_only"
+                  ? "Sign in with a one-time email code"
+                  : detailsSubtitle}
           </p>
         </div>
       )}
@@ -573,7 +602,8 @@ export function SignInForm({
                 onEmailChange={setEmail}
                 label={emailLabel}
                 placeholder={emailPlaceholder}
-                disabled={signinLocked}
+                disabled={signinLocked || checkingProvider}
+                submitLabel={checkingProvider ? "Checking..." : "Continue"}
               />
             ) : (
               <>
@@ -582,42 +612,98 @@ export function SignInForm({
                   onChangeEmail={() => {
                     setErrorMsg(null);
                     setPassword("");
+                    setSignInMode("password");
                     updateStep("email");
                   }}
                 />
-                <PasswordInput
-                  name="password"
-                  label="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                  autoFocus
-                  autoComplete="current-password"
-                  placeholder="Password"
-                />
-                <div className={cn("flex items-center gap-2", onUseEmailOtp ? "justify-between" : "justify-end")}>
-                  {onUseEmailOtp && (
+                {signInMode === "google_only" ? (
+                  <div className="grid gap-3">
+                    <div
+                      role="status"
+                      className="rounded-lg border border-solid border-[#93a6ff]/35 bg-[#93a6ff]/10 px-3 py-2.5 text-xs text-white/90 leading-relaxed"
+                    >
+                      This account was created with Google and does not have a password set yet.
+                    </div>
+                    {onGoogleSignIn && (
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={googleLoading || signinLocked}
+                        onClick={onGoogleSignIn}
+                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                      >
+                        <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                        <span className="text-white">{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                      </Button>
+                    )}
+                    {onUseEmailOtp && (
+                      <button
+                        type="button"
+                        onClick={onUseEmailOtp}
+                        className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
+                      >
+                        Or sign in &amp; set a password via email code
+                      </button>
+                    )}
+                  </div>
+                ) : signInMode === "otp_only" ? (
+                  <div className="grid gap-3">
+                    <div
+                      role="status"
+                      className="rounded-lg border border-solid border-[#93a6ff]/35 bg-[#93a6ff]/10 px-3 py-2.5 text-xs text-white/90 leading-relaxed"
+                    >
+                      This account does not have a password set yet. Sign in with an email verification code to continue.
+                    </div>
+                    {onUseEmailOtp && (
+                      <ButtonWithIcon type="button" onClick={onUseEmailOtp} disabled={signinLocked} className="w-full justify-between">
+                        Use email code instead
+                      </ButtonWithIcon>
+                    )}
                     <button
                       type="button"
-                      onClick={onUseEmailOtp}
-                      className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                      onClick={() => setSignInMode("password")}
+                      className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
                     >
-                      Use email code instead
+                      Enter password instead
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={onForgotPassword}
-                    className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
-                  >
-                    {forgotLabel}
-                  </button>
-                </div>
-                <div className="mt-1 flex justify-center">
-                  <ButtonWithIcon type="submit" disabled={submitting || signinLocked} className="w-full justify-between">
-                    {submitting ? "Signing In..." : "Sign In"}
-                  </ButtonWithIcon>
-                </div>
+                  </div>
+                ) : (
+                  <>
+                    <PasswordInput
+                      name="password"
+                      label="Password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      required
+                      autoFocus
+                      autoComplete="current-password"
+                      placeholder="Password"
+                    />
+                    <div className={cn("flex items-center gap-2", onUseEmailOtp ? "justify-between" : "justify-end")}>
+                      {onUseEmailOtp && (
+                        <button
+                          type="button"
+                          onClick={onUseEmailOtp}
+                          className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                        >
+                          Use email code instead
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={onForgotPassword}
+                        className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                      >
+                        {forgotLabel}
+                      </button>
+                    </div>
+                    <div className="mt-1 flex justify-center">
+                      <ButtonWithIcon type="submit" disabled={submitting || signinLocked} className="w-full justify-between">
+                        {submitting ? "Signing In..." : "Sign In"}
+                      </ButtonWithIcon>
+                    </div>
+                  </>
+                )}
               </>
             )}
           </div>
@@ -1036,6 +1122,27 @@ function SignUpForm({
                 <p className="m-0 text-[11px] text-white/75">
                   Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
                 </p>
+                <TurnstileWidget
+                  action="signup"
+                  resetKey={signupTurnstile.resetKey}
+                  onToken={signupTurnstile.setToken}
+                  onStatusChange={signupTurnstile.setStatus}
+                  onRetry={() => setErrorMsg(null)}
+                  className="flex justify-center"
+                />
+                <div className="mt-1 flex justify-center">
+                  <ButtonWithIcon
+                    type="submit"
+                    disabled={submitting || signupTurnstile.waitingForVerification || signupLocked}
+                    className="w-full justify-between"
+                  >
+                    {signupTurnstile.waitingForVerification
+                      ? "Verifying security..."
+                      : submitting
+                        ? "Creating Account..."
+                        : "Sign Up"}
+                  </ButtonWithIcon>
+                </div>
               </>
             ) : (
               <>
@@ -1076,6 +1183,7 @@ function SignUpForm({
                   resetKey={resendTurnstile.resetKey}
                   onToken={resendTurnstile.setToken}
                   onStatusChange={resendTurnstile.setStatus}
+                  onRetry={() => setErrorMsg(null)}
                   className="flex justify-center"
                 />
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -1107,30 +1215,6 @@ function SignUpForm({
             )}
           </div>
         </AuthSlideTransition>
-        {step !== "code" && (
-          <TurnstileWidget
-            action="signup"
-            resetKey={signupTurnstile.resetKey}
-            onToken={signupTurnstile.setToken}
-            onStatusChange={signupTurnstile.setStatus}
-            className="flex justify-center"
-          />
-        )}
-        {step === "details" && (
-          <div className="mt-1 flex justify-center">
-            <ButtonWithIcon
-              type="submit"
-              disabled={submitting || signupTurnstile.waitingForVerification || signupLocked}
-              className="w-full justify-between"
-            >
-              {signupTurnstile.waitingForVerification
-                ? "Verifying security..."
-                : submitting
-                  ? "Creating Account..."
-                  : "Sign Up"}
-            </ButtonWithIcon>
-          </div>
-        )}
       </div>
     </form>
   );
@@ -1283,6 +1367,7 @@ export function RecoveryRequestForm({
         resetKey={recoveryTurnstile.resetKey}
         onToken={recoveryTurnstile.setToken}
         onStatusChange={recoveryTurnstile.setStatus}
+        onRetry={() => setErrorMsg(null)}
         className="flex justify-center"
       />
       <ButtonWithIcon
@@ -1668,6 +1753,7 @@ export function EmailOtpForm({
                   resetKey={otpTurnstile.resetKey}
                   onToken={otpTurnstile.setToken}
                   onStatusChange={otpTurnstile.setStatus}
+                  onRetry={() => setErrorMsg(null)}
                   className="flex justify-center"
                 />
                 <ButtonWithIcon
@@ -1717,6 +1803,7 @@ export function EmailOtpForm({
                   resetKey={otpTurnstile.resetKey}
                   onToken={otpTurnstile.setToken}
                   onStatusChange={otpTurnstile.setStatus}
+                  onRetry={() => setErrorMsg(null)}
                   className="flex justify-center"
                 />
                 <div className="flex items-center justify-between gap-2 text-xs">
@@ -2219,6 +2306,8 @@ function AuthFormContainer({
             key="signin"
             onForgotPassword={() => handleShowRecovery(true)}
             onUseEmailOtp={!ctxRegLoading && signinOpen ? () => handleShowEmailOtp(true) : undefined}
+            onGoogleSignIn={!ctxRegLoading && signinOpen ? handleGoogleSignIn : undefined}
+            googleLoading={oauthLoading}
             onSuccess={onAuthSuccess}
             onStepChange={handleStepChange}
             onEmailCommitted={setCommittedEmail}

@@ -11,6 +11,21 @@ Deno.serve((req) => {
     rateLimiter: createDbRateLimiter(admin),
     supabaseUrl,
     supabaseAnonKey,
+    async lookupEmailProviders(email: string) {
+      const { data, error } = await admin.rpc("get_auth_email_providers", { p_email: email });
+      if (error || !data || typeof data !== "object") {
+        return { found: false, hasPassword: false, providers: [] };
+      }
+      const rec = data as Record<string, unknown>;
+      const providers = Array.isArray(rec.providers)
+        ? rec.providers.map((p) => String(p).toLowerCase())
+        : [];
+      return {
+        found: Boolean(rec.found),
+        hasPassword: Boolean(rec.has_password),
+        providers,
+      };
+    },
   });
   return handler(req);
 });

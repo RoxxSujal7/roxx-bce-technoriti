@@ -10,8 +10,14 @@ import {
 } from "../_shared/rateLimit.ts";
 import { verifyTurnstileToken } from "../_shared/turnstile.ts";
 
-const ALLOWED_ACTIONS = new Set(["signup", "otp", "recover", "resend"]);
+const ALLOWED_ACTIONS = new Set(["signup", "otp", "recover", "resend", "provider-check"]);
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export interface AuthEmailProvidersInfo {
+  found: boolean;
+  hasPassword: boolean;
+  providers: string[];
+}
 
 export interface AuthEmailGateDeps {
   rateLimiter: RateLimiter;
@@ -21,6 +27,7 @@ export interface AuthEmailGateDeps {
   turnstileSecret?: string;
   forwardAuthRequest?: typeof fetch;
   verifyTurnstile?: typeof verifyTurnstileToken;
+  lookupEmailProviders?: (email: string) => Promise<AuthEmailProvidersInfo>;
 }
 
 function goTrueErrorResponse(
@@ -90,7 +97,80 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       return goTrueErrorResponse(400, "validation_failed", "Invalid redirect destination.", corsHeaders);
     }
 
+    let secret: string;
+    try {
+      secret = resolveDeviceTokenSecret(deps.deviceSecret);
+    } catch {
+      return goTrueErrorResponse(500, "server_error", "Authentication gate is not configured.", corsHeaders);
+    }
+
+    const deviceCheck = await verifyDeviceRequest(req, secret);
     const clientIp = getClientIp(req);
+
+    if (!deviceCheck.verified) {
+      logSecurityEvent("auth_gate_unverified_device", {
+        action,
+        reason: deviceCheck.reason,
+      });
+    }
+
+    if (action === "provider-check") {
+      const checkRules = deviceCheck.verified && deviceCheck.deviceIdHash
+        ? [
+            {
+              bucketKey: `pc_dv5:${deviceCheck.deviceIdHash}`,
+              limit: 25,
+              windowSeconds: 300,
+              message: "Too many sign-in checks from this device. Please wait a moment.",
+            },
+          ]
+        : [
+            {
+              bucketKey: `pc_uv5:${deviceCheck.ipUaHash}`,
+              limit: 10,
+              windowSeconds: 300,
+              message: "Too many sign-in checks from this browser. Please refresh and try again.",
+            },
+          ];
+
+      const checkLimited = await enforceSequentialRateLimits(
+        deps.rateLimiter,
+        checkRules,
+        corsHeaders,
+        (rule, retryAfterSeconds) => {
+          const msg = `${rule.message ?? "Too many requests."} (Try again in ${retryAfterSeconds}s)`;
+          return buildRateLimitResponse(retryAfterSeconds, corsHeaders, msg, {
+            code: 429,
+            error_code: "over_request_rate_limit",
+            msg,
+          });
+        },
+      );
+      if (checkLimited) return checkLimited;
+
+      let mode: "password" | "google_only" | "otp_only" = "password";
+      if (deps.lookupEmailProviders) {
+        try {
+          const info = await deps.lookupEmailProviders(rawEmail);
+          if (info.found && !info.hasPassword) {
+            mode = info.providers.includes("google") ? "google_only" : "otp_only";
+          }
+        } catch {
+          logSecurityEvent("auth_gate_provider_lookup_error");
+        }
+      }
+
+      return new Response(JSON.stringify({ mode }), {
+        status: 200,
+        headers: {
+          ...corsHeaders,
+          "Content-Type": "application/json; charset=utf-8",
+          "X-Content-Type-Options": "nosniff",
+          "Cache-Control": "no-store",
+        },
+      });
+    }
+
     const metaSec =
       body.gotrue_meta_security && typeof body.gotrue_meta_security === "object" && !Array.isArray(body.gotrue_meta_security)
         ? (body.gotrue_meta_security as Record<string, unknown>)
@@ -121,22 +201,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       }
     }
 
-    let secret: string;
-    try {
-      secret = resolveDeviceTokenSecret(deps.deviceSecret);
-    } catch {
-      return goTrueErrorResponse(500, "server_error", "Authentication gate is not configured.", corsHeaders);
-    }
-
-    const deviceCheck = await verifyDeviceRequest(req, secret);
     const emailHash = await sha256Hex(rawEmail, 24);
-
-    if (!deviceCheck.verified) {
-      logSecurityEvent("auth_gate_unverified_device", {
-        action,
-        reason: deviceCheck.reason,
-      });
-    }
 
     // Step (a): Sequential email + device rate limits (checked shortest-first so 60s retries don't burn 15m/24h quota)
     const rules = [

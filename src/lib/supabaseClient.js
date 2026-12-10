@@ -512,3 +512,75 @@ export async function fetchMyAuthPasswordStatus(client = supabase) {
     return { hasPassword: null, error: err };
   }
 }
+
+/**
+ * Returns true when Supabase credentials and fetch are available for live provider checks.
+ */
+export function canCheckAuthSignInMode() {
+  const baseUrl = String(process.env.REACT_APP_SUPABASE_URL || supabaseUrl || '').trim();
+  const anonKey = String(process.env.REACT_APP_SUPABASE_ANON_KEY || supabaseAnonKey || '').trim();
+  const doFetch =
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch
+      : typeof fetch === 'function'
+        ? fetch
+        : null;
+  return Boolean(baseUrl && anonKey && doFetch);
+}
+
+/**
+ * Checks whether an email account signs in via password, Google-only OAuth, or passwordless Email OTP.
+ * Falls back safely to { mode: 'password' } when offline, unconfigured, or rate-limited.
+ */
+export async function fetchAuthSignInMode(email) {
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const baseUrl = String(process.env.REACT_APP_SUPABASE_URL || supabaseUrl || '').trim();
+  const anonKey = String(process.env.REACT_APP_SUPABASE_ANON_KEY || supabaseAnonKey || '').trim();
+  const doFetch =
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : typeof fetch === 'function'
+        ? fetch
+        : null;
+
+  if (!cleanEmail || !baseUrl || !anonKey || !doFetch) {
+    return { mode: 'password' };
+  }
+
+  let timeoutId = null;
+  try {
+    const deviceHeaders = await ensureDeviceHeaders({
+      supabaseUrl: baseUrl,
+      supabaseAnonKey: anonKey,
+      fetchImpl: doFetch,
+    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (controller) {
+      timeoutId = setTimeout(() => controller.abort(), 3000);
+    }
+    const gateUrl = `${baseUrl.replace(/\/+$/, '')}/functions/v1/auth-email-gate?action=provider-check`;
+    const res = await doFetch(gateUrl, {
+      method: 'POST',
+      ...(controller ? { signal: controller.signal } : {}),
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: anonKey,
+        Authorization: `Bearer ${anonKey}`,
+        ...deviceHeaders,
+      },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+    if (!res || !res.ok) {
+      return { mode: 'password' };
+    }
+    const data = await res.json();
+    const mode = data?.mode === 'google_only' || data?.mode === 'otp_only' ? data.mode : 'password';
+    return { mode };
+  } catch {
+    return { mode: 'password' };
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+  }
+}

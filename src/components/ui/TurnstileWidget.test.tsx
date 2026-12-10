@@ -2,10 +2,11 @@ import React from 'react';
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import TurnstileWidget from './TurnstileWidget';
-import { EmailOtpForm } from './auth-fuse';
+import { AuthUI, EmailOtpForm } from './auth-fuse';
 import * as AuthContext from '../../context/AuthContext';
 import * as ThemeContext from '../../context/ThemeContext';
 import * as supabaseClientModule from '../../lib/supabaseClient';
+import { MemoryRouter } from 'react-router-dom';
 
 jest.mock('./asteroid-belt-planet', () => () => null);
 jest.mock('./lightesteriod', () => () => null);
@@ -30,6 +31,20 @@ describe('TurnstileWidget smart verification & recovery', () => {
   beforeEach(() => {
     process.env.REACT_APP_TURNSTILE_SITE_KEY = '0x4AAAAAAATestKey';
     jest.spyOn(ThemeContext, 'useTheme').mockReturnValue({ isLight: true } as ReturnType<typeof ThemeContext.useTheme>);
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      configurable: true,
+      value: (query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => false,
+      }),
+    });
   });
 
   afterEach(() => {
@@ -40,7 +55,7 @@ describe('TurnstileWidget smart verification & recovery', () => {
     else process.env.REACT_APP_TURNSTILE_SITE_KEY = origSiteKey;
   });
 
-  test('renders interaction-only, auto-resets once on stall, and offers Refresh check', async () => {
+  test('renders visible always mode, auto-resets once on stall, and offers Refresh check', async () => {
     jest.useFakeTimers();
     let capturedOpts: Record<string, any> = {};
     const resetFn = jest.fn();
@@ -57,10 +72,11 @@ describe('TurnstileWidget smart verification & recovery', () => {
     };
 
     const statuses: string[] = [];
-    render(<TurnstileWidget action="signup" onStatusChange={(s) => statuses.push(s)} />);
+    const onRetry = jest.fn();
+    render(<TurnstileWidget action="signup" onStatusChange={(s) => statuses.push(s)} onRetry={onRetry} />);
 
     await waitFor(() => {
-      expect(capturedOpts.appearance).toBe('interaction-only');
+      expect(capturedOpts.appearance).toBe('always');
     });
     expect(capturedOpts['refresh-expired']).toBe('auto');
     expect(capturedOpts['refresh-timeout']).toBe('auto');
@@ -77,7 +93,12 @@ describe('TurnstileWidget smart verification & recovery', () => {
       jest.advanceTimersByTime(7200);
     });
     expect(await screen.findByText(/taking longer than usual/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Refresh check/i })).toBeInTheDocument();
+    const refreshBtn = screen.getByRole('button', { name: /Refresh check/i });
+    expect(refreshBtn).toBeInTheDocument();
+
+    fireEvent.click(refreshBtn);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/Loading security check/i)).toBeInTheDocument();
   });
 
   test('pauses stall reset when interactive challenge is shown and resumes when resolved', async () => {
@@ -170,6 +191,47 @@ describe('TurnstileWidget smart verification & recovery', () => {
           shouldCreateUser: true,
           captchaToken: 'fresh-turnstile-token',
         },
+      });
+    });
+  });
+
+  test('SignInForm skips password field and prompts Continue with Google for Google-only accounts', async () => {
+    const signInWithOAuth = jest.fn().mockResolvedValue({ error: null });
+    (supabaseClientModule as any).__setMockSupabase({
+      auth: {
+        signInWithOAuth,
+        signInWithPassword: jest.fn(),
+        signInWithOtp: jest.fn(),
+      },
+    });
+    jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
+    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({ mode: 'google_only' });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      signinOpen: true,
+      signupOpen: true,
+      registrationStatusLoading: false,
+      registrationOpen: true,
+      clearAuthError: jest.fn(),
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <AuthUI initialIsSignIn />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'aashutoshk625@gmail.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+    expect(await screen.findByText(/created with Google and does not have a password/i)).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Password')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    await waitFor(() => {
+      expect(signInWithOAuth).toHaveBeenCalledWith({
+        provider: 'google',
+        options: { redirectTo: expect.any(String) },
       });
     });
   });

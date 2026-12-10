@@ -807,6 +807,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             resetKey={recoveryTurnstile.resetKey}
             onToken={recoveryTurnstile.setToken}
             onStatusChange={recoveryTurnstile.setStatus}
+            onRetry={() => setRecoveryError(null)}
             className="mb-3 flex justify-center"
           />
 

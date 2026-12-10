@@ -3,7 +3,6 @@ import { useTheme } from '../../context/ThemeContext';
 
 const TURNSTILE_SCRIPT_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 const SCRIPT_LOAD_TIMEOUT_MS = 8000;
-const SLOW_LOADING_HINT_MS = 1200;
 const AUTO_RESET_MS = 6000;
 const STALL_TIMEOUT_MS = 13000;
 const PENDING_SUBMIT_TIMEOUT_MS = 6000;
@@ -245,6 +244,7 @@ export interface TurnstileWidgetProps {
   onToken?: (token: string) => void;
   onExpire?: () => void;
   onError?: () => void;
+  onRetry?: () => void;
   onStatusChange?: (status: TurnstileStatus) => void;
   resetKey?: number;
   action?: string;
@@ -255,6 +255,7 @@ export default function TurnstileWidget({
   onToken,
   onExpire,
   onError,
+  onRetry,
   onStatusChange,
   resetKey = 0,
   action = 'auth',
@@ -264,27 +265,22 @@ export default function TurnstileWidget({
   const { isLight } = useTheme();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const widgetIdRef = useRef<string | number | null>(null);
-  const callbacksRef = useRef({ onToken, onExpire, onError, onStatusChange });
+  const callbacksRef = useRef({ onToken, onExpire, onError, onRetry, onStatusChange });
   const statusRef = useRef<TurnstileStatus>('loading');
   const needsInteractionRef = useRef(false);
   const autoRetriedRef = useRef(false);
-  const slowLoadTimerRef = useRef<number | null>(null);
   const autoResetTimerRef = useRef<number | null>(null);
   const stallTimerRef = useRef<number | null>(null);
   const [status, setStatus] = useState<TurnstileStatus>('loading');
-  const [showSlowLoading, setShowSlowLoading] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    callbacksRef.current = { onToken, onExpire, onError, onStatusChange };
-  }, [onToken, onExpire, onError, onStatusChange]);
+    callbacksRef.current = { onToken, onExpire, onError, onRetry, onStatusChange };
+  }, [onToken, onExpire, onError, onRetry, onStatusChange]);
 
   const updateStatus = useCallback((next: TurnstileStatus) => {
     statusRef.current = next;
     setStatus(next);
-    if (next !== 'loading') {
-      setShowSlowLoading(false);
-    }
     callbacksRef.current.onStatusChange?.(next);
   }, []);
 
@@ -300,10 +296,6 @@ export default function TurnstileWidget({
   }, []);
 
   const clearAllTimers = useCallback(() => {
-    if (slowLoadTimerRef.current !== null) {
-      window.clearTimeout(slowLoadTimerRef.current);
-      slowLoadTimerRef.current = null;
-    }
     clearVerifyTimers();
   }, [clearVerifyTimers]);
 
@@ -348,6 +340,7 @@ export default function TurnstileWidget({
     scriptPromise = null;
     updateStatus('loading');
     callbacksRef.current.onToken?.('');
+    callbacksRef.current.onRetry?.();
     setRetryCount((c) => c + 1);
   }, [clearAllTimers, updateStatus]);
 
@@ -357,21 +350,10 @@ export default function TurnstileWidget({
     needsInteractionRef.current = false;
     autoRetriedRef.current = false;
     clearAllTimers();
-    setShowSlowLoading(false);
     updateStatus('loading');
-
-    slowLoadTimerRef.current = window.setTimeout(() => {
-      if (active && statusRef.current === 'loading') {
-        setShowSlowLoading(true);
-      }
-    }, SLOW_LOADING_HINT_MS);
 
     loadTurnstileScript().then((turnstile) => {
       if (!active || !containerRef.current) return;
-      if (slowLoadTimerRef.current !== null) {
-        window.clearTimeout(slowLoadTimerRef.current);
-        slowLoadTimerRef.current = null;
-      }
       if (!turnstile || typeof turnstile.render !== 'function') {
         updateStatus('error');
         callbacksRef.current.onToken?.('');
@@ -388,7 +370,7 @@ export default function TurnstileWidget({
         widgetIdRef.current = turnstile.render(containerRef.current, {
           sitekey: siteKey,
           theme: isLight ? 'light' : 'dark',
-          appearance: 'interaction-only',
+          appearance: 'always',
           size: 'flexible',
           'refresh-expired': 'auto',
           'refresh-timeout': 'auto',
@@ -486,26 +468,34 @@ export default function TurnstileWidget({
 
   return (
     <div className={className} data-testid="turnstile-widget">
-      <div className="w-full flex flex-col items-center gap-1.5">
+      <div className="w-full flex flex-col items-center gap-2">
+        {status === 'loading' && (
+          <div
+            className={
+              isLight
+                ? 'w-full min-h-[65px] rounded-lg border border-solid border-[#14111a]/15 bg-white/75 px-3 py-2 flex items-center justify-center text-xs text-[#14111a]/75'
+                : 'w-full min-h-[65px] rounded-lg border border-solid border-white/15 bg-white/5 px-3 py-2 flex items-center justify-center text-xs text-white/75'
+            }
+          >
+            Loading security check...
+          </div>
+        )}
         <div
           ref={containerRef}
           className={
-            status === 'interactive'
-              ? 'w-full flex justify-center min-h-[65px]'
-              : 'w-full flex justify-center'
+            status === 'loading'
+              ? 'hidden'
+              : status === 'error'
+                ? 'w-full flex justify-center min-h-[1px]'
+                : 'w-full flex justify-center items-center min-h-[65px]'
           }
         />
-        {status === 'loading' && showSlowLoading && (
-          <p className={isLight ? 'm-0 text-[11px] text-[#14111a]/65' : 'm-0 text-[11px] text-white/65'}>
-            Loading security check...
-          </p>
-        )}
         {(status === 'stalled' || status === 'error') && (
           <div
             className={
               isLight
-                ? 'flex items-center justify-between gap-2 w-full rounded-lg border border-amber-500/40 bg-amber-50 px-3 py-1.5 text-[11px] text-amber-900'
-                : 'flex items-center justify-between gap-2 w-full rounded-lg border border-amber-400/40 bg-amber-950/40 px-3 py-1.5 text-[11px] text-amber-100'
+                ? 'flex items-center justify-between gap-2 w-full rounded-lg border border-solid border-amber-500/50 bg-amber-50 px-3 py-2 text-[11px] text-amber-900'
+                : 'flex items-center justify-between gap-2 w-full rounded-lg border border-solid border-amber-400/50 bg-amber-500/15 px-3 py-2 text-[11px] text-amber-100'
             }
           >
             <span>
@@ -516,7 +506,7 @@ export default function TurnstileWidget({
             <button
               type="button"
               onClick={handleRetry}
-              className="shrink-0 underline font-medium bg-transparent border-0 p-0 text-current cursor-pointer"
+              className="shrink-0 underline font-semibold bg-transparent border-0 p-0 text-current cursor-pointer"
             >
               {status === 'stalled' ? 'Refresh check' : 'Retry'}
             </button>
