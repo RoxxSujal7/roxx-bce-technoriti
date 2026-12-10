@@ -20,7 +20,7 @@ import {
   parseRetryAfterSeconds,
   setAuthRateCooldown,
 } from '../../lib/deviceIdentity';
-import TurnstileWidget, { getTurnstileSiteKey } from './TurnstileWidget';
+import TurnstileWidget, { useSmartTurnstile } from './TurnstileWidget';
 import { useTheme } from '../../context/ThemeContext';
 import { useMotion } from '../../context/MotionContext';
 import { useOAuthLoadingGuard } from '../../lib/useOAuthLoadingGuard';
@@ -170,8 +170,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
   const [recoveryCooldown, setRecoveryCooldown] = useState(0);
-  const [recoveryCaptchaToken, setRecoveryCaptchaToken] = useState('');
-  const [recoveryCaptchaResetKey, setRecoveryCaptchaResetKey] = useState(0);
+  const recoveryTurnstile = useSmartTurnstile();
   const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
@@ -389,44 +388,15 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     }
   };
 
-  const handleRecoverySubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (recoverySubmitting) return;
-    setRecoveryError(null);
-    setRecoveryStatus(null);
-
-    if (!configured || !supabase) {
-      setRecoveryError('Authentication service is currently unavailable. Please try again later.');
-      return;
-    }
-
-    const cleanEmail = recoveryEmail.trim().toLowerCase();
-    if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
-      setRecoveryError('Enter a valid administrator email address.');
-      return;
-    }
-
-    const persistedCooldown = getAuthRateCooldownSeconds(`admin_recover:${cleanEmail}`);
-    if (persistedCooldown > 0) {
-      setRecoveryCooldown(persistedCooldown);
-      setRecoveryError(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
-      return;
-    }
-
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !recoveryCaptchaToken) {
-      setRecoveryError('Please complete the security check below before sending.');
-      return;
-    }
-
+  const executeRecoverySubmit = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setRecoverySubmitting(true);
     try {
       try {
         sessionStorage.setItem(PASSWORD_RECOVERY_ORIGIN_KEY, '/admin-login');
       } catch (_) {}
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      const { error } = await supabase!.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: getRedirectUrl(),
-        ...(recoveryCaptchaToken ? { captchaToken: recoveryCaptchaToken } : {}),
+        ...(resolvedCaptchaToken ? { captchaToken: resolvedCaptchaToken } : {}),
       });
       if (!mountedRef.current) return;
       if (error) {
@@ -455,12 +425,39 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     } finally {
       if (mountedRef.current) {
         setRecoverySubmitting(false);
-        if (turnstileEnabled) {
-          setRecoveryCaptchaToken('');
-          setRecoveryCaptchaResetKey((k) => k + 1);
-        }
+        recoveryTurnstile.reset();
       }
     }
+  };
+
+  const handleRecoverySubmit = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (recoverySubmitting || recoveryTurnstile.waitingForVerification) return;
+    setRecoveryError(null);
+    setRecoveryStatus(null);
+
+    if (!configured || !supabase) {
+      setRecoveryError('Authentication service is currently unavailable. Please try again later.');
+      return;
+    }
+
+    const cleanEmail = recoveryEmail.trim().toLowerCase();
+    if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
+      setRecoveryError('Enter a valid administrator email address.');
+      return;
+    }
+
+    const persistedCooldown = getAuthRateCooldownSeconds(`admin_recover:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setRecoveryCooldown(persistedCooldown);
+      setRecoveryError(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
+      return;
+    }
+
+    recoveryTurnstile.ensureVerifiedOrQueue(
+      (resolvedToken) => void executeRecoverySubmit(cleanEmail, resolvedToken),
+      (msg) => setRecoveryError(msg),
+    );
   };
 
   const handleUpdatePassword = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -807,15 +804,22 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
 
           <TurnstileWidget
             action="admin_recover"
-            resetKey={recoveryCaptchaResetKey}
-            onToken={setRecoveryCaptchaToken}
+            resetKey={recoveryTurnstile.resetKey}
+            onToken={recoveryTurnstile.setToken}
+            onStatusChange={recoveryTurnstile.setStatus}
             className="mb-3 flex justify-center"
           />
 
           <MercurySubmitButton
-            label={recoveryCooldown > 0 ? `Wait ${recoveryCooldown}s` : 'Send Recovery Link'}
+            label={
+              recoveryTurnstile.waitingForVerification
+                ? 'Verifying security...'
+                : recoveryCooldown > 0
+                  ? `Wait ${recoveryCooldown}s`
+                  : 'Send Recovery Link'
+            }
             loadingLabel="Transmitting..."
-            disabled={recoverySubmitting || recoveryCooldown > 0}
+            disabled={recoverySubmitting || recoveryTurnstile.waitingForVerification || recoveryCooldown > 0}
           />
 
           <div className="mercury-footer-nav">
