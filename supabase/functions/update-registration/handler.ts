@@ -13,6 +13,7 @@ export interface UpdateRegistrationDeps {
     data: Record<string, unknown> | null;
     error: { code?: string; message: string } | null;
   }>;
+  getPaymentSettings?(): Promise<Record<string, unknown> | null>;
 }
 
 const FORBIDDEN_CLIENT_FIELDS = [
@@ -129,26 +130,29 @@ export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allo
     }
     const additionalArenaIds = parsedArenas.ids;
 
-    const { data, error } = await deps.updateRegistrationRpc({
-      p_user_id: actor.id,
-      p_registration_id: registrationId,
-      p_full_name: fullName,
-      p_roll_number: rollNumber,
-      p_phone: phone,
-      p_college: college,
-      p_branch: branch,
-      p_primary_arena_id: primaryArenaId,
-      p_team_size: teamSize,
-      p_additional_arena_ids: additionalArenaIds,
-      ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
-      p_accommodation_id: accomParsed.accommodationId,
-      p_accommodation_days: accommodationDays,
-      ...(accomParsed.mode !== null ? { p_accommodation_payment_mode: accomParsed.mode } : {}),
-      ...(accomParsed.wantsMess !== null ? { p_leader_wants_mess: accomParsed.wantsMess } : {}),
-      ...(accomParsed.wantsStay !== null ? { p_leader_wants_stay: accomParsed.wantsStay } : {}),
-      p_team_name: teamName,
-      ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),
-    });
+    const [{ data, error }, paymentRow] = await Promise.all([
+      deps.updateRegistrationRpc({
+        p_user_id: actor.id,
+        p_registration_id: registrationId,
+        p_full_name: fullName,
+        p_roll_number: rollNumber,
+        p_phone: phone,
+        p_college: college,
+        p_branch: branch,
+        p_primary_arena_id: primaryArenaId,
+        p_team_size: teamSize,
+        p_additional_arena_ids: additionalArenaIds,
+        ...(parsedArenas.structured !== null ? { p_additional_arenas: parsedArenas.structured } : {}),
+        p_accommodation_id: accomParsed.accommodationId,
+        p_accommodation_days: accommodationDays,
+        ...(accomParsed.mode !== null ? { p_accommodation_payment_mode: accomParsed.mode } : {}),
+        ...(accomParsed.wantsMess !== null ? { p_leader_wants_mess: accomParsed.wantsMess } : {}),
+        ...(accomParsed.wantsStay !== null ? { p_leader_wants_stay: accomParsed.wantsStay } : {}),
+        p_team_name: teamName,
+        ...(yearOfStudy ? { p_year_of_study: yearOfStudy } : {}),
+      }),
+      deps.getPaymentSettings ? deps.getPaymentSettings().catch(() => null) : Promise.resolve(null),
+    ]);
 
     if (error || !data) {
       const code = error?.code ?? "";
@@ -165,6 +169,32 @@ export function makeUpdateRegistrationHandler(deps: UpdateRegistrationDeps, allo
       return errorResponse(500, "UPDATE_FAILED", "Could not update registration.", corsHeaders);
     }
 
-    return jsonResponse({ registration: data }, 200, corsHeaders);
+    const bankName = String(paymentRow?.bank_name ?? "").trim();
+    const accountNumber = String(paymentRow?.account_number ?? "").trim();
+    const ifscCode = String(paymentRow?.ifsc_code ?? "").trim().toUpperCase();
+    const bankConfigured = Boolean(bankName && accountNumber && ifscCode);
+    const totalInr = Number(data.computed_total_inr ?? 0);
+    const passCode = String(data.pass_code ?? "");
+
+    const paymentDetails = paymentRow
+      ? {
+          configured: bankConfigured,
+          method: "bank_transfer",
+          bank_name: bankName || null,
+          account_number: accountNumber || null,
+          ifsc_code: ifscCode || null,
+          amount_inr: totalInr,
+          transaction_note: passCode,
+        }
+      : undefined;
+
+    return jsonResponse(
+      {
+        registration: data,
+        ...(paymentDetails ? { payment_details: paymentDetails } : {}),
+      },
+      200,
+      corsHeaders,
+    );
   }, allowedOrigins);
 }

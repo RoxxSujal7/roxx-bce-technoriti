@@ -14,6 +14,15 @@ Deno.serve((req) => {
       const { data, error } = await admin.rpc("update_registration_tx", params);
       return { data, error };
     },
+    getPaymentSettings: async () => {
+      const { data, error } = await admin
+        .from("payment_settings")
+        .select("id, bank_name, account_number, ifsc_code")
+        .eq("id", "default")
+        .maybeSingle();
+      if (error || !data) return null;
+      return data;
+    },
   });
   return handler(req);
 });

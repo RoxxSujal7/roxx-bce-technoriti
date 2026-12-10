@@ -23,6 +23,7 @@ import {
   normalizeTeamName,
   parseTeamRange,
   STAY_DAYS_OPTIONS,
+  STAY_PLAN_META,
 } from '../lib/competitionSelection';
 import { cn } from '../lib/utils';
 import {
@@ -89,6 +90,7 @@ const Register = () => {
   const [pricingSettings, setPricingSettings] = useState({ first_team_fee_inr: 250, repeat_team_fee_inr: 100 });
   const [hasPaidFirstPass, setHasPaidFirstPass] = useState(Boolean(profile?.has_paid_first_pass));
   const [existingRegs, setExistingRegs] = useState({ registrations: [], joinedRegistrations: [] });
+  const [existingPaymentDetails, setExistingPaymentDetails] = useState(null);
   const [catalogWarning, setCatalogWarning] = useState('');
 
   // Form State (supports ?arena=...&plan=... deep links)
@@ -335,6 +337,7 @@ const Register = () => {
   useEffect(() => {
     if (!configured || !session?.user?.id) {
       setExistingRegs({ registrations: [], joinedRegistrations: [] });
+      setExistingPaymentDetails(null);
       return;
     }
     let active = true;
@@ -345,6 +348,7 @@ const Register = () => {
           registrations: Array.isArray(res.registrations) ? res.registrations : [],
           joinedRegistrations: Array.isArray(res.joined_registrations) ? res.joined_registrations : [],
         });
+        setExistingPaymentDetails(res.payment_details || null);
       })
       .catch(() => {});
 
@@ -352,6 +356,114 @@ const Register = () => {
       active = false;
     };
   }, [configured, session?.user?.id]);
+
+  const isEditableDraft = Boolean(
+    serverRegistration?.id &&
+      ['PENDING_PAYMENT', 'REJECTED'].includes(String(serverRegistration.status || '').toUpperCase()) &&
+      !submittedPayment,
+  );
+  const activeDraftId = isEditableDraft ? String(serverRegistration.id) : '';
+
+  const unpaidDraftRegistrations = useMemo(() => {
+    const list = Array.isArray(existingRegs.registrations) ? existingRegs.registrations : [];
+    return list.filter((reg) => {
+      if (!reg?.id) return false;
+      const st = String(reg.status || '').toUpperCase();
+      if (st !== 'PENDING_PAYMENT' && st !== 'REJECTED') return false;
+      const hasActivePay =
+        Array.isArray(reg.payments) &&
+        reg.payments.some((p) => {
+          const ps = String(p?.status || '').toUpperCase();
+          return ps === 'PENDING_VERIFICATION' || ps === 'VERIFIED';
+        });
+      if (hasActivePay) return false;
+      const hasVerifiedMembers =
+        Array.isArray(reg.members) &&
+        reg.members.some((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
+      return !hasVerifiedMembers;
+    });
+  }, [existingRegs.registrations]);
+
+  const latestResumeDraft = useMemo(
+    () =>
+      unpaidDraftRegistrations.find(
+        (reg) => Boolean(reg.team_name) || reg.computed_total_inr != null,
+      ) || null,
+    [unpaidDraftRegistrations],
+  );
+
+  const findOwnDraftByTeamName = (competitionId, rawTeamName) => {
+    const targetName = normalizeTeamName(rawTeamName).toLowerCase();
+    if (!competitionId || targetName.length < 2) return null;
+    return (
+      unpaidDraftRegistrations.find((reg) => {
+        if (activeDraftId && String(reg.id) === activeDraftId) return false;
+        if (
+          reg.primary_arena_id === competitionId &&
+          normalizeTeamName(reg.team_name).toLowerCase() === targetName
+        ) {
+          return true;
+        }
+        return (
+          Array.isArray(reg.arenas) &&
+          reg.arenas.some(
+            (a) =>
+              a?.competition_id === competitionId &&
+              normalizeTeamName(a.team_name || reg.team_name).toLowerCase() === targetName,
+          )
+        );
+      }) || null
+    );
+  };
+
+  const hydrateFromDraft = (reg, targetStep = 1) => {
+    if (!reg?.id) return;
+    const rawExtras = Array.isArray(reg.arenas)
+      ? reg.arenas.filter((a) => !a.is_primary && a.competition_id && a.competition_id !== reg.primary_arena_id)
+      : [];
+    const nextAdditionalConfigs = {};
+    for (const arena of rawExtras) {
+      const comp = catalog.find((c) => c.id === arena.competition_id) || arena.competition || null;
+      nextAdditionalConfigs[arena.competition_id] = {
+        teamSize: String(clampTeamSize(comp, arena.team_size ?? reg.team_size)),
+        teamName: normalizeTeamName(arena.team_name || reg.team_name || ''),
+      };
+    }
+    const primaryInfo = catalog.find((c) => c.id === reg.primary_arena_id) || null;
+    const range = parseTeamRange(primaryInfo);
+    const clampedSize = Math.min(range.max, Math.max(range.min, Number(reg.team_size) || range.min));
+    const draftAccomId = VALID_ACCOM_PLANS.has(reg.accommodation_id) ? reg.accommodation_id : 'none';
+    const collegeVal = reg.college || '';
+
+    setFormData((prev) => ({
+      ...prev,
+      fullName: reg.full_name || prev.fullName,
+      rollNumber: reg.roll_number || prev.rollNumber,
+      phone: reg.phone || prev.phone,
+      college: collegeVal || prev.college,
+      branch: reg.branch || prev.branch,
+      yearOfStudy: reg.year_of_study || prev.yearOfStudy,
+      teamName: reg.team_name || prev.teamName,
+      primaryArena: reg.primary_arena_id || prev.primaryArena,
+      teamSize: String(clampedSize),
+      additionalArenas: rawExtras.map((a) => a.competition_id),
+      accommodation: draftAccomId,
+      accommodationDays: draftAccomId === 'none' ? null : clampStayDays(reg.accommodation_days),
+    }));
+    if (collegeVal) {
+      setIsOtherCollege(!biharEngineeringColleges.includes(collegeVal));
+    }
+    setAdditionalArenaConfigs(nextAdditionalConfigs);
+    setAdditionalSelection('');
+    setServerRegistration(reg);
+    if (existingPaymentDetails) {
+      setPaymentDetails(existingPaymentDetails);
+    }
+    setSubmittedPayment(null);
+    setFormError('');
+    setModalError('');
+    setCurrentStep(targetStep);
+  };
 
   const alreadyParticipatingMap = useMemo(
     () => collectUserParticipatingArenas(existingRegs),
@@ -604,7 +716,10 @@ const Register = () => {
     setTeamNameCheck((prev) => ({ ...prev, status: 'checking' }));
     const compId = formData.primaryArena;
     const timer = setTimeout(() => {
-      checkTeamNameAvailability(cleaned, [compId])
+      const checkPromise = activeDraftId
+        ? checkTeamNameAvailability(cleaned, [compId], activeDraftId)
+        : checkTeamNameAvailability(cleaned, [compId]);
+      checkPromise
         .then((res) => {
           if (cancelled) return;
           if (res?.available === false) {
@@ -627,7 +742,7 @@ const Register = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [formData.teamName, formData.primaryArena]);
+  }, [formData.teamName, formData.primaryArena, activeDraftId]);
 
   // Live per-competition team name check for each added Additional Competition
   const additionalCheckInputsKey = useMemo(
@@ -668,7 +783,9 @@ const Register = () => {
       Promise.all(
         pending.map(async (entry) => {
           try {
-            const res = await checkTeamNameAvailability(entry.teamName, [entry.id]);
+            const res = activeDraftId
+              ? await checkTeamNameAvailability(entry.teamName, [entry.id], activeDraftId)
+              : await checkTeamNameAvailability(entry.teamName, [entry.id]);
             return [entry.id, { status: res?.available === false ? 'taken' : 'available' }];
           } catch {
             return [entry.id, { status: 'error' }];
@@ -690,7 +807,7 @@ const Register = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [additionalCheckInputsKey]);
+  }, [additionalCheckInputsKey, activeDraftId]);
 
   const structuredAdditionalArenas = useMemo(
     () =>
@@ -719,12 +836,72 @@ const Register = () => {
     parsedTeamSize,
     structuredAdditionalArenas,
     formData.accommodation,
+    formData.accommodationDays,
   ]);
   const lastPayloadKeyRef = useRef(regPayloadKey);
   if (lastPayloadKeyRef.current !== regPayloadKey) {
     lastPayloadKeyRef.current = regPayloadKey;
     idempotencyKeyRef.current = null;
   }
+
+  const feeLineItems = useMemo(() => {
+    const items = [
+      {
+        key: 'primary-pass',
+        title: !hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee',
+        subtitle: `${primaryComp?.title || 'Primary Competition'} · ${
+          parsedTeamSize === 1 ? 'Solo Entry' : `Leader · Team of ${parsedTeamSize}`
+        }`,
+        note: !hasPaidFirstPass
+          ? `Covers your 1st verified event pass (future events cost ₹${pricingSettings.repeat_team_fee_inr})`
+          : '1st pass already verified on your account',
+        amount: passFee,
+      },
+    ];
+
+    for (const addItem of structuredAdditionalArenas) {
+      const addComp = catalog.find((c) => c.id === addItem.competition_id);
+      items.push({
+        key: `add-${addItem.competition_id}`,
+        title: `Extra Arena · ${addComp?.title || addItem.competition_id}`,
+        subtitle: `${addItem.team_size === 1 ? 'Solo Entry' : `Team of ${addItem.team_size}`} · Team "${addItem.team_name}"`,
+        note: 'Additional competition pass fee',
+        amount: pricingSettings.repeat_team_fee_inr,
+      });
+    }
+
+    const stayMeta = STAY_PLAN_META[formData.accommodation] || STAY_PLAN_META.none;
+    const stayRate = accomRates[formData.accommodation] ?? 0;
+    items.push({
+      key: 'stay',
+      title: `Your Campus Stay · ${stayMeta.title}`,
+      subtitle:
+        formData.accommodation === 'none'
+          ? 'Day scholar / no campus stay'
+          : `₹${stayRate}/day × ${stayDays} ${stayDays === 1 ? 'day' : 'days'}`,
+      note:
+        formData.accommodation === 'none'
+          ? 'No lodging or mess charges'
+          : parsedTeamSize > 1
+            ? 'Applies to you only — teammates pay their own stay when joining'
+            : 'Individual campus stay & dining',
+      amount: accomCost,
+    });
+
+    return items;
+  }, [
+    hasPaidFirstPass,
+    primaryComp,
+    parsedTeamSize,
+    pricingSettings.repeat_team_fee_inr,
+    passFee,
+    structuredAdditionalArenas,
+    catalog,
+    formData.accommodation,
+    accomRates,
+    stayDays,
+    accomCost,
+  ]);
 
   const handleOpenGateway = async (e) => {
     e.preventDefault();
@@ -797,46 +974,73 @@ const Register = () => {
 
     setCreatingReg(true);
     try {
-      if (!idempotencyKeyRef.current) {
-        idempotencyKeyRef.current =
-          typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-            ? crypto.randomUUID()
-            : `reg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      const leaderFlags = deriveFlagsFromAccommodationId(formData.accommodation);
+      const sharedBody = {
+        full_name: formData.fullName.trim(),
+        team_name: formData.teamName.trim(),
+        roll_number: formData.rollNumber.trim(),
+        phone: cleanPhone,
+        college: formData.college.trim(),
+        branch: formData.branch.trim(),
+        year_of_study: formData.yearOfStudy.trim(),
+        primary_arena_id: formData.primaryArena,
+        team_size: parsedTeamSize,
+        additional_arena_ids: formData.additionalArenas,
+        ...(structuredAdditionalArenas.length > 0 ? { additional_arenas: structuredAdditionalArenas } : {}),
+        accommodation_id: formData.accommodation,
+        accommodation_days: formData.accommodation === 'none' ? 1 : stayDays,
+        accommodation_payment_mode: 'individual',
+        leader_wants_mess: leaderFlags.wantsMess,
+        leader_wants_stay: leaderFlags.wantsStay,
+      };
+
+      let result;
+      if (activeDraftId) {
+        result = await callEdgeFunction('update-registration', {
+          method: 'PATCH',
+          body: {
+            registration_id: activeDraftId,
+            ...sharedBody,
+          },
+        });
+      } else {
+        if (!idempotencyKeyRef.current) {
+          idempotencyKeyRef.current =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `reg-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+        }
+        result = await callEdgeFunction('create-registration', {
+          method: 'POST',
+          body: {
+            ...sharedBody,
+            idempotency_key: idempotencyKeyRef.current,
+          },
+        });
       }
 
-      const leaderFlags = deriveFlagsFromAccommodationId(formData.accommodation);
-      const result = await callEdgeFunction('create-registration', {
-        method: 'POST',
-        body: {
-          full_name: formData.fullName.trim(),
-          team_name: formData.teamName.trim(),
-          roll_number: formData.rollNumber.trim(),
-          phone: cleanPhone,
-          college: formData.college.trim(),
-          branch: formData.branch.trim(),
-          year_of_study: formData.yearOfStudy.trim(),
-          primary_arena_id: formData.primaryArena,
-          team_size: parsedTeamSize,
-          additional_arena_ids: formData.additionalArenas,
-          ...(structuredAdditionalArenas.length > 0 ? { additional_arenas: structuredAdditionalArenas } : {}),
-          accommodation_id: formData.accommodation,
-          accommodation_days: formData.accommodation === 'none' ? 1 : stayDays,
-          accommodation_payment_mode: 'individual',
-          leader_wants_mess: leaderFlags.wantsMess,
-          leader_wants_stay: leaderFlags.wantsStay,
-          idempotency_key: idempotencyKeyRef.current,
-        },
-      });
-
-      setServerRegistration(result.registration);
-      setPaymentDetails(result.payment_details || result.upi_payment || null);
+      const savedReg = result.registration;
+      setServerRegistration(savedReg);
+      setPaymentDetails(result.payment_details || result.upi_payment || paymentDetails || existingPaymentDetails || null);
+      if (savedReg?.id) {
+        setExistingRegs((prev) => {
+          const list = Array.isArray(prev.registrations) ? prev.registrations : [];
+          const exists = list.some((r) => String(r.id) === String(savedReg.id));
+          return {
+            ...prev,
+            registrations: exists
+              ? list.map((r) => (String(r.id) === String(savedReg.id) ? { ...r, ...savedReg } : r))
+              : [savedReg, ...list],
+          };
+        });
+      }
       setSubmittedPayment(null);
       setUtrNumber('');
       setUtrScreenshot(null);
       setShowCheckoutModal(true);
       refreshProfile().catch(() => {});
     } catch (err) {
-      setFormError(err.message || 'Unable to create registration. Please check your entries.');
+      setFormError(err.message || 'Unable to save registration. Please check your entries.');
     } finally {
       setCreatingReg(false);
     }
