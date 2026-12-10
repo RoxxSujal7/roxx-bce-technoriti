@@ -837,6 +837,46 @@ html.site-theme-light .auth-fuse-shell .auth-email-chip {
   color: var(--site-fg) !important;
 }
 
+.auth-fuse-shell .auth-provider-notice {
+  background: linear-gradient(135deg, rgba(96, 113, 228, 0.16), rgba(147, 166, 255, 0.06));
+  border: 1px solid rgba(147, 166, 255, 0.34);
+  box-shadow: inset 3px 0 0 #93a6ff, 0 8px 24px rgba(0, 0, 0, 0.24);
+}
+
+.auth-fuse-shell .auth-provider-notice-badge {
+  background: rgba(147, 166, 255, 0.16);
+  border: 1px solid rgba(147, 166, 255, 0.32);
+  color: #c7d2fe;
+}
+
+.auth-fuse-shell .auth-provider-notice-title {
+  color: #ffffff;
+}
+
+.auth-fuse-shell .auth-provider-notice-text {
+  color: rgba(255, 255, 255, 0.78);
+}
+
+html.site-theme-light .auth-fuse-shell .auth-provider-notice {
+  background: linear-gradient(135deg, rgba(79, 70, 229, 0.09), rgba(99, 102, 241, 0.03));
+  border: 1px solid rgba(67, 56, 202, 0.26);
+  box-shadow: inset 3px 0 0 #4338ca, 0 4px 14px rgba(67, 56, 202, 0.06);
+}
+
+html.site-theme-light .auth-fuse-shell .auth-provider-notice-badge {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(67, 56, 202, 0.22);
+  color: #4338ca;
+}
+
+html.site-theme-light .auth-fuse-shell .auth-provider-notice-title {
+  color: #14111a;
+}
+
+html.site-theme-light .auth-fuse-shell .auth-provider-notice-text {
+  color: rgba(20, 17, 26, 0.78);
+}
+
 html.site-theme-light .auth-fuse-shell .auth-fuse-quote {
   color: var(--site-fg) !important;
   text-shadow: 0 1px 12px rgba(250, 248, 252, 0.9);

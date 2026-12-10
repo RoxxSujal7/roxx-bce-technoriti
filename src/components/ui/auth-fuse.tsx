@@ -6,7 +6,7 @@ import { Link, useInRouterContext } from "react-router-dom";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, Mail } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -620,9 +620,19 @@ export function SignInForm({
                   <div className="grid gap-3">
                     <div
                       role="status"
-                      className="rounded-lg border border-solid border-[#93a6ff]/35 bg-[#93a6ff]/10 px-3 py-2.5 text-xs text-white/90 leading-relaxed"
+                      className="auth-provider-notice flex items-start gap-3 rounded-xl px-3.5 py-3 text-left"
                     >
-                      This account was created with Google and does not have a password set yet.
+                      <span className="auth-provider-notice-badge mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
+                        <GoogleMarkIcon className="h-3.5 w-3.5" />
+                      </span>
+                      <div className="grid gap-0.5">
+                        <p className="auth-provider-notice-title m-0 text-xs font-semibold tracking-tight">
+                          Google Sign-In account
+                        </p>
+                        <p className="auth-provider-notice-text m-0 text-[11.5px] leading-relaxed">
+                          This account was created with Google and does not have a password set yet.
+                        </p>
+                      </div>
                     </div>
                     {onGoogleSignIn && (
                       <Button
@@ -630,10 +640,10 @@ export function SignInForm({
                         type="button"
                         disabled={googleLoading || signinLocked}
                         onClick={onGoogleSignIn}
-                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
                       >
                         <GoogleMarkIcon className="h-4 w-4 shrink-0" />
-                        <span className="text-white">{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                        <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
                       </Button>
                     )}
                     {onUseEmailOtp && (
@@ -650,9 +660,19 @@ export function SignInForm({
                   <div className="grid gap-3">
                     <div
                       role="status"
-                      className="rounded-lg border border-solid border-[#93a6ff]/35 bg-[#93a6ff]/10 px-3 py-2.5 text-xs text-white/90 leading-relaxed"
+                      className="auth-provider-notice flex items-start gap-3 rounded-xl px-3.5 py-3 text-left"
                     >
-                      This account does not have a password set yet. Sign in with an email verification code to continue.
+                      <span className="auth-provider-notice-badge mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
+                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <div className="grid gap-0.5">
+                        <p className="auth-provider-notice-title m-0 text-xs font-semibold tracking-tight">
+                          Passwordless email account
+                        </p>
+                        <p className="auth-provider-notice-text m-0 text-[11.5px] leading-relaxed">
+                          This account does not have a password set yet. Sign in with an email verification code to continue.
+                        </p>
+                      </div>
                     </div>
                     {onUseEmailOtp && (
                       <ButtonWithIcon type="button" onClick={onUseEmailOtp} disabled={signinLocked} className="w-full justify-between">
