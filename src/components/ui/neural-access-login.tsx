@@ -20,7 +20,7 @@ import {
   parseRetryAfterSeconds,
   setAuthRateCooldown,
 } from '../../lib/deviceIdentity';
-import TurnstileWidget, { getTurnstileSiteKey } from './TurnstileWidget';
+// Turnstile removed
 import { useTheme } from '../../context/ThemeContext';
 import { useMotion } from '../../context/MotionContext';
 import { useOAuthLoadingGuard } from '../../lib/useOAuthLoadingGuard';
@@ -170,8 +170,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
   const [recoveryCooldown, setRecoveryCooldown] = useState(0);
-  const [recoveryCaptchaToken, setRecoveryCaptchaToken] = useState('');
-  const [recoveryCaptchaResetKey, setRecoveryCaptchaResetKey] = useState(0);
+  const [recoveryCaptchaToken] = useState('');
   const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
@@ -413,12 +412,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return;
     }
 
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !recoveryCaptchaToken) {
-      setRecoveryError('Please complete the security check below before sending.');
-      return;
-    }
-
     setRecoverySubmitting(true);
     try {
       try {
@@ -455,10 +448,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     } finally {
       if (mountedRef.current) {
         setRecoverySubmitting(false);
-        if (turnstileEnabled) {
-          setRecoveryCaptchaToken('');
-          setRecoveryCaptchaResetKey((k) => k + 1);
-        }
       }
     }
   };
@@ -804,13 +793,6 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             </div>
             <div className="mercury-input-glow" aria-hidden="true" />
           </div>
-
-          <TurnstileWidget
-            action="admin_recover"
-            resetKey={recoveryCaptchaResetKey}
-            onToken={setRecoveryCaptchaToken}
-            className="mb-3 flex justify-center"
-          />
 
           <MercurySubmitButton
             label={recoveryCooldown > 0 ? `Wait ${recoveryCooldown}s` : 'Send Recovery Link'}

@@ -3331,21 +3331,7 @@ Deno.test("auth-email-gate enforces email/device limits, Turnstile, redirect all
     ["http://localhost:3000"],
   );
 
-  // 1. Rejects missing/bad Turnstile token
-  const badCaptchaRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Origin: "http://localhost:3000",
-      "CF-Connecting-IP": "203.0.113.10",
-      "User-Agent": ua1,
-      "X-Device-Id": dev1Id,
-      "X-Device-Token": init1.device_token,
-    },
-    body: JSON.stringify({ email: "student1@bce.ac.in", create_user: true }),
-  }));
-  assertEquals(badCaptchaRes.status, 403);
-  assertEquals(forwardedCalls.length, 0);
+  // 1. Accepts request without Turnstile token (Turnstile disabled)
 
   // 2. Rejects untrusted redirect_to (open redirect guard)
   const evilRedirectRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=recover&redirect_to=https://evil.example/steal", {

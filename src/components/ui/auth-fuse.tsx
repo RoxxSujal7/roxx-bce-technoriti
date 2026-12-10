@@ -22,7 +22,7 @@ import {
   parseRetryAfterSeconds,
   setAuthRateCooldown,
 } from "../../lib/deviceIdentity";
-import TurnstileWidget, { getTurnstileSiteKey } from "./TurnstileWidget";
+import TurnstileWidget from "./TurnstileWidget";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
@@ -665,7 +665,7 @@ function SignUpForm({
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
   const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const [captchaResetKey] = useState(0);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [existingAccountHint, setExistingAccountHint] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -737,11 +737,6 @@ function SignUpForm({
       setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before continuing.");
-      return;
-    }
     const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
     if (persistedCooldown > 0) {
       setCooldown(persistedCooldown);
@@ -794,10 +789,6 @@ function SignUpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
       }
     }
   };
@@ -882,11 +873,6 @@ function SignUpForm({
       setErrorMsg(`Please wait ${persistedCooldown}s before requesting another code.`);
       return;
     }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before resending.");
-      return;
-    }
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.resend({
@@ -916,10 +902,6 @@ function SignUpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
       }
     }
   };
@@ -1133,7 +1115,7 @@ export function RecoveryRequestForm({
   const [submitting, setSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const [captchaResetKey] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -1167,11 +1149,6 @@ export function RecoveryRequestForm({
     if (persistedCooldown > 0) {
       setCooldown(persistedCooldown);
       setErrorMsg(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
-      return;
-    }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before sending.");
       return;
     }
     setSubmitting(true);
@@ -1213,10 +1190,6 @@ export function RecoveryRequestForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
       }
     }
   };
@@ -1310,7 +1283,7 @@ export function EmailOtpForm({
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
   const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const [captchaResetKey] = useState(0);
   const [lastSentEmail, setLastSentEmail] = useState("");
   const [failedAttempts, setFailedAttempts] = useState(0);
   const emailId = useId();
@@ -1367,11 +1340,6 @@ export function EmailOtpForm({
       setErrorMsg(`Please wait ${activeCooldown}s before requesting another code.`);
       return;
     }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before requesting a code.");
-      return;
-    }
     setSubmitting(true);
     try {
       const allowCreateUser = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : true;
@@ -1408,10 +1376,6 @@ export function EmailOtpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
       }
     }
   };

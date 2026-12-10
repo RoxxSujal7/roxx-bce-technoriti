@@ -614,18 +614,16 @@ describe('Email OTP Sign-In (/signin)', () => {
     expect(signInWithOtp2).not.toHaveBeenCalled();
     unmount2();
 
-    // When REACT_APP_TURNSTILE_SITE_KEY is set, widget renders and blocks submit until solved
+    // Even when REACT_APP_TURNSTILE_SITE_KEY is set, submit proceeds without a Turnstile token
     const origSiteKey = process.env.REACT_APP_TURNSTILE_SITE_KEY;
     process.env.REACT_APP_TURNSTILE_SITE_KEY = '0x4AAAAAAATestKey';
     try {
       const signInWithOtp3 = jest.fn().mockResolvedValue({ data: {}, error: null });
       setupAuthMocks({ signInWithOtp: signInWithOtp3 });
       render(<EmailOtpForm onBack={jest.fn()} />);
-      expect(screen.getByTestId('turnstile-widget')).toBeInTheDocument();
       fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'fresh@bce.ac.in' } });
       fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
-      expect(await screen.findByRole('alert')).toHaveTextContent(/security check/i);
-      expect(signInWithOtp3).not.toHaveBeenCalled();
+      await waitFor(() => expect(signInWithOtp3).toHaveBeenCalledTimes(1));
     } finally {
       if (origSiteKey === undefined) delete process.env.REACT_APP_TURNSTILE_SITE_KEY;
       else process.env.REACT_APP_TURNSTILE_SITE_KEY = origSiteKey;

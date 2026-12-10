@@ -102,24 +102,8 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
           ? body.captcha_token
           : null;
 
-    // Step (b): Verify Cloudflare Turnstile server-side if TURNSTILE_SECRET_KEY is configured
-    const turnstileSecret = (deps.turnstileSecret ?? Deno.env.get("TURNSTILE_SECRET_KEY") ?? "").trim();
-    if (turnstileSecret) {
-      const checkTurnstile = deps.verifyTurnstile ?? verifyTurnstileToken;
-      const tRes = await checkTurnstile({
-        secretKey: turnstileSecret,
-        token: captchaToken,
-        remoteIp: clientIp,
-      });
-      if (!tRes.ok) {
-        return goTrueErrorResponse(
-          403,
-          "captcha_failed",
-          "Security check failed. Please complete the verification and try again.",
-          corsHeaders,
-        );
-      }
-    }
+    // Step (b): Turnstile verification disabled (not required)
+    const turnstileSecret = "";
 
     let secret: string;
     try {
