@@ -52,16 +52,22 @@ const HERO_MOTION = {
     intro: 0.18,
     socials: 0.24,
   },
+  letter: {
+    perCharacter: 0.024,
+    pauseAfterPunctuation: 0.14,
+    beforeSeal: 3.4,
+    press: 0.55,
+    sealHold: 1.2,
+  },
   spotlight: {
     readyAfter: 0.45,
   },
 };
 
 const LETTER_MESSAGES = [
-  "Every schema migration, RLS policy, and edge function was built so participants can register, form teams, and verify passes without friction.",
-  "From atomic team creation to server-side payment checks, the portal keeps every state transition predictable and auditable.",
-  "Whether you are checking in a team or auditing registrations in the admin panel, the system is ready for Technoriti ’27.",
-  "Built with care at Bhagalpur College of Engineering for the Mathematics & Computing community.",
+  "Hello! I'm Aashutosh Kumar Mishra, a passionate Full-Stack Software Developer, UI/UX Designer, and Tech Entrepreneur from Bihar, India. I am currently pursuing a BS in Data Science and Applications from IIT Madras and a B.Tech in Mathematics and Computing from Bhagalpur College of Engineering (BCE Bhagalpur).",
+  "Through code and design, I turn ideas into working products. These include OZO Mart, a hyperlocal quick-commerce platform; Elevengram (Elvngram), a real-time encrypted messaging app; Project ROTO, an offline emergency mesh communication system; and Swastik, a public health surveillance platform shortlisted by Startup Bihar. I also built the complete backend and several UI components of the official Technoriti website.",
+  "My focus is always on fast performance, clean UI/UX, and zero-cost, scalable architecture. Beyond development, I enjoy commercial video editing, brand identity design, and creative storytelling.",
 ];
 
 const DeveloperAashutosh = () => {
@@ -99,12 +105,12 @@ const DeveloperAashutosh = () => {
             folio: "01",
           }}
           letter={{
-            eyebrow: "Technoriti '27",
-            greeting: "Dear tomorrow,",
+            eyebrow: "Technoriti '27 · Bio",
+            greeting: "",
             stamp: "Shipped",
             postmark: "BCE",
             seal: "AM",
-            sealing: "Sealing for",
+            sealing: "Sealing note",
             counter: "Note",
             messages: LETTER_MESSAGES,
           }}

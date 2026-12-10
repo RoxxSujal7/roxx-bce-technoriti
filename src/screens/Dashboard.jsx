@@ -3243,8 +3243,8 @@ const Dashboard = () => {
                         {registrationOpen && (
                           <span className="dash-join-rate-pill">
                             {hasPaidFirstPass
-                              ? `Repeat ₹${pricingSettings.repeat_team_fee_inr} ✓`
-                              : `₹${pricingSettings.first_team_fee_inr} · Repeat ₹${pricingSettings.repeat_team_fee_inr}`}
+                              ? `Join pass fee: ₹${pricingSettings.repeat_team_fee_inr} ✓`
+                              : `Join pass fee: ₹${pricingSettings.first_team_fee_inr}`}
                           </span>
                         )}
                       </div>
