@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from 'react';
+import { Analytics } from '@vercel/analytics/react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import reportWebVitals from './reportWebVitals';
@@ -214,6 +215,7 @@ root.render(
       <ThemeProvider>
         <AuthProvider>
           <AppLayout />
+          <Analytics />
         </AuthProvider>
       </ThemeProvider>
     </BrowserRouter>
