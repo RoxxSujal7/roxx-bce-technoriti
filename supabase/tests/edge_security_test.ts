@@ -14,6 +14,8 @@ import { makeManageCompetitionsHandler } from "../functions/manage-competitions/
 import { makeGetCoordinatorRegistrationsHandler } from "../functions/get-coordinator-registrations/handler.ts";
 import { makeGetMyRegistrationsHandler } from "../functions/get-my-registrations/handler.ts";
 import { getAllowedOrigins } from "../functions/_shared/cors.ts";
+import { makeDeviceInitHandler } from "../functions/device-init/handler.ts";
+import { makeAuthEmailGateHandler } from "../functions/auth-email-gate/handler.ts";
 
 const ACTORS: Record<string, AuthenticatedActor> = {
   "tok-participant": { id: "11111111-1111-4111-8111-111111111111", email: "p1@example.com", full_name: "Participant One", role: "participant", is_active: true },
@@ -2743,4 +2745,288 @@ Deno.test("submit-utr and verify-payment handle separate individual accommodatio
   assertEquals(rejectedRes.status, 200);
   const rejectedJson = await rejectedRes.json();
   assertEquals(rejectedJson.accommodation_payment.accommodation_payment_status, "rejected");
+});
+
+function makeInMemoryLimiter(): RateLimiter {
+  const counts = new Map<string, number>();
+  return {
+    async check(bucketKey: string, limit: number, windowSeconds: number) {
+      const next = (counts.get(bucketKey) ?? 0) + 1;
+      counts.set(bucketKey, next);
+      return {
+        allowed: next <= limit,
+        retryAfterSeconds: windowSeconds,
+      };
+    },
+  };
+}
+
+Deno.test("device-init mints signed tokens and isolates shared campus Wi-Fi IP by User-Agent", async () => {
+  const handler = makeDeviceInitHandler(
+    {
+      rateLimiter: makeInMemoryLimiter(),
+      deviceSecret: "test-device-secret-value-12345",
+    },
+    ["http://localhost:3000"],
+  );
+
+  // 15 requests allowed for Device A (Chrome Android) on shared Wi-Fi IP 203.0.113.10
+  let lastToken = "";
+  for (let i = 0; i < 15; i++) {
+    const res = await handler(
+      new Request("http://localhost/device-init", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost:3000",
+          "CF-Connecting-IP": "203.0.113.10",
+          "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/125.0",
+        },
+        body: JSON.stringify({ device_id: "11111111-1111-4111-8111-111111111111" }),
+      }),
+    );
+    assertEquals(res.status, 200);
+    const data = await res.json();
+    lastToken = data.device_token;
+  }
+
+  // 16th request from same IP + same User-Agent is rate-limited
+  const blockedRes = await handler(
+    new Request("http://localhost/device-init", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.10",
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14) Chrome/125.0",
+      },
+      body: JSON.stringify({ device_id: "11111111-1111-4111-8111-111111111111" }),
+    }),
+  );
+  assertEquals(blockedRes.status, 429);
+
+  // Different student phone on the exact same campus Wi-Fi IP succeeds
+  const otherPhoneRes = await handler(
+    new Request("http://localhost/device-init", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.10",
+        "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) Safari/605.1",
+      },
+      body: JSON.stringify({ device_id: "22222222-2222-4222-8222-222222222222" }),
+    }),
+  );
+  assertEquals(otherPhoneRes.status, 200);
+  assertEquals(Boolean(lastToken && lastToken.startsWith("v1.")), true);
+});
+
+Deno.test("auth-email-gate enforces email/device limits, Turnstile, redirect allowlist, and X-Forwarded-For", async () => {
+  const limiter = makeInMemoryLimiter();
+  const deviceSecret = "test-device-secret-value-12345";
+  const initHandler = makeDeviceInitHandler({ rateLimiter: limiter, deviceSecret }, ["http://localhost:3000"]);
+
+  const ua1 = "Mozilla/5.0 (Linux; Android 14) Chrome/125.0";
+  const ua2 = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) Safari/605.1";
+  const dev1Id = "11111111-1111-4111-8111-111111111111";
+  const dev2Id = "22222222-2222-4222-8222-222222222222";
+
+  const init1 = await (await initHandler(new Request("http://localhost/device-init", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "203.0.113.10", "User-Agent": ua1 },
+    body: JSON.stringify({ device_id: dev1Id }),
+  }))).json();
+
+  const init2 = await (await initHandler(new Request("http://localhost/device-init", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "203.0.113.10", "User-Agent": ua2 },
+    body: JSON.stringify({ device_id: dev2Id }),
+  }))).json();
+
+  const forwardedCalls: Array<{ url: string; headers: Headers; body: Record<string, unknown> }> = [];
+  const gateHandler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: limiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async forwardAuthRequest(input, init) {
+        forwardedCalls.push({
+          url: String(input),
+          headers: new Headers(init?.headers),
+          body: JSON.parse(String(init?.body ?? "{}")),
+        });
+        return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // 1. Rejects missing/bad Turnstile token
+  const badCaptchaRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": ua1,
+      "X-Device-Id": dev1Id,
+      "X-Device-Token": init1.device_token,
+    },
+    body: JSON.stringify({ email: "student1@bce.ac.in", create_user: true }),
+  }));
+  assertEquals(badCaptchaRes.status, 403);
+  assertEquals(forwardedCalls.length, 0);
+
+  // 2. Rejects untrusted redirect_to (open redirect guard)
+  const evilRedirectRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=recover&redirect_to=https://evil.example/steal", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": ua1,
+      "X-Device-Id": dev1Id,
+      "X-Device-Token": init1.device_token,
+    },
+    body: JSON.stringify({ email: "student1@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+  }));
+  assertEquals(evilRedirectRes.status, 400);
+
+  // 3. Valid OTP request succeeds, strips single-use captcha_token, and forwards X-Forwarded-For
+  const okOtpRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp&redirect_to=http://localhost:3000/", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": ua1,
+      "X-Device-Id": dev1Id,
+      "X-Device-Token": init1.device_token,
+    },
+    body: JSON.stringify({
+      email: "  Student1@BCE.AC.IN ",
+      create_user: true,
+      gotrue_meta_security: { captcha_token: "valid-captcha" },
+    }),
+  }));
+  assertEquals(okOtpRes.status, 200);
+  assertEquals(forwardedCalls.length, 1);
+  assertEquals(forwardedCalls[0].headers.get("X-Forwarded-For"), "203.0.113.10");
+  assertEquals(forwardedCalls[0].body.email, "student1@bce.ac.in");
+  assertEquals((forwardedCalls[0].body.gotrue_meta_security as Record<string, unknown>)?.captcha_token, undefined);
+
+  // 4. Immediate retry for same email hits 60s email cooldown (429 with Retry-After)
+  const cooldownRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": ua1,
+      "X-Device-Id": dev1Id,
+      "X-Device-Token": init1.device_token,
+    },
+    body: JSON.stringify({
+      email: "student1@bce.ac.in",
+      gotrue_meta_security: { captcha_token: "valid-captcha" },
+    }),
+  }));
+  assertEquals(cooldownRes.status, 429);
+  assertEquals(cooldownRes.headers.get("Retry-After"), "60");
+
+  // 5. Device 1 rotating 7 more distinct emails works up to 8 total, then 9th is blocked on device limit
+  for (let i = 2; i <= 8; i++) {
+    const res = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.10",
+        "User-Agent": ua1,
+        "X-Device-Id": dev1Id,
+        "X-Device-Token": init1.device_token,
+      },
+      body: JSON.stringify({
+        email: `victim${i}@bce.ac.in`,
+        gotrue_meta_security: { captcha_token: "valid-captcha" },
+      }),
+    }));
+    assertEquals(res.status, 200);
+  }
+  const devBlockedRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": ua1,
+      "X-Device-Id": dev1Id,
+      "X-Device-Token": init1.device_token,
+    },
+    body: JSON.stringify({
+      email: "victim9@bce.ac.in",
+      gotrue_meta_security: { captcha_token: "valid-captcha" },
+    }),
+  }));
+  assertEquals(devBlockedRes.status, 429);
+
+  // 6. Another student (Device 2) on the exact same campus Wi-Fi IP is NOT blocked by Device 1's abuse
+  const dev2OkRes = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": ua2,
+      "X-Device-Id": dev2Id,
+      "X-Device-Token": init2.device_token,
+    },
+    body: JSON.stringify({
+      email: "student2@bce.ac.in",
+      gotrue_meta_security: { captcha_token: "valid-captcha" },
+    }),
+  }));
+  assertEquals(dev2OkRes.status, 200);
+
+  // 7. Forged token (or stolen token used from curl UA) falls back to strict unverified limit (3 per 15m)
+  for (let i = 1; i <= 3; i++) {
+    const unvOk = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.10",
+        "User-Agent": "curl/8.5.0",
+        "X-Device-Id": dev1Id,
+        "X-Device-Token": init1.device_token, // UA mismatch -> unverified!
+      },
+      body: JSON.stringify({
+        email: `curl${i}@bce.ac.in`,
+        gotrue_meta_security: { captcha_token: "valid-captcha" },
+      }),
+    }));
+    assertEquals(unvOk.status, 200);
+  }
+  const unvBlocked = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": "203.0.113.10",
+      "User-Agent": "curl/8.5.0",
+      "X-Device-Id": dev1Id,
+      "X-Device-Token": init1.device_token,
+    },
+    body: JSON.stringify({
+      email: "curl4@bce.ac.in",
+      gotrue_meta_security: { captcha_token: "valid-captcha" },
+    }),
+  }));
+  assertEquals(unvBlocked.status, 429);
 });

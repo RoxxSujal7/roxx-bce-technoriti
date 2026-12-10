@@ -76,3 +76,9 @@ verify_jwt = false
 
 [functions.manage-documents]
 verify_jwt = false
+
+[functions.device-init]
+verify_jwt = false
+
+[functions.auth-email-gate]
+verify_jwt = false

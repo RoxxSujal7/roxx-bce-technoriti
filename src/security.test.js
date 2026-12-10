@@ -2407,14 +2407,14 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       <TitleJumbotron
         bigHeader="TECHNORITI"
         bigHeaderCaps="'27"
-        collegeLabel="At Bhagalpur College Of Engineering"
+        collegeLabel="Bhagalpur College Of Engineering"
         subtitle="Test subtitle"
         useBrandWordmark
       />,
     );
 
     const heading = screen.getByRole('heading', { level: 1 });
-    expect(heading).toHaveTextContent("TECHNORITI '27 At Bhagalpur College Of Engineering");
+    expect(heading).toHaveTextContent("TECHNORITI '27 Bhagalpur College Of Engineering");
 
     const titleSvg = container.querySelector('svg.hero_brand_wordmark--title');
     const yearSvg = container.querySelector('svg.hero_brand_wordmark--year');

@@ -17,6 +17,12 @@ import { useMotion } from "../../context/MotionContext";
 import { useTheme } from "../../context/ThemeContext";
 import { useOAuthLoadingGuard } from "../../lib/useOAuthLoadingGuard";
 import { fetchMyAuthPasswordStatus, isRegistrationOpen, supabase } from "../../lib/supabaseClient";
+import {
+  getAuthRateCooldownSeconds,
+  parseRetryAfterSeconds,
+  setAuthRateCooldown,
+} from "../../lib/deviceIdentity";
+import TurnstileWidget, { getTurnstileSiteKey } from "./TurnstileWidget";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
@@ -257,7 +263,14 @@ export function validateStrongPassword(pw: string): string | null {
 
 export function getSafeAuthErrorMessage(err: { message?: string; status?: number } | null | undefined, fallback: string): string {
   const raw = String(err?.message || "").toLowerCase();
+  if (raw.includes("captcha")) {
+    return "Security verification failed. Please complete the check and try again.";
+  }
   if (raw.includes("rate limit") || err?.status === 429) {
+    const retryMatch = raw.match(/(\d+)\s*(?:s|sec|secs|second|seconds)\b/);
+    if (retryMatch) {
+      return `Too many requests. Please wait ${retryMatch[1]}s and try again.`;
+    }
     return "Too many authentication attempts. Please wait a minute and try again.";
   }
   if (raw.includes("expired") || raw.includes("otp_expired")) {
@@ -651,6 +664,8 @@ function SignUpForm({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [existingAccountHint, setExistingAccountHint] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -722,6 +737,17 @@ function SignUpForm({
       setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
+    const turnstileEnabled = Boolean(getTurnstileSiteKey());
+    if (turnstileEnabled && !captchaToken) {
+      setErrorMsg("Please complete the security check below before continuing.");
+      return;
+    }
+    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setCooldown(persistedCooldown);
+      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another verification email.`);
+      return;
+    }
     setSubmitting(true);
     try {
       const { data, error } = await supabase.auth.signUp({
@@ -730,10 +756,16 @@ function SignUpForm({
         options: {
           data: { full_name: fullName.trim() },
           emailRedirectTo: getRedirectUrl(),
+          ...(captchaToken ? { captchaToken } : {}),
         },
       });
       if (!mountedRef.current) return;
       if (error) {
+        if (error.status === 429 || String(error.message || "").toLowerCase().includes("rate limit")) {
+          const waitSecs = parseRetryAfterSeconds(error, OTP_RESEND_COOLDOWN_SECONDS);
+          setAuthRateCooldown(`signup:${cleanEmail}`, waitSecs);
+          setCooldown(waitSecs);
+        }
         setErrorMsg(getSafeAuthErrorMessage(error, "Registration could not be completed."));
         return;
       }
@@ -747,6 +779,7 @@ function SignUpForm({
       if (data?.user && !data.session) {
         setCode("");
         setFailedAttempts(0);
+        setAuthRateCooldown(`signup:${cleanEmail}`, OTP_RESEND_COOLDOWN_SECONDS);
         setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
         setInfoMsg("We sent a verification code to your email.");
         updateStep("code");
@@ -761,6 +794,10 @@ function SignUpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
+        if (turnstileEnabled) {
+          setCaptchaToken("");
+          setCaptchaResetKey((k) => k + 1);
+        }
       }
     }
   };
@@ -838,19 +875,38 @@ function SignUpForm({
       setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
+    const cleanEmail = email.trim().toLowerCase();
+    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setCooldown(persistedCooldown);
+      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another code.`);
+      return;
+    }
+    const turnstileEnabled = Boolean(getTurnstileSiteKey());
+    if (turnstileEnabled && !captchaToken) {
+      setErrorMsg("Please complete the security check below before resending.");
+      return;
+    }
     setSubmitting(true);
     try {
       const { error } = await supabase.auth.resend({
         type: "signup",
-        email: email.trim().toLowerCase(),
+        email: cleanEmail,
+        ...(captchaToken ? { options: { captchaToken } } : {}),
       });
       if (!mountedRef.current) return;
       if (error) {
+        if (error.status === 429 || String(error.message || "").toLowerCase().includes("rate limit")) {
+          const waitSecs = parseRetryAfterSeconds(error, OTP_RESEND_COOLDOWN_SECONDS);
+          setAuthRateCooldown(`signup:${cleanEmail}`, waitSecs);
+          setCooldown(waitSecs);
+        }
         setErrorMsg(getSafeAuthErrorMessage(error, "Unable to resend verification code. Please try again."));
         return;
       }
       setCode("");
       setFailedAttempts(0);
+      setAuthRateCooldown(`signup:${cleanEmail}`, OTP_RESEND_COOLDOWN_SECONDS);
       setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
       setInfoMsg("A new verification code has been sent to your email.");
     } catch {
@@ -860,6 +916,10 @@ function SignUpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
+        if (turnstileEnabled) {
+          setCaptchaToken("");
+          setCaptchaResetKey((k) => k + 1);
+        }
       }
     }
   };
@@ -976,6 +1036,12 @@ function SignUpForm({
                 <p className="m-0 text-[11px] text-white/75">
                   Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
                 </p>
+                <TurnstileWidget
+                  action="signup"
+                  resetKey={captchaResetKey}
+                  onToken={setCaptchaToken}
+                  className="flex justify-center"
+                />
                 <div className="mt-1 flex justify-center">
                   <ButtonWithIcon type="submit" disabled={submitting || signupLocked} className="w-full justify-between">
                     {submitting ? "Creating Account..." : "Sign Up"}
@@ -1016,6 +1082,12 @@ function SignUpForm({
                 <ButtonWithIcon type="submit" disabled={submitting || isLockedOut || signupLocked} className="w-full justify-between">
                   {submitting ? "Verifying..." : "Verify code"}
                 </ButtonWithIcon>
+                <TurnstileWidget
+                  action="resend_signup"
+                  resetKey={captchaResetKey}
+                  onToken={setCaptchaToken}
+                  className="flex justify-center"
+                />
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
@@ -1059,6 +1131,9 @@ export function RecoveryRequestForm({
   const { isLight } = useTheme();
   const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -1070,6 +1145,14 @@ export function RecoveryRequestForm({
     };
   }, []);
 
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldown]);
+
   const handleReset = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submitting) return;
@@ -1079,6 +1162,18 @@ export function RecoveryRequestForm({
       setErrorMsg("Authentication service is currently unavailable. Please try again later.");
       return;
     }
+    const cleanEmail = email.trim().toLowerCase();
+    const persistedCooldown = getAuthRateCooldownSeconds(`recover:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setCooldown(persistedCooldown);
+      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
+      return;
+    }
+    const turnstileEnabled = Boolean(getTurnstileSiteKey());
+    if (turnstileEnabled && !captchaToken) {
+      setErrorMsg("Please complete the security check below before sending.");
+      return;
+    }
     setSubmitting(true);
     try {
       if (originPath) {
@@ -1086,14 +1181,20 @@ export function RecoveryRequestForm({
           sessionStorage.setItem(PASSWORD_RECOVERY_ORIGIN_KEY, originPath);
         } catch (_) { }
       }
-      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: getRedirectUrl(),
+        ...(captchaToken ? { captchaToken } : {}),
       });
       if (!mountedRef.current) return;
       if (error) {
         const msg = String(error.message || "").toLowerCase();
         if (error.status === 429 || msg.includes("rate limit")) {
-          setErrorMsg("Too many reset requests. Please wait a minute and try again.");
+          const waitSecs = parseRetryAfterSeconds(error, OTP_RESEND_COOLDOWN_SECONDS);
+          setAuthRateCooldown(`recover:${cleanEmail}`, waitSecs);
+          setCooldown(waitSecs);
+          setErrorMsg(`Too many reset requests. Please wait ${waitSecs}s and try again.`);
+        } else if (msg.includes("captcha")) {
+          setErrorMsg("Security check failed. Please complete the verification and try again.");
         } else if (Number(error.status ?? 0) >= 500 || msg.includes("fetch") || msg.includes("network") || msg.includes("timeout")) {
           setErrorMsg("Recovery service temporarily unavailable. Please try again.");
         } else {
@@ -1101,6 +1202,8 @@ export function RecoveryRequestForm({
         }
         return;
       }
+      setAuthRateCooldown(`recover:${cleanEmail}`, OTP_RESEND_COOLDOWN_SECONDS);
+      setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
       // Non-enumerating confirmation when request succeeded or email was unrecognized
       setStatusMsg("If an account exists for that email, a recovery link has been sent.");
     } catch {
@@ -1110,6 +1213,10 @@ export function RecoveryRequestForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
+        if (turnstileEnabled) {
+          setCaptchaToken("");
+          setCaptchaResetKey((k) => k + 1);
+        }
       }
     }
   };
@@ -1155,8 +1262,14 @@ export function RecoveryRequestForm({
           placeholder="m@example.com"
         />
       </div>
-      <ButtonWithIcon type="submit" disabled={submitting} className="w-full justify-between">
-        {submitting ? "Sending..." : "Send Recovery Link"}
+      <TurnstileWidget
+        action="recover"
+        resetKey={captchaResetKey}
+        onToken={setCaptchaToken}
+        className="flex justify-center"
+      />
+      <ButtonWithIcon type="submit" disabled={submitting || cooldown > 0} className="w-full justify-between">
+        {submitting ? "Sending..." : cooldown > 0 ? `Wait ${cooldown}s` : "Send Recovery Link"}
       </ButtonWithIcon>
       <Button type="button" variant="link" onClick={onBack} className="mx-auto">
         Back to Sign In
@@ -1196,6 +1309,8 @@ export function EmailOtpForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [lastSentEmail, setLastSentEmail] = useState("");
   const [failedAttempts, setFailedAttempts] = useState(0);
   const emailId = useId();
@@ -1245,8 +1360,16 @@ export function EmailOtpForm({
       setErrorMsg("Please enter a valid email address.");
       return;
     }
-    if (cooldown > 0 && cleanEmail === lastSentEmail) {
-      setErrorMsg(`Please wait ${cooldown}s before requesting another code.`);
+    const persistedCooldown = getAuthRateCooldownSeconds(`otp:${cleanEmail}`);
+    const activeCooldown = Math.max(cooldown > 0 && cleanEmail === lastSentEmail ? cooldown : 0, persistedCooldown);
+    if (activeCooldown > 0) {
+      setCooldown(activeCooldown);
+      setErrorMsg(`Please wait ${activeCooldown}s before requesting another code.`);
+      return;
+    }
+    const turnstileEnabled = Boolean(getTurnstileSiteKey());
+    if (turnstileEnabled && !captchaToken) {
+      setErrorMsg("Please complete the security check below before requesting a code.");
       return;
     }
     setSubmitting(true);
@@ -1254,10 +1377,19 @@ export function EmailOtpForm({
       const allowCreateUser = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : true;
       const { error } = await supabase.auth.signInWithOtp({
         email: cleanEmail,
-        options: { shouldCreateUser: allowCreateUser },
+        options: {
+          shouldCreateUser: allowCreateUser,
+          ...(captchaToken ? { captchaToken } : {}),
+        },
       });
       if (!mountedRef.current) return;
       if (error) {
+        if (error.status === 429 || String(error.message || "").toLowerCase().includes("rate limit")) {
+          const waitSecs = parseRetryAfterSeconds(error, OTP_RESEND_COOLDOWN_SECONDS);
+          setAuthRateCooldown(`otp:${cleanEmail}`, waitSecs);
+          setLastSentEmail(cleanEmail);
+          setCooldown(waitSecs);
+        }
         setErrorMsg(getSafeAuthErrorMessage(error, "Unable to send verification code. Please try again."));
         return;
       }
@@ -1265,6 +1397,7 @@ export function EmailOtpForm({
       setLastSentEmail(cleanEmail);
       setCode("");
       setFailedAttempts(0);
+      setAuthRateCooldown(`otp:${cleanEmail}`, OTP_RESEND_COOLDOWN_SECONDS);
       setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
       setStatusMsg("If an account exists for that email, a one-time code has been sent. Check your inbox.");
       setStep("code");
@@ -1275,6 +1408,10 @@ export function EmailOtpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
+        if (turnstileEnabled) {
+          setCaptchaToken("");
+          setCaptchaResetKey((k) => k + 1);
+        }
       }
     }
   };
@@ -1501,6 +1638,12 @@ export function EmailOtpForm({
                     autoComplete="email"
                   />
                 </div>
+                <TurnstileWidget
+                  action="otp"
+                  resetKey={captchaResetKey}
+                  onToken={setCaptchaToken}
+                  className="flex justify-center"
+                />
                 <ButtonWithIcon type="submit" disabled={submitting || signinLocked} className="w-full justify-between">
                   {submitting ? "Sending code..." : "Send sign-in code"}
                 </ButtonWithIcon>
@@ -1535,6 +1678,12 @@ export function EmailOtpForm({
                 <ButtonWithIcon type="submit" disabled={submitting || isLockedOut || signinLocked} className="w-full justify-between">
                   {submitting ? "Verifying..." : "Verify code"}
                 </ButtonWithIcon>
+                <TurnstileWidget
+                  action="otp_resend"
+                  resetKey={captchaResetKey}
+                  onToken={setCaptchaToken}
+                  className="flex justify-center"
+                />
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <button
                     type="button"

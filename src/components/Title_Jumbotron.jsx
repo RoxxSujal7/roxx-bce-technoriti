@@ -224,7 +224,7 @@ const Title_Jumbotron = (props) => {
                         )}
                         {props.collegeLabel && (
                             <div className='hero_college_block'>
-                                <span><span className='dot_color'>At</span> <span className='hero_college_line'>Bhagalpur College</span></span>
+                                <span className='hero_college_line'>Bhagalpur College</span>
                                 <span className='hero_college_line'>Of Engineering</span>
                             </div>
                         )}

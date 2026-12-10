@@ -24,7 +24,7 @@ export function buildCorsHeaders(
 ): { headers: Record<string, string>; originAllowed: boolean } {
   const baseHeaders: Record<string, string> = {
     "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-idempotency-key",
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-idempotency-key, x-device-id, x-device-token",
     "Vary": "Origin",
   };
 

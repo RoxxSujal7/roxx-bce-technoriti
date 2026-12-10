@@ -1,10 +1,80 @@
 import { createClient } from '@supabase/supabase-js';
+import { ensureDeviceHeaders, getCachedDeviceHeaders } from './deviceIdentity';
 
 const supabaseUrl = (process.env.REACT_APP_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 export const SESSION_EXPIRED_NOTICE_KEY = 'technoriti_session_expired_notice';
+
+const AUTH_EMAIL_GATE_ACTIONS = new Set(['signup', 'otp', 'recover', 'resend']);
+
+export function resolveGuardedAuthGateUrl(rawUrl, configuredSupabaseUrl) {
+  if (!rawUrl || !configuredSupabaseUrl) return null;
+  try {
+    const reqUrl = new URL(rawUrl);
+    const baseUrl = new URL(configuredSupabaseUrl);
+    if (reqUrl.origin !== baseUrl.origin) return null;
+    const basePath = baseUrl.pathname.replace(/\/+$/, '');
+    const authPrefix = `${basePath}/auth/v1/`;
+    if (!reqUrl.pathname.startsWith(authPrefix)) return null;
+    const action = reqUrl.pathname.slice(authPrefix.length).replace(/\/+$/, '').toLowerCase();
+    if (!AUTH_EMAIL_GATE_ACTIONS.has(action)) return null;
+
+    const gateUrl = new URL(`${configuredSupabaseUrl.replace(/\/+$/, '')}/functions/v1/auth-email-gate`);
+    gateUrl.searchParams.set('action', action);
+    reqUrl.searchParams.forEach((value, key) => {
+      if (key !== 'action') {
+        gateUrl.searchParams.append(key, value);
+      }
+    });
+    return gateUrl.toString();
+  } catch {
+    return null;
+  }
+}
+
+export async function guardedSupabaseFetch(input, init = {}) {
+  const doFetch = (...args) =>
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch(...args)
+      : fetch(...args);
+  const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input?.url;
+  const method = String(init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const gateUrl = method === 'POST' ? resolveGuardedAuthGateUrl(rawUrl, supabaseUrl) : null;
+
+  if (!gateUrl) {
+    return await doFetch(input, init);
+  }
+
+  const deviceHeaders = await ensureDeviceHeaders({
+    supabaseUrl,
+    supabaseAnonKey,
+    fetchImpl: doFetch,
+  });
+
+  const mergedHeaders = new Headers(
+    init?.headers || (typeof Request !== 'undefined' && input instanceof Request ? input.headers : undefined),
+  );
+  if (!mergedHeaders.has('apikey') && supabaseAnonKey) {
+    mergedHeaders.set('apikey', supabaseAnonKey);
+  }
+  for (const [k, v] of Object.entries(deviceHeaders)) {
+    if (v) mergedHeaders.set(k, v);
+  }
+
+  let body = init?.body;
+  if (body === undefined && typeof Request !== 'undefined' && input instanceof Request) {
+    body = await input.clone().text();
+  }
+
+  return await doFetch(gateUrl, {
+    ...init,
+    method: 'POST',
+    headers: mergedHeaders,
+    body,
+  });
+}
 
 function markSessionExpiredNotice() {
   try {
@@ -25,6 +95,9 @@ export function isPrizesVisible() {
 
 export const supabase = isSupabaseConfigured
   ? createClient(supabaseUrl, supabaseAnonKey, {
+      global: {
+        fetch: guardedSupabaseFetch,
+      },
       auth: {
         flowType: 'pkce',
         autoRefreshToken: true,
@@ -78,6 +151,7 @@ export async function callEdgeFunction(
   const headers = {
     apikey: supabaseAnonKey,
     Authorization: `Bearer ${sessionData.session.access_token}`,
+    ...getCachedDeviceHeaders(),
   };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -135,6 +209,13 @@ export async function callEdgeFunction(
     const err = new Error(msg);
     err.status = response.status;
     err.code = payload?.error?.code || 'API_ERROR';
+    const retryHdr = Number(response.headers?.get?.('Retry-After'));
+    const retryBody = Number(payload?.error?.retry_after_seconds);
+    if (Number.isFinite(retryBody) && retryBody > 0) {
+      err.retryAfterSeconds = retryBody;
+    } else if (Number.isFinite(retryHdr) && retryHdr > 0) {
+      err.retryAfterSeconds = retryHdr;
+    }
     throw err;
   }
 

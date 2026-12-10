@@ -37,7 +37,47 @@ export function getClientIp(req: Request): string {
   const cfIp = req.headers.get("cf-connecting-ip");
   if (cfIp) return cfIp.trim();
   const realIp = req.headers.get("x-real-ip");
-  return realIp ? realIp.trim() : "unknown";
+  if (realIp) return realIp.trim();
+  const xff = req.headers.get("x-forwarded-for");
+  if (xff) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  return "unknown";
+}
+
+export interface RateLimitRule {
+  bucketKey: string;
+  limit: number;
+  windowSeconds: number;
+  message?: string;
+}
+
+export function buildRateLimitResponse(
+  retryAfterSeconds: number,
+  corsHeaders: Record<string, string>,
+  message = "Too many requests. Please wait before trying again.",
+  extras?: Record<string, unknown>,
+): Response {
+  return new Response(
+    JSON.stringify({
+      ...(extras ?? {}),
+      error: {
+        code: "RATE_LIMITED",
+        message,
+        retry_after_seconds: retryAfterSeconds,
+      },
+    }),
+    {
+      status: 429,
+      headers: {
+        ...corsHeaders,
+        "Content-Type": "application/json; charset=utf-8",
+        "Retry-After": String(retryAfterSeconds),
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
 }
 
 export async function enforceRateLimit(
@@ -50,23 +90,34 @@ export async function enforceRateLimit(
   const result = await limiter.check(bucketKey, limit, windowSeconds);
   if (!result.allowed) {
     logSecurityEvent("rate_limit_exceeded", { bucketKey, limit, windowSeconds });
-    return new Response(
-      JSON.stringify({
-        error: {
-          code: "RATE_LIMITED",
-          message: "Too many requests. Please wait before trying again.",
-        },
-      }),
-      {
-        status: 429,
-        headers: {
-          ...corsHeaders,
-          "Content-Type": "application/json; charset=utf-8",
-          "Retry-After": String(result.retryAfterSeconds),
-          "X-Content-Type-Options": "nosniff",
-        },
-      },
-    );
+    return buildRateLimitResponse(result.retryAfterSeconds, corsHeaders);
+  }
+  return null;
+}
+
+export async function enforceSequentialRateLimits(
+  limiter: RateLimiter,
+  rules: RateLimitRule[],
+  corsHeaders: Record<string, string>,
+  buildDeniedResponse?: (rule: RateLimitRule, retryAfterSeconds: number) => Response,
+): Promise<Response | null> {
+  for (const rule of rules) {
+    const result = await limiter.check(rule.bucketKey, rule.limit, rule.windowSeconds);
+    if (!result.allowed) {
+      logSecurityEvent("rate_limit_exceeded", {
+        bucketKey: rule.bucketKey,
+        limit: rule.limit,
+        windowSeconds: rule.windowSeconds,
+      });
+      if (buildDeniedResponse) {
+        return buildDeniedResponse(rule, result.retryAfterSeconds);
+      }
+      return buildRateLimitResponse(
+        result.retryAfterSeconds,
+        corsHeaders,
+        rule.message ?? `Too many requests. Please wait ${result.retryAfterSeconds}s before trying again.`,
+      );
+    }
   }
   return null;
 }

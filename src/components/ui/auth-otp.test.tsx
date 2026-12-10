@@ -587,4 +587,48 @@ describe('Email OTP Sign-In (/signin)', () => {
     );
     expect(await screen.findByText('DASHBOARD_TARGET')).toBeInTheDocument();
   });
+
+  test('EmailOtpForm persists 429 cooldown across remounts and requires Turnstile token when configured', async () => {
+    const signInWithOtp = jest.fn().mockResolvedValue({
+      data: null,
+      error: { status: 429, message: 'Too many requests (Try again in 47s)' },
+    });
+    setupAuthMocks({ signInWithOtp });
+
+    const { unmount } = render(<EmailOtpForm onBack={jest.fn()} />);
+    expect(screen.queryByTestId('turnstile-widget')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'limit@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/wait 47s/i);
+    unmount();
+
+    // Remount (simulates page refresh): persisted cooldown blocks another immediate send
+    const signInWithOtp2 = jest.fn().mockResolvedValue({ data: {}, error: null });
+    setupAuthMocks({ signInWithOtp: signInWithOtp2 });
+    const { unmount: unmount2 } = render(<EmailOtpForm onBack={jest.fn()} />);
+    fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'limit@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/wait \d+s/i);
+    expect(signInWithOtp2).not.toHaveBeenCalled();
+    unmount2();
+
+    // When REACT_APP_TURNSTILE_SITE_KEY is set, widget renders and blocks submit until solved
+    const origSiteKey = process.env.REACT_APP_TURNSTILE_SITE_KEY;
+    process.env.REACT_APP_TURNSTILE_SITE_KEY = '0x4AAAAAAATestKey';
+    try {
+      const signInWithOtp3 = jest.fn().mockResolvedValue({ data: {}, error: null });
+      setupAuthMocks({ signInWithOtp: signInWithOtp3 });
+      render(<EmailOtpForm onBack={jest.fn()} />);
+      expect(screen.getByTestId('turnstile-widget')).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText(/Email/i), { target: { value: 'fresh@bce.ac.in' } });
+      fireEvent.click(screen.getByRole('button', { name: /Send sign-in code/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/security check/i);
+      expect(signInWithOtp3).not.toHaveBeenCalled();
+    } finally {
+      if (origSiteKey === undefined) delete process.env.REACT_APP_TURNSTILE_SITE_KEY;
+      else process.env.REACT_APP_TURNSTILE_SITE_KEY = origSiteKey;
+    }
+  });
 });

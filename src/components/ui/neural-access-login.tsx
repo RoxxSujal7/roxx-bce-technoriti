@@ -15,6 +15,12 @@ import {
   useAuth,
 } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabaseClient';
+import {
+  getAuthRateCooldownSeconds,
+  parseRetryAfterSeconds,
+  setAuthRateCooldown,
+} from '../../lib/deviceIdentity';
+import TurnstileWidget, { getTurnstileSiteKey } from './TurnstileWidget';
 import { useTheme } from '../../context/ThemeContext';
 import { useMotion } from '../../context/MotionContext';
 import { useOAuthLoadingGuard } from '../../lib/useOAuthLoadingGuard';
@@ -152,6 +158,9 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   const [showRecovery, setShowRecovery] = useState(false);
   const [recoveryEmail, setRecoveryEmail] = useState('');
   const [recoverySubmitting, setRecoverySubmitting] = useState(false);
+  const [recoveryCooldown, setRecoveryCooldown] = useState(0);
+  const [recoveryCaptchaToken, setRecoveryCaptchaToken] = useState('');
+  const [recoveryCaptchaResetKey, setRecoveryCaptchaResetKey] = useState(0);
   const [recoveryStatus, setRecoveryStatus] = useState<string | null>(null);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
 
@@ -176,6 +185,14 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       mountedRef.current = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (recoveryCooldown <= 0) return undefined;
+    const timer = window.setInterval(() => {
+      setRecoveryCooldown((prev) => (prev > 1 ? prev - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [recoveryCooldown]);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
@@ -378,6 +395,19 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return;
     }
 
+    const persistedCooldown = getAuthRateCooldownSeconds(`admin_recover:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setRecoveryCooldown(persistedCooldown);
+      setRecoveryError(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
+      return;
+    }
+
+    const turnstileEnabled = Boolean(getTurnstileSiteKey());
+    if (turnstileEnabled && !recoveryCaptchaToken) {
+      setRecoveryError('Please complete the security check below before sending.');
+      return;
+    }
+
     setRecoverySubmitting(true);
     try {
       try {
@@ -385,12 +415,18 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       } catch (_) {}
       const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: getRedirectUrl(),
+        ...(recoveryCaptchaToken ? { captchaToken: recoveryCaptchaToken } : {}),
       });
       if (!mountedRef.current) return;
       if (error) {
         const msg = String(error.message || '').toLowerCase();
         if (error.status === 429 || msg.includes('rate limit')) {
-          setRecoveryError('Too many reset requests. Please wait a minute and try again.');
+          const waitSecs = parseRetryAfterSeconds(error, 60);
+          setAuthRateCooldown(`admin_recover:${cleanEmail}`, waitSecs);
+          setRecoveryCooldown(waitSecs);
+          setRecoveryError(`Too many reset requests. Please wait ${waitSecs}s and try again.`);
+        } else if (msg.includes('captcha')) {
+          setRecoveryError('Security check failed. Please complete the verification and try again.');
         } else if (Number(error.status ?? 0) >= 500 || msg.includes('fetch') || msg.includes('network') || msg.includes('timeout')) {
           setRecoveryError('Recovery service temporarily unavailable. Please try again.');
         } else {
@@ -398,6 +434,8 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
         }
         return;
       }
+      setAuthRateCooldown(`admin_recover:${cleanEmail}`, 60);
+      setRecoveryCooldown(60);
       setRecoveryStatus('If an account exists for that email, a recovery link has been sent.');
     } catch {
       if (mountedRef.current) {
@@ -406,6 +444,10 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     } finally {
       if (mountedRef.current) {
         setRecoverySubmitting(false);
+        if (turnstileEnabled) {
+          setRecoveryCaptchaToken('');
+          setRecoveryCaptchaResetKey((k) => k + 1);
+        }
       }
     }
   };
@@ -752,10 +794,17 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
             <div className="mercury-input-glow" aria-hidden="true" />
           </div>
 
+          <TurnstileWidget
+            action="admin_recover"
+            resetKey={recoveryCaptchaResetKey}
+            onToken={setRecoveryCaptchaToken}
+            className="mb-3 flex justify-center"
+          />
+
           <MercurySubmitButton
-            label="Send Recovery Link"
+            label={recoveryCooldown > 0 ? `Wait ${recoveryCooldown}s` : 'Send Recovery Link'}
             loadingLabel="Transmitting..."
-            disabled={recoverySubmitting}
+            disabled={recoverySubmitting || recoveryCooldown > 0}
           />
 
           <div className="mercury-footer-nav">
