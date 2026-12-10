@@ -1844,7 +1844,20 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(c.duration).toBeTruthy();
       expect(c.department).toBeTruthy();
       expect(c.team_size).toBeTruthy();
+      expect(c.event_date).toMatch(/^Day [123]\s*·/i);
+      expect(c.event_time).toMatch(/(AM|PM)/);
+      expect(c.venue).toBeTruthy();
     }
+    const { timelineEvents } = require('./content/event_timeline');
+    const faqs = require('./content/faq').default;
+    const sliderText = require('./content/slider_texts').default;
+    expect(timelineEvents).toHaveLength(26);
+    for (const item of timelineEvents) {
+      expect(item.badge).toMatch(/Day [123]/i);
+      expect(['The RC Plane Challenge', 'GEO-STRUCT: Disaster & Plate Dynamics', 'Debate Competition']).not.toContain(item.title);
+    }
+    expect(faqs.find((f) => f.category === 'COMPETITIONS')?.answer).not.toMatch(/RC Plane|GEO-STRUCT|Debate/i);
+    expect(sliderText.join(' ')).not.toMatch(/RC PLANE|GEO-STRUCT|DEBATE/i);
     expect(getLensSlides(competitionsList)).toHaveLength(26);
     expect(getHaloReelItems(competitionsList)).toHaveLength(26);
     expect(getCinematicItems(competitionsList)).toHaveLength(26);

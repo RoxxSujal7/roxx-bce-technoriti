@@ -147,7 +147,7 @@ export function buildPassDisplayData({
         ? memberEventFeeInr
         : (stayFeeInr !== null ? Math.max(0, totalFeeInr - stayFeeInr) : null))
     : (teamEntryFeeInr !== null && teamEntryFeeInr > 0
-        ? teamEntryFeeInr
+        ? teamEntryFeeInr + (additionalFeeInr ?? 0)
         : primaryFeeInr !== null || additionalFeeInr !== null
           ? (primaryFeeInr ?? 0) + (additionalFeeInr ?? 0)
           : null);
@@ -160,11 +160,19 @@ export function buildPassDisplayData({
 
   const hasLeaderFlags = typeof reg.leader_wants_mess === 'boolean' || typeof reg.leader_wants_stay === 'boolean';
   const accommodationPaymentMode = reg.accommodation_payment_mode || 'team';
-  const leaderAccomLabel = hasLeaderFlags
+  const leaderStayDays = clampStayDays(reg.accommodation_days);
+  const leaderBaseAccomLabel = hasLeaderFlags
     ? formatAccommodationChoiceLabel(reg.leader_wants_mess, reg.leader_wants_stay, reg.accommodation_id)
     : reg.accommodation_plan?.name || formatStayLabel(reg.accommodation_id);
+  const leaderHasStay = hasLeaderFlags
+    ? Boolean(reg.leader_wants_mess || reg.leader_wants_stay)
+    : Boolean(reg.accommodation_id && reg.accommodation_id !== 'none');
+  const leaderAccomLabel = leaderHasStay
+    ? `${leaderBaseAccomLabel} · ${leaderStayDays} ${leaderStayDays === 1 ? 'Day' : 'Days'}`
+    : leaderBaseAccomLabel;
   const leaderAccomFeeInr = reg.leader_accommodation_fee_inr != null ? Number(reg.leader_accommodation_fee_inr) : null;
   const leaderAccomStatus = reg.leader_accommodation_payment_status || 'not_required';
+  const leaderStatus = reg.status || 'UNKNOWN';
 
   return {
     id: reg.id,
@@ -182,6 +190,7 @@ export function buildPassDisplayData({
     leaderAccomLabel,
     leaderAccomFeeInr,
     leaderAccomStatus,
+    leaderStatus,
     delegate,
     arenas,
     members,
@@ -195,6 +204,7 @@ export function buildPassDisplayData({
     additionalFeeInr,
     teamEntryFeeInr,
     passEntryFeeInr,
+    teamEntryFeeInr,
     stayFeeInr,
   };
 }
@@ -219,6 +229,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
     primaryFeeInr,
     additionalFeeInr,
     passEntryFeeInr,
+    teamEntryFeeInr,
     stayFeeInr,
     utrNumber,
     verifiedAt,
@@ -341,7 +352,9 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
               <span className="dash-detail-label">{isJoined ? 'Event Join Fee' : 'Pass / Entry Fee'}</span>
               <span className="dash-detail-value">
                 ₹{passEntryFeeInr}
-                {!isJoined && additionalFeeInr ? ` (Primary ₹${primaryFeeInr ?? 0} + Extra ₹${additionalFeeInr})` : ''}
+                {!isJoined && additionalFeeInr
+                  ? ` (${teamEntryFeeInr > 0 ? 'Pass' : 'Primary'} ₹${teamEntryFeeInr > 0 ? teamEntryFeeInr : (primaryFeeInr ?? 0)} + Extra ₹${additionalFeeInr})`
+                  : ''}
               </span>
             </div>
           )}
@@ -381,7 +394,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
       {(teamSize > 1 || members.length > 0) && (() => {
         const verifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
         const unverifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() !== 'VERIFIED');
-        const leaderConfirmed = isJoined || status === 'VERIFIED';
+        const leaderConfirmed = String(details.leaderStatus || '').toUpperCase() === 'VERIFIED';
         const confirmedCount = (leaderConfirmed ? 1 : 0) + verifiedMembers.length;
 
         const renderMemberRow = (m, idx, isVerifiedMember) => {
@@ -389,7 +402,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
           const isAccomVerified = m.accommodation_payment_status === 'verified';
           const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified && !isAccomVerified);
           const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
-          const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, details.stayId);
+          const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, m.accommodation_id || 'none');
           const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);
           const memberAccomMeta = getAccommodationStatusMeta(m.accommodation_payment_status);
           return (

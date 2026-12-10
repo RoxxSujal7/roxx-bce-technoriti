@@ -28,10 +28,8 @@ function buildFeeBreakdown({
   arenas,
 }) {
   const items = [];
-  if (passEntryFeeInr !== null) {
-    items.push({ label: isJoined ? 'Join' : 'Pass', amount: Number(passEntryFeeInr) });
-  }
   if (!isJoined && teamEntryFeeInr !== null && Number(teamEntryFeeInr) > 0) {
+    items.push({ label: 'Pass', amount: Number(teamEntryFeeInr) });
     const paidExtraArenas = (Array.isArray(arenas) ? arenas : []).filter(
       (a) => !a.isPrimary && Number(a.feeInr) > 0,
     );
@@ -42,6 +40,8 @@ function buildFeeBreakdown({
     } else if (additionalFeeInr !== null && Number(additionalFeeInr) > 0) {
       items.push({ label: 'Additional Competitions', amount: Number(additionalFeeInr) });
     }
+  } else if (passEntryFeeInr !== null) {
+    items.push({ label: isJoined ? 'Join' : 'Pass', amount: Number(passEntryFeeInr) });
   }
   if (stayFeeInr !== null && Number(stayFeeInr) > 0) {
     items.push({ label: 'Stay', amount: Number(stayFeeInr) });
@@ -124,6 +124,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     leaderAccomLabel,
     leaderAccomFeeInr,
     leaderAccomStatus,
+    leaderStatus,
   } = passData;
 
   const feeBreakdown = buildFeeBreakdown({
@@ -379,11 +380,12 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
             const verifiedMembers = (Array.isArray(members) ? members : []).filter(
               (m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED',
             );
+            const leaderConfirmed = String(leaderStatus || '').toUpperCase() === 'VERIFIED';
             if (!(teamSize > 1 || verifiedMembers.length > 0)) return null;
             return (
               <section className="pass-panel pass-panel-full">
                 <h3 className="pass-panel-title">
-                  Team Roster ({1 + verifiedMembers.length} / {teamSize} Members)
+                  Team Roster ({(leaderConfirmed ? 1 : 0) + verifiedMembers.length} / {teamSize} Members)
                 </h3>
                 <div className="pass-table-scroll">
                   <table className="pass-table">
@@ -410,13 +412,15 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                             ? ` · ${getAccommodationStatusMeta(leaderAccomStatus).label}`
                             : ''}
                         </td>
-                        <td className="pass-status-ok pass-col-nowrap">VERIFIED</td>
+                        <td className={leaderConfirmed ? 'pass-status-ok pass-col-nowrap' : 'pass-col-nowrap'}>
+                          {(leaderStatus || 'PENDING').replace(/_/g, ' ')}
+                        </td>
                       </tr>
                       {verifiedMembers.map((m, idx) => {
                         const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
                         const mLabel = hasDaysStay
                           ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
-                          : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, stayId);
+                          : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, m.accommodation_id || 'none');
                         const mFee = Number(m.accommodation_fee_inr ?? m.accommodation_fee_snapshot_inr ?? 0);
                         const mAccomStatus = getAccommodationStatusMeta(m.accommodation_payment_status);
                         return (
