@@ -37,6 +37,7 @@ const AdminLogin = () => {
   return (
     <NeuralAccessLogin
       isActiveStaff={isActiveStaff}
+      redirectTarget={requestedTarget}
       onMfaVerified={(mfaState) => {
         if (mfaState?.currentLevel === 'aal2' && isActiveStaff && !isPasswordRecovery) {
           navigate(postLoginTarget, { replace: true });

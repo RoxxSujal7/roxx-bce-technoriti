@@ -69,7 +69,7 @@ export const competitionsList = [
         category: "Coding & Cybersecurity",
         category_id: "coding",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
+        desc: "Teams of 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -168,19 +168,30 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "",
+        desc: "Teams of 2 to 5 present working electrical, hardware, or sustainability prototypes tackling real-world engineering problems across a 2-hour innovation showcase and jury evaluation.",
         prize_pool: "",
         team_size: "Team 2 to 5",
         min_team_size: 2,
         max_team_size: 5,
-        venue: "BCE Bhagalpur",
-        cover_img: "",
+        event_date: "January 2027",
+        event_time: "10:00 AM",
+        venue: "EE Innovation Arena, BCE Bhagalpur",
         fee_type: "per_team",
         fee_inr: 0,
+        faqques: [
+            "What domains qualify for The Open Innovation Challenge?",
+            "What should teams bring to the evaluation?",
+            "How are prototypes judged?"
+        ],
+        faqans: [
+            "Open to hardware, smart grid, renewable energy, embedded IoT, automation, and sustainable engineering prototypes.",
+            "Teams must bring their working prototype or hardware setup along with schematics, block diagrams, and a brief demo pitch.",
+            "Evaluated on innovation originality, engineering feasibility, working demonstration, and real-world societal impact."
+        ]
     },
 
     // =========================================================================
-    // 02 — ROBOTICS & HARDWARE (8 Events)
+    // 02 — ROBOTICS & HARDWARE (9 Events)
     // =========================================================================
     {
         id: "mazesolver",
@@ -291,7 +302,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks.",
+        desc: "Teams of 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -324,7 +335,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Open to teams of 2 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
+        desc: "Open to teams of 3 to 4 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -390,7 +401,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
+        desc: "Teams of 3 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -422,19 +433,30 @@ export const competitionsList = [
         department: "ECE",
         category: "Robotics & Hardware",
         category_id: "robotics",
-        desc: "Combat robotics arena where custom-built bots battle for supremacy.",
+        desc: "Teams of 4 field custom-built combat robots inside an armored knockout arena for 2.5 hours of high-torque head-to-head battles.",
         team_size: "Team 4",
         min_team_size: 4,
         max_team_size: 4,
-        venue: "BCE Bhagalpur",
-        cover_img: "",
+        event_date: "January 2027",
+        event_time: "03:00 PM",
+        venue: "Robotics Arena, BCE Bhagalpur",
         imgsrc: "/rect55.png",
         fee_type: "per_member",
         fee_inr: 0,
+        faqques: [
+            "What bot classes and control modes are permitted?",
+            "Are active spinners or pneumatics allowed?",
+            "How are Robo-War bouts scored?"
+        ],
+        faqans: [
+            "Teams of 4 operate wired or 2.4 GHz wireless combat robots complying with organizer safety inspection limits.",
+            "Only mechanical wedges, flippers, and approved kinetic weapons cleared during bot scrutineering are allowed; flame, liquid, or RF jamming are strictly prohibited.",
+            "Bouts are decided by knockout, immobilization, or judges' aggression, control, and damage scoring."
+        ]
     },
 
     // =========================================================================
-    // 03 — DESIGN, CIVIL & MECHANICAL (6 Events)
+    // 03 — DESIGN, CIVIL & MECHANICAL (5 Events)
     // =========================================================================
     {
         id: "bridgeit",
@@ -545,7 +567,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Teams of 3 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
+        desc: "Teams of 2 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -578,7 +600,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Teams of 1 to 2 compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
+        desc: "Solo participants compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -648,15 +670,26 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "",
+        desc: "Teams of 3 to 4 compete in tactical capture-and-elimination paintball skirmishes across obstacle-filled zones with safety gear provided on site.",
         prize_pool: "",
         team_size: "Team 3 to 4",
         min_team_size: 3,
         max_team_size: 4,
-        venue: "BCE Bhagalpur",
-        cover_img: "",
+        event_date: "January 2027",
+        event_time: "02:00 PM",
+        venue: "Central Lawn Arena, BCE Bhagalpur",
         fee_type: "per_team",
         fee_inr: 0,
+        faqques: [
+            "Is safety equipment provided?",
+            "How are squad matches structured?",
+            "Are personal markers or gear allowed?"
+        ],
+        faqans: [
+            "Yes, protective masks, vests, markers, and paintball pellets are issued by the ECE organizing team before each round.",
+            "Teams of 3 to 4 face off in timed objective/elimination rounds; fastest clean squad wins advance.",
+            "Only official organizer-supplied markers and safety masks are allowed inside the arena."
+        ]
     },
     {
         id: "nukkad",
@@ -868,7 +901,7 @@ export const competitionImages = {
     codechaos: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=800&q=80",
     codingquiz: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",
     cyberctf: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",
-    rcplane: "https://images.unsplash.com/photo-1559136555-9303baea8ebd?auto=format&fit=crop&w=800&q=80",
+    openinnovation: "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=800&q=80",
     mazesolver: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
     hurdlemania: "https://images.unsplash.com/photo-1581092580497-e0d23cbdf1dc?auto=format&fit=crop&w=800&q=80",
     linefollower: "https://images.unsplash.com/photo-1553406830-ef2513450d76?auto=format&fit=crop&w=800&q=80",
@@ -876,14 +909,14 @@ export const competitionImages = {
     matlab: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80",
     robosoccer: "https://images.unsplash.com/photo-1561557944-6e7860d1a7eb?auto=format&fit=crop&w=800&q=80",
     robosumo: "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=800&q=80",
+    robowar: "https://images.unsplash.com/photo-1535378917042-10a22c95931a?auto=format&fit=crop&w=800&q=80",
     bridgeit: "https://images.unsplash.com/photo-1545558014-8692077e9b5c?auto=format&fit=crop&w=800&q=80",
     buildit: "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80",
     seismicsurvivor: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
-    geostruct: "https://images.unsplash.com/photo-1497435334941-8c899ee9e8e9?auto=format&fit=crop&w=800&q=80",
     rcthrust: "https://images.unsplash.com/photo-1517976487492-5750f3195933?auto=format&fit=crop&w=800&q=80",
     solidworks: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=800&q=80",
     quiz: "https://images.unsplash.com/photo-1606326608606-aa0b62935f2b?auto=format&fit=crop&w=800&q=80",
-    debate: "https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80",
+    paintball: "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80",
     nukkad: "https://images.unsplash.com/photo-1460723237483-7a6dc9d0b212?auto=format&fit=crop&w=800&q=80",
     singing: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80",
     dancing: "https://images.unsplash.com/photo-1508700929628-666bc8bd84ea?auto=format&fit=crop&w=800&q=80",

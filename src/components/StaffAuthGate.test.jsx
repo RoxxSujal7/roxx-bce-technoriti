@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import StaffAttendance from '../screens/StaffAttendance';
 import StaffList from '../screens/StaffList';
@@ -150,5 +150,161 @@ describe('Staff & VerifyPass MFA (aal2) + Coordinator redirect loop prevention (
     r2.unmount();
 
     expect(callSpy).not.toHaveBeenCalled();
+  });
+
+  test('Google OAuth on /admin-login preserves ?redirect= and AuthProvider routes staff, gate_staff, MFA, and non-staff correctly (2.4)', async () => {
+    const signInWithOAuth = jest.fn().mockResolvedValue({ error: null });
+    jest.spyOn(ThemeContext, 'useTheme').mockReturnValue({ isLight: false, toggleTheme: jest.fn() });
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      profileLoadError: false,
+      mfaLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: null, nextLevel: null },
+      mfaFactors: [],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    });
+    supabaseClientModule.__setMockSupabase({
+      auth: { signInWithOAuth },
+    });
+
+    sessionStorage.clear();
+    const r1 = render(
+      <MemoryRouter initialEntries={['/admin-login?redirect=%2Fstaff%2Flist']}>
+        <Routes>
+          <Route path="/admin-login" element={<AdminLogin />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/i }));
+    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalledTimes(1));
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_REDIRECT_KEY)).toBe('/staff/list');
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_ORIGIN_KEY)).toBe('/admin-login');
+    r1.unmount();
+
+    // Open external redirect falls back to /admin
+    sessionStorage.clear();
+    const rEvil = render(
+      <MemoryRouter initialEntries={['/admin-login?redirect=%2F%2Fevil.com']}>
+        <Routes>
+          <Route path="/admin-login" element={<AdminLogin />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /Continue with Google/i }));
+    await waitFor(() => expect(signInWithOAuth).toHaveBeenCalledTimes(2));
+    expect(sessionStorage.getItem(AuthContext.POST_AUTH_REDIRECT_KEY)).toBe('/admin');
+    rEvil.unmount();
+
+    useAuthSpy.mockRestore();
+    supabaseClientModule.__setMockSupabase(null);
+
+    function AuthProbe() {
+      const loc = useLocation();
+      return <div data-testid="oauth-probe">{`${loc.pathname}${loc.search}`}</div>;
+    }
+
+    const runOAuthCallbackCase = async ({ role, target = '/staff/list', mfaNext = 'aal1', mfaCurrent = 'aal1' }) => {
+      let authCb = null;
+      const profileRow = { id: 'u-oauth', role, is_active: true, email: 'user@example.com' };
+      const authMock = {
+        onAuthStateChange: jest.fn((cb) => {
+          authCb = cb;
+          return { data: { subscription: { unsubscribe: jest.fn() } } };
+        }),
+        getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        signOut: jest.fn().mockResolvedValue({ error: null }),
+        rpc: jest.fn().mockResolvedValue({ data: { has_password: true }, error: null }),
+        mfa: {
+          getAuthenticatorAssuranceLevel: jest.fn().mockResolvedValue({
+            data: { currentLevel: mfaCurrent, nextLevel: mfaNext },
+            error: null,
+          }),
+          listFactors: jest.fn().mockResolvedValue({
+            data: { totp: mfaNext === 'aal2' ? [{ id: 'f1', status: 'verified', factor_type: 'totp' }] : [] },
+            error: null,
+          }),
+        },
+      };
+      const dbMock = {
+        from: jest.fn((tbl) => {
+          if (tbl === 'profiles') {
+            return {
+              select: () => ({
+                eq: () => ({
+                  maybeSingle: jest.fn().mockResolvedValue({ data: profileRow, error: null }),
+                }),
+              }),
+            };
+          }
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: jest.fn().mockResolvedValue({ data: { registration_open: true }, error: null }),
+              }),
+            }),
+          };
+        }),
+        rpc: jest.fn().mockResolvedValue({ data: { has_password: true }, error: null }),
+      };
+      supabaseClientModule.__setMockSupabase({
+        auth: authMock,
+        from: dbMock.from,
+        rpc: dbMock.rpc,
+      });
+
+      sessionStorage.setItem(AuthContext.POST_AUTH_REDIRECT_KEY, target);
+      sessionStorage.setItem(AuthContext.POST_AUTH_ORIGIN_KEY, '/admin-login');
+      window.history.replaceState({}, '', '/?code=pkce-oauth-code');
+
+      const view = render(
+        <MemoryRouter initialEntries={['/']}>
+          <AuthContext.AuthProvider>
+            <AuthProbe />
+          </AuthContext.AuthProvider>
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => expect(authCb).toBeTruthy());
+      await authCb('SIGNED_IN', { access_token: 'jwt-1', user: { id: 'u-oauth', email: 'user@example.com' } });
+      return view;
+    };
+
+    try {
+      // 1) Non-staff participant stays on /admin-login (recovery UI), not /admin
+      const vPart = await runOAuthCallbackCase({ role: 'participant', target: '/admin' });
+      await waitFor(() => expect(screen.getByTestId('oauth-probe')).toHaveTextContent('/admin-login'));
+      vPart.unmount();
+
+      // 2) gate_staff is routed to /staff even if redirect was /staff/list
+      const vGate = await runOAuthCallbackCase({ role: 'gate_staff', target: '/staff/list' });
+      await waitFor(() => expect(screen.getByTestId('oauth-probe')).toHaveTextContent('/staff'));
+      vGate.unmount();
+
+      // 3) Admin preserves /staff/list
+      const vAdmin = await runOAuthCallbackCase({ role: 'admin', target: '/staff/list', mfaCurrent: 'aal2', mfaNext: 'aal2' });
+      await waitFor(() => expect(screen.getByTestId('oauth-probe')).toHaveTextContent('/staff/list'));
+      vAdmin.unmount();
+
+      // 4) Admin at aal1 needing MFA preserves ?redirect=/staff/list on /admin-login
+      const vMfa = await runOAuthCallbackCase({ role: 'admin', target: '/staff/list', mfaCurrent: 'aal1', mfaNext: 'aal2' });
+      await waitFor(() =>
+        expect(screen.getByTestId('oauth-probe')).toHaveTextContent('/admin-login?redirect=%2Fstaff%2Flist'),
+      );
+      vMfa.unmount();
+    } finally {
+      window.history.replaceState({}, '', '/');
+      sessionStorage.clear();
+      supabaseClientModule.__setMockSupabase(null);
+    }
   });
 });

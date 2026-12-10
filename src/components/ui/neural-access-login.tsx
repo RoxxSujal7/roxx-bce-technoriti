@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, Lock, Moon, ShieldAlert, ShieldCheck, Sun } from 'lucide-react';
 import { TechnoritiEmblem, TechnoritiWordmark } from '../TechnoritiLogo';
 import {
@@ -12,6 +12,7 @@ import {
   PASSWORD_RECOVERY_ORIGIN_KEY,
   POST_AUTH_ORIGIN_KEY,
   POST_AUTH_REDIRECT_KEY,
+  sanitizeInternalRedirect,
   useAuth,
 } from '../../context/AuthContext';
 import { supabase } from '../../lib/supabaseClient';
@@ -51,6 +52,7 @@ const MERCURY_BLOBS = [
 
 export interface NeuralAccessLoginProps {
   isActiveStaff: boolean;
+  redirectTarget?: string;
   onMfaVerified?: (mfaState?: { currentLevel?: string | null; nextLevel?: string | null }) => void;
   onPasswordUpdated?: () => void;
   className?: string;
@@ -109,10 +111,18 @@ function MercurySubmitButton({
 
 export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
   isActiveStaff,
+  redirectTarget,
   onMfaVerified,
   onPasswordUpdated,
   className,
 }) => {
+  const location = useLocation();
+  const redirectFromSearch = new URLSearchParams(location.search).get('redirect');
+  const oauthRedirectTarget = redirectTarget
+    ? sanitizeInternalRedirect(redirectTarget, '/admin')
+    : redirectFromSearch
+      ? sanitizeInternalRedirect(redirectFromSearch, '/admin')
+      : '/admin';
   const { isLight, toggleTheme } = useTheme();
   const { useStaticFallback } = useMotion();
   const {
@@ -360,7 +370,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     };
 
     try {
-      sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, '/admin');
+      sessionStorage.setItem(POST_AUTH_REDIRECT_KEY, oauthRedirectTarget);
       sessionStorage.setItem(POST_AUTH_ORIGIN_KEY, '/admin-login');
     } catch (_) {}
 

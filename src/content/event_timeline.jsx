@@ -11,7 +11,7 @@ export const branches = [
 ];
 
 export const timelineEvents = [
-  // ECE (5)
+  // ECE (6)
   {
     branch: "ece",
     year: "ECE 1",
@@ -27,7 +27,7 @@ export const timelineEvents = [
     year: "ECE 2",
     title: "Circuit Innovators Challenge",
     description:
-      "Teams of 2 to 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks for 1st, 2nd, and 3rd place.",
+      "Teams of 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks for 1st, 2nd, and 3rd place.",
     badge: "ECE",
     image: `${PUBLIC_URL}/timeline/ece.svg`,
     link: "#/events",
@@ -37,7 +37,7 @@ export const timelineEvents = [
     year: "ECE 3",
     title: "MATLAB Challenge",
     description:
-      "Open to teams of 2 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
+      "Open to teams of 3 to 4 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
     badge: "ECE",
     image: `${PUBLIC_URL}/timeline/ece.svg`,
     link: "#/events",
@@ -56,9 +56,19 @@ export const timelineEvents = [
   {
     branch: "ece",
     year: "ECE 5",
-    title: "Debate Competition",
+    title: "Robo-War",
     description:
-      "Debate the motion 'Development vs Environment Protection' with 4 participants per side. Competitors progress from a preliminary round into a cross-questioning round, where the top 2 speakers from each side win.",
+      "Teams of 4 field custom-built combat robots inside an armored knockout arena for 2.5 hours of high-torque head-to-head battles.",
+    badge: "ECE",
+    image: `${PUBLIC_URL}/timeline/ece.svg`,
+    link: "#/events",
+  },
+  {
+    branch: "ece",
+    year: "ECE 6",
+    title: "PaintBall and Fun Event",
+    description:
+      "Teams of 3 to 4 compete in tactical capture-and-elimination paintball skirmishes across obstacle-filled zones during a 2-hour campus arena session.",
     badge: "ECE",
     image: `${PUBLIC_URL}/timeline/ece.svg`,
     link: "#/events",
@@ -80,7 +90,7 @@ export const timelineEvents = [
     year: "CSE 2",
     title: "Code Chaos",
     description:
-      "Teams of 2 to 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
+      "Teams of 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
     badge: "CSE",
     image: `${PUBLIC_URL}/timeline/cse.svg`,
     link: "#/events",
@@ -110,9 +120,9 @@ export const timelineEvents = [
   {
     branch: "ee",
     year: "EE 1",
-    title: "The RC Plane Challenge",
+    title: "The Open Innovation Challenge",
     description:
-      "Teams of 2 to 5 members fly a fixed-wing RC aircraft across 3 attempts, with a 4-second minimum valid flight. Scoring follows 20 + 2 x (t - 4) plus a +10 bonus for a safe landing.",
+      "Teams of 2 to 5 present working electrical, hardware, or sustainability prototypes tackling real-world engineering problems across a 2-hour innovation showcase.",
     badge: "EE",
     image: `${PUBLIC_URL}/timeline/ee.svg`,
     link: "#/events",
@@ -120,7 +130,7 @@ export const timelineEvents = [
   {
     branch: "ee",
     year: "EE 2",
-    title: "The MAZE SOLVER",
+    title: "The Maze Solver",
     description:
       "Teams of 2 to 4 build a fully autonomous bot fitting inside a 20 cm cube with a 12 V max supply. Across 2 rounds, final score equals completion time plus penalties, and the lowest score wins.",
     badge: "EE",
@@ -130,7 +140,7 @@ export const timelineEvents = [
   {
     branch: "ee",
     year: "EE 3",
-    title: "Hurdle-Mania",
+    title: "Hurdle-Mania: A Robotics Challenge",
     description:
       "Teams of 2 to 4 navigate a wired or wireless rover over arena hurdles in the shortest time. Bots must stay within 25x25x15 cm, 3 kg weight, and 18 V maximum power.",
     badge: "EE",
@@ -138,7 +148,7 @@ export const timelineEvents = [
     link: "#/events",
   },
 
-  // Civil (4)
+  // Civil (3)
   {
     branch: "civil",
     year: "CIV 1",
@@ -169,16 +179,6 @@ export const timelineEvents = [
     image: `${PUBLIC_URL}/timeline/civil.svg`,
     link: "#/events",
   },
-  {
-    branch: "civil",
-    year: "CIV 4",
-    title: "GEO-STRUCT: Disaster & Plate Dynamics",
-    description:
-      "Analyze tectonic plate dynamics, soil liquefaction, and slope stability to model and defend a disaster-resilient civil foundation system.",
-    badge: "Civil",
-    image: `${PUBLIC_URL}/timeline/civil.svg`,
-    link: "#/events",
-  },
 
   // Mechanical (7)
   {
@@ -186,7 +186,7 @@ export const timelineEvents = [
     year: "MECH 1",
     title: "RC Thrust Challenge — Aerospace / Propulsion",
     description:
-      "Teams of 3 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
+      "Teams of 2 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
     badge: "Mechanical",
     image: `${PUBLIC_URL}/timeline/mech.svg`,
     link: "#/events",
@@ -196,7 +196,7 @@ export const timelineEvents = [
     year: "MECH 2",
     title: "SolidWorks Design Challenge — CAD / Mechanical Design",
     description:
-      "Teams of 1 to 2 compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
+      "Solo participants compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
     badge: "Mechanical",
     image: `${PUBLIC_URL}/timeline/mech.svg`,
     link: "#/events",
@@ -216,7 +216,7 @@ export const timelineEvents = [
     year: "MECH 4",
     title: "Robo Sumo Tournament — Heavy Robotics / Combat",
     description:
-      "Teams of 2 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
+      "Teams of 3 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
     badge: "Mechanical",
     image: `${PUBLIC_URL}/timeline/mech.svg`,
     link: "#/events",
@@ -266,9 +266,9 @@ export const timelineEvents = [
   {
     branch: "cultural",
     year: "CUL 2",
-    title: "Singing",
+    title: "Singing (Solo / Group)",
     description:
-      "Take the Day 2 stage solo or in a group of 1 to 7 participants. Live vocal performances have a 4-minute maximum duration and are judged out of 100 marks.",
+      "Take the Day 2 stage solo (1) or in a group (up to 7 participants). Live vocal performances have a 4-minute maximum duration and are judged out of 100 marks.",
     badge: "Cultural · Day 2",
     image: `${PUBLIC_URL}/timeline/cultural.svg`,
     link: "#/events",
@@ -276,7 +276,7 @@ export const timelineEvents = [
   {
     branch: "cultural",
     year: "CUL 3",
-    title: "Dancing",
+    title: "Dance (Solo / Group)",
     description:
       "Present a solo or group choreography of up to 7 participants on Day 3. Performances run up to 4 minutes and are evaluated out of 100 marks.",
     badge: "Cultural · Day 3",
