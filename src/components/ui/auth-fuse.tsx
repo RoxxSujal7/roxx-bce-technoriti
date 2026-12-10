@@ -22,7 +22,7 @@ import {
   parseRetryAfterSeconds,
   setAuthRateCooldown,
 } from "../../lib/deviceIdentity";
-import TurnstileWidget, { getTurnstileSiteKey } from "./TurnstileWidget";
+import TurnstileWidget, { preloadTurnstileScript, useSmartTurnstile } from "./TurnstileWidget";
 import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
@@ -464,6 +464,7 @@ export function SignInForm({
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
+    preloadTurnstileScript();
     return () => { mountedRef.current = false; };
   }, []);
   const [step, setStep] = useState<"email" | "details">("email");
@@ -655,6 +656,7 @@ function SignUpForm({
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
+    preloadTurnstileScript();
     return () => { mountedRef.current = false; };
   }, []);
   const [step, setStep] = useState<"email" | "details" | "code">("email");
@@ -664,8 +666,8 @@ function SignUpForm({
   const [confirmPassword, setConfirmPassword] = useState("");
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const signupTurnstile = useSmartTurnstile();
+  const resendTurnstile = useSmartTurnstile();
   const [failedAttempts, setFailedAttempts] = useState(0);
   const [existingAccountHint, setExistingAccountHint] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -697,66 +699,16 @@ function SignUpForm({
   const showClosedNotice = !ctxRegLoading && !signupOpen;
   const signupLocked = Boolean(ctxRegLoading) || !signupOpen;
 
-  const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submitting) return;
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setExistingAccountHint(false);
-    clearAuthError?.();
-    if (!signupOpen || ctxRegLoading) {
-      setErrorMsg(
-        ctxRegLoading
-          ? "Checking sign-up status..."
-          : registrationOpen
-            ? "New account sign-ups are currently paused."
-            : "Registrations open soon.",
-      );
-      return;
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    if (step === "email") {
-      if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
-        setErrorMsg("Enter a valid email address.");
-        return;
-      }
-      setEmail(cleanEmail);
-      updateStep("details");
-      return;
-    }
-    const pwErr = validateStrongPassword(password);
-    if (pwErr) {
-      setErrorMsg(pwErr);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg("Passwords do not match.");
-      return;
-    }
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
-      return;
-    }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before continuing.");
-      return;
-    }
-    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
-    if (persistedCooldown > 0) {
-      setCooldown(persistedCooldown);
-      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another verification email.`);
-      return;
-    }
+  const executeSignUp = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setSubmitting(true);
     try {
-      const { data, error } = await supabase.auth.signUp({
+      const { data, error } = await supabase!.auth.signUp({
         email: cleanEmail,
         password,
         options: {
           data: { full_name: fullName.trim() },
           emailRedirectTo: getRedirectUrl(),
-          ...(captchaToken ? { captchaToken } : {}),
+          ...(resolvedCaptchaToken ? { captchaToken: resolvedCaptchaToken } : {}),
         },
       });
       if (!mountedRef.current) return;
@@ -794,12 +746,61 @@ function SignUpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
+        signupTurnstile.reset();
       }
     }
+  };
+
+  const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting || signupTurnstile.waitingForVerification) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setExistingAccountHint(false);
+    clearAuthError?.();
+    if (!signupOpen || ctxRegLoading) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-up status..."
+          : registrationOpen
+            ? "New account sign-ups are currently paused."
+            : "Registrations open soon.",
+      );
+      return;
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    if (step === "email") {
+      if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
+        setErrorMsg("Enter a valid email address.");
+        return;
+      }
+      setEmail(cleanEmail);
+      updateStep("details");
+      return;
+    }
+    const pwErr = validateStrongPassword(password);
+    if (pwErr) {
+      setErrorMsg(pwErr);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setErrorMsg("Passwords do not match.");
+      return;
+    }
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setCooldown(persistedCooldown);
+      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another verification email.`);
+      return;
+    }
+    signupTurnstile.ensureVerifiedOrQueue(
+      (resolvedToken) => void executeSignUp(cleanEmail, resolvedToken),
+      (msg) => setErrorMsg(msg),
+    );
   };
 
   const handleVerifySignupCode = async (event: React.FormEvent<HTMLFormElement>) => {
@@ -865,34 +866,13 @@ function SignUpForm({
     }
   };
 
-  const handleResendSignupCode = async () => {
-    if (submitting || cooldown > 0 || signupLocked) return;
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setExistingAccountHint(false);
-    clearAuthError?.();
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
-      return;
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
-    if (persistedCooldown > 0) {
-      setCooldown(persistedCooldown);
-      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another code.`);
-      return;
-    }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before resending.");
-      return;
-    }
+  const executeResendSignupCode = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setSubmitting(true);
     try {
-      const { error } = await supabase.auth.resend({
+      const { error } = await supabase!.auth.resend({
         type: "signup",
         email: cleanEmail,
-        ...(captchaToken ? { options: { captchaToken } } : {}),
+        ...(resolvedCaptchaToken ? { options: { captchaToken: resolvedCaptchaToken } } : {}),
       });
       if (!mountedRef.current) return;
       if (error) {
@@ -916,12 +896,32 @@ function SignUpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
+        resendTurnstile.reset();
       }
     }
+  };
+
+  const handleResendSignupCode = async () => {
+    if (submitting || resendTurnstile.waitingForVerification || cooldown > 0 || signupLocked) return;
+    setErrorMsg(null);
+    setInfoMsg(null);
+    setExistingAccountHint(false);
+    clearAuthError?.();
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setCooldown(persistedCooldown);
+      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another code.`);
+      return;
+    }
+    resendTurnstile.ensureVerifiedOrQueue(
+      (resolvedToken) => void executeResendSignupCode(cleanEmail, resolvedToken),
+      (msg) => setErrorMsg(msg),
+    );
   };
 
   const handleUseDifferentEmail = () => {
@@ -1036,17 +1036,6 @@ function SignUpForm({
                 <p className="m-0 text-[11px] text-white/75">
                   Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
                 </p>
-                <TurnstileWidget
-                  action="signup"
-                  resetKey={captchaResetKey}
-                  onToken={setCaptchaToken}
-                  className="flex justify-center"
-                />
-                <div className="mt-1 flex justify-center">
-                  <ButtonWithIcon type="submit" disabled={submitting || signupLocked} className="w-full justify-between">
-                    {submitting ? "Creating Account..." : "Sign Up"}
-                  </ButtonWithIcon>
-                </div>
               </>
             ) : (
               <>
@@ -1084,21 +1073,26 @@ function SignUpForm({
                 </ButtonWithIcon>
                 <TurnstileWidget
                   action="resend_signup"
-                  resetKey={captchaResetKey}
-                  onToken={setCaptchaToken}
+                  resetKey={resendTurnstile.resetKey}
+                  onToken={resendTurnstile.setToken}
+                  onStatusChange={resendTurnstile.setStatus}
                   className="flex justify-center"
                 />
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => void handleResendSignupCode()}
-                    disabled={submitting || cooldown > 0 || signupLocked}
+                    disabled={submitting || resendTurnstile.waitingForVerification || cooldown > 0 || signupLocked}
                     className={cn(
                       "bg-transparent border-0 p-0 text-xs font-medium text-[#93a6ff] hover:text-[#c7d2fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer",
                       isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
                     )}
                   >
-                    {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+                    {resendTurnstile.waitingForVerification
+                      ? "Verifying security..."
+                      : cooldown > 0
+                        ? `Resend code in ${cooldown}s`
+                        : "Resend code"}
                   </button>
                   <button
                     type="button"
@@ -1113,6 +1107,30 @@ function SignUpForm({
             )}
           </div>
         </AuthSlideTransition>
+        {step !== "code" && (
+          <TurnstileWidget
+            action="signup"
+            resetKey={signupTurnstile.resetKey}
+            onToken={signupTurnstile.setToken}
+            onStatusChange={signupTurnstile.setStatus}
+            className="flex justify-center"
+          />
+        )}
+        {step === "details" && (
+          <div className="mt-1 flex justify-center">
+            <ButtonWithIcon
+              type="submit"
+              disabled={submitting || signupTurnstile.waitingForVerification || signupLocked}
+              className="w-full justify-between"
+            >
+              {signupTurnstile.waitingForVerification
+                ? "Verifying security..."
+                : submitting
+                  ? "Creating Account..."
+                  : "Sign Up"}
+            </ButtonWithIcon>
+          </div>
+        )}
       </div>
     </form>
   );
@@ -1132,8 +1150,7 @@ export function RecoveryRequestForm({
   const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
   const [cooldown, setCooldown] = useState(0);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const recoveryTurnstile = useSmartTurnstile();
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const mountedRef = useRef(true);
@@ -1153,27 +1170,7 @@ export function RecoveryRequestForm({
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  const handleReset = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (submitting) return;
-    setErrorMsg(null);
-    setStatusMsg(null);
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
-      return;
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    const persistedCooldown = getAuthRateCooldownSeconds(`recover:${cleanEmail}`);
-    if (persistedCooldown > 0) {
-      setCooldown(persistedCooldown);
-      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
-      return;
-    }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before sending.");
-      return;
-    }
+  const executeReset = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setSubmitting(true);
     try {
       if (originPath) {
@@ -1181,9 +1178,9 @@ export function RecoveryRequestForm({
           sessionStorage.setItem(PASSWORD_RECOVERY_ORIGIN_KEY, originPath);
         } catch (_) { }
       }
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+      const { error } = await supabase!.auth.resetPasswordForEmail(cleanEmail, {
         redirectTo: getRedirectUrl(),
-        ...(captchaToken ? { captchaToken } : {}),
+        ...(resolvedCaptchaToken ? { captchaToken: resolvedCaptchaToken } : {}),
       });
       if (!mountedRef.current) return;
       if (error) {
@@ -1213,12 +1210,31 @@ export function RecoveryRequestForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
+        recoveryTurnstile.reset();
       }
     }
+  };
+
+  const handleReset = async (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (submitting || recoveryTurnstile.waitingForVerification) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    const persistedCooldown = getAuthRateCooldownSeconds(`recover:${cleanEmail}`);
+    if (persistedCooldown > 0) {
+      setCooldown(persistedCooldown);
+      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another recovery link.`);
+      return;
+    }
+    recoveryTurnstile.ensureVerifiedOrQueue(
+      (resolvedToken) => void executeReset(cleanEmail, resolvedToken),
+      (msg) => setErrorMsg(msg),
+    );
   };
 
   return (
@@ -1264,12 +1280,23 @@ export function RecoveryRequestForm({
       </div>
       <TurnstileWidget
         action="recover"
-        resetKey={captchaResetKey}
-        onToken={setCaptchaToken}
+        resetKey={recoveryTurnstile.resetKey}
+        onToken={recoveryTurnstile.setToken}
+        onStatusChange={recoveryTurnstile.setStatus}
         className="flex justify-center"
       />
-      <ButtonWithIcon type="submit" disabled={submitting || cooldown > 0} className="w-full justify-between">
-        {submitting ? "Sending..." : cooldown > 0 ? `Wait ${cooldown}s` : "Send Recovery Link"}
+      <ButtonWithIcon
+        type="submit"
+        disabled={submitting || recoveryTurnstile.waitingForVerification || cooldown > 0}
+        className="w-full justify-between"
+      >
+        {recoveryTurnstile.waitingForVerification
+          ? "Verifying security..."
+          : submitting
+            ? "Sending..."
+            : cooldown > 0
+              ? `Wait ${cooldown}s`
+              : "Send Recovery Link"}
       </ButtonWithIcon>
       <Button type="button" variant="link" onClick={onBack} className="mx-auto">
         Back to Sign In
@@ -1309,8 +1336,7 @@ export function EmailOtpForm({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
-  const [captchaToken, setCaptchaToken] = useState("");
-  const [captchaResetKey, setCaptchaResetKey] = useState(0);
+  const otpTurnstile = useSmartTurnstile();
   const [lastSentEmail, setLastSentEmail] = useState("");
   const [failedAttempts, setFailedAttempts] = useState(0);
   const emailId = useId();
@@ -1339,47 +1365,15 @@ export function EmailOtpForm({
     }
   }, [step]);
 
-  const sendOtpCode = async (targetEmail: string) => {
-    if (submitting) return;
-    setErrorMsg(null);
-    setStatusMsg(null);
-    if (signinLocked) {
-      setErrorMsg(
-        ctxRegLoading
-          ? "Checking sign-in status..."
-          : "Participant sign-in is currently paused. Staff members can use Admin Login.",
-      );
-      return;
-    }
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
-      return;
-    }
-    const cleanEmail = targetEmail.trim().toLowerCase();
-    if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
-      setErrorMsg("Please enter a valid email address.");
-      return;
-    }
-    const persistedCooldown = getAuthRateCooldownSeconds(`otp:${cleanEmail}`);
-    const activeCooldown = Math.max(cooldown > 0 && cleanEmail === lastSentEmail ? cooldown : 0, persistedCooldown);
-    if (activeCooldown > 0) {
-      setCooldown(activeCooldown);
-      setErrorMsg(`Please wait ${activeCooldown}s before requesting another code.`);
-      return;
-    }
-    const turnstileEnabled = Boolean(getTurnstileSiteKey());
-    if (turnstileEnabled && !captchaToken) {
-      setErrorMsg("Please complete the security check below before requesting a code.");
-      return;
-    }
+  const executeSendOtp = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setSubmitting(true);
     try {
       const allowCreateUser = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : true;
-      const { error } = await supabase.auth.signInWithOtp({
+      const { error } = await supabase!.auth.signInWithOtp({
         email: cleanEmail,
         options: {
           shouldCreateUser: allowCreateUser,
-          ...(captchaToken ? { captchaToken } : {}),
+          ...(resolvedCaptchaToken ? { captchaToken: resolvedCaptchaToken } : {}),
         },
       });
       if (!mountedRef.current) return;
@@ -1408,12 +1402,43 @@ export function EmailOtpForm({
     } finally {
       if (mountedRef.current) {
         setSubmitting(false);
-        if (turnstileEnabled) {
-          setCaptchaToken("");
-          setCaptchaResetKey((k) => k + 1);
-        }
+        otpTurnstile.reset();
       }
     }
+  };
+
+  const sendOtpCode = async (targetEmail: string) => {
+    if (submitting || otpTurnstile.waitingForVerification) return;
+    setErrorMsg(null);
+    setStatusMsg(null);
+    if (signinLocked) {
+      setErrorMsg(
+        ctxRegLoading
+          ? "Checking sign-in status..."
+          : "Participant sign-in is currently paused. Staff members can use Admin Login.",
+      );
+      return;
+    }
+    if (!configured || !supabase) {
+      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      return;
+    }
+    const cleanEmail = targetEmail.trim().toLowerCase();
+    if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
+      setErrorMsg("Please enter a valid email address.");
+      return;
+    }
+    const persistedCooldown = getAuthRateCooldownSeconds(`otp:${cleanEmail}`);
+    const activeCooldown = Math.max(cooldown > 0 && cleanEmail === lastSentEmail ? cooldown : 0, persistedCooldown);
+    if (activeCooldown > 0) {
+      setCooldown(activeCooldown);
+      setErrorMsg(`Please wait ${activeCooldown}s before requesting another code.`);
+      return;
+    }
+    otpTurnstile.ensureVerifiedOrQueue(
+      (resolvedToken) => void executeSendOtp(cleanEmail, resolvedToken),
+      (msg) => setErrorMsg(msg),
+    );
   };
 
   const handleSendSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -1640,12 +1665,21 @@ export function EmailOtpForm({
                 </div>
                 <TurnstileWidget
                   action="otp"
-                  resetKey={captchaResetKey}
-                  onToken={setCaptchaToken}
+                  resetKey={otpTurnstile.resetKey}
+                  onToken={otpTurnstile.setToken}
+                  onStatusChange={otpTurnstile.setStatus}
                   className="flex justify-center"
                 />
-                <ButtonWithIcon type="submit" disabled={submitting || signinLocked} className="w-full justify-between">
-                  {submitting ? "Sending code..." : "Send sign-in code"}
+                <ButtonWithIcon
+                  type="submit"
+                  disabled={submitting || otpTurnstile.waitingForVerification || signinLocked}
+                  className="w-full justify-between"
+                >
+                  {otpTurnstile.waitingForVerification
+                    ? "Verifying security..."
+                    : submitting
+                      ? "Sending code..."
+                      : "Send sign-in code"}
                 </ButtonWithIcon>
               </>
             ) : step === "code" ? (
@@ -1680,21 +1714,26 @@ export function EmailOtpForm({
                 </ButtonWithIcon>
                 <TurnstileWidget
                   action="otp_resend"
-                  resetKey={captchaResetKey}
-                  onToken={setCaptchaToken}
+                  resetKey={otpTurnstile.resetKey}
+                  onToken={otpTurnstile.setToken}
+                  onStatusChange={otpTurnstile.setStatus}
                   className="flex justify-center"
                 />
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <button
                     type="button"
                     onClick={() => void sendOtpCode(email)}
-                    disabled={submitting || cooldown > 0 || signinLocked}
+                    disabled={submitting || otpTurnstile.waitingForVerification || cooldown > 0 || signinLocked}
                     className={cn(
                       "bg-transparent border-0 p-0 text-xs font-medium text-[#93a6ff] hover:text-[#c7d2fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer",
                       isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
                     )}
                   >
-                    {cooldown > 0 ? `Resend code in ${cooldown}s` : "Resend code"}
+                    {otpTurnstile.waitingForVerification
+                      ? "Verifying security..."
+                      : cooldown > 0
+                        ? `Resend code in ${cooldown}s`
+                        : "Resend code"}
                   </button>
                   <button
                     type="button"
@@ -2036,6 +2075,7 @@ function AuthFormContainer({
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
+    preloadTurnstileScript();
     return () => { mountedRef.current = false; };
   }, []);
   const [authStep, setAuthStep] = useState<"email" | "details">("email");
