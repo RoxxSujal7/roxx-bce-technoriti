@@ -115,7 +115,7 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
 
     const firstTrigger = screen.getByRole('button', { name: /The Limited-AI Hackathon/i });
     const secondTrigger = screen.getByRole('button', { name: /Code Chaos/i });
-    const roboticsTrigger = screen.getByRole('button', { name: /The RC Plane Challenge/i });
+    const roboticsTrigger = screen.getByRole('button', { name: /The Maze Solver/i });
     expect(firstTrigger).toHaveAttribute('aria-expanded', 'false');
 
     // First tap opens inline details
@@ -173,7 +173,7 @@ describe('Mobile Events CinematicList optimisation (<=767px)', () => {
     act(() => {
       mql.setMatches(false);
     });
-    const desktopRow = screen.getByRole('button', { name: /The RC Plane Challenge/i });
+    const desktopRow = screen.getByRole('button', { name: /The Maze Solver/i });
     fireEvent.click(desktopRow);
     expect(desktopRow).toHaveAttribute('aria-expanded', 'true');
     expect(desktopRow).toHaveAttribute('aria-controls');
