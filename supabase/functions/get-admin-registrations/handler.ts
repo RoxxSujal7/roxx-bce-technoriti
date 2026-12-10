@@ -35,6 +35,7 @@ export interface GetAdminRegsDeps {
     summary: Record<string, number>;
     analytics?: Record<string, unknown> | null;
     memberPayments?: Record<string, unknown>[];
+    leaderAccommodationPayments?: Record<string, unknown>[];
     auditLogs: Record<string, unknown>[];
     auditTotal?: number;
     error: string | null;
@@ -329,6 +330,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
         summary: res.summary,
         analytics: res.analytics ?? null,
         member_payments: res.memberPayments ?? [],
+        leader_accommodation_payments: res.leaderAccommodationPayments ?? [],
         audit_logs: res.auditLogs,
         audit_pagination: {
           page: auditPage,

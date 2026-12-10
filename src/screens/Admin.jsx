@@ -291,6 +291,7 @@ const Admin = () => {
   // Admin registrations state
   const [adminRegs, setAdminRegs] = useState([]);
   const [memberPayments, setMemberPayments] = useState([]);
+  const [leaderAccomPayments, setLeaderAccomPayments] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, total_pages: 1 });
   const [summary, setSummary] = useState({});
   const [adminAnalytics, setAdminAnalytics] = useState(null);
@@ -481,6 +482,18 @@ const Admin = () => {
       if (!mountedRef.current || seq !== adminSeqRef.current) return;
       setAdminRegs(res.registrations || []);
       setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
+      if (Array.isArray(res.leader_accommodation_payments)) {
+        setLeaderAccomPayments(res.leader_accommodation_payments);
+      } else if (filters.status) {
+        const fallbackRes = await callEdgeFunction('get-admin-registrations', {
+          method: 'GET',
+          query: { page: 1, limit: 50, status: '' },
+        }).catch(() => null);
+        if (!mountedRef.current || seq !== adminSeqRef.current) return;
+        setLeaderAccomPayments(Array.isArray(fallbackRes?.registrations) ? fallbackRes.registrations : []);
+      } else {
+        setLeaderAccomPayments([]);
+      }
       setPagination(res.pagination || { page: 1, limit: 20, total: 0, total_pages: 1 });
       setSummary(res.summary || {});
       setAdminAnalytics(res.analytics || null);
@@ -707,6 +720,15 @@ const Admin = () => {
     }
   };
 
+  const openVerifySheet = useCallback(({ reg = null, memberPay = null, accomPay = null, amount = '' } = {}) => {
+    setVerifyError('');
+    setSelectedReg(reg);
+    setSelectedMemberPay(memberPay);
+    setSelectedAccomPay(accomPay);
+    setConfirmedAmount(String(amount ?? ''));
+    setRejectionReason('');
+  }, []);
+
   const handleVerifyDecision = async (decision) => {
     setVerifyError('');
     let body = { decision };
@@ -758,11 +780,7 @@ const Admin = () => {
     try {
       await callEdgeFunction('verify-payment', { method: 'POST', body });
       if (!mountedRef.current) return;
-      setSelectedReg(null);
-      setSelectedMemberPay(null);
-      setSelectedAccomPay(null);
-      setConfirmedAmount('');
-      setRejectionReason('');
+      openVerifySheet();
       await loadAdminRegs();
     } catch (err) {
       if (mountedRef.current) {
@@ -2097,20 +2115,19 @@ const Admin = () => {
                                     <Badge variant={getStatusBadgeVariant(reg.status)}>{reg.status}</Badge>
                                   </td>
                                   <td className={TD_CLASS}>
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      aria-label={`Inspect ${reg.pass_code}`}
-                                      onClick={() => {
-                                        setVerifyError('');
-                                        setSelectedMemberPay(null);
-                                        setConfirmedAmount(String(reg.computed_total_inr ?? ''));
-                                        setRejectionReason('');
-                                        setSelectedReg({ ...reg, payments });
-                                      }}
-                                    >
-                                      Inspect
-                                    </Button>
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        aria-label={`Inspect ${reg.pass_code}`}
+                                        onClick={() =>
+                                          openVerifySheet({
+                                            reg: { ...reg, payments },
+                                            amount: reg.computed_total_inr ?? '',
+                                          })
+                                        }
+                                      >
+                                        Inspect
+                                      </Button>
                                   </td>
                                 </tr>
                               );
@@ -2157,9 +2174,20 @@ const Admin = () => {
               )}
 
             {(activeSection === 'registrations' || activeSection === 'pending-verification') && (() => {
+              const leaderAccomById = new Map();
+              for (const r of [...leaderAccomPayments, ...adminRegs]) {
+                if (r?.id && !leaderAccomById.has(r.id)) {
+                  leaderAccomById.set(r.id, r);
+                }
+              }
               const accomRows = [
-                ...adminRegs
-                  .filter((r) => r.accommodation_payment_mode === 'individual' && Number(r.leader_accommodation_fee_inr ?? 0) > 0)
+                ...Array.from(leaderAccomById.values())
+                  .filter(
+                    (r) =>
+                      r.accommodation_payment_mode === 'individual' &&
+                      r.leader_accommodation_payment_status &&
+                      r.leader_accommodation_payment_status !== 'not_required',
+                  )
                   .map((r) => ({
                     key: `leader:${r.id}`,
                     target_type: 'leader',
@@ -2173,9 +2201,10 @@ const Admin = () => {
                     utr_number: r.leader_accommodation_utr_number || '',
                     status: r.leader_accommodation_payment_status || 'not_required',
                     rejection_reason: r.leader_accommodation_rejection_reason || '',
+                    screenshot_url: r.leader_accommodation_screenshot_url || '',
                   })),
                 ...memberPayments
-                  .filter((m) => Number(m.accommodation_fee_inr ?? 0) > 0 || (m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required'))
+                  .filter((m) => m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required')
                   .map((m) => ({
                     key: `member:${m.id}`,
                     target_type: 'member',
@@ -2184,11 +2213,12 @@ const Admin = () => {
                     full_name: m.full_name,
                     roll_number: m.roll_number || '—',
                     email: m.profile?.email || '',
-                    choice_label: formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, 'none'),
+                    choice_label: formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, m.accommodation_id || 'none'),
                     fee_inr: Number(m.accommodation_fee_inr ?? 0),
                     utr_number: m.accommodation_utr_number || '',
                     status: m.accommodation_payment_status || 'not_required',
                     rejection_reason: m.accommodation_rejection_reason || '',
+                    screenshot_url: m.accommodation_screenshot_url || '',
                   })),
               ].filter((row) =>
                 activeSection === 'pending-verification' ? row.status === 'submitted' : true,
@@ -2239,14 +2269,12 @@ const Admin = () => {
                                   type="button"
                                   size="sm"
                                   aria-label={`Inspect stay/mess payment ${row.pass_code}`}
-                                  onClick={() => {
-                                    setVerifyError('');
-                                    setSelectedReg(null);
-                                    setSelectedMemberPay(null);
-                                    setConfirmedAmount(String(row.fee_inr ?? ''));
-                                    setRejectionReason('');
-                                    setSelectedAccomPay(row);
-                                  }}
+                                  onClick={() =>
+                                    openVerifySheet({
+                                      accomPay: row,
+                                      amount: row.fee_inr ?? '',
+                                    })
+                                  }
                                 >
                                   Inspect
                                 </Button>
@@ -2325,13 +2353,12 @@ const Admin = () => {
                                     type="button"
                                     size="sm"
                                     aria-label={`Inspect join payment ${m.registration?.pass_code || m.id}`}
-                                    onClick={() => {
-                                      setVerifyError('');
-                                      setSelectedReg(null);
-                                      setConfirmedAmount(String(m.fee_inr ?? ''));
-                                      setRejectionReason('');
-                                      setSelectedMemberPay(m);
-                                    }}
+                                    onClick={() =>
+                                      openVerifySheet({
+                                        memberPay: m,
+                                        amount: m.fee_inr ?? '',
+                                      })
+                                    }
                                   >
                                     Inspect
                                   </Button>
@@ -2344,111 +2371,6 @@ const Admin = () => {
                   </CardContent>
                 </Card>
               )}
-
-            {(activeSection === 'registrations' || activeSection === 'pending-verification') && (() => {
-              const accomRows = [
-                ...adminRegs
-                  .filter((r) => r.accommodation_payment_mode === 'individual' && Number(r.leader_accommodation_fee_inr ?? 0) > 0)
-                  .map((r) => ({
-                    key: `leader:${r.id}`,
-                    target_type: 'leader',
-                    target_id: r.id,
-                    pass_code: r.pass_code,
-                    full_name: `${r.full_name} (Leader)`,
-                    roll_number: r.roll_number || '—',
-                    email: r.profile?.email || '',
-                    choice_label: formatAccommodationChoiceLabel(r.leader_wants_mess, r.leader_wants_stay, r.accommodation_id),
-                    fee_inr: Number(r.leader_accommodation_fee_inr ?? 0),
-                    utr_number: r.leader_accommodation_utr_number || '',
-                    status: r.leader_accommodation_payment_status || 'not_required',
-                    rejection_reason: r.leader_accommodation_rejection_reason || '',
-                  })),
-                ...memberPayments
-                  .filter((m) => Number(m.accommodation_fee_inr ?? 0) > 0 || (m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required'))
-                  .map((m) => ({
-                    key: `member:${m.id}`,
-                    target_type: 'member',
-                    target_id: m.id,
-                    pass_code: m.registration?.pass_code || '—',
-                    full_name: m.full_name,
-                    roll_number: m.roll_number || '—',
-                    email: m.profile?.email || '',
-                    choice_label: formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, 'none'),
-                    fee_inr: Number(m.accommodation_fee_inr ?? 0),
-                    utr_number: m.accommodation_utr_number || '',
-                    status: m.accommodation_payment_status || 'not_required',
-                    rejection_reason: m.accommodation_rejection_reason || '',
-                  })),
-              ].filter((row) =>
-                activeSection === 'pending-verification' ? row.status === 'submitted' : true,
-              );
-
-              if (accomRows.length === 0) return null;
-
-              return (
-                <Card className="min-w-0">
-                  <CardHeader>
-                    <CardTitle className="text-lg">Stay &amp; Mess Payments (Individual)</CardTitle>
-                    <CardDescription>
-                      Per-person stay and mess payments submitted separately by leaders or team members.
-                    </CardDescription>
-                  </CardHeader>
-                  <CardContent>
-                    <div className={TABLE_WRAPPER_CLASS}>
-                      <table className={TABLE_CLASS} aria-label="Individual stay and mess payments">
-                        <thead className={THEAD_CLASS}>
-                          <tr>
-                            <th scope="col" className={TH_CLASS}>Team Code</th>
-                            <th scope="col" className={TH_CLASS}>Delegate</th>
-                            <th scope="col" className={TH_CLASS}>Choice</th>
-                            <th scope="col" className={TH_CLASS}>Fee</th>
-                            <th scope="col" className={TH_CLASS}>UTR</th>
-                            <th scope="col" className={TH_CLASS}>Status</th>
-                            <th scope="col" className={TH_CLASS}>Action</th>
-                          </tr>
-                        </thead>
-                        <tbody className={TBODY_CLASS}>
-                          {accomRows.map((row) => (
-                            <tr key={row.key} className={ROW_HOVER_CLASS}>
-                              <td className={`${TD_CLASS} font-mono text-xs font-medium`}>{row.pass_code}</td>
-                              <td className={TD_CLASS}>
-                                <div className="font-semibold text-foreground">{row.full_name}</div>
-                                <div className="text-xs text-muted-foreground">{row.roll_number} • {row.email}</div>
-                              </td>
-                              <td className={TD_CLASS}>{row.choice_label}</td>
-                              <td className={`${TD_CLASS} font-semibold tabular-nums`}>₹{row.fee_inr}</td>
-                              <td className={`${TD_CLASS} font-mono text-xs`}>{row.utr_number || '—'}</td>
-                              <td className={TD_CLASS}>
-                                <Badge variant={row.status === 'verified' ? 'default' : row.status === 'rejected' ? 'destructive' : 'secondary'}>
-                                  {getAccommodationStatusMeta(row.status).label}
-                                </Badge>
-                              </td>
-                              <td className={TD_CLASS}>
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  aria-label={`Inspect stay/mess payment ${row.pass_code}`}
-                                  onClick={() => {
-                                    setVerifyError('');
-                                    setSelectedReg(null);
-                                    setSelectedMemberPay(null);
-                                    setConfirmedAmount(String(row.fee_inr ?? ''));
-                                    setRejectionReason('');
-                                    setSelectedAccomPay(row);
-                                  }}
-                                >
-                                  Inspect
-                                </Button>
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
-              );
-            })()}
 
             {activeSection === 'competitions' && (
               <div className="space-y-6">
@@ -4009,9 +3931,7 @@ const Admin = () => {
         open={Boolean(selectedReg || selectedMemberPay || selectedAccomPay)}
         onOpenChange={(open) => {
           if (!open && !verifying) {
-            setSelectedReg(null);
-            setSelectedMemberPay(null);
-            setSelectedAccomPay(null);
+            openVerifySheet();
           }
         }}
       >
@@ -4066,6 +3986,36 @@ const Admin = () => {
                     </div>
                   )}
                 </div>
+
+                {selectedAccomPay.screenshot_url && (
+                  <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                        Stay/Mess Payment Proof
+                      </span>
+                      <a
+                        href={selectedAccomPay.screenshot_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-primary underline"
+                      >
+                        Open Full Screenshot ↗
+                      </a>
+                    </div>
+                    <a
+                      href={selectedAccomPay.screenshot_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block overflow-hidden rounded-md border border-border bg-muted/30"
+                    >
+                      <img
+                        src={selectedAccomPay.screenshot_url}
+                        alt={`Stay/mess payment proof for ${selectedAccomPay.pass_code}`}
+                        className="max-h-72 w-full object-contain"
+                      />
+                    </a>
+                  </div>
+                )}
 
                 {selectedAccomPay.status === 'submitted' && (
                   <div className="border-t border-border pt-4 space-y-4">

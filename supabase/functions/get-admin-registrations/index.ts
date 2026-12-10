@@ -101,11 +101,31 @@ Deno.serve((req) => {
         .order("joined_at", { ascending: false })
         .limit(200);
 
-      const [rowsRes, summaryRes, analyticsRes, memberPayRes, auditRes] = await Promise.all([
+      // Independent of main registration status filter/pagination so VERIFIED leaders submitting separate stay UTRs stay in queue.
+      const leaderAccomQuery = admin
+        .from("registrations")
+        .select(
+          `
+          id, pass_code, full_name, roll_number, accommodation_id, accommodation_days,
+          accommodation_payment_mode, leader_wants_mess, leader_wants_stay,
+          leader_accommodation_fee_inr, leader_accommodation_payment_status,
+          leader_accommodation_utr_number, leader_accommodation_rejection_reason,
+          leader_accommodation_submitted_at, leader_accommodation_verified_at,
+          leader_accommodation_screenshot_path,
+          profile:profiles!registrations_user_id_fkey(email)
+        `,
+        )
+        .eq("accommodation_payment_mode", "individual")
+        .neq("leader_accommodation_payment_status", "not_required")
+        .order("leader_accommodation_submitted_at", { ascending: false, nullsFirst: false })
+        .limit(200);
+
+      const [rowsRes, summaryRes, analyticsRes, memberPayRes, leaderAccomRes, auditRes] = await Promise.all([
         query,
         admin.rpc("get_registration_summary"),
         admin.rpc("get_admin_dashboard_analytics"),
         memberPaymentsQuery,
+        leaderAccomQuery,
         auditQuery,
       ]);
 
@@ -121,6 +141,7 @@ Deno.serve((req) => {
 
       const rawRows = (rowsRes.data ?? []) as Record<string, unknown>[];
       const rawMembers = memberPayRes.error ? [] : ((memberPayRes.data ?? []) as Record<string, unknown>[]);
+      const rawLeaderAccoms = leaderAccomRes.error ? [] : ((leaderAccomRes.data ?? []) as Record<string, unknown>[]);
 
       const shotPaths = new Set<string>();
       for (const r of rawRows) {
@@ -137,6 +158,14 @@ Deno.serve((req) => {
       for (const m of rawMembers) {
         if (typeof m.screenshot_path === "string" && m.screenshot_path) {
           shotPaths.add(m.screenshot_path);
+        }
+        if (typeof m.accommodation_screenshot_path === "string" && m.accommodation_screenshot_path) {
+          shotPaths.add(m.accommodation_screenshot_path);
+        }
+      }
+      for (const lr of rawLeaderAccoms) {
+        if (typeof lr.leader_accommodation_screenshot_path === "string" && lr.leader_accommodation_screenshot_path) {
+          shotPaths.add(lr.leader_accommodation_screenshot_path);
         }
       }
 
@@ -176,9 +205,21 @@ Deno.serve((req) => {
 
       const memberPayments = rawMembers.map((m) => {
         const sPath = typeof m.screenshot_path === "string" ? m.screenshot_path : null;
+        const accomPath = typeof m.accommodation_screenshot_path === "string" ? m.accommodation_screenshot_path : null;
         return {
           ...m,
           screenshot_url: sPath ? (signedUrlMap.get(sPath) ?? null) : null,
+          accommodation_screenshot_url: accomPath ? (signedUrlMap.get(accomPath) ?? null) : null,
+        };
+      });
+
+      const leaderAccommodationPayments = rawLeaderAccoms.map((lr) => {
+        const accomPath = typeof lr.leader_accommodation_screenshot_path === "string"
+          ? lr.leader_accommodation_screenshot_path
+          : null;
+        return {
+          ...lr,
+          leader_accommodation_screenshot_url: accomPath ? (signedUrlMap.get(accomPath) ?? null) : null,
         };
       });
 
@@ -201,6 +242,7 @@ Deno.serve((req) => {
         summary,
         analytics: analyticsRes?.error ? null : (analyticsRes?.data ?? null),
         memberPayments,
+        leaderAccommodationPayments,
         auditLogs: sanitizedAuditLogs,
         auditTotal: auditRes.count ?? sanitizedAuditLogs.length,
         error: null,
