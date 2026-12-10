@@ -241,6 +241,7 @@ Deno.serve((req) => {
         total_users: allSummaryRows.length,
         participants: allSummaryRows.filter((r) => r.role === "participant").length,
         coordinators: allSummaryRows.filter((r) => r.role === "coordinator").length,
+        gate_staff: allSummaryRows.filter((r) => r.role === "gate_staff").length,
         admins: allSummaryRows.filter((r) => r.role === "admin" || r.role === "super_admin").length,
         verified_first_pass: allSummaryRows.filter((r) => Boolean(r.has_paid_first_pass)).length,
       };

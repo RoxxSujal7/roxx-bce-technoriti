@@ -50,6 +50,8 @@ function formatRoleLabel(role) {
       return 'Admin';
     case 'coordinator':
       return 'Coordinator';
+    case 'gate_staff':
+      return 'Gate Staff';
     case 'participant':
     default:
       return 'Participant';
@@ -64,6 +66,8 @@ function roleBadgeClass(role) {
       return 'border-violet-500/40 bg-violet-500/10 text-violet-700 dark:text-violet-300';
     case 'coordinator':
       return 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300';
+    case 'gate_staff':
+      return 'border-teal-500/40 bg-teal-500/10 text-teal-700 dark:text-teal-300';
     case 'participant':
     default:
       return 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300';
@@ -164,6 +168,8 @@ export default function UserInfo({
       staffCount:
         (summary?.coordinators ??
           users.filter((u) => u.role === 'coordinator').length) +
+        (summary?.gate_staff ??
+          users.filter((u) => u.role === 'gate_staff').length) +
         (summary?.admins ??
           users.filter((u) => u.role === 'admin' || u.role === 'super_admin').length),
       verifiedFirstPass:
@@ -219,13 +225,13 @@ export default function UserInfo({
         <Card>
           <CardHeader className="pb-2">
             <CardDescription className="flex items-center justify-between text-xs font-medium uppercase tracking-wider">
-              <span>Admins &amp; Coordinators</span>
+              <span>Admins &amp; Staff</span>
               <Shield className="h-4 w-4 text-violet-500" />
             </CardDescription>
             <CardTitle className="text-2xl font-bold">{summaryStats.staffCount}</CardTitle>
           </CardHeader>
           <CardContent className="pt-0 text-xs text-muted-foreground">
-            Elevated event &amp; portal roles
+            Admins, coordinators &amp; gate staff
           </CardContent>
         </Card>
 
@@ -289,6 +295,7 @@ export default function UserInfo({
                 <option value="">All Roles</option>
                 <option value="participant">Participant</option>
                 <option value="coordinator">Coordinator</option>
+                <option value="gate_staff">Gate Staff</option>
                 <option value="admin">Admin</option>
                 <option value="super_admin">Super Admin</option>
               </select>

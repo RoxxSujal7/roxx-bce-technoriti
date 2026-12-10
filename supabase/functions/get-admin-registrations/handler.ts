@@ -50,6 +50,7 @@ export interface GetAdminRegsDeps {
 const VALID_ROLES = new Set([
   "participant",
   "coordinator",
+  "gate_staff",
   "admin",
   "super_admin",
 ]);

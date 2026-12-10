@@ -253,5 +253,20 @@ describe('Admin Users Directory & UserInfo drawer', () => {
     const coordDialog = await screen.findByRole('dialog');
     expect(within(coordDialog).getByText('Coordinator Assignments (1)')).toBeInTheDocument();
     expect(within(coordDialog).getByText('Tech Quiz')).toBeInTheDocument();
+
+    // Gate Staff role option exists in Users Directory role filter and dispatches role=gate_staff
+    fireEvent.click(within(coordDialog).getByRole('button', { name: /Close/i }));
+    const roleSelect = screen.getByLabelText(/Filter by role/i);
+    expect(within(roleSelect).getByRole('option', { name: 'Gate Staff' })).toBeInTheDocument();
+    fireEvent.change(roleSelect, { target: { value: 'gate_staff' } });
+    await waitFor(() => {
+      expect(callSpy).toHaveBeenCalledWith(
+        'get-admin-registrations',
+        expect.objectContaining({
+          method: 'GET',
+          query: expect.objectContaining({ view: 'users', role: 'gate_staff', page: 1 }),
+        }),
+      );
+    });
   });
 });

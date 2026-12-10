@@ -53,7 +53,7 @@ function unwrapMutateResult(
   };
 }
 
-const ASSIGNABLE_ROLES = new Set<UserRole>(["admin", "coordinator", "participant"]);
+const ASSIGNABLE_ROLES = new Set<UserRole>(["admin", "coordinator", "gate_staff", "participant"]);
 
 export function makeManageAdminsHandler(deps: ManageAdminsDeps, allowedOrigins?: string[]) {
   return createEdgeHandler(["GET", "POST"], async (req, corsHeaders) => {
@@ -111,7 +111,7 @@ export function makeManageAdminsHandler(deps: ManageAdminsDeps, allowedOrigins?:
       if (action === "set_role") {
         const nextRole = body.role as UserRole;
         if (!ASSIGNABLE_ROLES.has(nextRole)) {
-          return errorResponse(400, "VALIDATION_ERROR", "Role must be admin, coordinator, or participant.", corsHeaders);
+          return errorResponse(400, "VALIDATION_ERROR", "Role must be admin, coordinator, gate_staff, or participant.", corsHeaders);
         }
         const { error: err, audited } = unwrapMutateResult(
           await deps.updateProfileRoleStatus(target.id, { role: nextRole }, actor.id),

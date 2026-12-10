@@ -3106,6 +3106,7 @@ const Admin = () => {
                           >
                             <option value="admin">admin (UTR verification + events)</option>
                             <option value="coordinator">coordinator (assigned competition only)</option>
+                            <option value="gate_staff">gate_staff (gate &amp; checkpoint pass verification only)</option>
                             <option value="participant">participant (revoke staff privileges)</option>
                           </select>
                         </div>
