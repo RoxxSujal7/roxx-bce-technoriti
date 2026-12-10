@@ -201,7 +201,7 @@ const Footer = () => {
                 <LinkedinIcon />
               </a>
               <a
-                href="https://instagram.com/bcebhagalpur_official"
+                href="https://www.instagram.com/technoriti.bce/"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="social-btn"

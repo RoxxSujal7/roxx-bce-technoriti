@@ -139,7 +139,7 @@ const NavigationBar = () => {
                                             </a>
                                         </span>
                                         <span className="nav-icons">
-                                            <a href="https://instagram.com/bcebhagalpur_official" target="_blank" rel="noopener noreferrer" title="Instagram" aria-label="Instagram">
+                                            <a href="https://www.instagram.com/technoriti.bce/" target="_blank" rel="noopener noreferrer" title="Instagram" aria-label="Instagram">
                                                 <InstagramIcon style={{ fontSize: "1.3em" }} className='navbar-social-icons' />
                                             </a>
                                         </span>

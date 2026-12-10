@@ -50,7 +50,7 @@ function Comingsoon() {
                     </a>
                 </div>
                 <div className="col-2 col-lg-1">
-                    <a href="https://instagram.com/bcebhagalpur_official" target="_blank" rel="noreferrer" title="Instagram" className="footer-icon socialrow">
+                    <a href="https://www.instagram.com/technoriti.bce/" target="_blank" rel="noreferrer" title="Instagram" className="footer-icon socialrow">
                         <AiFillInstagram style={{ color: "white", fontSize: "2.5em" }} className="ra-icon" />
                     </a>
                 </div>
