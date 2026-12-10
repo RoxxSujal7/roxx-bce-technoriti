@@ -1862,6 +1862,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(getLensSlides(competitionsList)).toHaveLength(26);
     expect(getHaloReelItems(competitionsList)).toHaveLength(26);
     expect(getCinematicItems(competitionsList)).toHaveLength(26);
+    const ffHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'freefire');
+    const ffCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'freefire');
+    expect(ffHalo?.videoSrc).toMatch(/\/videos\/freefire-showcase\.mp4$/);
+    expect(ffHalo?.src).toMatch(/\/videos\/freefire-poster\.webp$/);
+    expect(ffCinematic?.videoSrc).toMatch(/\/videos\/freefire-showcase\.mp4$/);
 
     // Standard 250/100 pricing_settings applies uniformly to all events including openinnovation & paintball
     const computeFee = (count, hasPaidFirst = false) =>
