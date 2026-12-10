@@ -169,12 +169,6 @@ function Events() {
                             <span className="btn-icon">⇄</span> CURVED LENS
                         </button>
                     </div>
-                    <Link
-                        to="/events/timeline"
-                        className="filter-pill text-decoration-none d-inline-flex align-items-center gap-2"
-                    >
-                        <span aria-hidden="true">⏱</span> Event Timeline
-                    </Link>
                 </div>
 
                 {/* Search Bar */}
