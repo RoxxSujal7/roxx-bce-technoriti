@@ -273,6 +273,7 @@ function Events() {
                                         competition={comp}
                                         inlineMode
                                         hideTitleRow
+                                        hideCoordinator
                                         key={comp.id}
                                     />
                                 </div>
@@ -362,7 +363,7 @@ function Events() {
                                 </div>
                             </div>
                             <div className="carousel-active-card-wrap">
-                                <EventCard eventid={currentComp.id} competition={currentComp} key={currentComp.id} />
+                                <EventCard eventid={currentComp.id} competition={currentComp} hideCoordinator key={currentComp.id} />
                             </div>
                         </Container>
                     )}
