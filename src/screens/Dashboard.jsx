@@ -3179,22 +3179,22 @@ const Dashboard = () => {
 
               {/* Registrations Main Section */}
               {showMainWorkspace && (
-              <Card className="registration-card p-2 p-sm-4 rounded-4">
+              <Card className="registration-card p-3 p-sm-4 rounded-4">
                 <div className="dash-section-header mb-3 mb-sm-4">
-                  <div>
-                    <h4 className="text-white fw-bold mb-1">
+                  <div className="min-w-0">
+                    <h4 className="text-white fw-bold mb-0 mb-sm-1 dash-section-title">
                       {activeSection === 'joined'
                         ? 'Joined Teams'
                         : activeSection === 'payments'
                           ? 'Payments & Proofs'
-                          : 'My Registrations & Passes'}
+                          : 'My Passes'}
                     </h4>
-                    <p className="text-white-50 small mb-0">
+                    <p className="text-white-50 small mb-0 d-none d-sm-block">
                       {activeSection === 'joined'
-                        ? 'Join a team using an invite code or manage joined passes'
+                        ? 'Join a team with an invite code or manage joined passes'
                         : activeSection === 'payments'
                           ? 'Submit UTR references and payment screenshots'
-                          : 'Track your event passes and payment status'}
+                          : 'Track your registrations, team codes, and payments'}
                     </p>
                   </div>
                   {!isProfileLocked && registrationOpen && (
@@ -3202,10 +3202,12 @@ const Dashboard = () => {
                       type="button"
                       size="sm"
                       variant="purple"
-                      className="rounded-pill px-3 dash-new-reg-btn"
+                      aria-label="New Registration"
+                      className="rounded-pill px-3 dash-new-reg-btn flex-shrink-0"
                       onClick={handleStartNewRegistration}
                     >
-                      ＋ New Registration
+                      <span className="d-none d-sm-inline">＋ New Registration</span>
+                      <span className="d-sm-none">＋ Register</span>
                     </Button>
                   )}
                 </div>
@@ -3232,31 +3234,32 @@ const Dashboard = () => {
                 {showJoinTeamBox && (
                 <div className="p-3 p-sm-4 mb-3 mb-sm-4 dashboard-reg-card">
                   <Form onSubmit={handleJoinByCode} className="dash-join-form">
-                    <div className="small text-white-75">
-                      <div className="d-flex align-items-center gap-2">
-                        <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
-                        <span className="fw-semibold">Have a teammate&apos;s code?</span>
-                      </div>
-                      <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
-                        {registrationOpen ? (
-                          <>
-                            Base join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
-                            {' '}
+                    <div className="dash-join-copy min-w-0">
+                      <div className="dash-join-header-row">
+                        <div className="d-flex align-items-center gap-2 min-w-0">
+                          <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
+                          <span className="fw-semibold text-white small">Have a teammate&apos;s code?</span>
+                        </div>
+                        {registrationOpen && (
+                          <span className="dash-join-rate-pill">
                             {hasPaidFirstPass
-                              ? `(Repeat rate unlocked ✓)`
-                              : `(1st pass · ₹${pricingSettings.repeat_team_fee_inr} after verified)`}
-                            {' · Optional per-day stay can be added below.'}
-                          </>
-                        ) : (
-                          'Registrations open soon. Team join and payment are currently paused.'
+                              ? `Repeat ₹${pricingSettings.repeat_team_fee_inr} ✓`
+                              : `₹${pricingSettings.first_team_fee_inr} · Repeat ₹${pricingSettings.repeat_team_fee_inr}`}
+                          </span>
                         )}
                       </div>
+                      {!registrationOpen && (
+                        <div className="text-white-50 mt-1" style={{ fontSize: '0.76rem' }}>
+                          Registrations open soon. Team join and payment are currently paused.
+                        </div>
+                      )}
                     </div>
                     <div className="dash-join-input-row">
                       <Form.Control
                         size="sm"
                         aria-label="Team invite code"
-                        placeholder="Enter code (TR27-...)"
+                        placeholder="Code (TR27-...)"
+                        enterKeyHint="go"
                         spellCheck={false}
                         autoComplete="off"
                         autoCorrect="off"
@@ -3270,6 +3273,7 @@ const Dashboard = () => {
                         type="submit"
                         size="sm"
                         variant="purple"
+                        aria-label="Join Team"
                         className="rounded-pill px-3 flex-shrink-0 dash-join-submit-btn"
                         disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
                       >
@@ -3447,8 +3451,8 @@ const Dashboard = () => {
                 ) : (activeSection === 'registrations' && registrations.length === 0) ||
                   (activeSection === 'joined' && joinedRegistrations.length === 0) ||
                   (registrations.length === 0 && joinedRegistrations.length === 0) ? (
-                  <div className="text-center py-5 dashboard-reg-card">
-                    <p className="text-white-50 mb-3">
+                  <div className="text-center py-4 py-sm-5 px-3 dashboard-reg-card">
+                    <p className="text-white-50 small mb-3">
                       {activeSection === 'joined'
                         ? 'You have not joined any teams yet.'
                         : 'You have not registered for any arenas yet.'}
@@ -4449,6 +4453,7 @@ const Dashboard = () => {
                 type="text"
                 className="dark-input"
                 inputMode="numeric"
+                enterKeyHint="done"
                 value={utrInput}
                 onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
                 maxLength={12}

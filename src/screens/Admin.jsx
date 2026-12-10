@@ -173,6 +173,7 @@ function SettingToggleRow({
   badgeText,
   badgeVariant,
   lockedNote,
+  extraControl = null,
 }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/20 p-3.5 sm:flex-row sm:items-center sm:justify-between">
@@ -198,6 +199,7 @@ function SettingToggleRow({
       </div>
 
       <div className="flex items-center gap-2.5 shrink-0 self-end sm:self-center">
+        {extraControl}
         <span
           className={`text-xs font-semibold tabular-nums ${
             checked ? 'text-[hsl(var(--status-success-fg))]' : 'text-muted-foreground'
@@ -873,15 +875,16 @@ const Admin = () => {
     }
   };
 
-  const handleToggleCompetition = async (comp) => {
+  const handleToggleCompetitionField = async (comp, field = 'is_active') => {
     setTariffMsg('');
     setTariffError('');
-    const key = `toggle_comp_${comp.id}`;
+    const currentValue = field === 'is_visible' ? comp.is_visible !== false : Boolean(comp.is_active);
+    const key = field === 'is_visible' ? `toggle_comp_visible_${comp.id}` : `toggle_comp_${comp.id}`;
     startBusy(key);
     try {
       await callEdgeFunction('manage-competitions', {
         method: 'PATCH',
-        body: { id: comp.id, is_active: !comp.is_active },
+        body: { id: comp.id, [field]: !currentValue },
       });
       if (!mountedRef.current) return;
       setTariffMsg(`Updated ${comp.title}.`);
@@ -1051,6 +1054,7 @@ const Admin = () => {
       coordinator_phone: String(c.coordinator_phone ?? base.coordinator_phone ?? '').trim(),
       cover_img: String(c.cover_img ?? base.cover_img ?? '').trim(),
       is_active: c.is_active !== false,
+      is_visible: c.is_visible !== false,
       faqPairs,
     };
 
@@ -1092,6 +1096,7 @@ const Admin = () => {
     const coordinatorPhone = String(editingComp.coordinator_phone || '').trim();
     const coverImg = String(editingComp.cover_img || '').trim();
     const isActive = Boolean(editingComp.is_active);
+    const isVisible = editingComp.is_visible !== false;
     const faqPairs = Array.isArray(editingComp.faqPairs) ? editingComp.faqPairs : [];
 
     if (title.length < 2 || title.length > 160) {
@@ -1164,6 +1169,7 @@ const Admin = () => {
     if (coordinatorPhone !== init.coordinator_phone) body.coordinator_phone = coordinatorPhone;
     if (coverImg !== init.cover_img) body.cover_img = coverImg;
     if (isActive !== init.is_active) body.is_active = isActive;
+    if (isVisible !== init.is_visible) body.is_visible = isVisible;
 
     const initQuestions = (init.faqPairs || []).map((p) => String(p?.q || '').trim());
     const initAnswers = (init.faqPairs || []).map((p) => String(p?.a || '').replace(/\r\n/g, '\n').trim());
@@ -2636,9 +2642,14 @@ const Admin = () => {
                               </td>
                               <td className={`${TD_CLASS} tabular-nums`}>{c.min_team_size}–{c.max_team_size}</td>
                               <td className={TD_CLASS}>
-                                <Badge variant={c.is_active ? 'success' : 'secondary'}>
-                                  {c.is_active ? 'Active' : 'Paused'}
-                                </Badge>
+                                <div className="flex flex-wrap gap-1.5">
+                                  <Badge variant={c.is_active ? 'success' : 'secondary'}>
+                                    {c.is_active ? 'Reg Active' : 'Reg Paused'}
+                                  </Badge>
+                                  <Badge variant={c.is_visible !== false ? 'outline' : 'secondary'}>
+                                    {c.is_visible !== false ? 'Visible' : 'Hidden'}
+                                  </Badge>
+                                </div>
                               </td>
                               <td className={TD_CLASS}>
                                 <div className="flex flex-wrap gap-2">
@@ -2657,9 +2668,19 @@ const Admin = () => {
                                     variant="outline"
                                     aria-label={`${c.is_active ? 'Disable' : 'Enable'} ${c.title}`}
                                     disabled={isBusy(`toggle_comp_${c.id}`)}
-                                    onClick={() => handleToggleCompetition(c)}
+                                    onClick={() => handleToggleCompetitionField(c, 'is_active')}
                                   >
-                                    {isBusy(`toggle_comp_${c.id}`) ? 'Updating...' : c.is_active ? 'Disable' : 'Enable'}
+                                    {isBusy(`toggle_comp_${c.id}`) ? 'Updating...' : c.is_active ? 'Pause Reg' : 'Open Reg'}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    aria-label={`${c.is_visible !== false ? 'Hide' : 'Show'} ${c.title} publicly`}
+                                    disabled={isBusy(`toggle_comp_visible_${c.id}`)}
+                                    onClick={() => handleToggleCompetitionField(c, 'is_visible')}
+                                  >
+                                    {isBusy(`toggle_comp_visible_${c.id}`) ? 'Updating...' : c.is_visible !== false ? 'Hide' : 'Show'}
                                   </Button>
                                 </div>
                               </td>
@@ -3628,6 +3649,7 @@ const Admin = () => {
                           (c) => Number(c.num_id) < 10000 && c.category_id === cat.id,
                         );
                         const activeCount = catEvents.filter((c) => c.is_active).length;
+                        const visibleCount = catEvents.filter((c) => c.is_visible !== false).length;
                         const allEnabled = catEvents.length > 0 && activeCount === catEvents.length;
                         const catBusy = isBusy(`toggle_cat_${cat.id}`);
 
@@ -3640,7 +3662,7 @@ const Admin = () => {
                                   {cat.label}
                                 </h4>
                                 <Badge variant={activeCount > 0 ? 'success' : 'secondary'} className="text-[10px] tabular-nums">
-                                  {activeCount}/{catEvents.length} Live
+                                  {activeCount}/{catEvents.length} Reg · {visibleCount}/{catEvents.length} Visible
                                 </Badge>
                               </div>
                               {catEvents.length > 0 && (
@@ -3675,9 +3697,26 @@ const Admin = () => {
                                     description={`${comp.venue || 'Venue TBA'} • Team ${comp.min_team_size}–${comp.max_team_size}`}
                                     checked={Boolean(comp.is_active)}
                                     busy={isBusy(`toggle_comp_${comp.id}`) || catBusy}
-                                    onToggle={() => handleToggleCompetition(comp)}
-                                    onLabel="Live"
-                                    offLabel="Paused"
+                                    onToggle={() => handleToggleCompetitionField(comp, 'is_active')}
+                                    onLabel="Reg Active"
+                                    offLabel="Reg Paused"
+                                    extraControl={(
+                                      <Button
+                                        type="button"
+                                        size="sm"
+                                        variant={comp.is_visible !== false ? 'outline' : 'secondary'}
+                                        aria-label={`Toggle public visibility for ${comp.title}`}
+                                        disabled={isBusy(`toggle_comp_visible_${comp.id}`) || catBusy}
+                                        onClick={() => handleToggleCompetitionField(comp, 'is_visible')}
+                                        className="h-7 px-2.5 text-[11px]"
+                                      >
+                                        {isBusy(`toggle_comp_visible_${comp.id}`)
+                                          ? 'Saving...'
+                                          : comp.is_visible !== false
+                                            ? 'Visible'
+                                            : 'Hidden'}
+                                      </Button>
+                                    )}
                                   />
                                 ))}
                               </div>
@@ -3706,9 +3745,26 @@ const Admin = () => {
                                   description={`Legacy ID: ${comp.id} • Team ${comp.min_team_size}–${comp.max_team_size}`}
                                   checked={Boolean(comp.is_active)}
                                   busy={isBusy(`toggle_comp_${comp.id}`)}
-                                  onToggle={() => handleToggleCompetition(comp)}
-                                  onLabel="Live"
+                                  onToggle={() => handleToggleCompetitionField(comp, 'is_active')}
+                                  onLabel="Reg Active"
                                   offLabel="Archived"
+                                  extraControl={(
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant={comp.is_visible !== false ? 'outline' : 'secondary'}
+                                      aria-label={`Toggle public visibility for ${comp.title}`}
+                                      disabled={isBusy(`toggle_comp_visible_${comp.id}`)}
+                                      onClick={() => handleToggleCompetitionField(comp, 'is_visible')}
+                                      className="h-7 px-2.5 text-[11px]"
+                                    >
+                                      {isBusy(`toggle_comp_visible_${comp.id}`)
+                                        ? 'Saving...'
+                                        : comp.is_visible !== false
+                                          ? 'Visible'
+                                          : 'Hidden'}
+                                    </Button>
+                                  )}
                                 />
                               ))}
                           </div>
@@ -4479,16 +4535,28 @@ const Admin = () => {
                       onChange={(e) => setEditingComp((c) => ({ ...c, cover_img: e.target.value }))}
                     />
                   </div>
-                  <label className="flex items-center gap-2 pt-1 text-sm font-medium cursor-pointer select-none">
-                    <input
-                      id="edit-comp-active"
-                      type="checkbox"
-                      className="h-4 w-4 rounded border-input accent-primary"
-                      checked={Boolean(editingComp.is_active)}
-                      onChange={(e) => setEditingComp((c) => ({ ...c, is_active: e.target.checked }))}
-                    />
-                    <span>Active (visible &amp; open for registration)</span>
-                  </label>
+                  <div className="space-y-2 pt-1">
+                    <label className="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
+                      <input
+                        id="edit-comp-active"
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-input accent-primary"
+                        checked={Boolean(editingComp.is_active)}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, is_active: e.target.checked }))}
+                      />
+                      <span>Active for registration</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm font-medium cursor-pointer select-none">
+                      <input
+                        id="edit-comp-visible"
+                        type="checkbox"
+                        className="h-4 w-4 rounded border-input accent-primary"
+                        checked={editingComp.is_visible !== false}
+                        onChange={(e) => setEditingComp((c) => ({ ...c, is_visible: e.target.checked }))}
+                      />
+                      <span>Visible for everyone</span>
+                    </label>
+                  </div>
                 </div>
 
                 <div className="space-y-3 rounded-lg border border-border bg-muted/20 p-3.5">

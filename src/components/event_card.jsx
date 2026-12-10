@@ -204,9 +204,15 @@ function EventCard(props) {
                     </div>
 
                     <div className="row btn-row justify-content-center">
-                        <ButtonWithIcon onClick={handleRegisterClick}>
-                            Register for {mp.title}
-                        </ButtonWithIcon>
+                        {mp.is_active === false ? (
+                            <ButtonWithIcon disabled>
+                                Registration Paused for {mp.title}
+                            </ButtonWithIcon>
+                        ) : (
+                            <ButtonWithIcon onClick={handleRegisterClick}>
+                                Register for {mp.title}
+                            </ButtonWithIcon>
+                        )}
                     </div>
                 </div>
             </div>

@@ -952,13 +952,18 @@ competitionsList.forEach((c) => {
 });
 
 /** Merges authoritative Supabase competition rows with bundled fallbacks. */
-export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false } = {}) => {
+export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false, includeHidden = false } = {}) => {
     if (!Array.isArray(dbRows) || dbRows.length === 0) {
         return competitionsList;
     }
 
     return [...dbRows]
-        .filter((row) => row && row.id && (includeInactive || row.is_active !== false))
+        .filter((row) =>
+            row &&
+            row.id &&
+            (includeHidden || row.is_visible !== false) &&
+            (includeInactive || row.is_active !== false)
+        )
         .sort((a, b) => Number(a.num_id ?? 9999) - Number(b.num_id ?? 9999))
         .map((row) => {
             const base = staticCompetitionsById.get(row.id) || {};
@@ -1006,6 +1011,7 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false } = {}
                 fee_type: row.fee_type || base.fee_type || "per_member",
                 fee_inr: Number(row.fee_inr ?? base.fee_inr ?? 0),
                 is_active: row.is_active !== false,
+                is_visible: row.is_visible !== false,
             };
         });
 };

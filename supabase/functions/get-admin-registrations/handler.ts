@@ -80,6 +80,7 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "previous_role",
   "new_role",
   "is_active",
+  "is_visible",
   "competition_id",
   "fee_inr",
   "fee_type",

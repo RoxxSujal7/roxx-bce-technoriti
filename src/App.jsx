@@ -94,7 +94,7 @@ function HaloFeaturedShowcase() {
     fetchPublicCompetitionsCatalog()
       .then(({ data }) => {
         if (!mounted || !Array.isArray(data) || data.length === 0) return;
-        const merged = mergeCompetitionsWithDb(data);
+        const merged = mergeCompetitionsWithDb(data, { includeInactive: true });
         setLiveCompetitions(merged);
         setActiveArena((prev) => {
           const items = getHaloReelItems(merged);

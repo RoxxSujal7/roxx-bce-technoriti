@@ -2678,6 +2678,7 @@ const Register = () => {
                     type="text"
                     required
                     inputMode="numeric"
+                    enterKeyHint="done"
                     pattern="\d{12}"
                     maxLength={12}
                     placeholder="e.g. 432109876543 (12 digits)"

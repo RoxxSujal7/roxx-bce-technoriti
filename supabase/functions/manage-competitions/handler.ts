@@ -270,6 +270,7 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
 
     const updates: Record<string, unknown> = {};
     if (typeof body.is_active === "boolean") updates.is_active = body.is_active;
+    if (typeof body.is_visible === "boolean") updates.is_visible = body.is_visible;
     if (body.title !== undefined) {
       const title = cleanText(body.title, 2, 160);
       if (!title) return errorResponse(400, "VALIDATION_ERROR", "Invalid title (2..160 chars).", corsHeaders);

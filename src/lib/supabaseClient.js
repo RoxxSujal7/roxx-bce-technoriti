@@ -304,10 +304,10 @@ export async function fetchPublicOfficialDocuments() {
 }
 
 const PUBLIC_COMPETITIONS_SELECT =
-  'id,num_id,title,category,category_id,description,fee_type,fee_inr,min_team_size,max_team_size,prize_pool,first_prize,second_prize,third_prize,event_date,event_time,venue,coordinator,coordinator_phone,cover_img,faq_questions,faq_answers,is_active';
+  'id,num_id,title,category,category_id,description,fee_type,fee_inr,min_team_size,max_team_size,prize_pool,first_prize,second_prize,third_prize,event_date,event_time,venue,coordinator,coordinator_phone,cover_img,faq_questions,faq_answers,is_active,is_visible';
 
 /**
- * Fetches active competitions cleanly for both signed-in and logged-out visitors,
+ * Fetches publicly visible competitions cleanly for both signed-in and logged-out visitors,
  * falling back to an anonymous REST query if a stale session JWT causes PostgREST rejection.
  */
 export async function fetchPublicCompetitionsCatalog() {
@@ -319,7 +319,7 @@ export async function fetchPublicCompetitionsCatalog() {
     const { data, error } = await supabase
       .from('competitions')
       .select(PUBLIC_COMPETITIONS_SELECT)
-      .eq('is_active', true)
+      .eq('is_visible', true)
       .order('num_id', { ascending: true });
 
     if (!error && Array.isArray(data)) {
@@ -332,7 +332,7 @@ export async function fetchPublicCompetitionsCatalog() {
   const restUrl =
     `${supabaseUrl}/rest/v1/competitions` +
     `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
-    `&is_active=eq.true&order=num_id.asc`;
+    `&is_visible=eq.true&order=num_id.asc`;
 
   const response = await fetch(restUrl, {
     method: 'GET',
