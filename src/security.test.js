@@ -1307,6 +1307,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
     expect(screen.getAllByRole('link', { name: /^Sponsors$/i })[0]).toHaveAttribute('href', '/sponsors');
+    expect(screen.getByRole('link', { name: /^Developers$/i })).toHaveAttribute('href', '/developers');
     expect(screen.queryByRole('link', { name: /^Register$/i })).not.toBeInTheDocument();
   });
 
@@ -1844,10 +1845,33 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(c.duration).toBeTruthy();
       expect(c.department).toBeTruthy();
       expect(c.team_size).toBeTruthy();
+      expect(c.event_date).toMatch(/^Day [123]\s*·/i);
+      expect(c.event_time).toMatch(/(AM|PM)/);
+      expect(c.venue).toBeTruthy();
     }
+    const { timelineEvents } = require('./content/event_timeline');
+    const faqs = require('./content/faq').default;
+    const sliderText = require('./content/slider_texts').default;
+    expect(timelineEvents).toHaveLength(26);
+    for (const item of timelineEvents) {
+      expect(item.badge).toMatch(/Day [123]/i);
+      expect(['The RC Plane Challenge', 'GEO-STRUCT: Disaster & Plate Dynamics', 'Debate Competition']).not.toContain(item.title);
+    }
+    expect(faqs.find((f) => f.category === 'COMPETITIONS')?.answer).not.toMatch(/RC Plane|GEO-STRUCT|Debate/i);
+    expect(sliderText.join(' ')).not.toMatch(/RC PLANE|GEO-STRUCT|DEBATE/i);
     expect(getLensSlides(competitionsList)).toHaveLength(26);
     expect(getHaloReelItems(competitionsList)).toHaveLength(26);
     expect(getCinematicItems(competitionsList)).toHaveLength(26);
+    const ffHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'freefire');
+    const ffCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'freefire');
+    expect(ffHalo?.videoSrc).toMatch(/\/videos\/freefire-showcase\.mp4$/);
+    expect(ffHalo?.src).toMatch(/\/videos\/freefire-poster\.webp$/);
+    expect(ffCinematic?.videoSrc).toMatch(/\/videos\/freefire-showcase\.mp4$/);
+    const bgmiHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'bgmi');
+    const bgmiCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'bgmi');
+    expect(bgmiHalo?.videoSrc).toMatch(/\/videos\/bgmi-showcase\.mp4$/);
+    expect(bgmiHalo?.src).toMatch(/\/videos\/bgmi-poster\.webp$/);
+    expect(bgmiCinematic?.videoSrc).toMatch(/\/videos\/bgmi-showcase\.mp4$/);
 
     // Standard 250/100 pricing_settings applies uniformly to all events including openinnovation & paintball
     const computeFee = (count, hasPaidFirst = false) =>
@@ -4133,7 +4157,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     expect(screen.getByRole('heading', { name: /Aashutosh Mishra/i })).toBeInTheDocument();
-    expect(screen.getByText(/PostgreSQL, RLS & RPC Functions/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Aashutosh Kumar Mishra on LinkedIn/i })).toHaveAttribute('href', 'https://www.linkedin.com/in/-aashu-kr/');
+    expect(screen.getByText(/Database & System Architecture/i)).toBeInTheDocument();
     expect(screen.getByText(/Core Layer 01/i)).toBeInTheDocument();
     unmountAashutosh();
 

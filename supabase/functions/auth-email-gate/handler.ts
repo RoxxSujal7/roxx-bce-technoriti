@@ -15,6 +15,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export interface AuthEmailProvidersInfo {
   found: boolean;
+  confirmed?: boolean;
   hasPassword: boolean;
   providers: string[];
 }
@@ -148,19 +149,30 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       );
       if (checkLimited) return checkLimited;
 
-      let mode: "password" | "google_only" | "otp_only" = "password";
+      let exists = false;
+      let mode: "new" | "password" | "google_only" | "otp_only" | "unconfirmed" = "new";
+      let hasGoogle = false;
+      let hasPassword = false;
       if (deps.lookupEmailProviders) {
         try {
           const info = await deps.lookupEmailProviders(rawEmail);
-          if (info.found && !info.hasPassword) {
-            mode = info.providers.includes("google") ? "google_only" : "otp_only";
+          hasGoogle = info.providers.includes("google");
+          hasPassword = Boolean(info.hasPassword);
+          if (info.found) {
+            if (info.confirmed === false) {
+              exists = false;
+              mode = "unconfirmed";
+            } else {
+              exists = true;
+              mode = hasPassword ? "password" : hasGoogle ? "google_only" : "otp_only";
+            }
           }
         } catch {
           logSecurityEvent("auth_gate_provider_lookup_error");
         }
       }
 
-      return new Response(JSON.stringify({ mode }), {
+      return new Response(JSON.stringify({ exists, mode, hasGoogle, hasPassword }), {
         status: 200,
         headers: {
           ...corsHeaders,

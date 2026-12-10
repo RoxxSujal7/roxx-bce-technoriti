@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Download, Search, ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowLeft, Download, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ALL_STAFF_ROLES, renderStaffAccessGate } from '../components/StaffAuthGate';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
 
@@ -15,9 +16,20 @@ function escapeCsvCell(val) {
 
 const StaffList = () => {
   const location = useLocation();
-  const { loading: authLoading, session, profile } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    profile,
+    profileLoadError = false,
+    mfaLoadError = false,
+    needsMfaChallenge = false,
+    signOut,
+  } = useAuth();
   const role = String(profile?.role || '').toLowerCase();
-  const isStaff = Boolean(session && profile?.is_active !== false && STAFF_ROLES.has(role));
+  const isActiveAccount = Boolean(session && profile?.is_active !== false);
+  const hasAnyStaffRole = Boolean(isActiveAccount && ALL_STAFF_ROLES.has(role));
+  const isStaff = Boolean(isActiveAccount && STAFF_ROLES.has(role));
+  const canFetchList = isStaff && !needsMfaChallenge && !mfaLoadError && !profileLoadError;
   const isCoordinator = role === 'coordinator';
   const isAdmin = role === 'admin' || role === 'super_admin';
 
@@ -27,42 +39,60 @@ const StaffList = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [data, setData] = useState({ expected_count: 0, checked_in_count: 0, rows: [] });
+  const mountedRef = useRef(true);
+  const listSeqRef = useRef(0);
+  const effectiveCheckpoint = isCoordinator ? 'competition' : checkpoint;
+  const effectiveDayLabel =
+    effectiveCheckpoint === 'mess' || effectiveCheckpoint === 'hostel' ? dayLabel : null;
 
   useEffect(() => {
-    if (isCoordinator) setCheckpoint('competition');
-  }, [isCoordinator]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isCoordinator && checkpoint !== 'competition') {
+      setCheckpoint('competition');
+    }
+  }, [isCoordinator, checkpoint]);
 
   const fetchList = useCallback(async () => {
-    if (!isStaff) return;
+    if (!canFetchList) return;
+    const seq = ++listSeqRef.current;
     setLoading(true);
     setErrorMsg('');
     try {
-      const cp = isCoordinator ? 'competition' : checkpoint;
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: {
           action: 'list',
-          checkpoint: cp,
-          day_label: cp === 'mess' || cp === 'hostel' ? dayLabel : null,
+          checkpoint: effectiveCheckpoint,
+          day_label: effectiveDayLabel,
         },
       });
+      if (!mountedRef.current || seq !== listSeqRef.current) return;
       setData({
         expected_count: Number(res?.expected_count || 0),
         checked_in_count: Number(res?.checked_in_count || 0),
         rows: Array.isArray(res?.rows) ? res.rows : [],
       });
     } catch (err) {
+      if (!mountedRef.current || seq !== listSeqRef.current) return;
       setErrorMsg(err?.message || 'Unable to load attendance list.');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === listSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [isStaff, isCoordinator, checkpoint, dayLabel]);
+  }, [canFetchList, effectiveCheckpoint, effectiveDayLabel]);
 
   useEffect(() => {
-    if (!authLoading && isStaff) {
+    if (!authLoading && canFetchList) {
       void fetchList();
     }
-  }, [authLoading, isStaff, fetchList]);
+  }, [authLoading, canFetchList, fetchList]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -100,50 +130,30 @@ const StaffList = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `technoriti-attendance-${checkpoint}.csv`;
+    a.download = `technoriti-attendance-${effectiveCheckpoint}.csv`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
   };
 
-  if (authLoading) {
-    return (
-      <div className="container py-5" style={{ minHeight: '72vh', paddingTop: '110px' }}>
-        <div className="mx-auto text-center text-white-50" style={{ maxWidth: 520, paddingTop: '48px' }}>
-          Checking staff authorization...
-        </div>
-      </div>
-    );
-  }
-
-  if (!isStaff) {
-    if (session && profile?.is_active !== false && role === 'gate_staff') {
-      return <Navigate to="/staff" replace />;
-    }
-    return (
-      <div className="container px-3 pb-5" style={{ minHeight: '72vh', paddingTop: '96px' }}>
-        <div
-          className="mx-auto rounded-4 border p-4 p-md-5 text-center"
-          style={{
-            maxWidth: 480,
-            marginTop: '36px',
-            background: 'var(--site-card-bg, #16141d)',
-            borderColor: 'var(--site-border, rgba(255,255,255,0.14))',
-          }}
-        >
-          <ShieldAlert size={36} className="text-warning mb-3" aria-hidden="true" />
-          <h1 className="h5 fw-bold text-white mb-2">Staff only</h1>
-          <p className="text-white-50 mb-4">Staff only</p>
-          <Link
-            to={`/admin-login?redirect=${encodeURIComponent(location.pathname)}`}
-            className="btn btn-primary rounded-pill px-4 d-inline-flex align-items-center justify-content-center fw-semibold"
-            style={{ minHeight: 48 }}
-          >
-            Staff Sign In
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const gateView = renderStaffAccessGate({
+    authLoading,
+    session,
+    profile,
+    profileLoadError,
+    mfaLoadError,
+    needsMfaChallenge,
+    hasAnyStaffRole,
+    isAuthorized: isStaff,
+    signOut,
+    redirectTo: `${location.pathname}${location.search || ''}`,
+    unauthorizedRedirectTo: isActiveAccount && role === 'gate_staff' ? '/staff' : null,
+  });
+  if (gateView) return gateView;
 
   return (
     <div className="container px-3 pb-5" style={{ minHeight: '80vh', paddingTop: '96px' }}>

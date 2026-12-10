@@ -1,9 +1,10 @@
 import React, { useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import NeuralAccessLogin from '../components/ui/neural-access-login';
+import { ALL_STAFF_ROLES, resolveStaffPostLoginTarget } from '../components/StaffAuthGate';
 import { sanitizeInternalRedirect, useAuth } from '../context/AuthContext';
 
-const ALLOWED_ADMIN_ROLES = new Set(['super_admin', 'admin', 'coordinator', 'gate_staff']);
+const ALLOWED_ADMIN_ROLES = ALL_STAFF_ROLES;
 
 const AdminLogin = () => {
   const location = useLocation();
@@ -18,7 +19,7 @@ const AdminLogin = () => {
     mfaLoadError,
   } = useAuth();
   const requestedTarget = redirectParam ? sanitizeInternalRedirect(redirectParam, '/admin') : '/admin';
-  const postLoginTarget = profile?.role === 'gate_staff' ? '/staff' : requestedTarget;
+  const postLoginTarget = resolveStaffPostLoginTarget(profile?.role, requestedTarget);
 
   const isActiveStaff = Boolean(
     session &&
@@ -36,6 +37,7 @@ const AdminLogin = () => {
   return (
     <NeuralAccessLogin
       isActiveStaff={isActiveStaff}
+      redirectTarget={requestedTarget}
       onMfaVerified={(mfaState) => {
         if (mfaState?.currentLevel === 'aal2' && isActiveStaff && !isPasswordRecovery) {
           navigate(postLoginTarget, { replace: true });

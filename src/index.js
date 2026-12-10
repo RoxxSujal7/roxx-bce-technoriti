@@ -66,6 +66,46 @@ function AppLayout() {
     return scheduleIdleRoutePrefetch();
   }, []);
 
+  React.useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return undefined;
+    const isNarrowOrCoarse = () =>
+      window.innerWidth <= 991 ||
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+
+    let scrollTimer = null;
+    const ensureFocusedVisible = () => {
+      if (!isNarrowOrCoarse()) return;
+      const active = document.activeElement;
+      if (!active || !(active instanceof HTMLElement)) return;
+      const tag = active.tagName;
+      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return;
+      if (active.getAttribute('type') === 'checkbox' || active.getAttribute('type') === 'radio') return;
+
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      scrollTimer = window.setTimeout(() => {
+        const rect = active.getBoundingClientRect();
+        const vvHeight = window.visualViewport?.height || window.innerHeight;
+        if (rect.top < 78 || rect.bottom > vvHeight - 24) {
+          try {
+            active.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'smooth' });
+          } catch {
+            active.scrollIntoView(false);
+          }
+        }
+      }, 140);
+    };
+
+    const vv = window.visualViewport;
+    document.addEventListener('focusin', ensureFocusedVisible, true);
+    vv?.addEventListener('resize', ensureFocusedVisible);
+
+    return () => {
+      if (scrollTimer) window.clearTimeout(scrollTimer);
+      document.removeEventListener('focusin', ensureFocusedVisible, true);
+      vv?.removeEventListener('resize', ensureFocusedVisible);
+    };
+  }, []);
+
   React.useLayoutEffect(() => {
     try {
       window.scrollTo({ top: 0, left: 0, behavior: 'instant' });

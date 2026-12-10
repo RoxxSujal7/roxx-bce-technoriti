@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ALL_STAFF_ROLES, resolveStaffPostLoginTarget } from '../components/StaffAuthGate';
 import {
   fetchMyAuthPasswordStatus,
   fetchPublicRegistrationStatus,
@@ -355,6 +356,7 @@ export function AuthProvider({ children }) {
         navigateRef.current(recoveryTarget, { replace: true });
       }
       let mfaState = { currentLevel: null, nextLevel: null, factors: [], mfaError: false };
+      let resolvedProfile = null;
       let shouldResolveLoading = false;
 
       try {
@@ -371,6 +373,7 @@ export function AuthProvider({ children }) {
             return;
           }
           mfaState = resolvedMfa;
+          resolvedProfile = profRes.profile;
           hadActiveSessionRef.current = true;
           explicitSignOutRef.current = false;
           setSession(nextSession);
@@ -425,7 +428,31 @@ export function AuthProvider({ children }) {
 
         if (mfaState.mfaError || (mfaState.nextLevel === 'aal2' && mfaState.currentLevel !== 'aal2')) {
           const isAdminOrigin = storedOrigin === '/admin-login' || storedTarget === '/admin' || storedTarget === '/admin-login';
-          navigateRef.current(isAdminOrigin ? '/admin-login' : '/signin', { replace: true });
+          if (isAdminOrigin) {
+            const safeRedirect = sanitizeInternalRedirect(storedTarget, '/admin');
+            const loginTarget =
+              safeRedirect && safeRedirect !== '/admin' && safeRedirect !== '/admin-login'
+                ? `/admin-login?redirect=${encodeURIComponent(safeRedirect)}`
+                : '/admin-login';
+            navigateRef.current(loginTarget, { replace: true });
+          } else {
+            navigateRef.current('/signin', { replace: true });
+          }
+          return;
+        }
+        if (storedOrigin === '/admin-login') {
+          const resolvedRole = String(resolvedProfile?.role || '').toLowerCase();
+          const isActiveStaffUser = Boolean(
+            resolvedProfile &&
+              resolvedProfile.is_active === true &&
+              ALL_STAFF_ROLES.has(resolvedRole),
+          );
+          if (!isActiveStaffUser) {
+            navigateRef.current('/admin-login', { replace: true });
+            return;
+          }
+          const safeTarget = sanitizeInternalRedirect(storedTarget, '/admin');
+          navigateRef.current(resolveStaffPostLoginTarget(resolvedRole, safeTarget), { replace: true });
           return;
         }
         if (storedTarget) {

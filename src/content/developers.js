@@ -45,13 +45,13 @@ export const DEVELOPERS_LIST = [
     route: '/developers/aashutosh',
     accent: 'cyan',
     summary:
-      'Built the PostgreSQL database, Supabase Edge Functions, authentication controls, and interactive portal UI for Technoriti \u201927.',
+      'Designed the system architecture, database models, Node.js server workflows, backend APIs, and responsive UI/UX across the platform.',
     focusAreas: [
-      'PostgreSQL, RLS & RPC Functions',
-      'Edge Functions & Payment Verification',
-      'Registration, Dashboard & Admin UI',
+      'Database & System Architecture',
+      'Node.js Server & Backend APIs',
+      'UI/UX Design & Frontend Systems',
     ],
-    stack: ['Supabase', 'PostgreSQL', 'Deno Edge', 'React 18'],
+    stack: ['Node.js', 'React', 'PostgreSQL', 'System Design', 'UI/UX'],
   },
 ];
 

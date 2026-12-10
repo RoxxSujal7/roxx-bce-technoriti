@@ -205,7 +205,13 @@ describe('TurnstileWidget smart verification & recovery', () => {
       },
     });
     jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
-    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({ mode: 'google_only' });
+    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+      exists: true,
+      mode: 'google_only',
+      hasGoogle: true,
+      hasPassword: false,
+      checked: true,
+    });
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       signinOpen: true,
@@ -234,5 +240,95 @@ describe('TurnstileWidget smart verification & recovery', () => {
         options: { redirectTo: expect.any(String) },
       });
     });
+  });
+
+  test('SignUpForm catches existing Google-only email before showing profile/password fields', async () => {
+    const signInWithOAuth = jest.fn().mockResolvedValue({ error: null });
+    (supabaseClientModule as any).__setMockSupabase({
+      auth: {
+        signInWithOAuth,
+        signUp: jest.fn(),
+        signInWithOtp: jest.fn(),
+      },
+    });
+    jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
+    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+      exists: true,
+      mode: 'google_only',
+      hasGoogle: true,
+      hasPassword: false,
+      checked: true,
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      signinOpen: true,
+      signupOpen: true,
+      registrationStatusLoading: false,
+      registrationOpen: true,
+      clearAuthError: jest.fn(),
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'technoritibce27@gmail.com' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+    expect(await screen.findByText(/Already registered with Google/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Full Name/i)).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('Minimum 12 characters')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
+    await waitFor(() => {
+      expect(signInWithOAuth).toHaveBeenCalledWith({
+        provider: 'google',
+        options: { redirectTo: expect.any(String) },
+      });
+    });
+  });
+
+  test('SignUpForm catches existing password account and hands off to SignIn password step', async () => {
+    (supabaseClientModule as any).__setMockSupabase({
+      auth: {
+        signInWithOAuth: jest.fn(),
+        signUp: jest.fn(),
+        signInWithPassword: jest.fn(),
+      },
+    });
+    jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
+    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+      exists: true,
+      mode: 'password',
+      hasGoogle: false,
+      hasPassword: true,
+      checked: true,
+    });
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      signinOpen: true,
+      signupOpen: true,
+      registrationStatusLoading: false,
+      registrationOpen: true,
+      clearAuthError: jest.fn(),
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/signup']}>
+        <AuthUI initialIsSignIn={false} />
+      </MemoryRouter>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'existing@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+    expect(await screen.findByText(/Account already registered/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Full Name/i)).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Sign in with password/i }));
+    expect(await screen.findByPlaceholderText('Password')).toBeInTheDocument();
+    expect(screen.getByText('existing@bce.ac.in')).toBeInTheDocument();
   });
 });

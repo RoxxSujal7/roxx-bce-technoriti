@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import QrScanner from 'qr-scanner';
-import { Camera, CheckCircle2, ListChecks, QrCode, Search, ShieldAlert, ShieldCheck, Users, X, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, ListChecks, QrCode, Search, ShieldCheck, Users, X, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ALL_STAFF_ROLES, renderStaffAccessGate } from '../components/StaffAuthGate';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
 
-const STAFF_ROLES = new Set(['admin', 'super_admin', 'coordinator', 'gate_staff']);
+const STAFF_ROLES = ALL_STAFF_ROLES;
 const PASS_CODE_EXTRACT_RE = /TR27-[0-9A-F]{10}/;
 const PASS_CODE_EXACT_RE = /^TR27-[0-9A-F]{10}$/;
 const FOCUS_STORAGE_KEY = 'technoriti_staff_focus_checkpoint';
@@ -21,10 +22,27 @@ function extractPassCode(raw) {
 
 const StaffAttendance = () => {
   const location = useLocation();
-  const { loading: authLoading, session, profile } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    profile,
+    profileLoadError = false,
+    mfaLoadError = false,
+    needsMfaChallenge = false,
+    signOut,
+  } = useAuth();
   const videoHostRef = useRef(null);
   const scannerRef = useRef(null);
-  const cameFromScannerRef = useRef(false);
+  const mountedRef = useRef(true);
+  const lookupSeqRef = useRef(0);
+  const checkinSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -43,8 +61,10 @@ const StaffAttendance = () => {
 
   const role = String(profile?.role || '').toLowerCase();
   const isStaff = Boolean(session && profile?.is_active !== false && STAFF_ROLES.has(role));
+  const canRunStaff = isStaff && !needsMfaChallenge && !mfaLoadError && !profileLoadError;
   const isCoordinator = role === 'coordinator';
   const isGateStaff = role === 'gate_staff';
+  const urlPassCode = extractPassCode(new URLSearchParams(location.search).get('code'));
 
   const handleFocusChange = (next) => {
     setFocusCheckpoint(next);
@@ -72,6 +92,7 @@ const StaffAttendance = () => {
 
   const runLookup = useCallback(async (code) => {
     const clean = String(code || '').trim().toUpperCase();
+    const seq = ++lookupSeqRef.current;
     if (!PASS_CODE_EXACT_RE.test(clean)) {
       setPassInfo(null);
       setErrorMsg('Enter a valid Pass ID (TR27- followed by 10 hex characters).');
@@ -84,17 +105,28 @@ const StaffAttendance = () => {
         method: 'POST',
         body: { pass_code: clean, action: 'lookup' },
       });
+      if (!mountedRef.current || seq !== lookupSeqRef.current) return;
       setPassInfo(res);
     } catch (err) {
+      if (!mountedRef.current || seq !== lookupSeqRef.current) return;
       setPassInfo(null);
       setErrorMsg(err?.message || 'Pass not found or unavailable.');
     } finally {
-      setLookupLoading(false);
+      if (mountedRef.current && seq === lookupSeqRef.current) {
+        setLookupLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    if (!isStaff || !scannerOpen || !videoHostRef.current) {
+    if (!authLoading && canRunStaff && urlPassCode) {
+      setManualInput(urlPassCode);
+      void runLookup(urlPassCode);
+    }
+  }, [authLoading, canRunStaff, urlPassCode, runLookup]);
+
+  useEffect(() => {
+    if (!canRunStaff || !scannerOpen || !videoHostRef.current) {
       stopScanner();
       return undefined;
     }
@@ -122,7 +154,6 @@ const StaffAttendance = () => {
           return;
         }
         active = false;
-        cameFromScannerRef.current = true;
         setCameraError('');
         setManualInput(code);
         setScannerOpen(false);
@@ -158,17 +189,17 @@ const StaffAttendance = () => {
       active = false;
       stopScanner();
     };
-  }, [isStaff, scannerOpen, stopScanner, runLookup]);
+  }, [canRunStaff, scannerOpen, stopScanner, runLookup]);
 
   const handleManualSubmit = (e) => {
     e.preventDefault();
-    cameFromScannerRef.current = false;
     void runLookup(manualInput);
   };
 
   const handleCheckIn = async (person, row) => {
     if (!passInfo?.pass_code || checkingKey !== null) return;
     const key = `${person.member_id || 'leader'}::${row.key}`;
+    const seq = ++checkinSeqRef.current;
     setCheckingKey(key);
     setErrorMsg('');
     try {
@@ -183,53 +214,31 @@ const StaffAttendance = () => {
           competition_id: row.competition_id ?? null,
         },
       });
+      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
       setPassInfo(res);
-      if (res?.checked_in && cameFromScannerRef.current) {
-        setScannerOpen(true);
-      }
     } catch (err) {
+      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
       setErrorMsg(err?.message || 'Check-in failed.');
     } finally {
-      setCheckingKey(null);
+      if (mountedRef.current && seq === checkinSeqRef.current) {
+        setCheckingKey(null);
+      }
     }
   };
 
-  if (authLoading) {
-    return (
-      <div className="container py-5" style={{ minHeight: '72vh', paddingTop: '110px' }}>
-        <div className="mx-auto text-center text-white-50" style={{ maxWidth: 520, paddingTop: '48px' }}>
-          Checking staff authorization...
-        </div>
-      </div>
-    );
-  }
-
-  if (!isStaff) {
-    return (
-      <div className="container px-3 pb-5" style={{ minHeight: '72vh', paddingTop: '96px' }}>
-        <div
-          className="mx-auto rounded-4 border p-4 p-md-5 text-center"
-          style={{
-            maxWidth: 480,
-            marginTop: '36px',
-            background: 'var(--site-card-bg, #16141d)',
-            borderColor: 'var(--site-border, rgba(255,255,255,0.14))',
-          }}
-        >
-          <ShieldAlert size={36} className="text-warning mb-3" aria-hidden="true" />
-          <h1 className="h5 fw-bold text-white mb-2">Staff only</h1>
-          <p className="text-white-50 mb-4">Staff only</p>
-          <Link
-            to={`/admin-login?redirect=${encodeURIComponent(location.pathname)}`}
-            className="btn btn-primary rounded-pill px-4 d-inline-flex align-items-center justify-content-center fw-semibold"
-            style={{ minHeight: 48 }}
-          >
-            Staff Sign In
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const gateView = renderStaffAccessGate({
+    authLoading,
+    session,
+    profile,
+    profileLoadError,
+    mfaLoadError,
+    needsMfaChallenge,
+    hasAnyStaffRole: isStaff,
+    isAuthorized: isStaff,
+    signOut,
+    redirectTo: `${location.pathname}${location.search || ''}`,
+  });
+  if (gateView) return gateView;
 
   const people = Array.isArray(passInfo?.people) ? passInfo.people : [];
 

@@ -61,6 +61,7 @@ function HaloFeaturedShowcase() {
         id: item.id,
         title: item.title,
         image: item.src,
+        videoSrc: item.videoSrc || undefined,
         subtitle: item.subtitle,
         alt: item.alt,
         accent: item.bgColor,
@@ -94,7 +95,7 @@ function HaloFeaturedShowcase() {
     fetchPublicCompetitionsCatalog()
       .then(({ data }) => {
         if (!mounted || !Array.isArray(data) || data.length === 0) return;
-        const merged = mergeCompetitionsWithDb(data);
+        const merged = mergeCompetitionsWithDb(data, { includeInactive: true });
         setLiveCompetitions(merged);
         setActiveArena((prev) => {
           const items = getHaloReelItems(merged);

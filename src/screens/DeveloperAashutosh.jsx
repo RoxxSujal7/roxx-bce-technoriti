@@ -1,6 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import Elias from "../components/ui/elias-author-hero";
+import { LinkedinIcon } from "../components/ui/SocialIcons";
 import { getDeveloperBySlug } from "../content/developers";
 import { useMotion } from "../context/MotionContext";
 import "./DeveloperAashutosh.scss";
@@ -8,36 +9,36 @@ import "./DeveloperAashutosh.scss";
 const ELIAS_BOOKS = [
   {
     label: "Core Layer 01",
-    title: "PostgreSQL, RLS & RPC Functions",
-    coverLines: ["Postgres,", "RLS &", "RPC"],
-    topics: ["PostgreSQL", "Supabase", "Role Access"],
+    title: "Database & System Architecture",
+    coverLines: ["Database,", "System", "Design"],
+    topics: ["Database", "Architecture", "Scalability"],
     art: "sunrise",
     colors: { cover: "#e8eef2", type: "#12202c", spine: "#cfdbe3" },
     chapter: "Layer 01",
-    chapterTitle: "PostgreSQL, RLS & RPC",
-    text: "Designed relational schemas, row-level security policies, and transactional SQL RPC functions powering registration integrity.",
+    chapterTitle: "Database & Architecture",
+    text: "Designed relational database schemas, indexing, access models, and scalable system architecture built for high-volume festival traffic.",
   },
   {
     label: "Core Layer 02",
-    title: "Edge Functions & Payment Verification",
-    coverLines: ["Edge APIs", "& Payment", "Checks"],
-    topics: ["Deno Edge", "Supabase", "UPI / UTR"],
+    title: "Node.js Server & Backend APIs",
+    coverLines: ["Node.js", "Server &", "Backend"],
+    topics: ["Node.js", "REST APIs", "Backend"],
     art: "lamp",
     colors: { cover: "#e2eff3", type: "#0f2830", spine: "#c4dfe8" },
     chapter: "Layer 02",
-    chapterTitle: "Edge Functions & UTR",
-    text: "Built server-side Deno Edge Functions for team registration, join flows, and UTR payment verification without client trust.",
+    chapterTitle: "Node.js & Backend",
+    text: "Built the Node.js server layer, backend API endpoints, authentication controls, and automated server-side verification pipelines.",
   },
   {
     label: "Core Layer 03",
-    title: "Registration, Dashboard & Admin UI",
-    coverLines: ["Portal UI", "& Admin", "Systems"],
-    topics: ["React 18", "Portal UI", "2FA Login"],
+    title: "UI/UX Design & Frontend Systems",
+    coverLines: ["UI / UX", "Design &", "Frontend"],
+    topics: ["UI/UX", "React", "Responsive"],
     art: "path",
     colors: { cover: "#eef2f5", type: "#16232e", spine: "#d7e1e8" },
     chapter: "Layer 03",
-    chapterTitle: "Portal UI & 2FA",
-    text: "Engineered multi-step event registration, team management dashboards, entry passes, and admin verification workflows.",
+    chapterTitle: "UI/UX & Frontend",
+    text: "Crafted fast, responsive interfaces, interactive workflows, and cohesive dark/light design systems across desktop and mobile.",
   },
 ];
 
@@ -52,16 +53,22 @@ const HERO_MOTION = {
     intro: 0.18,
     socials: 0.24,
   },
+  letter: {
+    perCharacter: 0.024,
+    pauseAfterPunctuation: 0.14,
+    beforeSeal: 3.4,
+    press: 0.55,
+    sealHold: 1.2,
+  },
   spotlight: {
     readyAfter: 0.45,
   },
 };
 
 const LETTER_MESSAGES = [
-  "Every schema migration, RLS policy, and edge function was built so participants can register, form teams, and verify passes without friction.",
-  "From atomic team creation to server-side payment checks, the portal keeps every state transition predictable and auditable.",
-  "Whether you are checking in a team or auditing registrations in the admin panel, the system is ready for Technoriti ’27.",
-  "Built with care at Bhagalpur College of Engineering for the Mathematics & Computing community.",
+  "Hello! I'm Aashutosh Kumar Mishra, a passionate Full-Stack Software Developer, UI/UX Designer, and Tech Entrepreneur from Bihar, India. I am currently pursuing a BS in Data Science and Applications from IIT Madras and a B.Tech in Mathematics and Computing from Bhagalpur College of Engineering (BCE Bhagalpur).",
+  "Through code and design, I turn ideas into working products. These include OZO Mart, a hyperlocal quick-commerce platform; Elevengram (Elvngram), a real-time encrypted messaging app; Project ROTO, an offline emergency mesh communication system; and Swastik, a public health surveillance platform shortlisted by Startup Bihar. I also built the complete backend and several UI components of the official Technoriti website.",
+  "My focus is always on fast performance, clean UI/UX, and zero-cost, scalable architecture. Beyond development, I enjoy commercial video editing, brand identity design, and creative storytelling.",
 ];
 
 const DeveloperAashutosh = () => {
@@ -72,6 +79,17 @@ const DeveloperAashutosh = () => {
   return (
     <div className="dev-aashutosh-page">
       <div className="dev-aashutosh-elias-wrap">
+        <a
+          href="https://www.linkedin.com/in/-aashu-kr/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Aashutosh Kumar Mishra on LinkedIn"
+          title="Connect on LinkedIn"
+          className="dev-aashutosh-linkedin-btn"
+        >
+          <LinkedinIcon className="dev-aashutosh-linkedin-icon" />
+          <span>LinkedIn</span>
+        </a>
         <Elias
           className="dev-aashutosh-elias"
           showSplash={false}
@@ -99,12 +117,12 @@ const DeveloperAashutosh = () => {
             folio: "01",
           }}
           letter={{
-            eyebrow: "Technoriti '27",
-            greeting: "Dear tomorrow,",
+            eyebrow: "About Aashutosh",
+            greeting: "",
             stamp: "Shipped",
             postmark: "BCE",
             seal: "AM",
-            sealing: "Sealing for",
+            sealing: "Sealing note",
             counter: "Note",
             messages: LETTER_MESSAGES,
           }}

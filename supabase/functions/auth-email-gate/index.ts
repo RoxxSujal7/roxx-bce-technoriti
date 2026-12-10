@@ -22,6 +22,7 @@ Deno.serve((req) => {
         : [];
       return {
         found: Boolean(rec.found),
+        confirmed: typeof rec.confirmed === "boolean" ? rec.confirmed : true,
         hasPassword: Boolean(rec.has_password),
         providers,
       };

@@ -35,6 +35,7 @@ export interface GetAdminRegsDeps {
     summary: Record<string, number>;
     analytics?: Record<string, unknown> | null;
     memberPayments?: Record<string, unknown>[];
+    leaderAccommodationPayments?: Record<string, unknown>[];
     auditLogs: Record<string, unknown>[];
     auditTotal?: number;
     error: string | null;
@@ -50,6 +51,7 @@ export interface GetAdminRegsDeps {
 const VALID_ROLES = new Set([
   "participant",
   "coordinator",
+  "gate_staff",
   "admin",
   "super_admin",
 ]);
@@ -78,6 +80,7 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "previous_role",
   "new_role",
   "is_active",
+  "is_visible",
   "competition_id",
   "fee_inr",
   "fee_type",
@@ -328,6 +331,7 @@ export function makeGetAdminRegistrationsHandler(deps: GetAdminRegsDeps, allowed
         summary: res.summary,
         analytics: res.analytics ?? null,
         member_payments: res.memberPayments ?? [],
+        leader_accommodation_payments: res.leaderAccommodationPayments ?? [],
         audit_logs: res.auditLogs,
         audit_pagination: {
           page: auditPage,

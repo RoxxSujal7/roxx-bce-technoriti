@@ -83,7 +83,7 @@ function Events() {
                 }
                 if (!Array.isArray(data) || data.length === 0) return;
                 setCatalogNotice("");
-                setLiveCompetitions(mergeCompetitionsWithDb(data));
+                setLiveCompetitions(mergeCompetitionsWithDb(data, { includeInactive: true }));
             })
             .catch(() => {
                 if (mounted) {

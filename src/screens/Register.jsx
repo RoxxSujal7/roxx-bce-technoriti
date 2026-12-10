@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card, Form, Button, Modal, Badge } from 'react-bootstrap';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -140,6 +140,7 @@ const Register = () => {
   // Server integration state
   const [creatingReg, setCreatingReg] = useState(false);
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [utrCompressing, setUtrCompressing] = useState(false);
   const [formError, setFormError] = useState('');
   const [modalError, setModalError] = useState('');
   const [serverRegistration, setServerRegistration] = useState(null);
@@ -460,6 +461,9 @@ const Register = () => {
       setPaymentDetails(existingPaymentDetails);
     }
     setSubmittedPayment(null);
+    setUtrNumber('');
+    setUtrScreenshot(null);
+    setClipboardError('');
     setFormError('');
     setModalError('');
     setCurrentStep(targetStep);
@@ -844,64 +848,150 @@ const Register = () => {
     idempotencyKeyRef.current = null;
   }
 
-  const feeLineItems = useMemo(() => {
-    const items = [
-      {
-        key: 'primary-pass',
-        title: !hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee',
-        subtitle: `${primaryComp?.title || 'Primary Competition'} · ${
-          parsedTeamSize === 1 ? 'Solo Entry' : `Leader · Team of ${parsedTeamSize}`
-        }`,
-        note: !hasPaidFirstPass
-          ? `Covers your 1st verified event pass (future events cost ₹${pricingSettings.repeat_team_fee_inr})`
-          : '1st pass already verified on your account',
-        amount: passFee,
-      },
-    ];
+  const buildFeeItems = useCallback(
+    ({
+      primaryArenaId,
+      primaryTeamSize,
+      extraEntries,
+      accomId,
+      accomDays,
+      primaryPassAmount,
+      extraTotalAmount = null,
+      stayAmount,
+    }) => {
+      const pComp = primaryArenaId ? catalog.find((c) => c.id === primaryArenaId) || null : null;
+      const items = [
+        {
+          key: 'primary-pass',
+          title: !hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee',
+          subtitle: `${pComp?.title || primaryArenaId || 'Primary Competition'} · ${
+            primaryTeamSize === 1 ? 'Solo Entry' : `Leader · Team of ${primaryTeamSize}`
+          }`,
+          note: !hasPaidFirstPass
+            ? `Covers your 1st verified event pass (future events cost ₹${pricingSettings.repeat_team_fee_inr})`
+            : '1st pass already verified on your account',
+          amount: primaryPassAmount,
+        },
+      ];
 
-    for (const addItem of structuredAdditionalArenas) {
-      const addComp = catalog.find((c) => c.id === addItem.competition_id);
+      if (extraEntries.length > 0) {
+        const perExtraFallback =
+          extraTotalAmount != null && extraEntries.length > 0
+            ? Math.round(extraTotalAmount / extraEntries.length)
+            : pricingSettings.repeat_team_fee_inr;
+        for (const addItem of extraEntries) {
+          const addComp = catalog.find((c) => c.id === addItem.competition_id);
+          const itemFee =
+            addItem.fee_snapshot_inr != null
+              ? Number(addItem.fee_snapshot_inr)
+              : perExtraFallback;
+          items.push({
+            key: `add-${addItem.competition_id}`,
+            title: `Extra Arena · ${addComp?.title || addItem.title || addItem.competition_id}`,
+            subtitle: addItem.team_size === 1 ? 'Solo Entry' : `Team of ${addItem.team_size}`,
+            note: 'Additional competition pass fee',
+            amount: itemFee,
+          });
+        }
+      } else if (extraTotalAmount != null && extraTotalAmount > 0) {
+        items.push({
+          key: 'add-extra-summary',
+          title: 'Extra Arenas',
+          subtitle: 'Additional competition passes',
+          note: 'Additional competition pass fee',
+          amount: extraTotalAmount,
+        });
+      }
+
+      const stayMeta = STAY_PLAN_META[accomId] || STAY_PLAN_META.none;
+      const stayRate = accomRates[accomId] ?? 0;
       items.push({
-        key: `add-${addItem.competition_id}`,
-        title: `Extra Arena · ${addComp?.title || addItem.competition_id}`,
-        subtitle: addItem.team_size === 1 ? 'Solo Entry' : `Team of ${addItem.team_size}`,
-        note: 'Additional competition pass fee',
-        amount: pricingSettings.repeat_team_fee_inr,
+        key: 'stay',
+        title: `Your Campus Stay · ${stayMeta.title}`,
+        subtitle:
+          accomId === 'none'
+            ? 'Day scholar / no campus stay'
+            : `₹${stayRate}/day × ${accomDays} ${accomDays === 1 ? 'day' : 'days'}`,
+        note:
+          accomId === 'none'
+            ? 'No lodging or mess charges'
+            : primaryTeamSize > 1
+              ? 'Applies to you only — teammates pay their own stay when joining'
+              : 'Individual campus stay & dining',
+        amount: stayAmount,
       });
-    }
 
-    const stayMeta = STAY_PLAN_META[formData.accommodation] || STAY_PLAN_META.none;
-    const stayRate = accomRates[formData.accommodation] ?? 0;
-    items.push({
-      key: 'stay',
-      title: `Your Campus Stay · ${stayMeta.title}`,
-      subtitle:
-        formData.accommodation === 'none'
-          ? 'Day scholar / no campus stay'
-          : `₹${stayRate}/day × ${stayDays} ${stayDays === 1 ? 'day' : 'days'}`,
-      note:
-        formData.accommodation === 'none'
-          ? 'No lodging or mess charges'
-          : parsedTeamSize > 1
-            ? 'Applies to you only — teammates pay their own stay when joining'
-            : 'Individual campus stay & dining',
-      amount: accomCost,
+      return items;
+    },
+    [catalog, hasPaidFirstPass, pricingSettings.repeat_team_fee_inr, accomRates],
+  );
+
+  const feeLineItems = useMemo(
+    () =>
+      buildFeeItems({
+        primaryArenaId: formData.primaryArena,
+        primaryTeamSize: parsedTeamSize,
+        extraEntries: structuredAdditionalArenas,
+        accomId: formData.accommodation,
+        accomDays: stayDays,
+        primaryPassAmount: passFee,
+        stayAmount: accomCost,
+      }),
+    [buildFeeItems, formData.primaryArena, parsedTeamSize, structuredAdditionalArenas, formData.accommodation, stayDays, passFee, accomCost],
+  );
+
+  const modalExtraEntries = useMemo(() => {
+    if (!serverRegistration?.id) return structuredAdditionalArenas;
+    const rawArenas = Array.isArray(serverRegistration.arenas) ? serverRegistration.arenas : [];
+    const srvExtras = rawArenas
+      .filter((a) => !a.is_primary && a.competition_id && a.competition_id !== serverRegistration.primary_arena_id)
+      .map((a) => ({
+        competition_id: a.competition_id,
+        title: a.competition?.title || '',
+        team_size: Number(a.team_size || serverRegistration.team_size || 1),
+        fee_snapshot_inr: a.fee_snapshot_inr,
+      }));
+    if (srvExtras.length > 0) return srvExtras;
+    const rawIds = Array.isArray(serverRegistration.additional_arena_ids) ? serverRegistration.additional_arena_ids : [];
+    return rawIds
+      .filter((id) => id && id !== serverRegistration.primary_arena_id)
+      .map((id) => ({
+        competition_id: id,
+        team_size: Number(serverRegistration.team_size || 1),
+      }));
+  }, [serverRegistration, structuredAdditionalArenas]);
+
+  const modalFeeLineItems = useMemo(() => {
+    if (!serverRegistration?.id) return feeLineItems;
+    const srvAccomId = VALID_ACCOM_PLANS.has(serverRegistration.accommodation_id)
+      ? serverRegistration.accommodation_id
+      : 'none';
+    const srvDays = srvAccomId === 'none' ? 1 : clampStayDays(serverRegistration.accommodation_days);
+    const srvStayAmount =
+      serverRegistration.accommodation_fee_snapshot_inr != null
+        ? Number(serverRegistration.accommodation_fee_snapshot_inr)
+        : computeIndividualStayFee(srvAccomId, srvDays, accomRates);
+    const srvPassAmount =
+      serverRegistration.team_entry_fee_snapshot_inr != null
+        ? Number(serverRegistration.team_entry_fee_snapshot_inr)
+        : serverRegistration.primary_fee_snapshot_inr != null
+          ? Number(serverRegistration.primary_fee_snapshot_inr)
+          : passFee;
+    const srvExtraTotal =
+      serverRegistration.additional_fee_snapshot_inr != null
+        ? Number(serverRegistration.additional_fee_snapshot_inr)
+        : null;
+    return buildFeeItems({
+      primaryArenaId: serverRegistration.primary_arena_id,
+      primaryTeamSize: Number(serverRegistration.team_size || 1),
+      extraEntries: modalExtraEntries,
+      accomId: srvAccomId,
+      accomDays: srvDays,
+      primaryPassAmount: srvPassAmount,
+      extraTotalAmount: srvExtraTotal,
+      stayAmount: srvStayAmount,
     });
-
-    return items;
-  }, [
-    hasPaidFirstPass,
-    primaryComp,
-    parsedTeamSize,
-    pricingSettings.repeat_team_fee_inr,
-    passFee,
-    structuredAdditionalArenas,
-    catalog,
-    formData.accommodation,
-    accomRates,
-    stayDays,
-    accomCost,
-  ]);
+  }, [serverRegistration, feeLineItems, buildFeeItems, accomRates, passFee, modalExtraEntries]);
 
   const handleOpenGateway = async (e) => {
     e.preventDefault();
@@ -1020,6 +1110,20 @@ const Register = () => {
       }
 
       const savedReg = result.registration;
+      const isAutoVerified = String(savedReg?.status || '').toUpperCase() === 'VERIFIED';
+      if (isAutoVerified) {
+        // Clear idempotency & arena selection before updating existingRegs so the duplicate-arena effect does not fire a false error
+        idempotencyKeyRef.current = null;
+        setFormData((prev) => ({
+          ...prev,
+          teamName: '',
+          primaryArena: '',
+          teamSize: '',
+          additionalArenas: [],
+        }));
+        setAdditionalArenaConfigs({});
+        setAdditionalSelection('');
+      }
       setServerRegistration(savedReg);
       setPaymentDetails(result.payment_details || result.upi_payment || paymentDetails || existingPaymentDetails || null);
       if (savedReg?.id) {
@@ -1037,6 +1141,7 @@ const Register = () => {
       setSubmittedPayment(null);
       setUtrNumber('');
       setUtrScreenshot(null);
+      setFormError('');
       setShowCheckoutModal(true);
       refreshProfile().catch(() => {});
     } catch (err) {
@@ -1097,8 +1202,34 @@ const Register = () => {
           ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
         },
       });
+      idempotencyKeyRef.current = null;
+      const nextStatus = String(res?.registration?.status || 'PENDING_VERIFICATION').toUpperCase();
       setSubmittedPayment(res.payment);
       setUtrScreenshot(null);
+      setServerRegistration((prev) =>
+        prev
+          ? {
+              ...prev,
+              status: nextStatus,
+              payments: [res.payment, ...(Array.isArray(prev.payments) ? prev.payments : [])],
+            }
+          : prev,
+      );
+      setExistingRegs((prev) => {
+        const list = Array.isArray(prev.registrations) ? prev.registrations : [];
+        return {
+          ...prev,
+          registrations: list.map((r) =>
+            String(r.id) === String(serverRegistration.id)
+              ? {
+                  ...r,
+                  status: nextStatus,
+                  payments: [res.payment, ...(Array.isArray(r.payments) ? r.payments : [])],
+                }
+              : r,
+          ),
+        };
+      });
     } catch (err) {
       setModalError(err.message || 'UTR submission failed. Please verify the number and try again.');
     } finally {
@@ -2336,18 +2467,59 @@ const Register = () => {
       {/* UPI Payment Gateway Modal */}
       <Modal
         show={showCheckoutModal}
-        onHide={() => setShowCheckoutModal(false)}
+        onHide={() => {
+          if (submittingUtr || utrCompressing) return;
+          setShowCheckoutModal(false);
+          if (submittedPayment || String(serverRegistration?.status || '').toUpperCase() === 'VERIFIED') {
+            idempotencyKeyRef.current = null;
+            setSubmittedPayment(null);
+            setServerRegistration(null);
+            setUtrNumber('');
+            setUtrScreenshot(null);
+            setClipboardError('');
+            setModalError('');
+          }
+        }}
+        backdrop={submittingUtr || utrCompressing ? 'static' : true}
+        keyboard={!submittingUtr && !utrCompressing}
         centered
         scrollable
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!submittingUtr && !utrCompressing} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
-            Bank Transfer Payment · Technoriti &apos;27
+            {String(serverRegistration?.status || '').toUpperCase() === 'VERIFIED'
+              ? "Pass Confirmed · Technoriti '27"
+              : "Bank Transfer Payment · Technoriti '27"}
           </Modal.Title>
         </Modal.Header>
         <Modal.Body className="p-3 p-sm-4 text-white">
-          {!submittedPayment ? (
+          {String(serverRegistration?.status || '').toUpperCase() === 'VERIFIED' ? (
+            <div className="text-center py-3">
+              <div className="success-icon mb-3">✅</div>
+              <h4 className="text-white fw-bold mb-2">Registration Confirmed — Verified Pass</h4>
+              <p className="text-white-50 small mb-4">
+                No payment required (₹0) for <strong>{serverRegistration?.full_name || formData.fullName}</strong>. Your official pass is active.
+              </p>
+              <div className="p-3 bg-dark rounded-3 border border-purple mb-4">
+                <div className="small text-white-50">OFFICIAL PASS CODE:</div>
+                <div className="fs-4 text-purple fw-bold">{passRef}</div>
+                <div className="small text-white-50 mt-1">Status: VERIFIED</div>
+              </div>
+              <div className="d-flex gap-2 justify-content-center flex-wrap">
+                <Link
+                  to="/dashboard"
+                  className="btn btn-purple px-4"
+                  onClick={() => {
+                    setShowCheckoutModal(false);
+                    setServerRegistration(null);
+                  }}
+                >
+                  Open My Dashboard
+                </Link>
+              </div>
+            </div>
+          ) : !submittedPayment ? (
             <div>
               {modalError && (
                 <div role="alert" className="alert alert-danger small mb-3">
@@ -2393,10 +2565,10 @@ const Register = () => {
                     {catalog.find((c) => c.id === serverRegistration?.primary_arena_id)?.title || primaryComp?.title || 'Selected Arena'}
                   </span>
                 </div>
-                {formData.additionalArenas.length > 0 && (
+                {modalExtraEntries.length > 0 && (
                   <div className="summary-row d-flex justify-content-between small py-1">
                     <span className="text-white-75">Additional Arenas:</span>
-                    <span className="text-white">{formData.additionalArenas.length} Extra</span>
+                    <span className="text-white">{modalExtraEntries.length} Extra</span>
                   </div>
                 )}
                 <div className="summary-row d-flex justify-content-between small py-1">
@@ -2414,7 +2586,7 @@ const Register = () => {
                 </div>
                 <div className="register-modal-fee-split border-top border-secondary mt-2 pt-2">
                   <div className="small text-white-50 fw-semibold mb-1">Fee Breakdown</div>
-                  {feeLineItems.map((item) => (
+                  {modalFeeLineItems.map((item) => (
                     <div key={`modal-${item.key}`} className="summary-row d-flex justify-content-between small py-1">
                       <span className="text-white-75">
                         {item.title} ({item.subtitle}):
@@ -2506,6 +2678,7 @@ const Register = () => {
                     type="text"
                     required
                     inputMode="numeric"
+                    enterKeyHint="done"
                     pattern="\d{12}"
                     maxLength={12}
                     placeholder="e.g. 432109876543 (12 digits)"
@@ -2520,6 +2693,7 @@ const Register = () => {
                     id="reg-payment-screenshot"
                     value={utrScreenshot}
                     onChange={setUtrScreenshot}
+                    onCompressingChange={setUtrCompressing}
                     disabled={submittingUtr}
                   />
                 </div>
@@ -2528,6 +2702,7 @@ const Register = () => {
                   <Button
                     variant="outline-light"
                     type="button"
+                    disabled={submittingUtr || utrCompressing}
                     onClick={() => setShowCheckoutModal(false)}
                     className="flex-fill rounded-pill"
                   >

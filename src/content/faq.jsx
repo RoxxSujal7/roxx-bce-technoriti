@@ -9,13 +9,13 @@ const faqs = [
         id: "02",
         category: "DATES & VENUE",
         question: "When and where will TECHNORITI '27 be held?",
-        answer: "The festival takes place in January 2027 at the BCE Campus, Sabour, Bhagalpur, Bihar – 813210, across the Robotics Arena, Computer Center, Civil Structural Lab, ECE Department, and Central Auditorium."
+        answer: "The 3-day festival takes place in January 2027 at the BCE Campus, Sabour, Bhagalpur, Bihar – 813210, across the CSE Department, ECE Department, Civil Block, Conference Hall, C-DAC / Conference, Heat Engine Lab (Mechanical Dept.), Indoor Arena, Main Ground, and Volleyball Ground."
     },
     {
         id: "03",
         category: "COMPETITIONS",
         question: "What competitions are featured at TECHNORITI '27?",
-        answer: "There are 26 competitions across Coding & Cybersecurity (The Limited-AI Hackathon, Code Chaos, Cybersecurity CTF), Robotics & Hardware (The RC Plane Challenge, The MAZE SOLVER, Line Follower Robo-Race, RoboSoccer, Robo Sumo Tournament), Design, Civil & Mechanical (BRIDGE IT, BUILD IT, SEISMIC SURVIVOR, GEO-STRUCT, SolidWorks), Cultural & Literary Arena (Quiz, Debate, Nukkad Natak, Singing, Dancing), and Esports & Gaming (FreeFire, BGMI, Chess.com)."
+        answer: "There are 26 competitions across Coding & Cybersecurity (The Limited-AI Hackathon, Code Chaos, The Coding Quiz Challenge, Cybersecurity CTF), Robotics & Hardware (The Open Innovation Challenge, The Maze Solver, Hurdle-Mania, Line Follower Robo-Race, Circuit Innovators, MATLAB Challenge, RoboSoccer, Robo Sumo Tournament, Robo-War), Design, Civil & Mechanical (BRIDGE IT, BUILD IT, SEISMIC SURVIVOR, RC Thrust Challenge, SolidWorks), Cultural & Literary Arena (Quiz Competition, PaintBall and Fun Event, Nukkad Natak, Singing, Dance), and Esports & Gaming (FreeFire, BGMI, Chess.com)."
     },
     {
         id: "04",

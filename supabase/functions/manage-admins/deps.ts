@@ -12,7 +12,7 @@ export function createManageAdminsDeps(admin: any): ManageAdminsDeps {
         admin
           .from("profiles")
           .select("id, email, full_name, role, is_active, created_at")
-          .in("role", ["super_admin", "admin", "coordinator"])
+          .in("role", ["super_admin", "admin", "coordinator", "gate_staff"])
           .order("created_at", { ascending: true }),
         admin
           .from("coordinator_assignments")

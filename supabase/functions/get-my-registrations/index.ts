@@ -1,6 +1,6 @@
 import { createSupabaseAuthLookup } from "../_shared/auth.ts";
 import { createDbRateLimiter } from "../_shared/rateLimit.ts";
-import { createServiceClient } from "../_shared/supabaseAdmin.ts";
+import { createServiceClient, createSignedUrlMap } from "../_shared/supabaseAdmin.ts";
 import { makeGetMyRegistrationsHandler } from "./handler.ts";
 
 const SCREENSHOT_BUCKET = "payment-screenshots";
@@ -87,6 +87,9 @@ Deno.serve((req) => {
         if (typeof r.pending_screenshot_path === "string" && r.pending_screenshot_path) {
           shotPaths.add(r.pending_screenshot_path);
         }
+        if (typeof r.leader_accommodation_screenshot_path === "string" && r.leader_accommodation_screenshot_path) {
+          shotPaths.add(r.leader_accommodation_screenshot_path);
+        }
         const pays = Array.isArray(r.payments) ? (r.payments as Record<string, unknown>[]) : [];
         for (const p of pays) {
           if (typeof p.screenshot_path === "string" && p.screenshot_path) {
@@ -98,26 +101,18 @@ Deno.serve((req) => {
         if (typeof m.screenshot_path === "string" && m.screenshot_path) {
           shotPaths.add(m.screenshot_path);
         }
-      }
-
-      const signedUrlMap = new Map<string, string>();
-      if (shotPaths.size > 0) {
-        try {
-          const { data: signedList } = await admin.storage
-            .from(SCREENSHOT_BUCKET)
-            .createSignedUrls(Array.from(shotPaths), 3600);
-          for (const item of signedList ?? []) {
-            if (item?.path && item?.signedUrl) {
-              signedUrlMap.set(item.path, item.signedUrl);
-            }
-          }
-        } catch {
-          // Ignore signing hiccups without blocking dashboard load
+        if (typeof m.accommodation_screenshot_path === "string" && m.accommodation_screenshot_path) {
+          shotPaths.add(m.accommodation_screenshot_path);
         }
       }
 
+      const signedUrlMap = await createSignedUrlMap(admin, SCREENSHOT_BUCKET, shotPaths);
+
       const registrations = rawRegs.map((r) => {
         const pendingPath = typeof r.pending_screenshot_path === "string" ? r.pending_screenshot_path : null;
+        const leaderAccomPath = typeof r.leader_accommodation_screenshot_path === "string"
+          ? r.leader_accommodation_screenshot_path
+          : null;
         const pays = Array.isArray(r.payments)
           ? (r.payments as Record<string, unknown>[]).map((p) => {
               const sPath = typeof p.screenshot_path === "string" ? p.screenshot_path : null;
@@ -130,6 +125,7 @@ Deno.serve((req) => {
         return {
           ...r,
           pending_screenshot_url: pendingPath ? (signedUrlMap.get(pendingPath) ?? null) : null,
+          leader_accommodation_screenshot_url: leaderAccomPath ? (signedUrlMap.get(leaderAccomPath) ?? null) : null,
           payments: pays,
         };
       });
@@ -138,6 +134,9 @@ Deno.serve((req) => {
         .map((row: Record<string, unknown>) => {
           const reg = row.registration as Record<string, unknown> | null;
           const mPath = typeof row.screenshot_path === "string" ? row.screenshot_path : null;
+          const mAccomPath = typeof row.accommodation_screenshot_path === "string"
+            ? row.accommodation_screenshot_path
+            : null;
           return reg
             ? {
                 ...reg,
@@ -156,6 +155,8 @@ Deno.serve((req) => {
                 member_accommodation_rejection_reason: row.accommodation_rejection_reason ?? null,
                 member_accommodation_submitted_at: row.accommodation_submitted_at ?? null,
                 member_accommodation_verified_at: row.accommodation_verified_at ?? null,
+                member_accommodation_screenshot_path: mAccomPath,
+                member_accommodation_screenshot_url: mAccomPath ? (signedUrlMap.get(mAccomPath) ?? null) : null,
                 member_payment_status: row.payment_status,
                 member_utr_number: row.utr_number,
                 member_rejection_reason: row.rejection_reason,

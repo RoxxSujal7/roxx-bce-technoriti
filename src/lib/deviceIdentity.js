@@ -8,6 +8,7 @@ const TOKEN_REFRESH_BUFFER_SEC = 300; // Refresh 5 minutes before expiry
 
 let memoryDeviceId = null;
 let memoryTokenRecord = null;
+let idbSyncedDeviceId = null;
 let inFlightDeviceInit = null;
 
 function generateRandomDeviceId() {
@@ -21,7 +22,11 @@ function generateRandomDeviceId() {
       return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
     }
   } catch (_) {}
-  return `dev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 14)}`;
+  let suffix = '';
+  while (suffix.length < 12) {
+    suffix += Math.random().toString(36).slice(2) || '0';
+  }
+  return `dev_${Date.now().toString(36)}_${suffix.slice(0, 16)}`;
 }
 
 function readLocal(key) {
@@ -95,7 +100,7 @@ async function writeIdbDeviceId(value) {
   }
 }
 
-export function getOrCreateSyncDeviceId() {
+function peekExistingSyncDeviceId() {
   if (memoryDeviceId && DEVICE_ID_RE.test(memoryDeviceId)) {
     return memoryDeviceId;
   }
@@ -104,27 +109,43 @@ export function getOrCreateSyncDeviceId() {
     memoryDeviceId = stored;
     return stored;
   }
+  return null;
+}
+
+export function getOrCreateSyncDeviceId() {
+  const existing = peekExistingSyncDeviceId();
+  if (existing) {
+    return existing;
+  }
   const fresh = generateRandomDeviceId();
   memoryDeviceId = fresh;
   writeLocal(DEVICE_ID_KEY, fresh);
-  writeIdbDeviceId(fresh);
   return fresh;
 }
 
 export async function getPersistentDeviceId() {
-  const local = readLocal(DEVICE_ID_KEY);
-  if (local && DEVICE_ID_RE.test(local)) {
-    memoryDeviceId = local;
-    writeIdbDeviceId(local);
+  const local = peekExistingSyncDeviceId();
+  if (local) {
+    if (idbSyncedDeviceId !== local) {
+      const existingIdb = await readIdbDeviceId();
+      if (existingIdb !== local) {
+        await writeIdbDeviceId(local);
+      }
+      idbSyncedDeviceId = local;
+    }
     return local;
   }
   const fromIdb = await readIdbDeviceId();
   if (fromIdb && DEVICE_ID_RE.test(fromIdb)) {
     memoryDeviceId = fromIdb;
+    idbSyncedDeviceId = fromIdb;
     writeLocal(DEVICE_ID_KEY, fromIdb);
     return fromIdb;
   }
-  return getOrCreateSyncDeviceId();
+  const fresh = getOrCreateSyncDeviceId();
+  await writeIdbDeviceId(fresh);
+  idbSyncedDeviceId = fresh;
+  return fresh;
 }
 
 function readCachedTokenRecord(expectedDeviceId) {
@@ -162,7 +183,10 @@ function writeCachedTokenRecord(record) {
 }
 
 export function getCachedDeviceHeaders() {
-  const deviceId = getOrCreateSyncDeviceId();
+  const deviceId = peekExistingSyncDeviceId();
+  if (!deviceId) {
+    return {};
+  }
   const cached = readCachedTokenRecord(deviceId);
   return cached?.token
     ? { 'X-Device-Id': deviceId, 'X-Device-Token': cached.token }
@@ -225,8 +249,9 @@ export async function ensureDeviceHeaders({
         const finalId = DEVICE_ID_RE.test(String(data.device_id || '')) ? data.device_id : deviceId;
         if (finalId !== deviceId) {
           memoryDeviceId = finalId;
+          idbSyncedDeviceId = finalId;
           writeLocal(DEVICE_ID_KEY, finalId);
-          writeIdbDeviceId(finalId);
+          await writeIdbDeviceId(finalId);
         }
         writeCachedTokenRecord({
           deviceId: finalId,
@@ -318,5 +343,6 @@ export function getAuthRateCooldownSeconds(scopeKey) {
 export function __resetDeviceIdentityForTests() {
   memoryDeviceId = null;
   memoryTokenRecord = null;
+  idbSyncedDeviceId = null;
   inFlightDeviceInit = null;
 }

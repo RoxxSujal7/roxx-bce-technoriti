@@ -3,7 +3,7 @@ import { createEdgeHandler, requireDbRegistrationOpen } from "../_shared/edge.ts
 import { sendTransactionalEmail, escapeHtml, type EmailOutcome } from "../_shared/email.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanPhone10, cleanText, isValidCompetitionId, parseAccommodationSelection, parseAdditionalArenas, parseStrictInt } from "../_shared/validation.ts";
+import { cleanPhone10, cleanText, isValidCompetitionId, MAX_TEAM_SIZE, parseAccommodationSelection, parseAdditionalArenas, parseStrictInt } from "../_shared/validation.ts";
 
 export interface RegistrationDeps {
   authLookup: AuthLookup;
@@ -101,7 +101,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     const rawAccomDays = body.accommodation_days ?? 1;
     const accommodationDays = accomParsed.accommodationId === "none" ? 1 : parseStrictInt(rawAccomDays, 1, 7);
 
-    const teamSize = parseStrictInt(body.team_size, 1, 20);
+    const teamSize = parseStrictInt(body.team_size, 1, MAX_TEAM_SIZE);
     if (!fullName || !teamName || !rollNumber || !phone || !college || !branch || !primaryArenaId) {
       return errorResponse(400, "VALIDATION_ERROR", "All delegate, team name (2..80 chars), arena, phone (10 digits), and accommodation fields are required.", corsHeaders);
     }
@@ -111,7 +111,7 @@ export function makeCreateRegistrationHandler(deps: RegistrationDeps, allowedOri
     }
 
     if (teamSize === null) {
-      return errorResponse(400, "VALIDATION_ERROR", "Team size must be a whole number between 1 and 20.", corsHeaders);
+      return errorResponse(400, "VALIDATION_ERROR", `Team size must be a whole number between 1 and ${MAX_TEAM_SIZE}.`, corsHeaders);
     }
 
     const parsedArenas = parseAdditionalArenas(

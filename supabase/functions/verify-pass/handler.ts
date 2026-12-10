@@ -73,9 +73,10 @@ function hasHostelAccess(accommodationId: string): boolean {
   return accommodationId === "lodging" || accommodationId === "both";
 }
 
-function isLeaderStayPaid(mode: unknown, status: unknown): boolean {
+function isIndividualStayPaid(mode: unknown, status: unknown): boolean {
   if (String(mode || "team").toLowerCase() !== "individual") return true;
   const norm = String(status ?? "").trim().toLowerCase();
+  // 'not_required' applies when stay fees are bundled into the verified pass/join payment
   return norm === "verified" || norm === "not_required";
 }
 
@@ -245,7 +246,7 @@ export function makeVerifyPassHandler(
             role: Number(r.team_size || 1) > 1 ? "Team Leader" : "Solo Entry",
             accomId: String(r.accommodation_id || "none").toLowerCase(),
             accomDays: Math.max(1, Number(r.accommodation_days || 1)),
-            stayVerified: isLeaderStayPaid(accomMode, r.leader_accommodation_payment_status),
+            stayVerified: isIndividualStayPaid(accomMode, r.leader_accommodation_payment_status),
           },
           // deno-lint-ignore no-explicit-any
           ...members
@@ -258,10 +259,7 @@ export function makeVerifyPassHandler(
               role: "Team Member",
               accomId: String(m.accommodation_id || "none").toLowerCase(),
               accomDays: Math.max(1, Number(m.accommodation_days || 1)),
-              stayVerified:
-                accomMode === "individual"
-                  ? String(m.accommodation_payment_status || "").toLowerCase() === "verified"
-                  : true,
+              stayVerified: isIndividualStayPaid(accomMode, m.accommodation_payment_status),
             })),
         ];
 
@@ -443,7 +441,7 @@ export function makeVerifyPassHandler(
     const leaderAccomDays = leaderAccomId === "none" ? 0 : Math.max(1, Number(regAny.accommodation_days || 1));
     const leaderVerified = regAny.status === "VERIFIED";
     const leaderStayVerified =
-      leaderVerified && isLeaderStayPaid(accomMode, regAny.leader_accommodation_payment_status);
+      leaderVerified && isIndividualStayPaid(accomMode, regAny.leader_accommodation_payment_status);
 
     const buildPersonRows = (
       memberId: string | null,
@@ -547,9 +545,7 @@ export function makeVerifyPassHandler(
         const mPassOk = String(m.payment_status || "") === "VERIFIED";
         const mAccomId = String(m.accommodation_id || "none").toLowerCase();
         const mAccomDays = mAccomId === "none" ? 0 : Math.max(1, Number(m.accommodation_days || 1));
-        const mStayOk =
-          mPassOk &&
-          (accomMode !== "individual" || String(m.accommodation_payment_status || "").toLowerCase() === "verified");
+        const mStayOk = mPassOk && isIndividualStayPaid(accomMode, m.accommodation_payment_status);
         const mGateCi = findPersonCheckin(mId, "gate", null, null, cleanList);
         return {
           member_id: mId as string | null,
@@ -622,10 +618,10 @@ export function makeVerifyPassHandler(
         : Math.max(1, Number((rawMemberId !== null ? targetMember?.accommodation_days : regAny.accommodation_days) || 1));
     const targetStayOk =
       targetPassOk &&
-      (rawMemberId !== null
-        ? accomMode !== "individual" ||
-          String(targetMember?.accommodation_payment_status || "").toLowerCase() === "verified"
-        : isLeaderStayPaid(accomMode, regAny.leader_accommodation_payment_status));
+      isIndividualStayPaid(
+        accomMode,
+        rawMemberId !== null ? targetMember?.accommodation_payment_status : regAny.leader_accommodation_payment_status,
+      );
 
     if (checkpoint === "mess" || checkpoint === "hostel") {
       const planOk = checkpoint === "mess" ? hasMessAccess(targetAccomId) : hasHostelAccess(targetAccomId);

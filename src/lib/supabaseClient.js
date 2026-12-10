@@ -304,10 +304,10 @@ export async function fetchPublicOfficialDocuments() {
 }
 
 const PUBLIC_COMPETITIONS_SELECT =
-  'id,num_id,title,category,category_id,description,fee_type,fee_inr,min_team_size,max_team_size,prize_pool,first_prize,second_prize,third_prize,event_date,event_time,venue,coordinator,coordinator_phone,cover_img,faq_questions,faq_answers,is_active';
+  'id,num_id,title,category,category_id,description,fee_type,fee_inr,min_team_size,max_team_size,prize_pool,first_prize,second_prize,third_prize,event_date,event_time,venue,coordinator,coordinator_phone,cover_img,faq_questions,faq_answers,is_active,is_visible';
 
 /**
- * Fetches active competitions cleanly for both signed-in and logged-out visitors,
+ * Fetches publicly visible competitions cleanly for both signed-in and logged-out visitors,
  * falling back to an anonymous REST query if a stale session JWT causes PostgREST rejection.
  */
 export async function fetchPublicCompetitionsCatalog() {
@@ -319,7 +319,7 @@ export async function fetchPublicCompetitionsCatalog() {
     const { data, error } = await supabase
       .from('competitions')
       .select(PUBLIC_COMPETITIONS_SELECT)
-      .eq('is_active', true)
+      .eq('is_visible', true)
       .order('num_id', { ascending: true });
 
     if (!error && Array.isArray(data)) {
@@ -332,7 +332,7 @@ export async function fetchPublicCompetitionsCatalog() {
   const restUrl =
     `${supabaseUrl}/rest/v1/competitions` +
     `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
-    `&is_active=eq.true&order=num_id.asc`;
+    `&is_visible=eq.true&order=num_id.asc`;
 
   const response = await fetch(restUrl, {
     method: 'GET',
@@ -528,11 +528,15 @@ export function canCheckAuthSignInMode() {
   return Boolean(baseUrl && anonKey && doFetch);
 }
 
+const AUTH_SIGNIN_MODES = new Set(['new', 'password', 'google_only', 'otp_only', 'unconfirmed']);
+
 /**
- * Checks whether an email account signs in via password, Google-only OAuth, or passwordless Email OTP.
- * Falls back safely to { mode: 'password' } when offline, unconfigured, or rate-limited.
+ * Checks whether an email account exists and whether it uses Password, Google-only OAuth,
+ * passwordless Email OTP, or is unconfirmed/new.
+ * Falls back safely with checked: false when offline, unconfigured, or rate-limited.
  */
 export async function fetchAuthSignInMode(email) {
+  const fallback = { exists: null, mode: 'password', hasGoogle: false, hasPassword: false, checked: false };
   const cleanEmail = String(email || '').trim().toLowerCase();
   const baseUrl = String(process.env.REACT_APP_SUPABASE_URL || supabaseUrl || '').trim();
   const anonKey = String(process.env.REACT_APP_SUPABASE_ANON_KEY || supabaseAnonKey || '').trim();
@@ -544,7 +548,7 @@ export async function fetchAuthSignInMode(email) {
         : null;
 
   if (!cleanEmail || !baseUrl || !anonKey || !doFetch) {
-    return { mode: 'password' };
+    return fallback;
   }
 
   let timeoutId = null;
@@ -571,13 +575,20 @@ export async function fetchAuthSignInMode(email) {
       body: JSON.stringify({ email: cleanEmail }),
     });
     if (!res || !res.ok) {
-      return { mode: 'password' };
+      return fallback;
     }
     const data = await res.json();
-    const mode = data?.mode === 'google_only' || data?.mode === 'otp_only' ? data.mode : 'password';
-    return { mode };
+    const mode = AUTH_SIGNIN_MODES.has(data?.mode) ? data.mode : 'password';
+    const exists = typeof data?.exists === 'boolean' ? data.exists : mode !== 'new' && mode !== 'unconfirmed';
+    return {
+      exists,
+      mode,
+      hasGoogle: Boolean(data?.hasGoogle || mode === 'google_only'),
+      hasPassword: Boolean(data?.hasPassword || mode === 'password'),
+      checked: true,
+    };
   } catch {
-    return { mode: 'password' };
+    return fallback;
   } finally {
     if (timeoutId !== null) {
       clearTimeout(timeoutId);

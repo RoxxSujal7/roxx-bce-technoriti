@@ -43,9 +43,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 3 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "09:00 AM",
-        venue: "Computer Center, BCE Bhagalpur",
+        event_date: "Day 2 · January 2027",
+        event_time: "10:00 AM – 4:00 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Aniket / Himanshu Vishwas",
         coordinator_phone: "8802632032 / 9128571355",
         faqques: [
@@ -69,16 +69,16 @@ export const competitionsList = [
         category: "Coding & Cybersecurity",
         category_id: "coding",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
+        desc: "Teams of 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Team 3",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "02:00 PM",
-        venue: "Computer Center Lab 1, BCE Bhagalpur",
+        event_date: "Day 2 · January 2027",
+        event_time: "2:00 PM – 5:00 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Dev Raj Dev / Anukul Anand",
         coordinator_phone: "9631766064 / 7633072155",
         faqques: [
@@ -109,9 +109,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Solo 1",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "11:30 AM",
-        venue: "Computer Center Lab 2, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "11:00 AM – 12:30 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Ankit Srivastava / Aakash Bhardwaj",
         coordinator_phone: "6200271610 / 9113490269",
         faqques: [
@@ -142,9 +142,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 3",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "03:00 PM",
-        venue: "Cyber Forensics Lab, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "2:00 PM – 5:00 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Dev Raj Dev / Shailendra",
         coordinator_phone: "9631766064 / 7295084407",
         faqques: [
@@ -168,19 +168,30 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "",
+        desc: "Teams of 2 to 5 present working electrical, hardware, or sustainability prototypes tackling real-world engineering problems across a 2-hour innovation showcase and jury evaluation.",
         prize_pool: "",
         team_size: "Team 2 to 5",
         min_team_size: 2,
         max_team_size: 5,
-        venue: "BCE Bhagalpur",
-        cover_img: "",
+        event_date: "Day 3 · January 2027",
+        event_time: "11:00 AM – 1:00 PM",
+        venue: "ECE Department, BCE Bhagalpur",
         fee_type: "per_team",
         fee_inr: 0,
+        faqques: [
+            "What domains qualify for The Open Innovation Challenge?",
+            "What should teams bring to the evaluation?",
+            "How are prototypes judged?"
+        ],
+        faqans: [
+            "Open to hardware, smart grid, renewable energy, embedded IoT, automation, and sustainable engineering prototypes.",
+            "Teams must bring their working prototype or hardware setup along with schematics, block diagrams, and a brief demo pitch.",
+            "Evaluated on innovation originality, engineering feasibility, working demonstration, and real-world societal impact."
+        ]
     },
 
     // =========================================================================
-    // 02 — ROBOTICS & HARDWARE (8 Events)
+    // 02 — ROBOTICS & HARDWARE (9 Events)
     // =========================================================================
     {
         id: "mazesolver",
@@ -199,9 +210,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "10:30 AM",
-        venue: "Robotics Arena, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "2:00 PM – 4:00 PM",
+        venue: "Conference Hall, BCE Bhagalpur",
         coordinator: "Manish Kumar / Saurav Singh",
         coordinator_phone: "9523338938 / 8340488701",
         faqques: [
@@ -232,9 +243,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "12:00 PM",
-        venue: "Central Courtyard Track, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "10:00 AM – 1:00 PM",
+        venue: "Main Ground, BCE Bhagalpur",
         coordinator: "Ashish Kumar / Suraj Kumar",
         coordinator_phone: "",
         faqques: [
@@ -265,9 +276,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 3 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "10:00 AM",
-        venue: "ECE Lab Hall, BCE Bhagalpur",
+        event_date: "Day 2 · January 2027",
+        event_time: "2:00 PM – 6:00 PM",
+        venue: "ECE Department, BCE Bhagalpur",
         coordinator: "Manish Kumar / Saurav Singh",
         coordinator_phone: "9523338938 / 8340488701",
         faqques: [
@@ -291,16 +302,16 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks.",
+        desc: "Teams of 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Team 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "11:00 AM",
-        venue: "IoT & Embedded Lab, ECE Block",
+        event_date: "Day 3 · January 2027",
+        event_time: "10:00 AM – 12:00 PM",
+        venue: "ECE Department, BCE Bhagalpur",
         coordinator: "Ranjan Kumar / Gaurav Kumar",
         coordinator_phone: "8210355418 / 9341490218",
         faqques: [
@@ -324,16 +335,16 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Open to teams of 2 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
+        desc: "Open to teams of 3 to 4 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Team 3 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "01:30 PM",
-        venue: "Simulation Center, BCE Bhagalpur",
+        event_date: "Day 3 · January 2027",
+        event_time: "1:00 PM – 3:00 PM",
+        venue: "ECE Department, BCE Bhagalpur",
         coordinator: "Priyanshu / Rohit Kumar",
         coordinator_phone: "",
         faqques: [
@@ -364,9 +375,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "11:00 AM",
-        venue: "Indoor Sports Complex, BCE Bhagalpur",
+        event_date: "Day 2 · January 2027",
+        event_time: "10:00 AM – 2:00 PM",
+        venue: "Indoor, BCE Bhagalpur",
         coordinator: "Md. Aman Ansari / Madan Kumar Jha",
         coordinator_phone: "9546684329 / 7360983955",
         faqques: [
@@ -390,16 +401,16 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
+        desc: "Teams of 3 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Team 3 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "02:30 PM",
-        venue: "Robotics Arena, BCE Bhagalpur",
+        event_date: "Day 2 · January 2027",
+        event_time: "2:00 PM – 5:00 PM",
+        venue: "Indoor, BCE Bhagalpur",
         coordinator: "Shubham Thakur / Vinit Kumar",
         coordinator_phone: "9166344621 / 8302534925",
         faqques: [
@@ -422,19 +433,30 @@ export const competitionsList = [
         department: "ECE",
         category: "Robotics & Hardware",
         category_id: "robotics",
-        desc: "Combat robotics arena where custom-built bots battle for supremacy.",
+        desc: "Teams of 4 field custom-built combat robots inside an armored knockout arena for 2.5 hours of high-torque head-to-head battles.",
         team_size: "Team 4",
         min_team_size: 4,
         max_team_size: 4,
-        venue: "BCE Bhagalpur",
-        cover_img: "",
+        event_date: "Day 1 · January 2027",
+        event_time: "11:00 AM – 1:30 PM",
+        venue: "ECE Department, BCE Bhagalpur",
         imgsrc: "/rect55.png",
         fee_type: "per_member",
         fee_inr: 0,
+        faqques: [
+            "What bot classes and control modes are permitted?",
+            "Are active spinners or pneumatics allowed?",
+            "How are Robo-War bouts scored?"
+        ],
+        faqans: [
+            "Teams of 4 operate wired or 2.4 GHz wireless combat robots complying with organizer safety inspection limits.",
+            "Only mechanical wedges, flippers, and approved kinetic weapons cleared during bot scrutineering are allowed; flame, liquid, or RF jamming are strictly prohibited.",
+            "Bouts are decided by knockout, immobilization, or judges' aggression, control, and damage scoring."
+        ]
     },
 
     // =========================================================================
-    // 03 — DESIGN, CIVIL & MECHANICAL (6 Events)
+    // 03 — DESIGN, CIVIL & MECHANICAL (5 Events)
     // =========================================================================
     {
         id: "bridgeit",
@@ -453,9 +475,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "10:00 AM",
-        venue: "Civil Structural Lab, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "11:00 AM – 1:00 PM",
+        venue: "Civil Block, BCE Bhagalpur",
         coordinator: "Aman Kumar / Vivek Sharma",
         coordinator_phone: "",
         faqques: [
@@ -486,9 +508,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "01:00 PM",
-        venue: "Civil Engineering Block, BCE Bhagalpur",
+        event_date: "Day 2 · January 2027",
+        event_time: "2:00 PM – 4:00 PM",
+        venue: "Civil Block, BCE Bhagalpur",
         coordinator: "Md. Danish / Saurabh Kumar",
         coordinator_phone: "",
         faqques: [
@@ -519,9 +541,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "03:00 PM",
-        venue: "Geotechnical & Structural Lab, BCE Bhagalpur",
+        event_date: "Day 3 · January 2027",
+        event_time: "10:00 AM – 12:00 PM",
+        venue: "Civil Block, BCE Bhagalpur",
         coordinator: "Aman Kumar / Md. Danish",
         coordinator_phone: "",
         faqques: [
@@ -545,16 +567,16 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Teams of 3 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
+        desc: "Teams of 2 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Team 2 to 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "02:00 PM",
-        venue: "Mechanical Propulsion Bay, BCE Bhagalpur",
+        event_date: "Day 3 · January 2027",
+        event_time: "10:00 AM – 2:00 PM",
+        venue: "Heat Engine Lab (Mechanical Dept.), BCE Bhagalpur",
         coordinator: "Nitish Kumar / Deepak Verma",
         coordinator_phone: "",
         faqques: [
@@ -578,16 +600,16 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Teams of 1 to 2 compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
+        desc: "Solo participants compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Solo 1",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "10:30 AM",
-        venue: "Mechanical CAD/CAM Center, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "2:00 PM – 5:00 PM",
+        venue: "C-DAC / Conference, BCE Bhagalpur",
         coordinator: "Vikash Singh / Ravi Ranjan",
         coordinator_phone: "",
         faqques: [
@@ -622,9 +644,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Team 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "11:00 AM",
-        venue: "Main Auditorium, BCE Bhagalpur",
+        event_date: "Day 3 · January 2027",
+        event_time: "3:00 PM – 5:00 PM",
+        venue: "ECE Department, BCE Bhagalpur",
         coordinator: "Adarsh Raj / Swati Priya",
         coordinator_phone: "",
         faqques: [
@@ -648,15 +670,26 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "",
+        desc: "Teams of 3 to 4 compete in tactical capture-and-elimination paintball skirmishes across obstacle-filled zones with safety gear provided on site.",
         prize_pool: "",
         team_size: "Team 3 to 4",
         min_team_size: 3,
         max_team_size: 4,
-        venue: "BCE Bhagalpur",
-        cover_img: "",
+        event_date: "Day 1 · January 2027",
+        event_time: "3:00 PM – 5:00 PM",
+        venue: "Volleyball Ground, BCE Bhagalpur",
         fee_type: "per_team",
         fee_inr: 0,
+        faqques: [
+            "Is safety equipment provided?",
+            "How are squad matches structured?",
+            "Are personal markers or gear allowed?"
+        ],
+        faqans: [
+            "Yes, protective masks, vests, markers, and paintball pellets are issued by the ECE organizing team before each round.",
+            "Teams of 3 to 4 face off in timed objective/elimination rounds; fastest clean squad wins advance.",
+            "Only official organizer-supplied markers and safety masks are allowed inside the arena."
+        ]
     },
     {
         id: "nukkad",
@@ -668,16 +701,16 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Perform a live, unamplified street play on Day 2 with 10 to 22 participants in uniform single-coloured kurta and dupatta attire. Presentations are capped at 25 minutes and scored out of 100 marks.",
+        desc: "Perform a live, unamplified street play on Day 1 with 10 to 22 participants in uniform single-coloured kurta and dupatta attire. Presentations are capped at 25 minutes and scored out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
         third_prize: "Certificate of Excellence",
         team_size: "Team 10 to 22",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "04:00 PM",
-        venue: "Administrative Block Lawn, BCE Bhagalpur",
+        event_date: "Day 1 · January 2027",
+        event_time: "1:30 PM – 3:30 PM",
+        venue: "Civil Block, BCE Bhagalpur",
         coordinator: "Prashant Kumar / Shreya Raj",
         coordinator_phone: "",
         faqques: [
@@ -701,16 +734,16 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Take the Day 2 stage solo or in a group of 1 to 7 participants. Live vocal performances have a 4-minute maximum duration and are judged out of 100 marks.",
+        desc: "Take the Day 3 stage solo or in a group of 1 to 7 participants. Live vocal performances have a 4-minute maximum duration and are judged out of 100 marks.",
         prize_pool: "₹4,000",
         first_prize: "₹2,500",
         second_prize: "₹1,500",
         third_prize: "Certificate of Excellence",
         team_size: "Solo 1 / Group up to 7",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "05:30 PM",
-        venue: "Main Auditorium Stage, BCE Bhagalpur",
+        event_date: "Day 3 · January 2027",
+        event_time: "2:00 PM – 5:00 PM",
+        venue: "Conference Hall, BCE Bhagalpur",
         coordinator: "Ritik Raj / Shreya Raj",
         coordinator_phone: "",
         faqques: [
@@ -741,9 +774,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Solo 1 / Group up to 7",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "06:00 PM",
-        venue: "Main Auditorium Stage, BCE Bhagalpur",
+        event_date: "Day 3 · January 2027",
+        event_time: "2:00 PM – 5:00 PM",
+        venue: "Conference Hall, BCE Bhagalpur",
         coordinator: "Tanya Singh / Prashant Kumar",
         coordinator_phone: "",
         faqques: [
@@ -778,9 +811,9 @@ export const competitionsList = [
         third_prize: "MVP: ₹1,000",
         team_size: "Team 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "05:00 PM",
-        venue: "Esports Arena (Online / LAN Stage)",
+        event_date: "Day 2 · January 2027",
+        event_time: "3:00 PM – 5:00 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Dev Raj Dev / Ratan Kumar",
         coordinator_phone: "9631766064 / 9142750917",
         faqques: [
@@ -811,9 +844,9 @@ export const competitionsList = [
         third_prize: "MVP: ₹1,000",
         team_size: "Team 4",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "06:30 PM",
-        venue: "Esports Arena (Online / LAN Stage)",
+        event_date: "Day 3 · January 2027",
+        event_time: "10:00 AM – 1:00 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Ratan Kumar / Nitish Kumar",
         coordinator_phone: "9142750917",
         faqques: [
@@ -844,9 +877,9 @@ export const competitionsList = [
         third_prize: "Certificate of Excellence",
         team_size: "Solo 1",
         fee: "₹250 Pass (₹100 Repeat)",
-        event_date: "January 2027",
-        event_time: "10:00 AM",
-        venue: "Library Reading Hall / Chess.com Arena",
+        event_date: "Day 3 · January 2027",
+        event_time: "10:00 AM – 12:00 PM",
+        venue: "CSE Department, BCE Bhagalpur",
         coordinator: "Sumit Kumar / Rahul Anand",
         coordinator_phone: "",
         faqques: [
@@ -868,7 +901,7 @@ export const competitionImages = {
     codechaos: "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?auto=format&fit=crop&w=800&q=80",
     codingquiz: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",
     cyberctf: "https://images.unsplash.com/photo-1550751827-4bd374c3f58b?auto=format&fit=crop&w=800&q=80",
-    rcplane: "https://images.unsplash.com/photo-1559136555-9303baea8ebd?auto=format&fit=crop&w=800&q=80",
+    openinnovation: "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=800&q=80",
     mazesolver: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
     hurdlemania: "https://images.unsplash.com/photo-1581092580497-e0d23cbdf1dc?auto=format&fit=crop&w=800&q=80",
     linefollower: "https://images.unsplash.com/photo-1553406830-ef2513450d76?auto=format&fit=crop&w=800&q=80",
@@ -876,20 +909,25 @@ export const competitionImages = {
     matlab: "https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=800&q=80",
     robosoccer: "https://images.unsplash.com/photo-1561557944-6e7860d1a7eb?auto=format&fit=crop&w=800&q=80",
     robosumo: "https://images.unsplash.com/photo-1485827404703-89b55fcc595e?auto=format&fit=crop&w=800&q=80",
+    robowar: "https://images.unsplash.com/photo-1535378917042-10a22c95931a?auto=format&fit=crop&w=800&q=80",
     bridgeit: "https://images.unsplash.com/photo-1545558014-8692077e9b5c?auto=format&fit=crop&w=800&q=80",
     buildit: "https://images.unsplash.com/photo-1504307651254-35680f356dfd?auto=format&fit=crop&w=800&q=80",
     seismicsurvivor: "https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=800&q=80",
-    geostruct: "https://images.unsplash.com/photo-1497435334941-8c899ee9e8e9?auto=format&fit=crop&w=800&q=80",
     rcthrust: "https://images.unsplash.com/photo-1517976487492-5750f3195933?auto=format&fit=crop&w=800&q=80",
     solidworks: "https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?auto=format&fit=crop&w=800&q=80",
     quiz: "https://images.unsplash.com/photo-1606326608606-aa0b62935f2b?auto=format&fit=crop&w=800&q=80",
-    debate: "https://images.unsplash.com/photo-1475721027785-f74eccf877e2?auto=format&fit=crop&w=800&q=80",
+    paintball: "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80",
     nukkad: "https://images.unsplash.com/photo-1460723237483-7a6dc9d0b212?auto=format&fit=crop&w=800&q=80",
     singing: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80",
     dancing: "https://images.unsplash.com/photo-1508700929628-666bc8bd84ea?auto=format&fit=crop&w=800&q=80",
-    freefire: "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80",
-    bgmi: "https://images.unsplash.com/photo-1593305841991-05c297ba4575?auto=format&fit=crop&w=800&q=80",
+    freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-poster.webp`,
+    bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-poster.webp`,
     chesscom: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=800&q=80"
+};
+
+export const competitionVideos = {
+    freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-showcase.mp4`,
+    bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-showcase.mp4`,
 };
 
 const DEFAULT_COVER_IMG = "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
@@ -913,19 +951,25 @@ const eventmap = {};
 
 competitionsList.forEach((c) => {
     c.cover_img = competitionImages[c.id] || DEFAULT_COVER_IMG;
+    c.video_src = competitionVideos[c.id] || "";
     staticCompetitionsById.set(c.id, c);
     eventmap[c.numId] = c;
     eventmap[c.id] = c;
 });
 
 /** Merges authoritative Supabase competition rows with bundled fallbacks. */
-export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false } = {}) => {
+export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false, includeHidden = false } = {}) => {
     if (!Array.isArray(dbRows) || dbRows.length === 0) {
         return competitionsList;
     }
 
     return [...dbRows]
-        .filter((row) => row && row.id && (includeInactive || row.is_active !== false))
+        .filter((row) =>
+            row &&
+            row.id &&
+            (includeHidden || row.is_visible !== false) &&
+            (includeInactive || row.is_active !== false)
+        )
         .sort((a, b) => Number(a.num_id ?? 9999) - Number(b.num_id ?? 9999))
         .map((row) => {
             const base = staticCompetitionsById.get(row.id) || {};
@@ -967,12 +1011,14 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false } = {}
                 coordinator: row.coordinator ?? base.coordinator ?? "",
                 coordinator_phone: row.coordinator_phone ?? base.coordinator_phone ?? "",
                 cover_img: coverImg,
+                video_src: (typeof row.video_src === "string" && row.video_src.trim()) || base.video_src || competitionVideos[row.id] || "",
                 imgsrc: base.imgsrc || "/rect55.png",
                 faqques: faqQuestions,
                 faqans: faqAnswers,
                 fee_type: row.fee_type || base.fee_type || "per_member",
                 fee_inr: Number(row.fee_inr ?? base.fee_inr ?? 0),
                 is_active: row.is_active !== false,
+                is_visible: row.is_visible !== false,
             };
         });
 };
@@ -1005,9 +1051,11 @@ export const getLensSlides = (list = competitionsList, { showPrizes = false } = 
 export const getHaloReelItems = (list = competitionsList) => {
     return list.map((c) => {
         const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
+        const videoSrc = c.video_src || competitionVideos[c.id] || "";
         const meta = formatEventMeta(c);
         return {
             src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=400&fm=webp&q=75") : baseImg,
+            videoSrc,
             title: c.title,
             subtitle: [c.category, meta].filter(Boolean).join(" · "),
             duration: c.duration || "",
@@ -1026,12 +1074,14 @@ export const getHaloReelItems = (list = competitionsList) => {
 export const getCinematicItems = (list = competitionsList, { showPrizes = false } = {}) => {
     return list.map((c, idx) => {
         const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
+        const videoSrc = c.video_src || competitionVideos[c.id] || "";
         const meta = formatEventMeta(c);
         return {
             id: String(c.numId || idx + 1).padStart(2, "0"),
             title: c.title,
             location: c.category,
             src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
+            videoSrc,
             alt: `${c.title} — ${c.category} Competition`,
             prize: showPrizes ? `${c.prize_pool || "₹5,000"} Prize Pool` : undefined,
             venue: c.venue || "BCE Bhagalpur",

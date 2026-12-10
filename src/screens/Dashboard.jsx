@@ -82,6 +82,42 @@ function sortPaymentsNewestFirst(payments) {
 
 const STAY_PLAN_ORDER = ['none', 'lodging', 'mess', 'both'];
 
+function DashboardLoadingState({ label, cards = 0 }) {
+  return (
+    <div className="dash-loading-state" role="status" aria-live="polite" aria-busy="true">
+      <div className="dash-loading-status">
+        <span className="dash-loading-spinner" aria-hidden="true">
+          <Loader2 size={15} className="spin-icon" />
+        </span>
+        <span className="dash-loading-label">{label}</span>
+      </div>
+
+      {cards > 0 && (
+        <div className="d-flex flex-column gap-3 mt-3" aria-hidden="true">
+          {Array.from({ length: cards }, (_, idx) => (
+            <div key={idx} className="dashboard-reg-card dash-loading-card p-3 p-sm-4">
+              <div className="dash-loading-topbar">
+                <span className="dash-skeleton-pill dash-skeleton-shimmer" />
+                <span className="dash-skeleton-badge dash-skeleton-shimmer" />
+              </div>
+              <div className="dash-skeleton-title dash-skeleton-shimmer mt-3" />
+              <div className="dash-skeleton-subtitle dash-skeleton-shimmer mt-2" />
+              <div className="dash-loading-meta-grid mt-3">
+                <div className="dash-skeleton-tile dash-skeleton-shimmer" />
+                <div className="dash-skeleton-tile dash-skeleton-shimmer" />
+              </div>
+              <div className="dash-loading-actions mt-3">
+                <span className="dash-skeleton-btn dash-skeleton-shimmer" />
+                <span className="dash-skeleton-btn is-sm dash-skeleton-shimmer" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function StayPlanSelector({
   title = 'Choose Your Campus Stay & Dining',
   subtitle = 'Individual stay for you only — billed per day.',
@@ -281,6 +317,7 @@ const Dashboard = () => {
   const [utrInput, setUtrInput] = useState('');
   const [utrScreenshot, setUtrScreenshot] = useState(null);
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [utrCompressing, setUtrCompressing] = useState(false);
   const [utrError, setUtrError] = useState('');
   const [copiedBankField, setCopiedBankField] = useState('');
 
@@ -288,6 +325,9 @@ const Dashboard = () => {
   const [proofModalTarget, setProofModalTarget] = useState(null);
   const [standaloneScreenshot, setStandaloneScreenshot] = useState(null);
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const [standaloneCompressing, setStandaloneCompressing] = useState(false);
+  const profileFormDirtyRef = useRef(false);
+  const lastSyncedProfileIdRef = useRef('');
   const [screenshotStatusMsg, setScreenshotStatusMsg] = useState('');
   const [screenshotErrMsg, setScreenshotErrMsg] = useState('');
 
@@ -476,16 +516,22 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (profile) {
-      const collegeVal = profile.college || '';
-      setProfileForm({
-        full_name: profile.full_name || '',
-        roll_number: profile.roll_number || '',
-        phone: profile.phone || '',
-        college: collegeVal,
-        branch: profile.branch || '',
-        year_of_study: profile.year_of_study || '',
-      });
-      setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
+      const nextId = String(profile.id || '');
+      const switchedUser = lastSyncedProfileIdRef.current !== nextId;
+      if (!profileFormDirtyRef.current || switchedUser) {
+        lastSyncedProfileIdRef.current = nextId;
+        profileFormDirtyRef.current = false;
+        const collegeVal = profile.college || '';
+        setProfileForm({
+          full_name: profile.full_name || '',
+          roll_number: profile.roll_number || '',
+          phone: profile.phone || '',
+          college: collegeVal,
+          branch: profile.branch || '',
+          year_of_study: profile.year_of_study || '',
+        });
+        setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
+      }
       if (typeof profile.has_paid_first_pass === 'boolean') {
         setHasPaidFirstPass(profile.has_paid_first_pass);
       }
@@ -882,6 +928,7 @@ const Dashboard = () => {
         }
         return;
       }
+      profileFormDirtyRef.current = false;
       const updated = await refreshProfile();
       if (!mountedRef.current) return;
       setServerProfile((prev) => ({ ...(prev || {}), ...(updated || {}), ...normalizedValues }));
@@ -1045,9 +1092,12 @@ const Dashboard = () => {
     try {
       let screenshotPath = null;
       if (utrScreenshot) {
+        const isMemberTarget =
+          (activeReg.target_type === 'member' || activeReg.is_member_payment) &&
+          Boolean(activeReg.target_id || activeReg.member_id);
         screenshotPath = await uploadPaymentScreenshot({
-          targetType: activeReg.is_member_payment && activeReg.member_id ? 'member' : 'registration',
-          targetId: activeReg.is_member_payment && activeReg.member_id ? activeReg.member_id : activeReg.id,
+          targetType: isMemberTarget ? 'member' : 'registration',
+          targetId: isMemberTarget ? (activeReg.target_id || activeReg.member_id) : activeReg.id,
           compressed: utrScreenshot,
         });
       }
@@ -1255,9 +1305,18 @@ const Dashboard = () => {
       return;
     }
     if (previewHint?.already_joined) {
-      const needsPay = previewHint.member_payment_status !== 'VERIFIED' && Number(previewHint.your_fee_inr) > 0;
+      const memberStatus = String(previewHint.member_payment_status || 'PENDING_PAYMENT').toUpperCase();
+      const needsPay =
+        (memberStatus === 'PENDING_PAYMENT' || memberStatus === 'REJECTED') &&
+        Number(previewHint.your_fee_inr) > 0;
       if (needsPay) {
         openJoinedPaymentFromMatch(previewHint);
+        return;
+      }
+      if (memberStatus === 'PENDING_VERIFICATION') {
+        setJoinError(
+          `Your payment for team ${previewHint.pass_code || code} is already submitted and pending admin verification.`,
+        );
         return;
       }
       setJoinError(
@@ -1520,22 +1579,43 @@ const Dashboard = () => {
       setEditError('Mobile number must be exactly 10 digits.');
       return;
     }
-    if (
-      !editForm.full_name.trim() ||
-      !editForm.roll_number.trim() ||
-      !editForm.college.trim() ||
-      !editForm.branch.trim() ||
-      !YEAR_OF_STUDY_OPTIONS.includes(editForm.year_of_study.trim())
-    ) {
-      setEditError('Please complete all participant details including Year of Study.');
+    const cleanFullName = editForm.full_name.trim();
+    const cleanRollNumber = editForm.roll_number.trim();
+    const cleanCollege = editForm.college.trim();
+    const cleanBranch = editForm.branch.trim();
+    const cleanYear = editForm.year_of_study.trim();
+    const cleanTeamName = editForm.team_name.trim();
+
+    if (cleanFullName.length < 2 || cleanFullName.length > 120) {
+      setEditError('Full Name must be between 2 and 120 characters.');
       return;
     }
-    if (editForm.team_name.trim().length < 2) {
-      setEditError('Please enter a Team Name (at least 2 characters).');
+    if (cleanRollNumber.length < 2 || cleanRollNumber.length > 40) {
+      setEditError('College Registration Number must be between 2 and 40 characters.');
+      return;
+    }
+    if (cleanCollege.length < 2 || cleanCollege.length > 160) {
+      setEditError('College must be between 2 and 160 characters.');
+      return;
+    }
+    if (cleanBranch.length < 2 || cleanBranch.length > 120) {
+      setEditError('Branch must be between 2 and 120 characters.');
+      return;
+    }
+    if (!YEAR_OF_STUDY_OPTIONS.includes(cleanYear)) {
+      setEditError('Please select a valid Year of Study.');
+      return;
+    }
+    if (cleanTeamName.length < 2 || cleanTeamName.length > 80) {
+      setEditError('Please enter a Team Name (2 to 80 characters).');
       return;
     }
     if (editTeamNameCheck.status === 'taken') {
       setEditError('This Team Name is Not Available for your selected primary competition.');
+      return;
+    }
+    if (editTeamNameCheck.status === 'checking') {
+      setEditError('Checking team name availability for your primary competition. Please wait a moment.');
       return;
     }
     const editSelectedArenas = [editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean);
@@ -1548,14 +1628,20 @@ const Dashboard = () => {
       return;
     }
     for (const addEntry of editStructuredAdditionalArenas) {
-      if (addEntry.team_name.length < 2) {
+      if (addEntry.team_name.length < 2 || addEntry.team_name.length > 80) {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
-        setEditError(`Please enter a Team / Entry Name (at least 2 characters) for ${compTitle}.`);
+        setEditError(`Please enter a Team / Entry Name (2 to 80 characters) for ${compTitle}.`);
         return;
       }
-      if (editAdditionalNameChecks[addEntry.competition_id]?.status === 'taken') {
+      const addCheckStatus = editAdditionalNameChecks[addEntry.competition_id]?.status;
+      if (addCheckStatus === 'taken') {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
         setEditError(`The chosen Team Name is already taken in ${compTitle}.`);
+        return;
+      }
+      if (addCheckStatus === 'checking') {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setEditError(`Checking team name availability in ${compTitle}. Please wait a moment.`);
         return;
       }
     }
@@ -1735,8 +1821,8 @@ const Dashboard = () => {
             </p>
           </Card>
         ) : authLoading || !session ? (
-          <Card className="registration-card p-4 rounded-4 text-center">
-            <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
+          <Card className="registration-card p-3 p-sm-4 rounded-4">
+            <DashboardLoadingState label="Loading your delegate dashboard..." />
           </Card>
         ) : isEditPage && registrationOpen && !isProfileLocked ? (
           <Row className="justify-content-center">
@@ -1786,8 +1872,8 @@ const Dashboard = () => {
               </div>
 
               {loadingData && !editTargetReg ? (
-                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
-                  <p className="text-white-75 mb-0">Loading registration details...</p>
+                <Card className="registration-card p-3 p-sm-4 rounded-4">
+                  <DashboardLoadingState label="Loading registration details..." cards={1} />
                 </Card>
               ) : !editTargetReg ? (
                 <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
@@ -2423,7 +2509,14 @@ const Dashboard = () => {
                           form="edit-registration-form"
                           variant="purple"
                           className="btn-mobile-full rounded-pill px-4"
-                          disabled={savingEdit || editTeamNameCheck.status === 'taken' || editTeamNameCheck.status === 'checking'}
+                          disabled={
+                            savingEdit ||
+                            editTeamNameCheck.status === 'taken' ||
+                            editTeamNameCheck.status === 'checking' ||
+                            Object.values(editAdditionalNameChecks).some(
+                              (c) => c?.status === 'taken' || c?.status === 'checking',
+                            )
+                          }
                         >
                           {savingEdit ? 'Saving...' : 'Save Changes'}
                         </Button>
@@ -2810,10 +2903,13 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            minLength={2}
+                            maxLength={120}
                             placeholder="Enter your full name"
                             className={`dark-input${profileMissingKeys.includes('full_name') ? ' is-missing-field' : ''}`}
                             value={profileForm.full_name}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
                               setProfileForm((p) => ({ ...p, full_name: e.target.value }));
                             }}
@@ -2825,10 +2921,13 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            minLength={2}
+                            maxLength={40}
                             placeholder="Enter your college registration number (e.g. 24103123001)"
                             className={`dark-input${profileMissingKeys.includes('roll_number') ? ' is-missing-field' : ''}`}
                             value={profileForm.roll_number}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
                               setProfileForm((p) => ({ ...p, roll_number: e.target.value }));
                             }}
@@ -2842,11 +2941,13 @@ const Dashboard = () => {
                             required={Boolean(pendingJoinCode)}
                             type="tel"
                             inputMode="numeric"
+                            minLength={10}
                             maxLength={10}
                             placeholder="10-digit mobile number"
                             className={`dark-input${profileMissingKeys.includes('phone') ? ' is-missing-field' : ''}`}
                             value={profileForm.phone}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
                               setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }));
                             }}
@@ -2858,10 +2959,13 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">Branch *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            minLength={2}
+                            maxLength={120}
                             placeholder="e.g. CSE, ECE, ME, CE"
                             className={`dark-input${profileMissingKeys.includes('branch') ? ' is-missing-field' : ''}`}
                             value={profileForm.branch}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
                               setProfileForm((p) => ({ ...p, branch: e.target.value }));
                             }}
@@ -2880,6 +2984,7 @@ const Dashboard = () => {
                             placeholder="Select your year"
                             options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
                             onChange={(nextYear) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'year_of_study'));
                               setProfileForm((p) => ({ ...p, year_of_study: nextYear }));
                             }}
@@ -2901,16 +3006,19 @@ const Dashboard = () => {
                             otherLabel="Enter college name"
                             otherPlaceholder="Enter college name"
                             onSelectCollege={(collegeName) => {
+                              profileFormDirtyRef.current = true;
                               setIsOtherCollege(false);
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: collegeName }));
                             }}
                             onSelectOther={(prefill) => {
+                              profileFormDirtyRef.current = true;
                               setIsOtherCollege(true);
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: prefill || '' }));
                             }}
                             onCustomChange={(nextVal) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: nextVal }));
                             }}
@@ -3071,22 +3179,22 @@ const Dashboard = () => {
 
               {/* Registrations Main Section */}
               {showMainWorkspace && (
-              <Card className="registration-card p-2 p-sm-4 rounded-4">
+              <Card className="registration-card p-3 p-sm-4 rounded-4">
                 <div className="dash-section-header mb-3 mb-sm-4">
-                  <div>
-                    <h4 className="text-white fw-bold mb-1">
+                  <div className="min-w-0">
+                    <h4 className="text-white fw-bold mb-0 mb-sm-1 dash-section-title">
                       {activeSection === 'joined'
                         ? 'Joined Teams'
                         : activeSection === 'payments'
                           ? 'Payments & Proofs'
-                          : 'My Registrations & Passes'}
+                          : 'My Passes'}
                     </h4>
-                    <p className="text-white-50 small mb-0">
+                    <p className="text-white-50 small mb-0 d-none d-sm-block">
                       {activeSection === 'joined'
-                        ? 'Join a team using an invite code or manage joined passes'
+                        ? 'Join a team with an invite code or manage joined passes'
                         : activeSection === 'payments'
                           ? 'Submit UTR references and payment screenshots'
-                          : 'Track your event passes and payment status'}
+                          : 'Track your registrations, team codes, and payments'}
                     </p>
                   </div>
                   {!isProfileLocked && registrationOpen && (
@@ -3094,10 +3202,12 @@ const Dashboard = () => {
                       type="button"
                       size="sm"
                       variant="purple"
-                      className="rounded-pill px-3 dash-new-reg-btn"
+                      aria-label="New Registration"
+                      className="rounded-pill px-3 dash-new-reg-btn flex-shrink-0"
                       onClick={handleStartNewRegistration}
                     >
-                      ＋ New Registration
+                      <span className="d-none d-sm-inline">＋ New Registration</span>
+                      <span className="d-sm-none">＋ Register</span>
                     </Button>
                   )}
                 </div>
@@ -3112,6 +3222,11 @@ const Dashboard = () => {
                   </div>
                 ) : (
                 <>
+                {isEditPage && !registrationOpen && (
+                  <div role="alert" className="alert alert-warning text-dark small">
+                    <strong>Registration Editing Unavailable:</strong> Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
+                  </div>
+                )}
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
@@ -3119,31 +3234,32 @@ const Dashboard = () => {
                 {showJoinTeamBox && (
                 <div className="p-3 p-sm-4 mb-3 mb-sm-4 dashboard-reg-card">
                   <Form onSubmit={handleJoinByCode} className="dash-join-form">
-                    <div className="small text-white-75">
-                      <div className="d-flex align-items-center gap-2">
-                        <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
-                        <span className="fw-semibold">Have a teammate&apos;s code?</span>
-                      </div>
-                      <div className="text-white-50 mt-1" style={{ fontSize: '0.78rem' }}>
-                        {registrationOpen ? (
-                          <>
-                            Base join pass fee: ₹{hasPaidFirstPass ? pricingSettings.repeat_team_fee_inr : pricingSettings.first_team_fee_inr}
-                            {' '}
+                    <div className="dash-join-copy min-w-0">
+                      <div className="dash-join-header-row">
+                        <div className="d-flex align-items-center gap-2 min-w-0">
+                          <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
+                          <span className="fw-semibold text-white small">Have a teammate&apos;s code?</span>
+                        </div>
+                        {registrationOpen && (
+                          <span className="dash-join-rate-pill">
                             {hasPaidFirstPass
-                              ? `(Repeat rate unlocked ✓)`
-                              : `(1st pass · ₹${pricingSettings.repeat_team_fee_inr} after verified)`}
-                            {' · Optional per-day stay can be added below.'}
-                          </>
-                        ) : (
-                          'Registrations open soon. Team join and payment are currently paused.'
+                              ? `Join pass fee: ₹${pricingSettings.repeat_team_fee_inr} ✓`
+                              : `Join pass fee: ₹${pricingSettings.first_team_fee_inr}`}
+                          </span>
                         )}
                       </div>
+                      {!registrationOpen && (
+                        <div className="text-white-50 mt-1" style={{ fontSize: '0.76rem' }}>
+                          Registrations open soon. Team join and payment are currently paused.
+                        </div>
+                      )}
                     </div>
                     <div className="dash-join-input-row">
                       <Form.Control
                         size="sm"
                         aria-label="Team invite code"
-                        placeholder="Enter code (TR27-...)"
+                        placeholder="Code (TR27-...)"
+                        enterKeyHint="go"
                         spellCheck={false}
                         autoComplete="off"
                         autoCorrect="off"
@@ -3157,6 +3273,7 @@ const Dashboard = () => {
                         type="submit"
                         size="sm"
                         variant="purple"
+                        aria-label="Join Team"
                         className="rounded-pill px-3 flex-shrink-0 dash-join-submit-btn"
                         disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
                       >
@@ -3330,12 +3447,12 @@ const Dashboard = () => {
                 )}
 
                 {loadingData ? (
-                  <p className="text-white-50 small">Loading your registrations...</p>
+                  <DashboardLoadingState label="Loading your registrations..." cards={2} />
                 ) : (activeSection === 'registrations' && registrations.length === 0) ||
                   (activeSection === 'joined' && joinedRegistrations.length === 0) ||
                   (registrations.length === 0 && joinedRegistrations.length === 0) ? (
-                  <div className="text-center py-5 dashboard-reg-card">
-                    <p className="text-white-50 mb-3">
+                  <div className="text-center py-4 py-sm-5 px-3 dashboard-reg-card">
+                    <p className="text-white-50 small mb-3">
                       {activeSection === 'joined'
                         ? 'You have not joined any teams yet.'
                         : 'You have not registered for any arenas yet.'}
@@ -3546,6 +3663,31 @@ const Dashboard = () => {
                               </a>
                             </div>
                           )}
+                          {reg.accommodation_payment_mode === 'individual' &&
+                            reg.leader_accommodation_utr_number && (
+                              <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
+                                Stay/Mess UTR: <code className="text-white">{reg.leader_accommodation_utr_number}</code>{' '}
+                                • {getAccommodationStatusMeta(reg.leader_accommodation_payment_status).label}
+                                {reg.leader_accommodation_screenshot_url && (
+                                  <>
+                                    {' • '}
+                                    <a
+                                      href={reg.leader_accommodation_screenshot_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-info text-decoration-underline"
+                                    >
+                                      View Screenshot
+                                    </a>
+                                  </>
+                                )}
+                                {reg.leader_accommodation_rejection_reason && (
+                                  <div className="text-danger mt-1">
+                                    Rejection Reason: {reg.leader_accommodation_rejection_reason}
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                           {showFilledDetails && (
                             <RegistrationDetailsPanel
@@ -3614,6 +3756,12 @@ const Dashboard = () => {
                                     setUtrScreenshot(null);
                                     setActiveReg({
                                       ...reg,
+                                      accommodation_id:
+                                        reg.accommodation_id && reg.accommodation_id !== 'none'
+                                          ? reg.accommodation_id
+                                          : deriveAccommodationId(reg.leader_wants_mess, reg.leader_wants_stay),
+                                      accommodation_fee_snapshot_inr: Number(reg.leader_accommodation_fee_inr),
+                                      accommodation_screenshot_url: reg.leader_accommodation_screenshot_url || null,
                                       computed_total_inr: Number(reg.leader_accommodation_fee_inr),
                                       is_accommodation_payment: true,
                                       target_type: 'leader',
@@ -3638,7 +3786,8 @@ const Dashboard = () => {
                                 <span>Edit Registration</span>
                               </Button>
                             )}
-                            {reg.status !== 'VERIFIED' && (
+                            {reg.status !== 'VERIFIED' &&
+                              !(reg.status === 'PENDING_VERIFICATION' && (latestPay?.screenshot_url || reg.pending_screenshot_url)) && (
                               <Button
                                 size="sm"
                                 variant="outline-light"
@@ -3851,8 +4000,12 @@ const Dashboard = () => {
                           ) && (() => {
                             const memberAccomStatus = String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase();
                             const memberAccomFee = Number(reg.member_accom_fee_inr ?? reg.accommodation_fee_inr ?? 0);
+                            const memberWantsMess = Boolean(reg.member_wants_mess ?? reg.wants_mess);
+                            const memberWantsStay = Boolean(reg.member_wants_stay ?? reg.wants_stay);
+                            const memberAccomUtr = reg.member_accommodation_utr_number ?? reg.accommodation_utr_number ?? '';
+                            const memberAccomRejection = reg.member_accommodation_rejection_reason ?? reg.accommodation_rejection_reason ?? '';
                             const memberAccomMeta = getAccommodationStatusMeta(memberAccomStatus);
-                            const hasExistingTeamChoice = Boolean(reg.wants_mess || reg.wants_stay);
+                            const hasExistingTeamChoice = memberWantsMess || memberWantsStay;
                             const parentTeamLocked =
                               (reg.accommodation_payment_mode || 'team') === 'team' &&
                               (reg.status === 'PENDING_VERIFICATION' || reg.status === 'VERIFIED');
@@ -3881,11 +4034,11 @@ const Dashboard = () => {
                                     id={`member-stay-${reg.member_id || reg.id}`}
                                     label={`Stay ₹${accomRates.lodging}`}
                                     disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
-                                    checked={Boolean(reg.wants_stay)}
+                                    checked={memberWantsStay}
                                     onChange={(e) => handleUpdateAccommodationChoice({
                                       registrationId: reg.id,
                                       memberId: reg.member_id,
-                                      wantsMess: Boolean(reg.wants_mess),
+                                      wantsMess: memberWantsMess,
                                       wantsStay: e.target.checked,
                                     })}
                                   />
@@ -3894,23 +4047,36 @@ const Dashboard = () => {
                                     id={`member-mess-${reg.member_id || reg.id}`}
                                     label={`Mess ₹${accomRates.mess}`}
                                     disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
-                                    checked={Boolean(reg.wants_mess)}
+                                    checked={memberWantsMess}
                                     onChange={(e) => handleUpdateAccommodationChoice({
                                       registrationId: reg.id,
                                       memberId: reg.member_id,
                                       wantsMess: e.target.checked,
-                                      wantsStay: Boolean(reg.wants_stay),
+                                      wantsStay: memberWantsStay,
                                     })}
                                   />
                                   {memberAccomFee > 0 && (
                                     <span className="text-purple fw-semibold">Due: ₹{memberAccomFee}</span>
                                   )}
                                 </div>
-                                {reg.accommodation_utr_number && (
+                                {memberAccomUtr && (
                                   <div className="small text-white-50 mt-2">
-                                    Mess/Stay UTR: <code className="text-white">{reg.accommodation_utr_number}</code> • {memberAccomMeta.label}
-                                    {reg.accommodation_rejection_reason && (
-                                      <div className="text-danger mt-1">Rejection Reason: {reg.accommodation_rejection_reason}</div>
+                                    Mess/Stay UTR: <code className="text-white">{memberAccomUtr}</code> • {memberAccomMeta.label}
+                                    {reg.member_accommodation_screenshot_url && (
+                                      <>
+                                        {' • '}
+                                        <a
+                                          href={reg.member_accommodation_screenshot_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-info text-decoration-underline"
+                                        >
+                                          View Screenshot
+                                        </a>
+                                      </>
+                                    )}
+                                    {memberAccomRejection && (
+                                      <div className="text-danger mt-1">Rejection Reason: {memberAccomRejection}</div>
                                     )}
                                   </div>
                                 )}
@@ -3932,7 +4098,10 @@ const Dashboard = () => {
                                           team_name: reg.team_name,
                                           primary_competition: reg.primary_competition,
                                           primary_arena_id: reg.primary_arena_id,
-                                          accommodation_id: deriveAccommodationId(reg.wants_mess, reg.wants_stay),
+                                          accommodation_id: deriveAccommodationId(memberWantsMess, memberWantsStay),
+                                          accommodation_days: clampStayDays(reg.member_accommodation_days),
+                                          accommodation_fee_snapshot_inr: memberAccomFee,
+                                          accommodation_screenshot_url: reg.member_accommodation_screenshot_url || null,
                                           computed_total_inr: memberAccomFee,
                                           is_accommodation_payment: true,
                                           target_type: 'member',
@@ -4060,7 +4229,10 @@ const Dashboard = () => {
                                     Update Stay / Days
                                   </Button>
                               )}
-                              {joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED' && (
+                              {joinFee > 0 &&
+                                reg.member_id &&
+                                joinPayStatus !== 'VERIFIED' &&
+                                !(joinPayStatus === 'PENDING_VERIFICATION' && reg.member_screenshot_url) && (
                                 <Button
                                   size="sm"
                                   variant="outline-light"
@@ -4105,14 +4277,17 @@ const Dashboard = () => {
       <Modal
         show={Boolean(session) && !authLoading && isProfileActive && !profileLoadError && Boolean(activeReg)}
         onHide={() => {
+          if (submittingUtr || utrCompressing) return;
           setActiveReg(null);
           setUtrScreenshot(null);
         }}
+        backdrop={submittingUtr || utrCompressing ? 'static' : true}
+        keyboard={!submittingUtr && !utrCompressing}
         centered
         scrollable
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!submittingUtr && !utrCompressing} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Submit Payment UTR • {activeReg?.pass_code}
           </Modal.Title>
@@ -4134,7 +4309,11 @@ const Dashboard = () => {
           <div className="payment-amount-banner mb-3">
             <div className="min-w-0">
               <div className="text-white-75 small fw-semibold">
-                {activeReg?.is_member_payment ? 'Join Pass Fee' : 'Payable Amount'}
+                {activeReg?.is_accommodation_payment
+                  ? 'Stay / Mess Fee'
+                  : activeReg?.is_member_payment
+                    ? 'Join Pass Fee'
+                    : 'Payable Amount'}
               </div>
               <div className="small text-white-50 text-truncate">
                 {activeReg?.team_name
@@ -4164,7 +4343,7 @@ const Dashboard = () => {
                 </span>
               </div>
             )}
-            {activeReg?.is_member_payment ? (
+            {activeReg?.is_accommodation_payment ? null : activeReg?.is_member_payment ? (
               <div className="summary-row d-flex justify-content-between small py-1">
                 <span className="text-white-75">Event Join Fee</span>
                 <span className="text-white">
@@ -4274,6 +4453,7 @@ const Dashboard = () => {
                 type="text"
                 className="dark-input"
                 inputMode="numeric"
+                enterKeyHint="done"
                 value={utrInput}
                 onChange={(e) => setUtrInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
                 maxLength={12}
@@ -4289,10 +4469,13 @@ const Dashboard = () => {
                 compact
                 value={utrScreenshot}
                 onChange={setUtrScreenshot}
+                onCompressingChange={setUtrCompressing}
                 existingUrl={
-                  activeReg?.is_member_payment
-                    ? activeReg?.member_screenshot_url
-                    : sortPaymentsNewestFirst(activeReg?.payments)[0]?.screenshot_url || activeReg?.pending_screenshot_url || null
+                  activeReg?.is_accommodation_payment
+                    ? (activeReg?.accommodation_screenshot_url || null)
+                    : activeReg?.is_member_payment
+                      ? activeReg?.member_screenshot_url
+                      : sortPaymentsNewestFirst(activeReg?.payments)[0]?.screenshot_url || activeReg?.pending_screenshot_url || null
                 }
                 disabled={submittingUtr}
               />
@@ -4315,16 +4498,18 @@ const Dashboard = () => {
       <Modal
         show={Boolean(proofModalTarget)}
         onHide={() => {
-          if (!uploadingScreenshot) {
+          if (!uploadingScreenshot && !standaloneCompressing) {
             setProofModalTarget(null);
             setStandaloneScreenshot(null);
             setScreenshotErrMsg('');
           }
         }}
+        backdrop={uploadingScreenshot || standaloneCompressing ? 'static' : true}
+        keyboard={!uploadingScreenshot && !standaloneCompressing}
         centered
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!uploadingScreenshot && !standaloneCompressing} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Payment Screenshot • {proofModalTarget?.passCode}
           </Modal.Title>
@@ -4348,6 +4533,7 @@ const Dashboard = () => {
             id="modal-standalone-screenshot"
             value={standaloneScreenshot}
             onChange={setStandaloneScreenshot}
+            onCompressingChange={setStandaloneCompressing}
             existingUrl={proofModalTarget?.existingUrl || null}
             savingStandalone={uploadingScreenshot}
             onSaveStandalone={(compressed) =>
@@ -4375,10 +4561,12 @@ const Dashboard = () => {
             setRemoveMemberError('');
           }
         }}
+        backdrop={removingMemberId ? 'static' : true}
+        keyboard={!removingMemberId}
         centered
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!removingMemberId} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Remove Unverified Member
           </Modal.Title>
