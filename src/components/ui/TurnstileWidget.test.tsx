@@ -205,7 +205,13 @@ describe('TurnstileWidget smart verification & recovery', () => {
       },
     });
     jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
-    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({ mode: 'google_only' });
+    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+      exists: true,
+      mode: 'google_only',
+      hasGoogle: true,
+      hasPassword: false,
+      checked: true,
+    });
     jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
       configured: true,
       signinOpen: true,
