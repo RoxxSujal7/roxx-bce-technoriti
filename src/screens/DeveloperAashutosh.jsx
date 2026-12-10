@@ -105,7 +105,7 @@ const DeveloperAashutosh = () => {
             folio: "01",
           }}
           letter={{
-            eyebrow: "Technoriti '27 · Bio",
+            eyebrow: "About Aashutosh",
             greeting: "",
             stamp: "Shipped",
             postmark: "BCE",
