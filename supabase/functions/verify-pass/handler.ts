@@ -578,31 +578,38 @@ export function makeVerifyPassHandler(
       };
     };
 
-    if (action === "lookup") {
+    const sendTelegramMessage = async (lines: string[]) => {
       const tgToken = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim();
       const tgChatId = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim();
-      if (tgToken && tgChatId) {
-        try {
-          const text = [
-            `TECHNORITI '27 QR Scanned`,
-            `Pass: ${reg.pass_code}`,
-            `Leader: ${reg.leader_name ?? "-"}`,
-            `Team: ${reg.team_name ?? "-"}`,
-            `Status: ${reg.status ?? "-"}`,
-            `Events: ${visibleArenas.length > 0 ? visibleArenas.join(", ") : "-"}`,
-          ].join("\n");
-          const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ chat_id: tgChatId, text }),
-          });
-          if (!tgRes.ok) {
-            console.error("telegram_lookup_failed", tgRes.status, await tgRes.text());
-          }
-        } catch (err) {
-          console.error("telegram_lookup_error", err);
+      if (!tgToken || !tgChatId) return;
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: tgChatId, text: lines.join("\n") }),
+        });
+        if (!res.ok) {
+          console.error("telegram_notify_failed", res.status, await res.text());
         }
+      } catch (err) {
+        console.error("telegram_notify_error", err);
       }
+    };
+
+    if (action === "lookup") {
+      const arenaNames = visibleArenas.map((a) => a.title || a.id).join(", ") || "-";
+      const memberNames = membersList.map((m) => String(m.full_name || "Member")).join(", ");
+      const lines = [
+        `TECHNORITI '27 QR Scanned`,
+        `Pass: ${String(regAny.pass_code || "-")}`,
+        `Leader: ${String(regAny.full_name || "Delegate")}${regAny.roll_number ? ` (${regAny.roll_number})` : ""}`,
+        `College: ${String(regAny.college || "-")}`,
+        `Team: ${String(regAny.team_name || "-")} (${Number(regAny.team_size || 1)})`,
+        ...(memberNames ? [`Members: ${memberNames}`] : []),
+        `Status: ${String(regAny.status || "-")}`,
+        `Events: ${arenaNames}`,
+      ];
+      await sendTelegramMessage(lines);
       return jsonResponse({ ok: true, ...buildSummary() }, 200, corsHeaders);
     }
 
@@ -661,29 +668,20 @@ export function makeVerifyPassHandler(
     }
 
     const notifyTelegramCheckin = async (statusNote: string) => {
-      const tgToken = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim();
-      const tgChatId = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim();
-      if (!tgToken || !tgChatId) return;
-      try {
-        const personLabel = rawMemberId ? `Member (${rawMemberId.slice(0, 8)})` : (reg.leader_name ?? "Leader");
-        const detail = checkpoint === "competition"
-          ? `competition (${rawCompId ?? ""})`
-          : (rawDayLabel ? `${checkpoint} (${rawDayLabel})` : checkpoint);
-        const text = [
-          `TECHNORITI '27 Check-In (${statusNote})`,
-          `Pass: ${reg.pass_code}`,
-          `Participant: ${personLabel}`,
-          `Team: ${reg.team_name ?? "-"}`,
-          `Checkpoint: ${detail}`,
-        ].join("\n");
-        await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: tgChatId, text }),
-        });
-      } catch {
-        // Never fail check-in if Telegram is unreachable
-      }
+      const personLabel = rawMemberId
+        ? String(targetMember?.full_name || "Member")
+        : String(regAny.full_name || "Leader");
+      const detail = checkpoint === "competition"
+        ? `competition (${visibleArenas.find((a) => a.id === rawCompId)?.title ?? rawCompId ?? ""})`
+        : (rawDayLabel ? `${checkpoint} (${rawDayLabel})` : checkpoint);
+      await sendTelegramMessage([
+        `TECHNORITI '27 Check-In (${statusNote})`,
+        `Pass: ${String(regAny.pass_code || "-")}`,
+        `Participant: ${personLabel}`,
+        `College: ${String(regAny.college || "-")}`,
+        `Team: ${String(regAny.team_name || "-")}`,
+        `Checkpoint: ${detail}`,
+      ]);
     };
 
     const cleanBefore = sanitizeCheckins(checkins);
