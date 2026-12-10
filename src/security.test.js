@@ -4146,6 +4146,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     expect(screen.getByRole('heading', { name: /Aashutosh Mishra/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Aashutosh Kumar Mishra on LinkedIn/i })).toHaveAttribute('href', 'https://www.linkedin.com/in/-aashu-kr/');
     expect(screen.getByText(/PostgreSQL, RLS & RPC Functions/i)).toBeInTheDocument();
     expect(screen.getByText(/Core Layer 01/i)).toBeInTheDocument();
     unmountAashutosh();
