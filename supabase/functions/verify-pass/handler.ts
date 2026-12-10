@@ -591,13 +591,16 @@ export function makeVerifyPassHandler(
             `Status: ${reg.status ?? "-"}`,
             `Events: ${visibleArenas.length > 0 ? visibleArenas.join(", ") : "-"}`,
           ].join("\n");
-          await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+          const tgRes = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: tgChatId, text }),
           });
-        } catch {
-          // Never fail lookup if Telegram is unreachable
+          if (!tgRes.ok) {
+            console.error("telegram_lookup_failed", tgRes.status, await tgRes.text());
+          }
+        } catch (err) {
+          console.error("telegram_lookup_error", err);
         }
       }
       return jsonResponse({ ok: true, ...buildSummary() }, 200, corsHeaders);
