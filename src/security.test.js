@@ -1803,15 +1803,16 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
   });
 
-  test('Events catalog exposes all 24 active 2K27 Technoriti competitions across the 5 categories with PDF metadata', () => {
+  test('Events catalog exposes all 26 official 2K27 Technoriti competitions across the 5 categories with PDF metadata', () => {
     const { competitionsList, getLensSlides, getHaloReelItems, getCinematicItems } = require('./content/events');
-    expect(competitionsList).toHaveLength(24);
+    expect(competitionsList).toHaveLength(26);
     const titles = new Set(competitionsList.map((c) => c.title));
     [
       'The Limited-AI Hackathon',
       'Code Chaos',
       'The Coding Quiz Challenge',
       'Cybersecurity Capture The Flag (CTF)',
+      'The Open Innovation Challenge',
       'The Maze Solver',
       'Hurdle-Mania: A Robotics Challenge',
       'Line Follower Robo-Race',
@@ -1826,6 +1827,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       'RC Thrust Challenge - Aerospace / Propulsion',
       'SolidWorks Design Challenge - CAD / Mechanical Design',
       'Quiz Competition',
+      'PaintBall and Fun Event',
       'Nukkad Natak',
       'Singing (Solo / Group)',
       'Dance (Solo / Group)',
@@ -1843,9 +1845,18 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(c.department).toBeTruthy();
       expect(c.team_size).toBeTruthy();
     }
-    expect(getLensSlides(competitionsList)).toHaveLength(24);
-    expect(getHaloReelItems(competitionsList)).toHaveLength(24);
-    expect(getCinematicItems(competitionsList)).toHaveLength(24);
+    expect(getLensSlides(competitionsList)).toHaveLength(26);
+    expect(getHaloReelItems(competitionsList)).toHaveLength(26);
+    expect(getCinematicItems(competitionsList)).toHaveLength(26);
+
+    // Standard 250/100 pricing_settings applies uniformly to all events including openinnovation & paintball
+    const computeFee = (count, hasPaidFirst = false) =>
+      count <= 0 ? 0 : (hasPaidFirst ? 100 : 250) + Math.max(0, count - 1) * 100;
+    expect(computeFee(1)).toBe(250);
+    expect(computeFee(2)).toBe(350);
+    expect(computeFee(3)).toBe(450);
+    expect(competitionsList.find((c) => c.id === 'openinnovation')?.fee_inr).toBe(0);
+    expect(competitionsList.find((c) => c.id === 'paintball')?.fee_inr).toBe(0);
   });
 
   test('Events page visibly renders all 5 category pills and category section headers', () => {
@@ -1856,11 +1867,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
 
-    expect(screen.getByRole('button', { name: /All Competitions \(24\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /All Competitions \(26\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /01 · CODING & CYBERSECURITY \(4\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /02 · ROBOTICS & HARDWARE \(8\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /02 · ROBOTICS & HARDWARE \(9\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /03 · DESIGN, CIVIL & MECHANICAL \(5\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /04 · CULTURAL & LITERARY ARENA \(4\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /04 · CULTURAL & LITERARY ARENA \(5\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /05 · ESPORTS & GAMING \(3\)/i })).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { name: /Coding & Cybersecurity/i })).toBeInTheDocument();

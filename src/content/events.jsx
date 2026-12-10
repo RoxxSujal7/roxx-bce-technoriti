@@ -158,6 +158,26 @@ export const competitionsList = [
             "Only manual inspection, browser DevTools, and approved decoding utilities are permitted against the isolated CTF environment."
         ]
     },
+    {
+        id: "openinnovation",
+        numId: "5",
+        title: "The Open Innovation Challenge",
+        duration: "2 hours",
+        teamType: "Team",
+        department: "Electrical",
+        category: "Robotics & Hardware",
+        category_id: "robotics",
+        imgsrc: "/rect55.png",
+        desc: "",
+        prize_pool: "",
+        team_size: "Team 2 to 5",
+        min_team_size: 2,
+        max_team_size: 5,
+        venue: "BCE Bhagalpur",
+        cover_img: "",
+        fee_type: "per_team",
+        fee_inr: 0,
+    },
 
     // =========================================================================
     // 02 — ROBOTICS & HARDWARE (8 Events)
@@ -617,6 +637,26 @@ export const competitionsList = [
             "Science & technology milestones, history, current affairs, literature, pop culture, and visual/audio connect rounds.",
             "Strictly no smartphones, smartwatches, or reference materials are permitted during prelims or stage finals."
         ]
+    },
+    {
+        id: "paintball",
+        numId: "20",
+        title: "PaintBall and Fun Event",
+        duration: "2 hours",
+        teamType: "Team",
+        department: "ECE",
+        category: "Cultural & Literary Arena",
+        category_id: "cultural",
+        imgsrc: "/rect55.png",
+        desc: "",
+        prize_pool: "",
+        team_size: "Team 3 to 4",
+        min_team_size: 3,
+        max_team_size: 4,
+        venue: "BCE Bhagalpur",
+        cover_img: "",
+        fee_type: "per_team",
+        fee_inr: 0,
     },
     {
         id: "nukkad",

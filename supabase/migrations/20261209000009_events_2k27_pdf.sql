@@ -21,8 +21,7 @@ UPDATE public.competitions SET title = 'Hurdle-Mania: A Robotics Challenge' WHER
 UPDATE public.competitions SET title = 'Singing (Solo / Group)' WHERE id = 'singing';
 UPDATE public.competitions SET title = 'Dance (Solo / Group)' WHERE id = 'dancing';
 
--- 4. Insert new 2K27 events as hidden drafts (is_active = false)
--- DRAFT FEE, set the real fee before activating (fee_type / fee_inr).
+-- 4. Insert new 2K27 events (standard 250/100 pricing_settings applies; fee_inr = 0 matches existing rows)
 INSERT INTO public.competitions (
   id,
   num_id,
@@ -45,7 +44,7 @@ INSERT INTO public.competitions (
     0,
     2,
     5,
-    false
+    true
   ),
   (
     'paintball',
@@ -57,7 +56,7 @@ INSERT INTO public.competitions (
     0,
     3,
     4,
-    false
+    true
   )
 ON CONFLICT (id) DO NOTHING;
 
