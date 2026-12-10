@@ -7,7 +7,6 @@ import "@fontsource/inter-tight/500.css";
 import "@fontsource/inter-tight/600.css";
 import "@fontsource/inter-tight/700.css";
 import HelixRibbonHero, { type HelixProject } from "../components/ui/helix-ribbon-hero";
-import DeveloperSwitcher from "../components/DeveloperSwitcher";
 import { DEVELOPERS_LIST } from "../content/developers";
 import portraitImg from "../assets/developers/portrait.webp";
 import work1Img from "../assets/developers/work-1.webp";
@@ -183,7 +182,10 @@ const Developers = () => {
 
   return (
     <div ref={wrapperRef} className="developers-page">
-      <DeveloperSwitcher activeSlug="sujal" />
+      <Link to="/" className="dev-back-home" aria-label="Back to Home">
+        <span aria-hidden="true">←</span>
+        <span>Back to Home</span>
+      </Link>
       <HelixRibbonHero
         greeting="Hey, I'm"
         name="Sujal Kumar"

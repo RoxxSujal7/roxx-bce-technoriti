@@ -127,6 +127,7 @@ function AppLayout() {
     Boolean(session && profile?.is_active && ADMIN_STAFF_ROLES.has(profile?.role));
   const isStaffScannerRoute =
     location.pathname === '/staff' || location.pathname === '/staff/list';
+  const isSujalDevPage = location.pathname === '/developers/sujal';
   const [disableIntro] = React.useState(
     () =>
       isAuthPage ||
@@ -152,7 +153,7 @@ function AppLayout() {
         >
           Skip to main content
         </a>
-        {!isAuthPage && !isStaffPortal && <NavigationBar />}
+        {!isAuthPage && !isStaffPortal && !isSujalDevPage && <NavigationBar />}
         <main id="main-content" tabIndex={-1}>
           <div key={location.pathname} className="route-transition-shell">
             <Suspense fallback={<RouteFallback />}>

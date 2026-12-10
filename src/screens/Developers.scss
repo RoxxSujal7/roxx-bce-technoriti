@@ -2,29 +2,44 @@
   background-color: var(--site-bg, #000000);
   color: var(--site-fg, #ffffff);
 
-  /* === Site-Navbar Override Block (Measured real heights: 320px/390px = 59px, 768px = 61px, 1440px = 62.61px) ===
-     Remove this block and set height="100svh" in Developers.tsx to re-enable .hrh-nav. */
-  --dev-nav-h: 59px;
-
-  @media (min-width: 768px) {
-    --dev-nav-h: 61px;
-  }
-
-  @media (min-width: 992px) {
-    --dev-nav-h: 63px;
-  }
-
-  padding-top: var(--dev-nav-h);
+  --dev-nav-h: 0px;
+  padding-top: 0;
 
   .hrh-nav {
     display: none;
   }
 
   .hrh-stage {
-    top: var(--dev-nav-h);
-    height: calc(100svh - var(--dev-nav-h)) !important;
+    top: 0;
+    height: 100svh !important;
   }
-  /* === End Site-Navbar Override Block === */
+
+  .dev-back-home {
+    position: fixed;
+    top: 16px;
+    left: 16px;
+    z-index: 60;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 16px;
+    border-radius: 9999px;
+    background: var(--site-surface, rgba(16, 15, 22, 0.78));
+    border: 1px solid var(--site-border, rgba(255, 255, 255, 0.16));
+    color: var(--site-fg, #ffffff);
+    font-size: 0.875rem;
+    font-weight: 600;
+    text-decoration: none;
+    backdrop-filter: blur(8px);
+    transition: transform 160ms ease, border-color 160ms ease;
+  }
+
+  .dev-back-home:hover,
+  .dev-back-home:focus-visible {
+    border-color: var(--site-accent-bright, #93a6ff);
+    transform: translateY(-1px);
+  }
 
   .selected-works-section {
     width: 100%;
