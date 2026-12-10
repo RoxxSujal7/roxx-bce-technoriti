@@ -1307,6 +1307,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.queryByRole('link', { name: /Admin Desk/i })).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /^Events$/i })).toHaveAttribute('href', '/events');
     expect(screen.getAllByRole('link', { name: /^Sponsors$/i })[0]).toHaveAttribute('href', '/sponsors');
+    expect(screen.getByRole('link', { name: /^Developers$/i })).toHaveAttribute('href', '/developers');
     expect(screen.queryByRole('link', { name: /^Register$/i })).not.toBeInTheDocument();
   });
 
