@@ -528,11 +528,15 @@ export function canCheckAuthSignInMode() {
   return Boolean(baseUrl && anonKey && doFetch);
 }
 
+const AUTH_SIGNIN_MODES = new Set(['new', 'password', 'google_only', 'otp_only', 'unconfirmed']);
+
 /**
- * Checks whether an email account signs in via password, Google-only OAuth, or passwordless Email OTP.
- * Falls back safely to { mode: 'password' } when offline, unconfigured, or rate-limited.
+ * Checks whether an email account exists and whether it uses Password, Google-only OAuth,
+ * passwordless Email OTP, or is unconfirmed/new.
+ * Falls back safely with checked: false when offline, unconfigured, or rate-limited.
  */
 export async function fetchAuthSignInMode(email) {
+  const fallback = { exists: null, mode: 'password', hasGoogle: false, hasPassword: false, checked: false };
   const cleanEmail = String(email || '').trim().toLowerCase();
   const baseUrl = String(process.env.REACT_APP_SUPABASE_URL || supabaseUrl || '').trim();
   const anonKey = String(process.env.REACT_APP_SUPABASE_ANON_KEY || supabaseAnonKey || '').trim();
@@ -544,7 +548,7 @@ export async function fetchAuthSignInMode(email) {
         : null;
 
   if (!cleanEmail || !baseUrl || !anonKey || !doFetch) {
-    return { mode: 'password' };
+    return fallback;
   }
 
   let timeoutId = null;
@@ -571,13 +575,20 @@ export async function fetchAuthSignInMode(email) {
       body: JSON.stringify({ email: cleanEmail }),
     });
     if (!res || !res.ok) {
-      return { mode: 'password' };
+      return fallback;
     }
     const data = await res.json();
-    const mode = data?.mode === 'google_only' || data?.mode === 'otp_only' ? data.mode : 'password';
-    return { mode };
+    const mode = AUTH_SIGNIN_MODES.has(data?.mode) ? data.mode : 'password';
+    const exists = typeof data?.exists === 'boolean' ? data.exists : mode !== 'new' && mode !== 'unconfirmed';
+    return {
+      exists,
+      mode,
+      hasGoogle: Boolean(data?.hasGoogle || mode === 'google_only'),
+      hasPassword: Boolean(data?.hasPassword || mode === 'password'),
+      checked: true,
+    };
   } catch {
-    return { mode: 'password' };
+    return fallback;
   } finally {
     if (timeoutId !== null) {
       clearTimeout(timeoutId);

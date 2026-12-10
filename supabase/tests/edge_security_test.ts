@@ -3508,10 +3508,11 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
     body: JSON.stringify({ device_id: devId }),
   }))).json();
 
-  const directory: Record<string, { found: boolean; hasPassword: boolean; providers: string[] }> = {
-    "googleuser@gmail.com": { found: true, hasPassword: false, providers: ["google"] },
-    "mixed@gmail.com": { found: true, hasPassword: true, providers: ["email", "google"] },
-    "otpuser@gmail.com": { found: true, hasPassword: false, providers: ["email"] },
+  const directory: Record<string, { found: boolean; confirmed?: boolean; hasPassword: boolean; providers: string[] }> = {
+    "googleuser@gmail.com": { found: true, confirmed: true, hasPassword: false, providers: ["google"] },
+    "mixed@gmail.com": { found: true, confirmed: true, hasPassword: true, providers: ["email", "google"] },
+    "otpuser@gmail.com": { found: true, confirmed: true, hasPassword: false, providers: ["email"] },
+    "unconfirmed@gmail.com": { found: true, confirmed: false, hasPassword: true, providers: ["email"] },
   };
 
   const gateHandler = makeAuthEmailGateHandler(
@@ -3522,7 +3523,7 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
       deviceSecret,
       turnstileSecret: "turnstile-secret-123",
       async lookupEmailProviders(email) {
-        return directory[email] ?? { found: false, hasPassword: false, providers: [] };
+        return directory[email] ?? { found: false, confirmed: false, hasPassword: false, providers: [] };
       },
     },
     ["http://localhost:3000"],
@@ -3542,11 +3543,29 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
       body: JSON.stringify({ email }),
     }));
     assertEquals(res.status, 200);
-    return (await res.json()) as { mode: string };
+    return (await res.json()) as { exists: boolean; mode: string; hasGoogle: boolean; hasPassword: boolean };
   };
 
-  assertEquals((await checkEmail("googleuser@gmail.com")).mode, "google_only");
-  assertEquals((await checkEmail("mixed@gmail.com")).mode, "password");
-  assertEquals((await checkEmail("otpuser@gmail.com")).mode, "otp_only");
-  assertEquals((await checkEmail("unknown@gmail.com")).mode, "password");
+  const g = await checkEmail("googleuser@gmail.com");
+  assertEquals(g.exists, true);
+  assertEquals(g.mode, "google_only");
+  assertEquals(g.hasGoogle, true);
+
+  const m = await checkEmail("mixed@gmail.com");
+  assertEquals(m.exists, true);
+  assertEquals(m.mode, "password");
+  assertEquals(m.hasGoogle, true);
+  assertEquals(m.hasPassword, true);
+
+  const o = await checkEmail("otpuser@gmail.com");
+  assertEquals(o.exists, true);
+  assertEquals(o.mode, "otp_only");
+
+  const uc = await checkEmail("unconfirmed@gmail.com");
+  assertEquals(uc.exists, false);
+  assertEquals(uc.mode, "unconfirmed");
+
+  const unk = await checkEmail("unknown@gmail.com");
+  assertEquals(unk.exists, false);
+  assertEquals(unk.mode, "new");
 });

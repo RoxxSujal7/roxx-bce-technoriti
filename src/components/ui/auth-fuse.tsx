@@ -6,7 +6,7 @@ import { Link, useInRouterContext } from "react-router-dom";
 import { Slot } from "@radix-ui/react-slot";
 import * as LabelPrimitive from "@radix-ui/react-label";
 import { cva, type VariantProps } from "class-variance-authority";
-import { Eye, EyeOff, Mail } from "lucide-react";
+import { Eye, EyeOff, Mail, ShieldCheck, UserPlus } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
@@ -319,6 +319,38 @@ export function GoogleMarkIcon({ className = "mr-2 h-4 w-4 shrink-0" }: { classN
   );
 }
 
+type EmailAuthMode = "new" | "password" | "google_only" | "otp_only" | "unconfirmed";
+
+type EmailAuthState = {
+  exists: boolean | null;
+  mode: EmailAuthMode;
+  hasGoogle: boolean;
+  hasPassword: boolean;
+  checked: boolean;
+};
+
+function AuthAccountNoticeCard({
+  icon,
+  title,
+  message,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  message: string;
+}) {
+  return (
+    <div role="status" className="auth-provider-notice flex items-start gap-3 rounded-xl px-3.5 py-3 text-left">
+      <span className="auth-provider-notice-badge mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
+        {icon}
+      </span>
+      <div className="grid gap-0.5">
+        <p className="auth-provider-notice-title m-0 text-xs font-semibold tracking-tight">{title}</p>
+        <p className="auth-provider-notice-text m-0 text-[11.5px] leading-relaxed">{message}</p>
+      </div>
+    </div>
+  );
+}
+
 const AUTH_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function AuthSlideTransition({
@@ -427,6 +459,11 @@ export function SignInForm({
   onUseEmailOtp,
   onGoogleSignIn,
   googleLoading = false,
+  onSwitchToSignUp,
+  initialEmail = "",
+  initialStep = "email",
+  initialMode = "password",
+  initialHasGoogle = false,
   onSuccess,
   onStepChange,
   onEmailCommitted,
@@ -442,6 +479,11 @@ export function SignInForm({
   onUseEmailOtp?: () => void;
   onGoogleSignIn?: () => void;
   googleLoading?: boolean;
+  onSwitchToSignUp?: (email: string) => void;
+  initialEmail?: string;
+  initialStep?: "email" | "details";
+  initialMode?: EmailAuthMode;
+  initialHasGoogle?: boolean;
   onSuccess?: () => void;
   onStepChange?: (step: "email" | "details") => void;
   onEmailCommitted?: (email: string) => void;
@@ -459,10 +501,12 @@ export function SignInForm({
     clearAuthError,
     registrationOpen: ctxRegOpen,
     signinOpen: ctxSigninOpen,
+    signupOpen: ctxSignupOpen,
     registrationStatusLoading: ctxRegLoading,
   } = useAuth();
   const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
   const signinOpen = typeof ctxSigninOpen === "boolean" ? ctxSigninOpen : true;
+  const signupOpen = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : isRegistrationOpen();
   const showSigninPausedNotice = !hideHeader && !ctxRegLoading && !signinOpen;
   const showRegClosedNotice = !hideHeader && !ctxRegLoading && signinOpen && !registrationOpen;
   const signinLocked = !hideHeader && (Boolean(ctxRegLoading) || !signinOpen);
@@ -473,10 +517,15 @@ export function SignInForm({
     preloadTurnstileScript();
     return () => { mountedRef.current = false; };
   }, []);
-  const [step, setStep] = useState<"email" | "details">("email");
-  const [email, setEmail] = useState("");
+  const [step, setStep] = useState<"email" | "details">(initialStep);
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
-  const [signInMode, setSignInMode] = useState<"password" | "google_only" | "otp_only">("password");
+  const [signInMode, setSignInMode] = useState<EmailAuthMode>(initialMode);
+  const [accountState, setAccountState] = useState<EmailAuthState | null>(
+    initialStep === "details"
+      ? { exists: true, mode: initialMode, hasGoogle: initialHasGoogle, hasPassword: initialMode === "password", checked: true }
+      : null,
+  );
   const [checkingProvider, setCheckingProvider] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -510,14 +559,16 @@ export function SignInForm({
       setEmail(cleanEmail);
       onEmailCommitted?.(cleanEmail);
       if (!canCheckAuthSignInMode()) {
+        setAccountState(null);
         setSignInMode("password");
         updateStep("details");
         return;
       }
       setCheckingProvider(true);
       try {
-        const res = await fetchAuthSignInMode(cleanEmail);
+        const res = (await fetchAuthSignInMode(cleanEmail)) as EmailAuthState;
         if (!mountedRef.current) return;
+        setAccountState(res);
         setSignInMode(res?.mode || "password");
         updateStep("details");
       } finally {
@@ -570,7 +621,9 @@ export function SignInForm({
                 ? "This account uses Google Sign-In"
                 : signInMode === "otp_only"
                   ? "Sign in with a one-time email code"
-                  : detailsSubtitle}
+                  : signInMode === "new" && accountState?.checked
+                    ? "No account found for this email"
+                    : detailsSubtitle}
           </p>
         </div>
       )}
@@ -612,28 +665,18 @@ export function SignInForm({
                   onChangeEmail={() => {
                     setErrorMsg(null);
                     setPassword("");
+                    setAccountState(null);
                     setSignInMode("password");
                     updateStep("email");
                   }}
                 />
                 {signInMode === "google_only" ? (
                   <div className="grid gap-3">
-                    <div
-                      role="status"
-                      className="auth-provider-notice flex items-start gap-3 rounded-xl px-3.5 py-3 text-left"
-                    >
-                      <span className="auth-provider-notice-badge mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
-                        <GoogleMarkIcon className="h-3.5 w-3.5" />
-                      </span>
-                      <div className="grid gap-0.5">
-                        <p className="auth-provider-notice-title m-0 text-xs font-semibold tracking-tight">
-                          Google Sign-In account
-                        </p>
-                        <p className="auth-provider-notice-text m-0 text-[11.5px] leading-relaxed">
-                          This account was created with Google and does not have a password set yet.
-                        </p>
-                      </div>
-                    </div>
+                    <AuthAccountNoticeCard
+                      icon={<GoogleMarkIcon className="h-3.5 w-3.5" />}
+                      title="Google Sign-In account"
+                      message="This account was created with Google and does not have a password set yet."
+                    />
                     {onGoogleSignIn && (
                       <Button
                         variant="outline"
@@ -658,22 +701,11 @@ export function SignInForm({
                   </div>
                 ) : signInMode === "otp_only" ? (
                   <div className="grid gap-3">
-                    <div
-                      role="status"
-                      className="auth-provider-notice flex items-start gap-3 rounded-xl px-3.5 py-3 text-left"
-                    >
-                      <span className="auth-provider-notice-badge mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full">
-                        <Mail className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                      <div className="grid gap-0.5">
-                        <p className="auth-provider-notice-title m-0 text-xs font-semibold tracking-tight">
-                          Passwordless email account
-                        </p>
-                        <p className="auth-provider-notice-text m-0 text-[11.5px] leading-relaxed">
-                          This account does not have a password set yet. Sign in with an email verification code to continue.
-                        </p>
-                      </div>
-                    </div>
+                    <AuthAccountNoticeCard
+                      icon={<Mail className="h-3.5 w-3.5" aria-hidden="true" />}
+                      title="Passwordless email account"
+                      message="This account does not have a password set yet. Sign in with an email verification code to continue."
+                    />
                     {onUseEmailOtp && (
                       <ButtonWithIcon type="button" onClick={onUseEmailOtp} disabled={signinLocked} className="w-full justify-between">
                         Use email code instead
@@ -685,6 +717,47 @@ export function SignInForm({
                       className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
                     >
                       Enter password instead
+                    </button>
+                  </div>
+                ) : signInMode === "new" && accountState?.checked ? (
+                  <div className="grid gap-3">
+                    <AuthAccountNoticeCard
+                      icon={<UserPlus className="h-3.5 w-3.5" aria-hidden="true" />}
+                      title="No account found"
+                      message={
+                        signupOpen
+                          ? "No account is registered with this email yet. Create a new account or sign in with Google."
+                          : "No existing account was found for this email address."
+                      }
+                    />
+                    {signupOpen && onSwitchToSignUp && (
+                      <ButtonWithIcon
+                        type="button"
+                        onClick={() => onSwitchToSignUp(email)}
+                        disabled={signinLocked}
+                        className="w-full justify-between"
+                      >
+                        Create an account
+                      </ButtonWithIcon>
+                    )}
+                    {onGoogleSignIn && (
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={googleLoading || signinLocked}
+                        onClick={onGoogleSignIn}
+                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                      >
+                        <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                        <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setSignInMode("password")}
+                      className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
+                    >
+                      Try password sign-in anyway
                     </button>
                   </div>
                 ) : (
@@ -741,10 +814,22 @@ function SignUpForm({
   onStepChange,
   onSuccess,
   onUseEmailOtp,
+  onGoogleSignIn,
+  googleLoading = false,
+  onSwitchToSignIn,
+  onForgotPassword,
+  initialEmail = "",
+  initialStep = "email",
 }: {
   onStepChange?: (step: "email" | "details") => void;
   onSuccess?: () => void;
   onUseEmailOtp?: (email?: string) => void;
+  onGoogleSignIn?: () => void;
+  googleLoading?: boolean;
+  onSwitchToSignIn?: (email: string, state: EmailAuthState) => void;
+  onForgotPassword?: (email: string) => void;
+  initialEmail?: string;
+  initialStep?: "email" | "details";
 }) {
   const {
     configured,
@@ -765,13 +850,15 @@ function SignUpForm({
     preloadTurnstileScript();
     return () => { mountedRef.current = false; };
   }, []);
-  const [step, setStep] = useState<"email" | "details" | "code">("email");
+  const [step, setStep] = useState<"email" | "existing" | "details" | "code">(initialStep);
   const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(initialEmail);
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [code, setCode] = useState("");
   const [cooldown, setCooldown] = useState(0);
+  const [checkingAccount, setCheckingAccount] = useState(false);
+  const [existingAuth, setExistingAuth] = useState<EmailAuthState | null>(null);
   const signupTurnstile = useSmartTurnstile();
   const resendTurnstile = useSmartTurnstile();
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -795,7 +882,7 @@ function SignUpForm({
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  const updateStep = (next: "email" | "details" | "code") => {
+  const updateStep = (next: "email" | "existing" | "details" | "code") => {
     setStep(next);
     onStepChange?.(next === "email" ? "email" : "details");
   };
@@ -859,7 +946,7 @@ function SignUpForm({
 
   const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting || signupTurnstile.waitingForVerification) return;
+    if (submitting || checkingAccount || signupTurnstile.waitingForVerification) return;
     setErrorMsg(null);
     setInfoMsg(null);
     setExistingAccountHint(false);
@@ -881,7 +968,27 @@ function SignUpForm({
         return;
       }
       setEmail(cleanEmail);
-      updateStep("details");
+      if (!canCheckAuthSignInMode()) {
+        setExistingAuth(null);
+        updateStep("details");
+        return;
+      }
+      setCheckingAccount(true);
+      try {
+        const res = (await fetchAuthSignInMode(cleanEmail)) as EmailAuthState;
+        if (!mountedRef.current) return;
+        if (res.checked && res.exists) {
+          setExistingAuth(res);
+          updateStep("existing");
+          return;
+        }
+        setExistingAuth(null);
+        updateStep("details");
+      } finally {
+        if (mountedRef.current) {
+          setCheckingAccount(false);
+        }
+      }
       return;
     }
     const pwErr = validateStrongPassword(password);
@@ -1046,14 +1153,22 @@ function SignUpForm({
     <form onSubmit={step === "code" ? handleVerifySignupCode : handleSignUp} autoComplete="on" className="flex flex-col gap-3.5">
       <div className="flex flex-col items-center gap-1 text-center">
         <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">
-          {step === "code" ? "Verify your email" : "Create an account"}
+          {step === "code"
+            ? "Verify your email"
+            : step === "existing"
+              ? "Account already exists"
+              : "Create an account"}
         </h1>
         <p className="text-balance text-xs sm:text-sm text-white/75">
           {step === "email"
             ? "Use email or Google to continue"
-            : step === "details"
-              ? "Complete your profile and password to finish"
-              : "Enter the verification code sent to your inbox"}
+            : step === "existing"
+              ? existingAuth?.mode === "google_only"
+                ? "Continue with Google to access your account"
+                : "Sign in to your existing Technoriti account"
+              : step === "details"
+                ? "Complete your profile and password to finish"
+                : "Enter the verification code sent to your inbox"}
         </p>
       </div>
       {showClosedNotice && (
@@ -1085,7 +1200,7 @@ function SignUpForm({
       <div className="grid gap-3.5">
         <AuthSlideTransition
           motionKey={step}
-          direction={step === "details" ? 1 : -1}
+          direction={step === "details" || step === "existing" ? 1 : -1}
         >
           <div className="grid gap-3.5">
             {step === "email" ? (
@@ -1093,8 +1208,128 @@ function SignUpForm({
                 emailId={emailId}
                 email={email}
                 onEmailChange={setEmail}
-                disabled={signupLocked}
+                disabled={signupLocked || checkingAccount}
+                submitLabel={checkingAccount ? "Checking..." : "Continue"}
               />
+            ) : step === "existing" ? (
+              <>
+                <SelectedEmailBar
+                  email={email}
+                  onChangeEmail={() => {
+                    setErrorMsg(null);
+                    setInfoMsg(null);
+                    setExistingAuth(null);
+                    updateStep("email");
+                  }}
+                />
+                {existingAuth?.mode === "google_only" ? (
+                  <div className="grid gap-3">
+                    <AuthAccountNoticeCard
+                      icon={<GoogleMarkIcon className="h-3.5 w-3.5" />}
+                      title="Already registered with Google"
+                      message="This email is already linked to a Google account and does not have a password set yet."
+                    />
+                    {onGoogleSignIn && (
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={googleLoading}
+                        onClick={onGoogleSignIn}
+                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                      >
+                        <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                        <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                      </Button>
+                    )}
+                    {onUseEmailOtp && (
+                      <button
+                        type="button"
+                        onClick={() => onUseEmailOtp(email)}
+                        className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
+                      >
+                        Or sign in &amp; set a password via email code
+                      </button>
+                    )}
+                  </div>
+                ) : existingAuth?.mode === "otp_only" ? (
+                  <div className="grid gap-3">
+                    <AuthAccountNoticeCard
+                      icon={<Mail className="h-3.5 w-3.5" aria-hidden="true" />}
+                      title="Account already registered"
+                      message="This email is already registered without a password. Verify via email code to sign in and set a password."
+                    />
+                    {onUseEmailOtp && (
+                      <ButtonWithIcon type="button" onClick={() => onUseEmailOtp(email)} className="w-full justify-between">
+                        Sign in / Set password with email code
+                      </ButtonWithIcon>
+                    )}
+                  </div>
+                ) : (
+                  <div className="grid gap-3">
+                    <AuthAccountNoticeCard
+                      icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+                      title="Account already registered"
+                      message={
+                        existingAuth?.hasGoogle
+                          ? "This email already has a Technoriti account (Password & Google). Sign in to continue."
+                          : "An account with this email already exists. Please sign in with your password instead."
+                      }
+                    />
+                    {onSwitchToSignIn && (
+                      <ButtonWithIcon
+                        type="button"
+                        onClick={() =>
+                          onSwitchToSignIn(
+                            email,
+                            existingAuth || {
+                              exists: true,
+                              mode: "password",
+                              hasGoogle: false,
+                              hasPassword: true,
+                              checked: true,
+                            },
+                          )
+                        }
+                        className="w-full justify-between"
+                      >
+                        Sign in with password
+                      </ButtonWithIcon>
+                    )}
+                    {existingAuth?.hasGoogle && onGoogleSignIn && (
+                      <Button
+                        variant="outline"
+                        type="button"
+                        disabled={googleLoading}
+                        onClick={onGoogleSignIn}
+                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                      >
+                        <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                        <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                      </Button>
+                    )}
+                    <div className="flex items-center justify-center gap-4 text-xs">
+                      {onUseEmailOtp && (
+                        <button
+                          type="button"
+                          onClick={() => onUseEmailOtp(email)}
+                          className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                        >
+                          Use email code
+                        </button>
+                      )}
+                      {onForgotPassword && (
+                        <button
+                          type="button"
+                          onClick={() => onForgotPassword(email)}
+                          className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                        >
+                          Forgot password?
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
             ) : step === "details" ? (
               <>
                 <SelectedEmailBar
@@ -2187,6 +2422,18 @@ function AuthFormContainer({
   }, []);
   const [authStep, setAuthStep] = useState<"email" | "details">("email");
   const [committedEmail, setCommittedEmail] = useState("");
+  const [handoff, setHandoff] = useState<{
+    target: "signin" | "signup";
+    email: string;
+    mode?: EmailAuthMode;
+    hasGoogle?: boolean;
+  } | null>(null);
+  const handoffRef = useRef<{
+    target: "signin" | "signup";
+    email: string;
+    mode?: EmailAuthMode;
+    hasGoogle?: boolean;
+  } | null>(null);
   const [showRecovery, setShowRecovery] = useState(false);
   const [showEmailOtp, setShowEmailOtp] = useState(false);
   const [oauthError, setOauthError] = useState<string | null>(null);
@@ -2197,8 +2444,17 @@ function AuthFormContainer({
   });
 
   useEffect(() => {
-    setAuthStep("email");
-    setCommittedEmail("");
+    const pending = handoffRef.current;
+    if (pending && pending.target === (isSignIn ? "signin" : "signup")) {
+      handoffRef.current = null;
+      setHandoff(pending);
+      setCommittedEmail(pending.email);
+      setAuthStep("details");
+    } else {
+      setHandoff(null);
+      setAuthStep("email");
+      setCommittedEmail("");
+    }
     setShowRecovery(false);
     setShowEmailOtp(false);
     setOauthError(null);
@@ -2323,20 +2579,40 @@ function AuthFormContainer({
       <div className="w-full flex flex-col gap-3">
         {isSignIn ? (
           <SignInForm
-            key="signin"
+            key={handoff?.target === "signin" ? `signin:${handoff.email}` : "signin"}
+            initialEmail={handoff?.target === "signin" ? handoff.email : ""}
+            initialStep={handoff?.target === "signin" ? "details" : "email"}
+            initialMode={handoff?.target === "signin" ? handoff.mode || "password" : "password"}
+            initialHasGoogle={handoff?.target === "signin" ? Boolean(handoff.hasGoogle) : false}
             onForgotPassword={() => handleShowRecovery(true)}
             onUseEmailOtp={!ctxRegLoading && signinOpen ? () => handleShowEmailOtp(true) : undefined}
             onGoogleSignIn={!ctxRegLoading && signinOpen ? handleGoogleSignIn : undefined}
             googleLoading={oauthLoading}
+            onSwitchToSignUp={!ctxRegLoading && signupOpen ? (em) => {
+              handoffRef.current = { target: "signup", email: em };
+              onToggle();
+            } : undefined}
             onSuccess={onAuthSuccess}
             onStepChange={handleStepChange}
             onEmailCommitted={setCommittedEmail}
           />
         ) : (
           <SignUpForm
-            key="signup"
+            key={handoff?.target === "signup" ? `signup:${handoff.email}` : "signup"}
+            initialEmail={handoff?.target === "signup" ? handoff.email : ""}
+            initialStep={handoff?.target === "signup" ? "details" : "email"}
             onStepChange={handleStepChange}
             onSuccess={onAuthSuccess}
+            onGoogleSignIn={!ctxRegLoading && signinOpen ? handleGoogleSignIn : undefined}
+            googleLoading={oauthLoading}
+            onSwitchToSignIn={!ctxRegLoading && signinOpen ? (em, st) => {
+              handoffRef.current = { target: "signin", email: em, mode: st.mode, hasGoogle: st.hasGoogle };
+              onToggle();
+            } : undefined}
+            onForgotPassword={(em) => {
+              setCommittedEmail(em);
+              handleShowRecovery(true);
+            }}
             onUseEmailOtp={!ctxRegLoading && signinOpen ? (em) => {
               if (em) setCommittedEmail(em);
               handleShowEmailOtp(true);
@@ -2371,7 +2647,7 @@ function AuthFormContainer({
                 className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-white/45 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
               >
                 <GoogleMarkIcon className="h-4 w-4 shrink-0" />
-                <span className="text-white">{oauthLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                <span>{oauthLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
               </Button>
             </motion.div>
           )}
