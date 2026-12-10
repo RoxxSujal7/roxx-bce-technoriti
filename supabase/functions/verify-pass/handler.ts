@@ -579,6 +579,28 @@ export function makeVerifyPassHandler(
     };
 
     if (action === "lookup") {
+      const tgToken = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim();
+      const tgChatId = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim();
+      if (tgToken && tgChatId) {
+        try {
+          const text = [
+            `TECHNORITI '27 QR Scanned`,
+            `Pass: ${reg.pass_code}`,
+            `Leader: ${reg.leader_name ?? "-"}`,
+            `Team: ${reg.team_name ?? "-"}`,
+            `Status: ${reg.status ?? "-"}`,
+            `Events: ${visibleArenas.length > 0 ? visibleArenas.join(", ") : "-"}`,
+          ].join("\n");
+          await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: tgChatId, text }),
+            signal: AbortSignal.timeout(3000),
+          });
+        } catch {
+          // Never fail lookup if Telegram is unreachable
+        }
+      }
       return jsonResponse({ ok: true, ...buildSummary() }, 200, corsHeaders);
     }
 
