@@ -19,6 +19,7 @@ import Events from './screens/Events';
 import DevelopersHub from './screens/DevelopersHub';
 import DeveloperAashutosh from './screens/DeveloperAashutosh';
 import { AuthUI } from './components/ui/auth-fuse';
+import { normalizeStaffIdentifier } from './components/ui/neural-access-login';
 import { HaloReel } from './components/HaloReel';
 import * as AuthContext from './context/AuthContext';
 import * as supabaseClientModule from './lib/supabaseClient';
@@ -44,6 +45,23 @@ jest.mock('./lib/supabaseClient', () => {
       mockClient = actual.supabase;
       mockConfigured = actual.isSupabaseConfigured;
     },
+  };
+});
+
+jest.mock('qr-scanner', () => {
+  const actual = jest.requireActual('qr-scanner').default || jest.requireActual('qr-scanner');
+  let customFactory = null;
+  function QrScannerProxy(...args) {
+    if (customFactory) return customFactory(...args);
+    return new actual(...args);
+  }
+  QrScannerProxy.NO_QR_CODE_FOUND = actual.NO_QR_CODE_FOUND || 'No QR code found';
+  QrScannerProxy.__setMockFactory = (fn) => {
+    customFactory = fn;
+  };
+  return {
+    __esModule: true,
+    default: QrScannerProxy,
   };
 });
 
@@ -2463,6 +2481,15 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
     const htaccessCspLine = htaccess.split(/\r?\n/).find((l) => l.includes('Content-Security-Policy')) || '';
     expect(htaccessCspLine).toMatch(/img-src[^;]*https:\/\/lh3\.googleusercontent\.com/);
+
+    [vercelCsp, htaccessCspLine].forEach((csp) => {
+      expect(csp).toMatch(/(?:^|;\s*)worker-src\s+[^;]*'self'/);
+      expect(csp).toMatch(/(?:^|;\s*)worker-src\s+[^;]*blob:/);
+      expect(csp).toMatch(/(?:^|;\s*)script-src\s+'self'(?:\s+https:\/\/challenges\.cloudflare\.com)?(?:\s*;|$)/);
+      expect(csp).not.toMatch(/(?:^|;\s*)script-src\s+[^;]*blob:/);
+      expect(csp).not.toMatch(/(?:^|;\s*)child-src\s+[^;]*blob:/);
+      expect(csp).toMatch(/(?:^|;\s*)frame-ancestors\s+'none'/);
+    });
   });
 
   test('Dashboard hides /register links while registration is closed and blocks disabled accounts', async () => {
@@ -5268,6 +5295,423 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       useAuthSpy.mockRestore();
       sessionStorage.removeItem(authCtxMod.POST_AUTH_REDIRECT_KEY);
       sessionStorage.removeItem(authCtxMod.POST_AUTH_ORIGIN_KEY);
+    }
+  });
+
+  test('normalizeStaffIdentifier expands valid short IDs only and AdminLogin expands short ID while preserving full emails and ?redirect=/staff', async () => {
+    expect(normalizeStaffIdentifier('gate1')).toBe('gate1@technoritibce.in');
+    expect(normalizeStaffIdentifier(' Gate1 ')).toBe('gate1@technoritibce.in');
+    expect(normalizeStaffIdentifier('staff@bcebhagalpur.ac.in')).toBe('staff@bcebhagalpur.ac.in');
+    expect(normalizeStaffIdentifier('  STAFF@BCE.EDU ')).toBe('staff@bce.edu');
+    expect(normalizeStaffIdentifier('a b')).toBe('a b');
+    expect(normalizeStaffIdentifier('x')).toBe('x');
+    const tooLong = 'a'.repeat(41);
+    expect(normalizeStaffIdentifier(tooLong)).toBe(tooLong);
+    expect(normalizeStaffIdentifier('')).toBe('');
+
+    const signInWithPassword = jest
+      .fn()
+      .mockResolvedValueOnce({ data: { user: { id: 'staff-1' } }, error: null })
+      .mockResolvedValueOnce({ data: { user: { id: 'staff-2' } }, error: null })
+      .mockResolvedValueOnce({ data: { user: null }, error: { message: 'Invalid login credentials' } });
+
+    supabaseClientModule.__setMockSupabase({
+      auth: { signInWithPassword },
+    });
+
+    const baseAuth = {
+      configured: true,
+      loading: false,
+      session: null,
+      user: null,
+      profile: null,
+      profileLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: null, nextLevel: null },
+      mfaFactors: [],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    };
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue(baseAuth);
+
+    try {
+      const { rerender, unmount } = render(
+        <MemoryRouter initialEntries={['/admin-login?redirect=%2Fstaff']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN PORTAL TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF SCANNER TARGET</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+
+      const idInput = screen.getByPlaceholderText('Staff ID or email');
+      expect(idInput).toHaveAttribute('type', 'text');
+      expect(idInput).toHaveAttribute('autocomplete', 'username');
+      const passwordInput = screen.getByLabelText(/Sequence Key/i);
+
+      // 1) Short ID expands to @technoritibce.in
+      fireEvent.change(idInput, { target: { value: ' Gate1 ' } });
+      fireEvent.change(passwordInput, { target: { value: 'StaffSecret123!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Initialize Stream/i }));
+      await waitFor(() => {
+        expect(signInWithPassword).toHaveBeenNthCalledWith(1, {
+          email: 'gate1@technoritibce.in',
+          password: 'StaffSecret123!',
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Initialize Stream/i })).toBeEnabled();
+      });
+
+      // 2) Full email passes through unchanged (lowercased/trimmed)
+      fireEvent.change(idInput, { target: { value: 'admin@bcebhagalpur.ac.in' } });
+      fireEvent.change(passwordInput, { target: { value: 'StaffSecret123!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Initialize Stream/i }));
+      await waitFor(() => {
+        expect(signInWithPassword).toHaveBeenNthCalledWith(2, {
+          email: 'admin@bcebhagalpur.ac.in',
+          password: 'StaffSecret123!',
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /Initialize Stream/i })).toBeEnabled();
+      });
+
+      // 3) Invalid credentials error stays generic
+      fireEvent.change(idInput, { target: { value: 'unknownstaff' } });
+      fireEvent.change(passwordInput, { target: { value: 'WrongPass123!' } });
+      fireEvent.click(screen.getByRole('button', { name: /Initialize Stream/i }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/Invalid email or password/i);
+
+      // 4) After auth completes, ?redirect=%2Fstaff lands on /staff
+      useAuthSpy.mockReturnValue({
+        ...baseAuth,
+        session: { access_token: 'jwt', user: { id: 'staff-1', email: 'gate1@technoritibce.in' } },
+        user: { id: 'staff-1', email: 'gate1@technoritibce.in' },
+        profile: { id: 'staff-1', role: 'coordinator', is_active: true },
+        needsMfaChallenge: false,
+      });
+      rerender(
+        <MemoryRouter initialEntries={['/admin-login?redirect=%2Fstaff']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN PORTAL TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF SCANNER TARGET</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => {
+        expect(screen.getByText('STAFF SCANNER TARGET')).toBeInTheDocument();
+      });
+      unmount();
+    } finally {
+      supabaseClientModule.__resetMockSupabase();
+      useAuthSpy.mockRestore();
+    }
+  });
+
+  test('StaffAttendance tolerates empty-frame BarcodeDetector messages, flags bad QR & CSP/worker errors, and looks up valid pass URLs', async () => {
+    const StaffAttendance = require('./screens/StaffAttendance').default;
+    const QrScannerMock = require('qr-scanner').default;
+    let capturedOnDecode = null;
+    let capturedOptions = null;
+    const startMock = jest.fn().mockResolvedValue(undefined);
+    const pauseMock = jest.fn();
+    const destroyMock = jest.fn();
+
+    QrScannerMock.__setMockFactory((videoEl, onDecode, options) => {
+      capturedOnDecode = onDecode;
+      capturedOptions = options;
+      return {
+        start: startMock,
+        pause: pauseMock,
+        destroy: destroyMock,
+      };
+    });
+
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockResolvedValue({
+      pass_code: 'TR27-AABBCCDDEE',
+      verified: true,
+      people: [],
+    });
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      loading: false,
+      session: { access_token: 'staff-jwt', user: { id: 's-1' } },
+      profile: { id: 's-1', role: 'admin', is_active: true },
+    });
+
+    try {
+      const { unmount } = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <StaffAttendance />
+        </MemoryRouter>
+      );
+
+      fireEvent.click(screen.getByRole('button', { name: /Scan QR/i }));
+      await waitFor(() => expect(startMock).toHaveBeenCalledTimes(1));
+
+      // Empty frames (both worker and Android BarcodeDetector wrapped variants) keep scanner open
+      act(() => {
+        capturedOptions.onDecodeError('No QR code found');
+        capturedOptions.onDecodeError('Scanner error: No QR code found');
+      });
+      expect(screen.getByRole('button', { name: /Close Scanner/i })).toBeInTheDocument();
+
+      // Non-pass QR displays warning while keeping scanner open
+      act(() => {
+        capturedOnDecode({ data: 'https://example.com/not-a-pass' });
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/no valid TR27 Pass ID was found/i);
+      expect(screen.getByRole('button', { name: /Close Scanner/i })).toBeInTheDocument();
+
+      // Valid pass URL extracts pass code, closes scanner, and looks up pass
+      act(() => {
+        capturedOnDecode({ data: 'https://technoritibce.in/verify/TR27-AABBCCDDEE' });
+      });
+      await waitFor(() => {
+        expect(callEdgeSpy).toHaveBeenCalledWith('verify-pass', {
+          method: 'POST',
+          body: { pass_code: 'TR27-AABBCCDDEE', action: 'lookup' },
+        });
+      });
+      expect(pauseMock).toHaveBeenCalledWith(true);
+      expect(destroyMock).toHaveBeenCalled();
+
+      // Re-open scanner and simulate CSP / worker initialization error -> stops cleanly with message
+      fireEvent.click(screen.getByRole('button', { name: /Scan QR/i }));
+      await waitFor(() => expect(startMock).toHaveBeenCalledTimes(2));
+      act(() => {
+        capturedOptions.onDecodeError(new Error("Failed to construct 'Worker': CSP blocked blob:"));
+      });
+      expect(screen.getByRole('status')).toHaveTextContent(/QR scanner engine unavailable/i);
+      expect(screen.getByRole('button', { name: /Scan QR/i })).toBeInTheDocument();
+      unmount();
+    } finally {
+      QrScannerMock.__setMockFactory(null);
+      callEdgeSpy.mockRestore();
+      useAuthSpy.mockRestore();
+    }
+  });
+
+  test('gate_staff is locked to /staff (lookup & checkin only, no Attendance List) and redirected away from /admin, /staff/list, and /verify', async () => {
+    const StaffAttendance = require('./screens/StaffAttendance').default;
+    const StaffList = require('./screens/StaffList').default;
+    const VerifyPass = require('./screens/VerifyPass').default;
+
+    const gateAuth = {
+      configured: true,
+      loading: false,
+      session: { access_token: 'gate-jwt', user: { id: 'gate-1', email: 'gate1@technoritibce.in' } },
+      user: { id: 'gate-1', email: 'gate1@technoritibce.in' },
+      profile: { id: 'gate-1', role: 'gate_staff', is_active: true, full_name: 'Gate One' },
+      profileLoadError: false,
+      authError: null,
+      isPasswordRecovery: false,
+      needsMfaChallenge: false,
+      aal: { currentLevel: 'aal1', nextLevel: 'aal1' },
+      mfaFactors: [],
+      clearAuthError: jest.fn(),
+      clearPasswordRecovery: jest.fn(),
+      refreshProfile: jest.fn(),
+      refreshMfaStatus: jest.fn(),
+      signOut: jest.fn(),
+    };
+
+    const callEdgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fnName, opts) => {
+      if (fnName === 'verify-pass' && opts?.body?.action === 'lookup') {
+        return {
+          ok: true,
+          pass_code: 'TR27-AABBCC0001',
+          verified: true,
+          holder_name: 'Rohan Das',
+          college: 'BCE Bhagalpur',
+          team_size: 1,
+          arenas: [{ id: 'hackathon', title: 'The Limited-AI Hackathon' }],
+          stay_summary: 'No Stay',
+          people: [
+            {
+              member_id: null,
+              full_name: 'Rohan Das',
+              roll_number: '24CSE10',
+              role: 'Solo Entry',
+              verified: true,
+              checkpoints: [
+                {
+                  key: 'gate',
+                  checkpoint: 'gate',
+                  day_label: null,
+                  competition_id: null,
+                  label: 'Gate Entry',
+                  status: 'valid',
+                },
+              ],
+            },
+          ],
+        };
+      }
+      if (fnName === 'verify-pass' && opts?.body?.action === 'checkin') {
+        return {
+          ok: true,
+          checked_in: true,
+          pass_code: 'TR27-AABBCC0001',
+          verified: true,
+          holder_name: 'Rohan Das',
+          college: 'BCE Bhagalpur',
+          team_size: 1,
+          arenas: [{ id: 'hackathon', title: 'The Limited-AI Hackathon' }],
+          stay_summary: 'No Stay',
+          people: [
+            {
+              member_id: null,
+              full_name: 'Rohan Das',
+              roll_number: '24CSE10',
+              role: 'Solo Entry',
+              verified: true,
+              checkpoints: [
+                {
+                  key: 'gate',
+                  checkpoint: 'gate',
+                  day_label: null,
+                  competition_id: null,
+                  label: 'Gate Entry',
+                  status: 'already_checked_in',
+                  checked_in_at: '2026-12-10T01:05:00Z',
+                  staff_name: 'Gate One',
+                },
+              ],
+            },
+          ],
+        };
+      }
+      throw new Error(`Unexpected edge call: ${fnName}`);
+    });
+    const useAuthSpy = jest.spyOn(AuthContext, 'useAuth').mockReturnValue(gateAuth);
+
+    try {
+      // 1) /admin-login?redirect=%2Fadmin forces gate_staff to /staff
+      const r1 = render(
+        <MemoryRouter initialEntries={['/admin-login?redirect=%2Fadmin']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>ADMIN TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF SCANNER LANDING</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER LANDING')).toBeInTheDocument());
+      r1.unmount();
+
+      // 2) /admin redirects gate_staff to /staff without fetching admin/coordinator data
+      const r2 = render(
+        <MemoryRouter initialEntries={['/admin']}>
+          <Routes>
+            <Route path="/admin" element={<Admin />} />
+            <Route path="/staff" element={<div>STAFF SCANNER FROM ADMIN</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER FROM ADMIN')).toBeInTheDocument());
+      expect(callEdgeSpy).not.toHaveBeenCalled();
+      r2.unmount();
+
+      // 3) /staff/list redirects gate_staff to /staff without calling verify-pass list
+      const r3 = render(
+        <MemoryRouter initialEntries={['/staff/list']}>
+          <Routes>
+            <Route path="/staff/list" element={<StaffList />} />
+            <Route path="/staff" element={<div>STAFF SCANNER FROM LIST</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER FROM LIST')).toBeInTheDocument());
+      expect(callEdgeSpy).not.toHaveBeenCalled();
+      r3.unmount();
+
+      // 4) /verify/:code redirects gate_staff to /staff
+      const r4 = render(
+        <MemoryRouter initialEntries={['/verify/TR27-AABBCC0001']}>
+          <Routes>
+            <Route path="/verify/:code" element={<VerifyPass />} />
+            <Route path="/staff" element={<div>STAFF SCANNER FROM VERIFY</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('STAFF SCANNER FROM VERIFY')).toBeInTheDocument());
+      expect(callEdgeSpy).not.toHaveBeenCalled();
+      r4.unmount();
+
+      // 5) Navbar shows Staff (/staff) and hides Admin (/admin) for gate_staff; /staff hides Attendance List and supports lookup & checkin
+      const r5 = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <NavigationBar />
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /^Staff$/i })).toHaveAttribute('href', '/staff');
+      expect(screen.queryByRole('link', { name: /^Admin$/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Attendance List/i })).not.toBeInTheDocument();
+      expect(screen.getByText(/Gate Staff · Pass Check-in/i)).toBeInTheDocument();
+
+      fireEvent.change(screen.getByLabelText(/Manual Pass ID/i), { target: { value: 'TR27-AABBCC0001' } });
+      fireEvent.click(screen.getByRole('button', { name: /Lookup/i }));
+      await screen.findAllByText('Rohan Das');
+
+      fireEvent.click(screen.getByRole('button', { name: /Check in · Gate Entry/i }));
+      await waitFor(() => {
+        expect(callEdgeSpy).toHaveBeenCalledWith('verify-pass', {
+          method: 'POST',
+          body: {
+            pass_code: 'TR27-AABBCC0001',
+            action: 'checkin',
+            member_id: null,
+            checkpoint: 'gate',
+            day_label: null,
+            competition_id: null,
+          },
+        });
+      });
+      expect(await screen.findByText(/ALREADY CHECKED IN/i)).toBeInTheDocument();
+      r5.unmount();
+
+      // 6) Coordinator still sees Attendance List on /staff and lands on /admin from /admin-login
+      useAuthSpy.mockReturnValue({
+        ...gateAuth,
+        profile: { id: 'coord-1', role: 'coordinator', is_active: true, full_name: 'Coord One' },
+      });
+      const r6 = render(
+        <MemoryRouter initialEntries={['/admin-login']}>
+          <Routes>
+            <Route path="/admin-login" element={<AdminLogin />} />
+            <Route path="/admin" element={<div>COORD ADMIN TARGET</div>} />
+            <Route path="/staff" element={<div>STAFF TARGET</div>} />
+          </Routes>
+        </MemoryRouter>
+      );
+      await waitFor(() => expect(screen.getByText('COORD ADMIN TARGET')).toBeInTheDocument());
+      r6.unmount();
+
+      const r7 = render(
+        <MemoryRouter initialEntries={['/staff']}>
+          <NavigationBar />
+          <Routes>
+            <Route path="/staff" element={<StaffAttendance />} />
+          </Routes>
+        </MemoryRouter>
+      );
+      expect(screen.getByRole('link', { name: /Attendance List/i })).toHaveAttribute('href', '/staff/list');
+      expect(screen.getByRole('link', { name: /^Admin$/i })).toHaveAttribute('href', '/admin');
+      r7.unmount();
+    } finally {
+      callEdgeSpy.mockRestore();
+      useAuthSpy.mockRestore();
     }
   });
 });

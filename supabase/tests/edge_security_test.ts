@@ -11,8 +11,10 @@ import { makeGetAdminRegistrationsHandler, sanitizeAuditLogRow } from "../functi
 import { makeManageAdminsHandler } from "../functions/manage-admins/handler.ts";
 import { createManageAdminsDeps } from "../functions/manage-admins/deps.ts";
 import { makeManageCompetitionsHandler } from "../functions/manage-competitions/handler.ts";
+import { makeManageDocumentsHandler } from "../functions/manage-documents/handler.ts";
 import { makeGetCoordinatorRegistrationsHandler } from "../functions/get-coordinator-registrations/handler.ts";
 import { makeGetMyRegistrationsHandler } from "../functions/get-my-registrations/handler.ts";
+import { makeVerifyPassHandler } from "../functions/verify-pass/handler.ts";
 import { getAllowedOrigins } from "../functions/_shared/cors.ts";
 import { makeDeviceInitHandler } from "../functions/device-init/handler.ts";
 import { makeAuthEmailGateHandler } from "../functions/auth-email-gate/handler.ts";
@@ -24,6 +26,16 @@ const ACTORS: Record<string, AuthenticatedActor> = {
   "tok-admin": { id: "44444444-4444-4444-8444-444444444444", email: "admin@example.com", full_name: "Admin", role: "admin", is_active: true },
   "tok-super": { id: "55555555-5555-4555-8555-555555555555", email: "super@example.com", full_name: "Super", role: "super_admin", is_active: true },
   "tok-disabled": { id: "66666666-6666-4666-8666-666666666666", email: "disabled@example.com", full_name: "Disabled", role: "admin", is_active: false },
+  "tok-gate": { id: "77777777-7777-4777-8777-777777777777", email: "gate1@technoritibce.in", full_name: "Gate Staff", role: "gate_staff", is_active: true },
+  "tok-gate-aal1": {
+    id: "88888888-8888-4888-8888-888888888888",
+    email: "gatemfa@technoritibce.in",
+    full_name: "Gate MFA",
+    role: "gate_staff",
+    is_active: true,
+    aal: "aal1",
+    hasVerifiedMfaFactor: true,
+  },
 };
 
 const authLookup: AuthLookup = {
@@ -501,7 +513,8 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
   assertEquals((await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-super", { target: "accommodation", id: "both", price_per_person_inr: 175 }))).status, 200);
 });
 
-Deno.test("get-coordinator-registrations restricts access strictly to assigned competitions", async () => {
+Deno.test("get-coordinator-registrations restricts access strictly to assigned competitions and derives maskPhone from verified actor role", async () => {
+  const seenMaskPhone: boolean[] = [];
   const handler = makeGetCoordinatorRegistrationsHandler(
     {
       authLookup,
@@ -509,7 +522,8 @@ Deno.test("get-coordinator-registrations restricts access strictly to assigned c
       async getAssignedCompetitionIds() {
         return ["robowar"];
       },
-      async fetchCoordinatorRegistrations({ competitionIds }) {
+      async fetchCoordinatorRegistrations({ competitionIds, maskPhone }) {
+        seenMaskPhone.push(maskPhone);
         return {
           rows: [{ pass_code: "TR26-1", competitions: competitionIds }],
           total: 1,
@@ -529,12 +543,17 @@ Deno.test("get-coordinator-registrations restricts access strictly to assigned c
   assertEquals((await handler(makeJsonReq("http://localhost/fn", "GET", "tok-participant"))).status, 403);
   // Unassigned event denied
   assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=hackathon", "GET", "tok-coord"))).status, 403);
-  // Assigned event allowed
-  const ok = await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-coord"));
+  // Assigned event allowed for coordinator -> maskPhone strictly true even if request tries p_mask_phone=false
+  const ok = await handler(makeJsonReq("http://localhost/fn?competition_id=robowar&p_mask_phone=false&mask_phone=false", "GET", "tok-coord"));
   assertEquals(ok.status, 200);
   const okBody = await ok.json();
   assertEquals(okBody.analytics.kpis.verified_registrations, 1);
   assertEquals(okBody.analytics.kpis.verified_collections_inr, undefined);
+
+  // Admin and super_admin receive unmasked roster (maskPhone = false)
+  assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-admin"))).status, 200);
+  assertEquals((await handler(makeJsonReq("http://localhost/fn?competition_id=robowar", "GET", "tok-super"))).status, 200);
+  assertEquals(seenMaskPhone, [true, false, false]);
 });
 
 Deno.test("Privileged Edge Functions block enrolled MFA accounts at AAL1 and enforce ENFORCE_PRIVILEGED_MFA when enabled", async () => {
@@ -2745,6 +2764,451 @@ Deno.test("submit-utr and verify-payment handle separate individual accommodatio
   assertEquals(rejectedRes.status, 200);
   const rejectedJson = await rejectedRes.json();
   assertEquals(rejectedJson.accommodation_payment.accommodation_payment_status, "rejected");
+
+  // Accommodation VERIFIED/REJECTED triggers email notification and swallows email send failures safely
+  const sentSubjects: string[] = [];
+  let shouldThrowOnEmail = false;
+  const emailVerifyHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+      async verifyAccommodationPaymentRpc(params: Record<string, unknown>) {
+        return {
+          data: {
+            target_type: params.p_target_type,
+            member_id: params.p_target_id,
+            registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            pass_code: "TR27-ACCOM1",
+            fee_inr: 125,
+            accommodation_payment_status: params.p_decision === "VERIFIED" ? "verified" : "rejected",
+            rejection_reason: params.p_rejection_reason,
+            verified_at: "2026-12-07T18:05:00Z",
+          },
+          error: null,
+        };
+      },
+      async fetchPaymentOwnerContext() {
+        return { pass_code: "TR27-ACCOM1", full_name: "Leader One", email: "leader@example.com" };
+      },
+      async fetchMemberOwnerContext() {
+        return {
+          registration_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+          pass_code: "TR27-ACCOM1",
+          full_name: "Member One",
+          email: "member@example.com",
+        };
+      },
+      async sendEmail(opts) {
+        if (shouldThrowOnEmail) throw new Error("resend_down");
+        sentSubjects.push(`${opts.eventType}:${opts.recipientEmail}:${opts.subject}`);
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const accomEmailVerified = await emailVerifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "member",
+      target_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+      decision: "VERIFIED",
+      confirmed_amount_inr: 125,
+    }),
+  );
+  assertEquals(accomEmailVerified.status, 200);
+  const accomEmailVerifiedJson = await accomEmailVerified.json();
+  assertEquals(accomEmailVerifiedJson.notification.status, "SENT");
+  assertEquals(sentSubjects[0]?.startsWith("PAYMENT_VERIFIED:member@example.com:"), true);
+
+  shouldThrowOnEmail = true;
+  const accomEmailFailure = await emailVerifyHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+      payment_kind: "accommodation",
+      target_type: "leader",
+      target_id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      decision: "REJECTED",
+      rejection_reason: "Invalid reference",
+    }),
+  );
+  assertEquals(accomEmailFailure.status, 200);
+  const accomEmailFailureJson = await accomEmailFailure.json();
+  assertEquals(accomEmailFailureJson.accommodation_payment.accommodation_payment_status, "rejected");
+  assertEquals(accomEmailFailureJson.notification.status, "FAILED");
+});
+
+Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes & checkpoints, denied 403 on list and all other privileged Edge Functions", async () => {
+  let insertedBy: string | null = null;
+  let coordLookupCalls = 0;
+  let listBatchCalls = 0;
+  let conflictNextInsert = false;
+  const storedCheckins: Record<string, unknown>[] = [];
+
+  const verifiedRow = {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+    pass_code: "TR27-AABBCCDDEE",
+    full_name: "Test Leader",
+    roll_number: "24CSE01",
+    college: "BCE Bhagalpur",
+    team_name: "RoboSquad",
+    team_size: 2,
+    status: "VERIFIED",
+    accommodation_id: "both",
+    accommodation_days: 2,
+    accommodation_payment_mode: "team",
+    leader_accommodation_payment_status: "verified",
+    primary_arena_id: "robowar",
+    primary_competition: { id: "robowar", title: "RoboWar" },
+    accommodation_plan: { id: "both", name: "Complete Stay" },
+    arenas: [{ competition_id: "robowar", is_primary: true, competition: { id: "robowar", title: "RoboWar" } }],
+  };
+
+  const hackathonRow = {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    pass_code: "TR27-1122334455",
+    full_name: "Hack Leader",
+    roll_number: "24CSE02",
+    college: "BCE Bhagalpur",
+    team_name: "HackSquad",
+    team_size: 1,
+    status: "VERIFIED",
+    accommodation_id: "none",
+    accommodation_days: 0,
+    accommodation_payment_mode: "team",
+    leader_accommodation_payment_status: "not_required",
+    primary_arena_id: "hackathon",
+    primary_competition: { id: "hackathon", title: "The Limited-AI Hackathon" },
+    accommodation_plan: null,
+    arenas: [{ competition_id: "hackathon", is_primary: true, competition: { id: "hackathon", title: "The Limited-AI Hackathon" } }],
+  };
+
+  const unverifiedRow = {
+    id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+    pass_code: "TR27-0000000000",
+    full_name: "Pending Leader",
+    roll_number: "24CSE03",
+    college: "BCE Bhagalpur",
+    team_name: "",
+    team_size: 1,
+    status: "PENDING_PAYMENT",
+    accommodation_id: "none",
+    accommodation_days: 0,
+    accommodation_payment_mode: "team",
+    leader_accommodation_payment_status: "not_required",
+    primary_arena_id: "hackathon",
+    primary_competition: { id: "hackathon", title: "The Limited-AI Hackathon" },
+    accommodation_plan: null,
+    arenas: [{ competition_id: "hackathon", is_primary: true, competition: { id: "hackathon", title: "The Limited-AI Hackathon" } }],
+  };
+
+  const verifyPassHandler = makeVerifyPassHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async getCoordinatorCompetitions() {
+        coordLookupCalls += 1;
+        return ["hackathon"];
+      },
+      async fetchVerifiedRegistrationsBatch(offset) {
+        listBatchCalls += 1;
+        return { rows: offset === 0 ? [verifiedRow, hackathonRow] : [], error: false };
+      },
+      async fetchPassCheckinsBatch() {
+        return { rows: [...storedCheckins], error: false };
+      },
+      async lookupRegistrationByPassCode(passCode) {
+        if (passCode === "TR27-AABBCCDDEE") return { data: verifiedRow, error: false };
+        if (passCode === "TR27-1122334455") return { data: hackathonRow, error: false };
+        if (passCode === "TR27-0000000000") return { data: unverifiedRow, error: false };
+        return { data: null, error: false };
+      },
+      async fetchRegistrationMembers() {
+        return { rows: [], error: false };
+      },
+      async fetchRegistrationCheckins(registrationId) {
+        return {
+          rows: storedCheckins.filter((c) => c.registration_id === registrationId),
+          error: false,
+        };
+      },
+      async insertPassCheckin(row) {
+        insertedBy = row.checked_in_by;
+        if (conflictNextInsert) {
+          conflictNextInsert = false;
+          return { data: null, conflict: true, error: true };
+        }
+        const created = {
+          id: `ci-${storedCheckins.length + 1}`,
+          registration_id: row.registration_id,
+          registration_member_id: row.registration_member_id,
+          checkpoint: row.checkpoint,
+          day_label: row.day_label,
+          competition_id: row.competition_id,
+          checked_in_at: "2026-12-10T01:00:00Z",
+          staff: { full_name: "Gate Staff" },
+        };
+        storedCheckins.unshift(created);
+        return { data: created, conflict: false, error: false };
+      },
+      async findExistingPassCheckin() {
+        return { checked_in_at: "2026-12-10T01:00:00Z" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Non-privileged participant rejected 403
+  const participantRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-participant", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(participantRes.status, 403);
+
+  // Non-string object inputs reject cleanly with 400 VALIDATION_ERROR (never 500 TypeError)
+  for (const badBody of [
+    { action: "lookup", pass_code: { toString: null } },
+    { action: "lookup", pass_code: "TR27-AABBCCDDEE", day_label: { toString: null } },
+    { action: "lookup", pass_code: "TR27-AABBCCDDEE", competition_id: { toString: null } },
+    { action: "lookup", pass_code: "TR27-AABBCCDDEE", member_id: { toString: null } },
+    { action: "list", checkpoint: "mess", day_label: { toString: null } },
+  ]) {
+    const actorTok = badBody.action === "list" ? "tok-admin" : "tok-gate";
+    const badRes = await verifyPassHandler(makeJsonReq("http://localhost/fn", "POST", actorTok, badBody));
+    assertEquals(badRes.status, 400);
+    assertEquals((await badRes.json()).error.code, "VALIDATION_ERROR");
+  }
+
+  // Allowed on lookup across all passes/checkpoints with no coordinator_assignments read
+  const lookupRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(lookupRes.status, 200);
+  const lookupBody = await lookupRes.json();
+  assertEquals(coordLookupCalls, 0);
+  assertEquals(lookupBody.arenas.length, 1);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "gate"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess" && c.day_label === "day1"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "hostel" && c.day_label === "day1"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "competition" && c.competition_id === "robowar"), true);
+
+  // Allowed on checkin for gate, mess, hostel, competition and audits checked_in_by = actor.id
+  for (const cpReq of [
+    { checkpoint: "gate" },
+    { checkpoint: "mess", day_label: "day1" },
+    { checkpoint: "hostel", day_label: "day1" },
+    { checkpoint: "competition", competition_id: "robowar" },
+  ]) {
+    const ciRes = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+        action: "checkin",
+        pass_code: "TR27-AABBCCDDEE",
+        ...cpReq,
+      }),
+    );
+    assertEquals(ciRes.status, 200);
+    const ciBody = await ciRes.json();
+    assertEquals(ciBody.checked_in, true);
+    assertEquals(insertedBy, ACTORS["tok-gate"].id);
+  }
+
+  // Unverified pass & duplicate checkin / 23505 race responses return 200 ok:false without corrupting state
+  const unverifiedCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "checkin", pass_code: "TR27-0000000000", checkpoint: "gate" }),
+  );
+  assertEquals(unverifiedCi.status, 200);
+  const unverifiedCiBody = await unverifiedCi.json();
+  assertEquals(unverifiedCiBody.ok, false);
+  assertEquals(unverifiedCiBody.status, "not verified");
+
+  const dupCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "checkin", pass_code: "TR27-AABBCCDDEE", checkpoint: "gate" }),
+  );
+  assertEquals(dupCi.status, 200);
+  assertEquals((await dupCi.json()).ok, false);
+
+  conflictNextInsert = true;
+  const conflictCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABBCCDDEE",
+      checkpoint: "mess",
+      day_label: "day2",
+    }),
+  );
+  assertEquals(conflictCi.status, 200);
+  const conflictBody = await conflictCi.json();
+  assertEquals(conflictBody.ok, false);
+  assertEquals(String(conflictBody.status).startsWith("already checked in"), true);
+
+  // Identical 404 on unknown pass
+  const notFoundRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-9999999999" }),
+  );
+  assertEquals(notFoundRes.status, 404);
+
+  // Enrolled MFA at AAL1 blocked just like coordinator
+  const mfaBlockedRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate-aal1", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(mfaBlockedRes.status, 403);
+  assertEquals((await mfaBlockedRes.json()).error.code, "MFA_REQUIRED");
+
+  // Denied 403 on verify-pass action "list" without touching DB batch queries
+  for (const cp of ["gate", "mess", "hostel", "competition"]) {
+    const listRes = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "list", checkpoint: cp, day_label: "day1" }),
+    );
+    assertEquals(listRes.status, 403);
+  }
+  assertEquals(listBatchCalls, 0);
+
+  // Coordinator still scoped strictly to coordinator_assignments and blocked on gate/mess/hostel; admin list works
+  for (const cp of ["gate", "mess", "hostel"]) {
+    const coordDeniedList = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "list", checkpoint: cp, day_label: "day1" }),
+    );
+    assertEquals(coordDeniedList.status, 403);
+    const coordDeniedCi = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
+        action: "checkin",
+        pass_code: "TR27-1122334455",
+        checkpoint: cp,
+        ...(cp === "gate" ? {} : { day_label: "day1" }),
+      }),
+    );
+    assertEquals(coordDeniedCi.status, 403);
+  }
+  const coordOutOfScopePass = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+  );
+  assertEquals(coordOutOfScopePass.status, 404);
+
+  const coordInScopeLookup = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-1122334455" }),
+  );
+  assertEquals(coordInScopeLookup.status, 200);
+  const coordInScopeCi = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
+      action: "checkin",
+      pass_code: "TR27-1122334455",
+      checkpoint: "competition",
+      competition_id: "hackathon",
+    }),
+  );
+  assertEquals(coordInScopeCi.status, 200);
+  assertEquals((await coordInScopeCi.json()).checked_in, true);
+
+  const coordListRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "list", checkpoint: "competition" }),
+  );
+  assertEquals(coordListRes.status, 200);
+  const coordListBody = await coordListRes.json();
+  assertEquals(coordListBody.rows.length, 1);
+  assertEquals(coordListBody.rows[0].competition_id, "hackathon");
+
+  const adminListRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", { action: "list", checkpoint: "gate" }),
+  );
+  assertEquals(adminListRes.status, 200);
+  assertEquals((await adminListRes.json()).rows.length, 2);
+
+  // Denied 403 on every other privileged Edge Function
+  const coordHandler = makeGetCoordinatorRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async getAssignedCompetitionIds() {
+        return [];
+      },
+      async fetchCoordinatorRegistrations() {
+        return { rows: [], total: 0, analytics: null, error: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+  assertEquals((await coordHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
+
+  const adminRegsHandler = makeGetAdminRegistrationsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async queryRegistrations() {
+        return { rows: [], count: 0, error: null };
+      },
+      async createSignedScreenshotUrl() {
+        return "";
+      },
+      async querySummaryStats() {
+        return { pending: 0, rejected: 0, verified: 0, unsubmitted: 0, total: 0 };
+      },
+      async queryAdminAnalytics() {
+        return null;
+      },
+      async queryAuditLogs() {
+        return { rows: [], count: 0, error: null };
+      },
+      async queryUsers() {
+        return { rows: [], count: 0, summary: {}, error: null };
+      },
+      async queryMemberPayments() {
+        return { rows: [], error: null };
+      },
+    } as unknown as Parameters<typeof makeGetAdminRegistrationsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals((await adminRegsHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
+
+  const verifyPayHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+    } as unknown as Parameters<typeof makeVerifyPaymentHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals(
+    (await verifyPayHandler(makeJsonReq("http://localhost/fn", "POST", "tok-gate", { payment_id: "1", decision: "VERIFIED" }))).status,
+    403,
+  );
+
+  const manageAdminsHandler = makeManageAdminsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listStaffAndAssignments() {
+        return { staff: [], assignments: [], error: null };
+      },
+    } as unknown as Parameters<typeof makeManageAdminsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals(
+    (await manageAdminsHandler(makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "list_staff" }))).status,
+    403,
+  );
+
+  const manageCompsHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      listCompetitions: async () => ({ competitions: [], accommodationPlans: [], pricingSettings: null, paymentSettings: null, error: null }),
+    } as unknown as Parameters<typeof makeManageCompetitionsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals((await manageCompsHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
+
+  const manageDocsHandler = makeManageDocumentsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      listDocuments: async () => ({ documents: [], error: null }),
+    } as unknown as Parameters<typeof makeManageDocumentsHandler>[0],
+    ["http://localhost:3000"],
+  );
+  assertEquals((await manageDocsHandler(makeJsonReq("http://localhost/fn", "GET", "tok-gate"))).status, 403);
 });
 
 function makeInMemoryLimiter(): RateLimiter {

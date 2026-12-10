@@ -19,3 +19,4 @@ export function getPublicSiteUrl() {
 }
 
 export const PUBLIC_SITE_URL = getPublicSiteUrl();
+export const STAFF_EMAIL_DOMAIN = 'technoritibce.in';

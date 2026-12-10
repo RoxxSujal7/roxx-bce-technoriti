@@ -24,10 +24,21 @@ import TurnstileWidget, { getTurnstileSiteKey } from './TurnstileWidget';
 import { useTheme } from '../../context/ThemeContext';
 import { useMotion } from '../../context/MotionContext';
 import { useOAuthLoadingGuard } from '../../lib/useOAuthLoadingGuard';
+import { STAFF_EMAIL_DOMAIN } from '../../lib/siteConfig';
 import { cn } from '../../lib/utils';
 import './neural-access-login.scss';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const STAFF_ID_PATTERN = /^[a-z0-9._-]{2,40}$/;
+
+export function normalizeStaffIdentifier(input: string): string {
+  const cleaned = String(input ?? '').trim().toLowerCase();
+  if (cleaned.includes('@')) return cleaned;
+  if (STAFF_ID_PATTERN.test(cleaned)) {
+    return `${cleaned}@${STAFF_EMAIL_DOMAIN}`;
+  }
+  return cleaned;
+}
 
 const MERCURY_BLOBS = [
   { size: 310, left: 12, top: 14, animationDelay: -3, animationDuration: 18 },
@@ -297,9 +308,9 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       return;
     }
 
-    const cleanEmail = email.trim().toLowerCase();
+    const cleanEmail = normalizeStaffIdentifier(email);
     if (!cleanEmail || !EMAIL_PATTERN.test(cleanEmail)) {
-      setLoginError('Enter a valid administrator email address.');
+      setLoginError('Enter a valid staff ID or email address.');
       return;
     }
     if (!password) {
@@ -838,10 +849,10 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
               <input
                 id={identityInputId}
                 name="email"
-                type="email"
+                type="text"
                 className="mercury-input"
-                placeholder="staff@bcebhagalpur.ac.in"
-                autoComplete="email"
+                placeholder="Staff ID or email"
+                autoComplete="username"
                 aria-invalid={Boolean(activeError)}
                 aria-describedby={activeError ? loginErrorId : undefined}
                 value={email}

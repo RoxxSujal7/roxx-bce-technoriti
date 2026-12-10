@@ -14,6 +14,7 @@ export interface GetCoordRegsDeps {
     page: number;
     limit: number;
     offset: number;
+    maskPhone: boolean;
   }): Promise<{
     rows: Record<string, unknown>[];
     total: number;
@@ -89,6 +90,7 @@ export function makeGetCoordinatorRegistrationsHandler(deps: GetCoordRegsDeps, a
       page,
       limit,
       offset,
+      maskPhone: actor.role === "coordinator",
     });
     if (res.error) {
       return errorResponse(500, "FETCH_FAILED", "Could not fetch assigned registrations.", corsHeaders);
