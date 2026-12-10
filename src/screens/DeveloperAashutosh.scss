@@ -32,6 +32,61 @@
     }
   }
 
+  .dev-aashutosh-linkedin-btn {
+    position: absolute;
+    top: 16px;
+    right: clamp(14px, 3vw, 34px);
+    z-index: 30;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 38px;
+    padding: 0 14px;
+    border-radius: 9999px;
+    background: rgba(247, 244, 238, 0.92);
+    border: 1px solid rgba(23, 20, 18, 0.14);
+    color: #171412;
+    font-family: "Space Grotesk", "Inter", sans-serif;
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    box-shadow: 0 8px 22px -12px rgba(23, 20, 18, 0.28);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+
+    .dev-aashutosh-linkedin-icon {
+      font-size: 1rem;
+      color: #0891b2;
+      flex-shrink: 0;
+    }
+
+    &:hover {
+      transform: translateY(-1px);
+      border-color: rgba(8, 145, 178, 0.55);
+      color: #0891b2;
+      box-shadow: 0 10px 26px -12px rgba(8, 145, 178, 0.38);
+    }
+
+    &:focus-visible {
+      outline: 2px solid #0891b2;
+      outline-offset: 2px;
+    }
+
+    @media (max-width: 767.98px) {
+      top: 10px;
+      right: 12px;
+      min-height: 36px;
+      width: 36px;
+      padding: 0;
+      justify-content: center;
+
+      span {
+        display: none;
+      }
+    }
+  }
+
   .dev-aashutosh-elias-wrap [data-slot="elias"].dev-aashutosh-elias,
   .dev-aashutosh-elias-wrap [data-slot="elias"].dev-aashutosh-elias .ea-hero {
     --color-ea-accent: #0891b2;
@@ -61,6 +116,10 @@
 
     .ea-stage {
       padding-block: 16px 36px;
+
+      @media (max-width: 767.98px) {
+        padding-top: 52px;
+      }
     }
 
     .ea-canvas {

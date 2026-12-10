@@ -1,6 +1,7 @@
 import React from "react";
 import { useNavigate } from "react-router-dom";
 import Elias from "../components/ui/elias-author-hero";
+import { LinkedinIcon } from "../components/ui/SocialIcons";
 import { getDeveloperBySlug } from "../content/developers";
 import { useMotion } from "../context/MotionContext";
 import "./DeveloperAashutosh.scss";
@@ -78,6 +79,17 @@ const DeveloperAashutosh = () => {
   return (
     <div className="dev-aashutosh-page">
       <div className="dev-aashutosh-elias-wrap">
+        <a
+          href="https://www.linkedin.com/in/-aashu-kr/"
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Aashutosh Kumar Mishra on LinkedIn"
+          title="Connect on LinkedIn"
+          className="dev-aashutosh-linkedin-btn"
+        >
+          <LinkedinIcon className="dev-aashutosh-linkedin-icon" />
+          <span>LinkedIn</span>
+        </a>
         <Elias
           className="dev-aashutosh-elias"
           showSplash={false}
