@@ -636,9 +636,37 @@ export function makeVerifyPassHandler(
       return jsonResponse({ ok: false, checked_in: false, status: "not verified", ...buildSummary() }, 200, corsHeaders);
     }
 
+    const notifyTelegramCheckin = async (statusNote: string) => {
+      const tgToken = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim();
+      const tgChatId = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim();
+      if (!tgToken || !tgChatId) return;
+      try {
+        const personLabel = rawMemberId ? `Member (${rawMemberId.slice(0, 8)})` : (reg.leader_name ?? "Leader");
+        const detail = checkpoint === "competition"
+          ? `competition (${rawCompId ?? ""})`
+          : (rawDayLabel ? `${checkpoint} (${rawDayLabel})` : checkpoint);
+        const text = [
+          `TECHNORITI '27 Check-In (${statusNote})`,
+          `Pass: ${reg.pass_code}`,
+          `Participant: ${personLabel}`,
+          `Team: ${reg.team_name ?? "-"}`,
+          `Checkpoint: ${detail}`,
+        ].join("\n");
+        await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ chat_id: tgChatId, text }),
+          signal: AbortSignal.timeout(3000),
+        });
+      } catch {
+        // Never fail check-in if Telegram is unreachable
+      }
+    };
+
     const cleanBefore = sanitizeCheckins(checkins);
     const existing = findPersonCheckin(rawMemberId, checkpoint, rawDayLabel, rawCompId, cleanBefore);
     if (existing) {
+      await notifyTelegramCheckin("Already Checked In");
       return jsonResponse(
         { ok: false, checked_in: false, status: `already checked in at ${existing.checked_in_at}`, ...buildSummary() },
         200,
@@ -687,33 +715,7 @@ export function makeVerifyPassHandler(
     }
 
     checkins = [insertedRes.data, ...checkins];
-
-    const tgToken = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim();
-    const tgChatId = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim();
-    if (tgToken && tgChatId) {
-      try {
-        const personLabel = rawMemberId ? `Member (${rawMemberId.slice(0, 8)})` : (reg.leader_name ?? "Leader");
-        const detail = checkpoint === "competition"
-          ? `competition (${rawCompId ?? ""})`
-          : (rawDayLabel ? `${checkpoint} (${rawDayLabel})` : checkpoint);
-        const text = [
-          `TECHNORITI '27 Check-In`,
-          `Pass: ${reg.pass_code}`,
-          `Participant: ${personLabel}`,
-          `Team: ${reg.team_name ?? "-"}`,
-          `Checkpoint: ${detail}`,
-        ].join("\n");
-        await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: tgChatId, text }),
-          signal: AbortSignal.timeout(3000),
-        });
-      } catch {
-        // Never fail check-in if Telegram is unreachable
-      }
-    }
-
+    await notifyTelegramCheckin("Checked In");
     return jsonResponse({ ok: true, checked_in: true, status: "checked in", ...buildSummary(checkins) }, 200, corsHeaders);
   }, allowedOriginsOverride);
 }
