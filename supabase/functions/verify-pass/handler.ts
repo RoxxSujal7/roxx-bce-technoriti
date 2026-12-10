@@ -595,7 +595,6 @@ export function makeVerifyPassHandler(
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ chat_id: tgChatId, text }),
-            signal: AbortSignal.timeout(3000),
           });
         } catch {
           // Never fail lookup if Telegram is unreachable
@@ -678,7 +677,6 @@ export function makeVerifyPassHandler(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ chat_id: tgChatId, text }),
-          signal: AbortSignal.timeout(3000),
         });
       } catch {
         // Never fail check-in if Telegram is unreachable
