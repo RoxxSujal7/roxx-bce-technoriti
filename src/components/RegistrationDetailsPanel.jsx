@@ -204,7 +204,6 @@ export function buildPassDisplayData({
     additionalFeeInr,
     teamEntryFeeInr,
     passEntryFeeInr,
-    teamEntryFeeInr,
     stayFeeInr,
   };
 }

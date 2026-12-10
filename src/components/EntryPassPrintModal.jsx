@@ -119,7 +119,6 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     stayFeeInr,
     teamEntryFeeInr,
     additionalFeeInr,
-    stayId,
     accommodationPaymentMode,
     leaderAccomLabel,
     leaderAccomFeeInr,
