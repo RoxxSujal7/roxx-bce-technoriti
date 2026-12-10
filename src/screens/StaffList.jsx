@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
-import { ArrowLeft, Download, Search, ShieldAlert } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { ArrowLeft, Download, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ALL_STAFF_ROLES, renderStaffAccessGate } from '../components/StaffAuthGate';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
 
@@ -15,9 +16,20 @@ function escapeCsvCell(val) {
 
 const StaffList = () => {
   const location = useLocation();
-  const { loading: authLoading, session, profile } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    profile,
+    profileLoadError = false,
+    mfaLoadError = false,
+    needsMfaChallenge = false,
+    signOut,
+  } = useAuth();
   const role = String(profile?.role || '').toLowerCase();
-  const isStaff = Boolean(session && profile?.is_active !== false && STAFF_ROLES.has(role));
+  const isActiveAccount = Boolean(session && profile?.is_active !== false);
+  const hasAnyStaffRole = Boolean(isActiveAccount && ALL_STAFF_ROLES.has(role));
+  const isStaff = Boolean(isActiveAccount && STAFF_ROLES.has(role));
+  const canFetchList = isStaff && !needsMfaChallenge && !mfaLoadError && !profileLoadError;
   const isCoordinator = role === 'coordinator';
   const isAdmin = role === 'admin' || role === 'super_admin';
 
@@ -33,7 +45,7 @@ const StaffList = () => {
   }, [isCoordinator]);
 
   const fetchList = useCallback(async () => {
-    if (!isStaff) return;
+    if (!canFetchList) return;
     setLoading(true);
     setErrorMsg('');
     try {
@@ -56,13 +68,13 @@ const StaffList = () => {
     } finally {
       setLoading(false);
     }
-  }, [isStaff, isCoordinator, checkpoint, dayLabel]);
+  }, [canFetchList, isCoordinator, checkpoint, dayLabel]);
 
   useEffect(() => {
-    if (!authLoading && isStaff) {
+    if (!authLoading && canFetchList) {
       void fetchList();
     }
-  }, [authLoading, isStaff, fetchList]);
+  }, [authLoading, canFetchList, fetchList]);
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -105,45 +117,20 @@ const StaffList = () => {
     URL.revokeObjectURL(url);
   };
 
-  if (authLoading) {
-    return (
-      <div className="container py-5" style={{ minHeight: '72vh', paddingTop: '110px' }}>
-        <div className="mx-auto text-center text-white-50" style={{ maxWidth: 520, paddingTop: '48px' }}>
-          Checking staff authorization...
-        </div>
-      </div>
-    );
-  }
-
-  if (!isStaff) {
-    if (session && profile?.is_active !== false && role === 'gate_staff') {
-      return <Navigate to="/staff" replace />;
-    }
-    return (
-      <div className="container px-3 pb-5" style={{ minHeight: '72vh', paddingTop: '96px' }}>
-        <div
-          className="mx-auto rounded-4 border p-4 p-md-5 text-center"
-          style={{
-            maxWidth: 480,
-            marginTop: '36px',
-            background: 'var(--site-card-bg, #16141d)',
-            borderColor: 'var(--site-border, rgba(255,255,255,0.14))',
-          }}
-        >
-          <ShieldAlert size={36} className="text-warning mb-3" aria-hidden="true" />
-          <h1 className="h5 fw-bold text-white mb-2">Staff only</h1>
-          <p className="text-white-50 mb-4">Staff only</p>
-          <Link
-            to={`/admin-login?redirect=${encodeURIComponent(location.pathname)}`}
-            className="btn btn-primary rounded-pill px-4 d-inline-flex align-items-center justify-content-center fw-semibold"
-            style={{ minHeight: 48 }}
-          >
-            Staff Sign In
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const gateView = renderStaffAccessGate({
+    authLoading,
+    session,
+    profile,
+    profileLoadError,
+    mfaLoadError,
+    needsMfaChallenge,
+    hasAnyStaffRole,
+    isAuthorized: isStaff,
+    signOut,
+    redirectTo: `${location.pathname}${location.search || ''}`,
+    unauthorizedRedirectTo: isActiveAccount && role === 'gate_staff' ? '/staff' : null,
+  });
+  if (gateView) return gateView;
 
   return (
     <div className="container px-3 pb-5" style={{ minHeight: '80vh', paddingTop: '96px' }}>

@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, Search, ShieldAlert, ShieldCheck, Users, XCircle } from 'lucide-react';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { CheckCircle2, Search, ShieldCheck, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { ALL_STAFF_ROLES, buildStaffVerifyTarget, renderStaffAccessGate } from '../components/StaffAuthGate';
 import { callEdgeFunction } from '../lib/supabaseClient';
 import { formatDateTime } from '../components/RegistrationDetailsPanel';
 
@@ -12,7 +13,15 @@ const VerifyPass = () => {
   const { code: routeCode = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const { loading: authLoading, session, profile } = useAuth();
+  const {
+    loading: authLoading,
+    session,
+    profile,
+    profileLoadError = false,
+    mfaLoadError = false,
+    needsMfaChallenge = false,
+    signOut,
+  } = useAuth();
 
   const normalizedCode = String(routeCode || '').trim().toUpperCase();
   const [searchInput, setSearchInput] = useState(normalizedCode);
@@ -21,16 +30,12 @@ const VerifyPass = () => {
   const [errorMsg, setErrorMsg] = useState('');
   const [passInfo, setPassInfo] = useState(null);
 
-  const isAdmin = Boolean(
-    session &&
-      profile?.is_active !== false &&
-      STAFF_VERIFY_ROLES.has(String(profile?.role || '').toLowerCase()),
-  );
-  const isGateStaff = Boolean(
-    session &&
-      profile?.is_active !== false &&
-      String(profile?.role || '').toLowerCase() === 'gate_staff',
-  );
+  const role = String(profile?.role || '').toLowerCase();
+  const isActiveAccount = Boolean(session && profile?.is_active !== false);
+  const hasAnyStaffRole = Boolean(isActiveAccount && ALL_STAFF_ROLES.has(role));
+  const isAdmin = Boolean(isActiveAccount && STAFF_VERIFY_ROLES.has(role));
+  const canVerifyHere = isAdmin && !needsMfaChallenge && !mfaLoadError && !profileLoadError;
+  const shouldRedirectToStaff = Boolean(isActiveAccount && (role === 'gate_staff' || role === 'coordinator'));
 
   useEffect(() => {
     setSearchInput(normalizedCode);
@@ -65,10 +70,10 @@ const VerifyPass = () => {
   }, []);
 
   useEffect(() => {
-    if (!authLoading && isAdmin && normalizedCode) {
+    if (!authLoading && canVerifyHere && normalizedCode) {
       void runLookup(normalizedCode);
     }
-  }, [authLoading, isAdmin, normalizedCode, runLookup]);
+  }, [authLoading, canVerifyHere, normalizedCode, runLookup]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -99,48 +104,22 @@ const VerifyPass = () => {
     }
   };
 
-  if (authLoading) {
-    return (
-      <div className="container py-5" style={{ minHeight: '70vh', paddingTop: '110px' }}>
-        <div className="mx-auto text-center text-white-50" style={{ maxWidth: 520, paddingTop: '48px' }}>
-          Checking staff authorization...
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAdmin) {
-    if (isGateStaff) {
-      return <Navigate to="/staff" replace />;
-    }
-    const signInTarget = `/admin-login?redirect=${encodeURIComponent(location.pathname)}`;
-    return (
-      <div className="container py-5" style={{ minHeight: '72vh', paddingTop: '110px' }}>
-        <div
-          className="mx-auto rounded-4 border p-4 p-md-5 text-center"
-          style={{
-            maxWidth: 480,
-            marginTop: '36px',
-            background: 'var(--site-card-bg, #16141d)',
-            borderColor: 'var(--site-border, rgba(255,255,255,0.14))',
-          }}
-        >
-          <ShieldAlert size={36} className="text-warning mb-3" aria-hidden="true" />
-          <h1 className="h5 fw-bold text-white mb-2">Staff Verification Only</h1>
-          <p className="text-white-50 mb-4">
-            This pass can be verified by event staff only
-          </p>
-          <Link
-            to={signInTarget}
-            className="btn btn-primary rounded-pill px-4 d-inline-flex align-items-center justify-content-center fw-semibold"
-            style={{ minHeight: 48 }}
-          >
-            Staff Sign In
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  const gateView = renderStaffAccessGate({
+    authLoading,
+    session,
+    profile,
+    profileLoadError,
+    mfaLoadError,
+    needsMfaChallenge,
+    hasAnyStaffRole,
+    isAuthorized: isAdmin,
+    signOut,
+    redirectTo: `${location.pathname}${location.search || ''}`,
+    unauthorizedRedirectTo: shouldRedirectToStaff ? buildStaffVerifyTarget(normalizedCode) : null,
+    unauthorizedTitle: 'Staff Verification Only',
+    unauthorizedMessage: 'This pass can be verified by event staff only',
+  });
+  if (gateView) return gateView;
 
   const people = Array.isArray(passInfo?.people) && passInfo.people.length > 0
     ? passInfo.people
