@@ -10,6 +10,26 @@ import * as AuthContext from '../context/AuthContext';
 import * as ThemeContext from '../context/ThemeContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
 
+jest.mock('../lib/supabaseClient', () => {
+  const actual = jest.requireActual('../lib/supabaseClient');
+  let mockClient = actual.supabase;
+  let mockConfigured = actual.isSupabaseConfigured;
+  return {
+    __esModule: true,
+    ...actual,
+    get isSupabaseConfigured() {
+      return mockConfigured;
+    },
+    get supabase() {
+      return mockClient;
+    },
+    __setMockSupabase: (next) => {
+      mockClient = next;
+      mockConfigured = Boolean(next);
+    },
+  };
+});
+
 function LocationProbe({ prefix }) {
   const loc = useLocation();
   return <div data-testid="loc-probe">{`${prefix}:${loc.pathname}${loc.search}`}</div>;
