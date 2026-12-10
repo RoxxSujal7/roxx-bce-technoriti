@@ -327,6 +327,7 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     jest.spyOn(imageCompressionModule, 'compressPaymentScreenshot').mockResolvedValue({
       file: new Blob(['img'], { type: 'image/webp' }),
       mimeType: 'image/webp',
+      ext: 'webp',
       compressedBytes: 256,
       previewUrl: 'blob:mock-accom-shot',
       width: 400,
@@ -427,9 +428,7 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     expect(fileInput).toBeTruthy();
     const fakeFile = new File(['dummy'], 'receipt.png', { type: 'image/png' });
     fireEvent.change(fileInput, { target: { files: [fakeFile] } });
-    await waitFor(() => {
-      expect(imageCompressionModule.compressPaymentScreenshot).toHaveBeenCalledWith(fakeFile);
-    });
+    expect(await screen.findByText(/Screenshot ready/i)).toBeInTheDocument();
 
     const utrField = screen.getByPlaceholderText(/432109876543/i);
     fireEvent.change(utrField, { target: { value: '998877665544' } });
