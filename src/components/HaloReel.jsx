@@ -392,7 +392,21 @@ export function HaloReel({
                 exit="exit"
                 transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
               >
-                {activeMobileItem?.src ? (
+                {activeMobileItem?.videoSrc && !reduceMotion ? (
+                  <video
+                    key={activeMobileItem.videoSrc}
+                    src={activeMobileItem.videoSrc}
+                    poster={activeMobileItem.src || undefined}
+                    autoPlay
+                    muted
+                    loop
+                    playsInline
+                    disablePictureInPicture
+                    controls={false}
+                    preload="metadata"
+                    className="halo-mobile-img"
+                  />
+                ) : activeMobileItem?.src ? (
                   <img
                     src={activeMobileItem.src}
                     alt={activeMobileItem.alt ?? activeMobileItem.title ?? ""}
@@ -480,6 +494,7 @@ export function HaloReel({
               minScale={minScale}
               width={cardW}
               height={cardH}
+              reduceMotion={reduceMotion}
               onHoverChange={(hovered) => {
                 hoverRef.current = hovered;
               }}
@@ -509,6 +524,7 @@ function WheelCard({
   width,
   height,
   decorative,
+  reduceMotion,
   onHoverChange,
 }) {
   const count = items.length;
@@ -535,10 +551,12 @@ function WheelCard({
   const cos = useTransform(rotation, (r) => Math.cos(index * step + r));
   const sin = useTransform(rotation, (r) => Math.sin(index * step + r));
   const [imgFailed, setImgFailed] = React.useState(false);
+  const [videoFailed, setVideoFailed] = React.useState(false);
 
   React.useEffect(() => {
     setImgFailed(false);
-  }, [item?.src]);
+    setVideoFailed(false);
+  }, [item?.src, item?.videoSrc]);
 
   const x = useTransform(cos, (c) => c * radiusX);
   const y = useTransform(sin, (s) => s * radiusY);
@@ -574,7 +592,22 @@ function WheelCard({
       }}
       className="absolute overflow-hidden shadow-xl"
     >
-      {item.src && !imgFailed ? (
+      {item.videoSrc && !reduceMotion && !videoFailed ? (
+        <video
+          src={item.videoSrc}
+          poster={item.src || undefined}
+          autoPlay
+          muted
+          loop
+          playsInline
+          disablePictureInPicture
+          controls={false}
+          preload="metadata"
+          aria-hidden={decorative || undefined}
+          onError={() => setVideoFailed(true)}
+          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
+        />
+      ) : item.src && !imgFailed ? (
         <img
           src={item.src}
           alt={decorative ? "" : (item.alt ?? "")}

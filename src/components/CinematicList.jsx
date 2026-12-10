@@ -28,6 +28,7 @@ export function CinematicListItem({
   title,
   location,
   src,
+  videoSrc,
   alt,
   prize,
   venue,
@@ -46,6 +47,11 @@ export function CinematicListItem({
   const triggerRef = useRef(null);
   const hadInlineFocusRef = useRef(false);
   const wasExpandedRef = useRef(isExpanded);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [videoSrc]);
 
   useEffect(() => {
     const wasExpanded = wasExpandedRef.current;
@@ -90,16 +96,32 @@ export function CinematicListItem({
       )}
     >
       <div className="cinematic-row-band">
-        {/* Background Image Layer (only when src is present) */}
-        {src && (
+        {/* Background Image / Video Layer (only when src or videoSrc is present) */}
+        {(src || videoSrc) && (
           <div className="cinematic-bg-layer" aria-hidden="true">
-            <img
-              src={src}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              className="cinematic-bg-img"
-            />
+            {videoSrc && !videoFailed ? (
+              <video
+                src={videoSrc}
+                poster={src || undefined}
+                autoPlay
+                muted
+                loop
+                playsInline
+                disablePictureInPicture
+                controls={false}
+                preload="metadata"
+                onError={() => setVideoFailed(true)}
+                className="cinematic-bg-img"
+              />
+            ) : (
+              <img
+                src={src}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                className="cinematic-bg-img"
+              />
+            )}
             <div className="cinematic-bg-gradient" />
           </div>
         )}

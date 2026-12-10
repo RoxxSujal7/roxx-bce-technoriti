@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import "./event_card.scss";
 import { useNavigate } from "react-router-dom";
 import OneFaqQuestion from "./One_faq_question";
-import eventmap from "../content/events";
+import eventmap, { competitionVideos } from "../content/events";
 import { Row, Col } from "react-bootstrap";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
@@ -72,7 +72,9 @@ function EventCard(props) {
     const { prizesVisible } = useAuth();
     const showPrizes = typeof props.showPrizes === "boolean" ? props.showPrizes : Boolean(prizesVisible);
     const [pricing, setPricing] = useState({ first: 250, repeat: 100 });
+    const [videoFailed, setVideoFailed] = useState(false);
     const mp = props.competition || eventmap[props.eventid] || eventmap["1"];
+    const eventVideoSrc = mp?.video_src || (mp?.id ? competitionVideos[mp.id] : "") || "";
 
     useEffect(() => {
         if (!isSupabaseConfigured || !supabase) return;
@@ -96,6 +98,43 @@ function EventCard(props) {
     }, []);
 
     if (!mp) return null;
+
+    const renderMediaArtwork = (mobile = false) => {
+        if (eventVideoSrc && !videoFailed) {
+            return (
+                <div className={`sideimg-box sideimg-box--video mx-auto${mobile ? " is-mobile" : ""}`}>
+                    <video
+                        src={eventVideoSrc}
+                        poster={mp.cover_img || undefined}
+                        autoPlay
+                        muted
+                        loop
+                        playsInline
+                        disablePictureInPicture
+                        controls={false}
+                        preload="metadata"
+                        aria-hidden="true"
+                        onError={() => setVideoFailed(true)}
+                        className="sideimg-video"
+                    />
+                    <div className="sideimg-video-overlay">
+                        <div className="sideimg-tag" style={mobile ? { fontSize: "1.08rem" } : undefined}>{mp.title}</div>
+                        {!mobile && <div className="sideimg-sub">{mp.category || "Competition"}</div>}
+                    </div>
+                </div>
+            );
+        }
+        return (
+            <div
+                className="sideimg-box mx-auto"
+                style={mobile ? { maxWidth: "260px", minHeight: "200px" } : undefined}
+            >
+                {getCategoryIconSvg(mp.category_id)}
+                <div className="sideimg-tag" style={mobile ? { fontSize: "1.1rem" } : undefined}>{mp.title}</div>
+                {!mobile && <div className="sideimg-sub">{mp.category || "Competition"}</div>}
+            </div>
+        );
+    };
 
     const faqitems = [];
     if (mp.faqques && mp.faqans) {
@@ -129,11 +168,7 @@ function EventCard(props) {
         <div className={`EventCard container${props.inlineMode ? " EventCard--inline" : ""}`}>
             <div className="row align-items-center">
                 <div className="col-lg-4 col-md-5 d-none d-md-block imagecol">
-                    <div className="sideimg-box">
-                        {getCategoryIconSvg(mp.category_id)}
-                        <div className="sideimg-tag">{mp.title}</div>
-                        <div className="sideimg-sub">{mp.category || "Competition"}</div>
-                    </div>
+                    {renderMediaArtwork(false)}
                 </div>
 
                 <div className="col-lg-8 col-md-7 col-12">
@@ -145,10 +180,7 @@ function EventCard(props) {
                     )}
 
                     <div className="d-block d-md-none mb-3 text-center">
-                        <div className="sideimg-box mx-auto" style={{ maxWidth: "260px", minHeight: "200px" }}>
-                            {getCategoryIconSvg(mp.category_id)}
-                            <div className="sideimg-tag" style={{ fontSize: "1.1rem" }}>{mp.title}</div>
-                        </div>
+                        {renderMediaArtwork(true)}
                     </div>
 
                     {/* Metadata highlights grid */}

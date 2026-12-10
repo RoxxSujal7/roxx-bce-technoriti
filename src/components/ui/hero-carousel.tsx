@@ -20,6 +20,7 @@ export interface HeroCarouselItem {
   id: string;
   title: string;
   image: string;
+  videoSrc?: string;
   subtitle?: string;
   alt?: string;
   accent?: string;
@@ -85,6 +86,11 @@ export function HeroCarousel({
   const safeIndex = clampIndex(index, count);
   const active = safeList[safeIndex];
   const hasActive = Boolean(active);
+  const [videoFailed, setVideoFailed] = useState(false);
+
+  useEffect(() => {
+    setVideoFailed(false);
+  }, [active?.videoSrc]);
 
   useLayoutEffect(() => {
     onActiveChangeRef.current = onActiveChange;
@@ -341,14 +347,32 @@ export function HeroCarousel({
           className="absolute inset-0 pointer-events-none"
           style={{ backgroundColor: active.accent || "#170f22" }}
         >
-          <img
-            src={active.image}
-            alt=""
-            aria-hidden="true"
-            decoding="async"
-            className="w-full h-full object-cover object-center opacity-75"
-            draggable={false}
-          />
+          {active.videoSrc && !prefersReduced && !videoFailed ? (
+            <video
+              key={active.videoSrc}
+              src={active.videoSrc}
+              poster={active.image}
+              autoPlay
+              muted
+              loop
+              playsInline
+              disablePictureInPicture
+              controls={false}
+              preload="metadata"
+              aria-hidden="true"
+              onError={() => setVideoFailed(true)}
+              className="w-full h-full object-cover object-center opacity-75 pointer-events-none"
+            />
+          ) : (
+            <img
+              src={active.image}
+              alt=""
+              aria-hidden="true"
+              decoding="async"
+              className="w-full h-full object-cover object-center opacity-75"
+              draggable={false}
+            />
+          )}
           <div
             className="absolute inset-0"
             style={{

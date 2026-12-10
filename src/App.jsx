@@ -61,6 +61,7 @@ function HaloFeaturedShowcase() {
         id: item.id,
         title: item.title,
         image: item.src,
+        videoSrc: item.videoSrc || undefined,
         subtitle: item.subtitle,
         alt: item.alt,
         accent: item.bgColor,

@@ -920,9 +920,13 @@ export const competitionImages = {
     nukkad: "https://images.unsplash.com/photo-1460723237483-7a6dc9d0b212?auto=format&fit=crop&w=800&q=80",
     singing: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80",
     dancing: "https://images.unsplash.com/photo-1508700929628-666bc8bd84ea?auto=format&fit=crop&w=800&q=80",
-    freefire: "https://images.unsplash.com/photo-1542751371-adc38448a05e?auto=format&fit=crop&w=800&q=80",
+    freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-poster.webp`,
     bgmi: "https://images.unsplash.com/photo-1593305841991-05c297ba4575?auto=format&fit=crop&w=800&q=80",
     chesscom: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=800&q=80"
+};
+
+export const competitionVideos = {
+    freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-showcase.mp4`,
 };
 
 const DEFAULT_COVER_IMG = "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
@@ -946,6 +950,7 @@ const eventmap = {};
 
 competitionsList.forEach((c) => {
     c.cover_img = competitionImages[c.id] || DEFAULT_COVER_IMG;
+    c.video_src = competitionVideos[c.id] || "";
     staticCompetitionsById.set(c.id, c);
     eventmap[c.numId] = c;
     eventmap[c.id] = c;
@@ -1005,6 +1010,7 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false, inclu
                 coordinator: row.coordinator ?? base.coordinator ?? "",
                 coordinator_phone: row.coordinator_phone ?? base.coordinator_phone ?? "",
                 cover_img: coverImg,
+                video_src: (typeof row.video_src === "string" && row.video_src.trim()) || base.video_src || competitionVideos[row.id] || "",
                 imgsrc: base.imgsrc || "/rect55.png",
                 faqques: faqQuestions,
                 faqans: faqAnswers,
@@ -1044,9 +1050,11 @@ export const getLensSlides = (list = competitionsList, { showPrizes = false } = 
 export const getHaloReelItems = (list = competitionsList) => {
     return list.map((c) => {
         const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
+        const videoSrc = c.video_src || competitionVideos[c.id] || "";
         const meta = formatEventMeta(c);
         return {
             src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=400&fm=webp&q=75") : baseImg,
+            videoSrc,
             title: c.title,
             subtitle: [c.category, meta].filter(Boolean).join(" · "),
             duration: c.duration || "",
@@ -1065,12 +1073,14 @@ export const getHaloReelItems = (list = competitionsList) => {
 export const getCinematicItems = (list = competitionsList, { showPrizes = false } = {}) => {
     return list.map((c, idx) => {
         const baseImg = c.cover_img || competitionImages[c.id] || DEFAULT_COVER_IMG;
+        const videoSrc = c.video_src || competitionVideos[c.id] || "";
         const meta = formatEventMeta(c);
         return {
             id: String(c.numId || idx + 1).padStart(2, "0"),
             title: c.title,
             location: c.category,
             src: typeof baseImg === "string" ? baseImg.replace("w=800&q=80", "w=640&fm=webp&q=75") : baseImg,
+            videoSrc,
             alt: `${c.title} — ${c.category} Competition`,
             prize: showPrizes ? `${c.prize_pool || "₹5,000"} Prize Pool` : undefined,
             venue: c.venue || "BCE Bhagalpur",
