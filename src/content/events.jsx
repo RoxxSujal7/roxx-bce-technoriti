@@ -921,12 +921,13 @@ export const competitionImages = {
     singing: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80",
     dancing: "https://images.unsplash.com/photo-1508700929628-666bc8bd84ea?auto=format&fit=crop&w=800&q=80",
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-poster.webp`,
-    bgmi: "https://images.unsplash.com/photo-1593305841991-05c297ba4575?auto=format&fit=crop&w=800&q=80",
+    bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-poster.webp`,
     chesscom: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=800&q=80"
 };
 
 export const competitionVideos = {
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-showcase.mp4`,
+    bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-showcase.mp4`,
 };
 
 const DEFAULT_COVER_IMG = "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
