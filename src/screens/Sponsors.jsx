@@ -121,7 +121,7 @@ const Sponsors = () => {
         </div>
 
         {/* Partners Grid */}
-        <Row className="gy-4 mb-5">
+        <Row className="gy-4 mb-5 sponsors-grid">
           {sponsorsList.map((sponsor, idx) => (
             <Col lg={4} md={6} key={idx}>
               <HoloCard

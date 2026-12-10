@@ -229,16 +229,6 @@ const Footer = () => {
               </a>
             </div>
 
-            <div className="footer-warden-box">
-              <div className="warden-item">
-                <span className="warden-label">Boys Hostel Helpline:</span>
-                <a href="tel:7004618331" className="warden-tel">+91 70046 18331</a>
-              </div>
-              <div className="warden-item">
-                <span className="warden-label">Girls Hostel Helpline:</span>
-                <a href="tel:7321018753" className="warden-tel">+91 73210 18753</a>
-              </div>
-            </div>
           </div>
         </div>
 

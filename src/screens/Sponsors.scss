@@ -133,3 +133,12 @@ html.site-theme-light .sponsors-page-wrapper {
     color: var(--site-accent, #4338ca) !important;
   }
 }
+
+@media (max-width: 767.98px) {
+  .sponsors-page-wrapper .sponsors-grid .motiq-holo-card {
+    width: 82%;
+    max-width: 300px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}
