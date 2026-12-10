@@ -3549,6 +3549,31 @@ const Dashboard = () => {
                               </a>
                             </div>
                           )}
+                          {reg.accommodation_payment_mode === 'individual' &&
+                            reg.leader_accommodation_utr_number && (
+                              <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
+                                Stay/Mess UTR: <code className="text-white">{reg.leader_accommodation_utr_number}</code>{' '}
+                                • {getAccommodationStatusMeta(reg.leader_accommodation_payment_status).label}
+                                {reg.leader_accommodation_screenshot_url && (
+                                  <>
+                                    {' • '}
+                                    <a
+                                      href={reg.leader_accommodation_screenshot_url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="text-info text-decoration-underline"
+                                    >
+                                      View Screenshot
+                                    </a>
+                                  </>
+                                )}
+                                {reg.leader_accommodation_rejection_reason && (
+                                  <div className="text-danger mt-1">
+                                    Rejection Reason: {reg.leader_accommodation_rejection_reason}
+                                  </div>
+                                )}
+                              </div>
+                            )}
 
                           {showFilledDetails && (
                             <RegistrationDetailsPanel
@@ -3922,6 +3947,19 @@ const Dashboard = () => {
                                 {memberAccomUtr && (
                                   <div className="small text-white-50 mt-2">
                                     Mess/Stay UTR: <code className="text-white">{memberAccomUtr}</code> • {memberAccomMeta.label}
+                                    {reg.member_accommodation_screenshot_url && (
+                                      <>
+                                        {' • '}
+                                        <a
+                                          href={reg.member_accommodation_screenshot_url}
+                                          target="_blank"
+                                          rel="noopener noreferrer"
+                                          className="text-info text-decoration-underline"
+                                        >
+                                          View Screenshot
+                                        </a>
+                                      </>
+                                    )}
                                     {memberAccomRejection && (
                                       <div className="text-danger mt-1">Rejection Reason: {memberAccomRejection}</div>
                                     )}

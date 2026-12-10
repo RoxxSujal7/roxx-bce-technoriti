@@ -1,9 +1,13 @@
 import { createSupabaseAuthLookup } from "../_shared/auth.ts";
 import { createDbRateLimiter } from "../_shared/rateLimit.ts";
-import { createServiceClient } from "../_shared/supabaseAdmin.ts";
+import {
+  createServiceClient,
+  createSignedUrlMap,
+  fetchAllBatched,
+  POSTGREST_BATCH_MAX,
+} from "../_shared/supabaseAdmin.ts";
 import { makeGetAdminRegistrationsHandler, sanitizeAuditLogRow } from "./handler.ts";
 
-const POSTGREST_BATCH_MAX = 1000;
 const SCREENSHOT_BUCKET = "payment-screenshots";
 
 Deno.serve((req) => {
@@ -87,45 +91,58 @@ Deno.serve((req) => {
       }
       auditQuery = auditQuery.range(q.auditOffset, q.auditOffset + q.auditLimit - 1);
 
-      const memberPaymentsQuery = admin
-        .from("registration_members")
-        .select(
-          `
-          id, registration_id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
-          wants_mess, wants_stay, accommodation_fee_inr, accommodation_payment_status, accommodation_utr_number, accommodation_rejection_reason, accommodation_submitted_at, accommodation_verified_at, accommodation_screenshot_path,
-          profile:profiles!registration_members_user_id_fkey(email, phone, college, branch, year_of_study, has_paid_first_pass),
-          registration:registrations(id, pass_code, team_name, primary_arena_id, full_name, accommodation_payment_mode)
-        `,
-        )
-        .order("submitted_at", { ascending: false, nullsFirst: false })
-        .order("joined_at", { ascending: false })
-        .limit(200);
+      const buildMemberPaymentsQuery = () => {
+        let mp = admin
+          .from("registration_members")
+          .select(
+            `
+            id, registration_id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
+            wants_mess, wants_stay, accommodation_fee_inr, accommodation_payment_status, accommodation_utr_number, accommodation_rejection_reason, accommodation_submitted_at, accommodation_verified_at, accommodation_screenshot_path,
+            profile:profiles!registration_members_user_id_fkey(email, phone, college, branch, year_of_study, has_paid_first_pass),
+            registration:registrations(id, pass_code, team_name, primary_arena_id, full_name, accommodation_payment_mode)
+          `,
+          )
+          .order("submitted_at", { ascending: false, nullsFirst: false })
+          .order("joined_at", { ascending: false });
+
+        if (q.status === "PENDING_VERIFICATION") {
+          mp = mp.or("payment_status.eq.PENDING_VERIFICATION,accommodation_payment_status.eq.submitted");
+        } else if (q.status) {
+          mp = mp.or(`payment_status.eq.${q.status},accommodation_payment_status.neq.not_required`);
+        }
+        return mp;
+      };
 
       // Independent of main registration status filter/pagination so VERIFIED leaders submitting separate stay UTRs stay in queue.
-      const leaderAccomQuery = admin
-        .from("registrations")
-        .select(
-          `
-          id, pass_code, full_name, roll_number, accommodation_id, accommodation_days,
-          accommodation_payment_mode, leader_wants_mess, leader_wants_stay,
-          leader_accommodation_fee_inr, leader_accommodation_payment_status,
-          leader_accommodation_utr_number, leader_accommodation_rejection_reason,
-          leader_accommodation_submitted_at, leader_accommodation_verified_at,
-          leader_accommodation_screenshot_path,
-          profile:profiles!registrations_user_id_fkey(email)
-        `,
-        )
-        .eq("accommodation_payment_mode", "individual")
-        .neq("leader_accommodation_payment_status", "not_required")
-        .order("leader_accommodation_submitted_at", { ascending: false, nullsFirst: false })
-        .limit(200);
+      const buildLeaderAccomQuery = () => {
+        let la = admin
+          .from("registrations")
+          .select(
+            `
+            id, pass_code, full_name, roll_number, accommodation_id, accommodation_days,
+            accommodation_payment_mode, leader_wants_mess, leader_wants_stay,
+            leader_accommodation_fee_inr, leader_accommodation_payment_status,
+            leader_accommodation_utr_number, leader_accommodation_rejection_reason,
+            leader_accommodation_submitted_at, leader_accommodation_verified_at,
+            leader_accommodation_screenshot_path,
+            profile:profiles!registrations_user_id_fkey(email)
+          `,
+          )
+          .eq("accommodation_payment_mode", "individual");
+        if (q.status === "PENDING_VERIFICATION") {
+          la = la.eq("leader_accommodation_payment_status", "submitted");
+        } else {
+          la = la.neq("leader_accommodation_payment_status", "not_required");
+        }
+        return la.order("leader_accommodation_submitted_at", { ascending: false, nullsFirst: false });
+      };
 
       const [rowsRes, summaryRes, analyticsRes, memberPayRes, leaderAccomRes, auditRes] = await Promise.all([
         query,
         admin.rpc("get_registration_summary"),
         admin.rpc("get_admin_dashboard_analytics"),
-        memberPaymentsQuery,
-        leaderAccomQuery,
+        fetchAllBatched<Record<string, unknown>>((from, to) => buildMemberPaymentsQuery().range(from, to)),
+        fetchAllBatched<Record<string, unknown>>((from, to) => buildLeaderAccomQuery().range(from, to)),
         auditQuery,
       ]);
 
@@ -148,6 +165,9 @@ Deno.serve((req) => {
         if (typeof r.pending_screenshot_path === "string" && r.pending_screenshot_path) {
           shotPaths.add(r.pending_screenshot_path);
         }
+        if (typeof r.leader_accommodation_screenshot_path === "string" && r.leader_accommodation_screenshot_path) {
+          shotPaths.add(r.leader_accommodation_screenshot_path);
+        }
         const pays = Array.isArray(r.payments) ? (r.payments as Record<string, unknown>[]) : [];
         for (const p of pays) {
           if (typeof p.screenshot_path === "string" && p.screenshot_path) {
@@ -169,24 +189,13 @@ Deno.serve((req) => {
         }
       }
 
-      const signedUrlMap = new Map<string, string>();
-      if (shotPaths.size > 0) {
-        try {
-          const { data: signedList } = await admin.storage
-            .from(SCREENSHOT_BUCKET)
-            .createSignedUrls(Array.from(shotPaths), 3600);
-          for (const item of signedList ?? []) {
-            if (item?.path && item?.signedUrl) {
-              signedUrlMap.set(item.path, item.signedUrl);
-            }
-          }
-        } catch {
-          // Non-fatal
-        }
-      }
+      const signedUrlMap = await createSignedUrlMap(admin, SCREENSHOT_BUCKET, shotPaths);
 
       const rows = rawRows.map((r) => {
         const pendingPath = typeof r.pending_screenshot_path === "string" ? r.pending_screenshot_path : null;
+        const leaderAccomPath = typeof r.leader_accommodation_screenshot_path === "string"
+          ? r.leader_accommodation_screenshot_path
+          : null;
         const pays = Array.isArray(r.payments)
           ? (r.payments as Record<string, unknown>[]).map((p) => {
               const sPath = typeof p.screenshot_path === "string" ? p.screenshot_path : null;
@@ -199,6 +208,7 @@ Deno.serve((req) => {
         return {
           ...r,
           pending_screenshot_url: pendingPath ? (signedUrlMap.get(pendingPath) ?? null) : null,
+          leader_accommodation_screenshot_url: leaderAccomPath ? (signedUrlMap.get(leaderAccomPath) ?? null) : null,
           payments: pays,
         };
       });
@@ -266,9 +276,22 @@ Deno.serve((req) => {
         );
       }
 
-      const [pageRes, summaryRes] = await Promise.all([
+      const [
+        pageRes,
+        totalCountRes,
+        participantCountRes,
+        coordinatorCountRes,
+        gateStaffCountRes,
+        adminCountRes,
+        verifiedFirstPassCountRes,
+      ] = await Promise.all([
         profilesQuery.range(q.offset, q.offset + q.limit - 1),
-        admin.from("profiles").select("role, is_active, has_paid_first_pass"),
+        admin.from("profiles").select("id", { count: "exact", head: true }),
+        admin.from("profiles").select("id", { count: "exact", head: true }).eq("role", "participant"),
+        admin.from("profiles").select("id", { count: "exact", head: true }).eq("role", "coordinator"),
+        admin.from("profiles").select("id", { count: "exact", head: true }).eq("role", "gate_staff"),
+        admin.from("profiles").select("id", { count: "exact", head: true }).in("role", ["admin", "super_admin"]),
+        admin.from("profiles").select("id", { count: "exact", head: true }).eq("has_paid_first_pass", true),
       ]);
 
       if (pageRes.error) {
@@ -278,14 +301,13 @@ Deno.serve((req) => {
       const profiles = (pageRes.data ?? []) as Record<string, unknown>[];
       const userIds = profiles.map((p) => String(p.id)).filter(Boolean);
 
-      const allSummaryRows = summaryRes.error ? [] : ((summaryRes.data ?? []) as Record<string, unknown>[]);
       const summary = {
-        total_users: allSummaryRows.length,
-        participants: allSummaryRows.filter((r) => r.role === "participant").length,
-        coordinators: allSummaryRows.filter((r) => r.role === "coordinator").length,
-        gate_staff: allSummaryRows.filter((r) => r.role === "gate_staff").length,
-        admins: allSummaryRows.filter((r) => r.role === "admin" || r.role === "super_admin").length,
-        verified_first_pass: allSummaryRows.filter((r) => Boolean(r.has_paid_first_pass)).length,
+        total_users: totalCountRes.error ? 0 : (totalCountRes.count ?? 0),
+        participants: participantCountRes.error ? 0 : (participantCountRes.count ?? 0),
+        coordinators: coordinatorCountRes.error ? 0 : (coordinatorCountRes.count ?? 0),
+        gate_staff: gateStaffCountRes.error ? 0 : (gateStaffCountRes.count ?? 0),
+        admins: adminCountRes.error ? 0 : (adminCountRes.count ?? 0),
+        verified_first_pass: verifiedFirstPassCountRes.error ? 0 : (verifiedFirstPassCountRes.count ?? 0),
       };
 
       if (userIds.length === 0) {
@@ -293,42 +315,78 @@ Deno.serve((req) => {
       }
 
       const [ownedRes, joinedRes, coordRes] = await Promise.all([
-        admin
-          .from("registrations")
-          .select(`
-            id, user_id, pass_code, team_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
-            primary_competition:competitions!registrations_primary_arena_id_fkey(id, title),
-            arenas:registration_arenas(competition_id, is_primary, team_name, team_size, competition:competitions(id, title)),
-            members:registration_members(id, user_id, full_name, roll_number, payment_status)
-          `)
-          .in("user_id", userIds)
-          .order("created_at", { ascending: false }),
-        admin
-          .from("registration_members")
-          .select(`
-            id, user_id, registration_id, fee_inr, payment_status, utr_number, joined_at, verified_at,
-            registration:registrations(
-              id, pass_code, team_name, full_name, primary_arena_id, team_size, status,
+        fetchAllBatched<Record<string, unknown>>((from, to) =>
+          admin
+            .from("registrations")
+            .select(`
+              id, user_id, pass_code, team_name, primary_arena_id, team_size, accommodation_id, computed_total_inr, status, created_at,
               primary_competition:competitions!registrations_primary_arena_id_fkey(id, title),
-              arenas:registration_arenas(competition_id, is_primary, team_name, team_size, competition:competitions(id, title))
-            )
-          `)
-          .in("user_id", userIds)
-          .order("joined_at", { ascending: false }),
-        admin
-          .from("coordinator_assignments")
-          .select("id, coordinator_id, competition_id, competition:competitions(id, title)")
-          .in("coordinator_id", userIds),
+              arenas:registration_arenas(competition_id, is_primary, team_name, team_size, competition:competitions(id, title)),
+              members:registration_members(id, user_id, full_name, roll_number, payment_status)
+            `)
+            .in("user_id", userIds)
+            .order("created_at", { ascending: false })
+            .range(from, to),
+        ),
+        fetchAllBatched<Record<string, unknown>>((from, to) =>
+          admin
+            .from("registration_members")
+            .select(`
+              id, user_id, registration_id, fee_inr, payment_status, utr_number, joined_at, verified_at,
+              registration:registrations(
+                id, pass_code, team_name, full_name, primary_arena_id, team_size, status,
+                primary_competition:competitions!registrations_primary_arena_id_fkey(id, title),
+                arenas:registration_arenas(competition_id, is_primary, team_name, team_size, competition:competitions(id, title))
+              )
+            `)
+            .in("user_id", userIds)
+            .order("joined_at", { ascending: false })
+            .range(from, to),
+        ),
+        fetchAllBatched<Record<string, unknown>>((from, to) =>
+          admin
+            .from("coordinator_assignments")
+            .select("id, coordinator_id, competition_id, competition:competitions(id, title)")
+            .in("coordinator_id", userIds)
+            .range(from, to),
+        ),
       ]);
 
       const authById = new Map<string, { last_sign_in_at: string | null; auth_provider: string | null }>();
       try {
-        const authRes = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
-        for (const u of authRes?.data?.users ?? []) {
-          authById.set(String(u.id), {
-            last_sign_in_at: u.last_sign_in_at ?? null,
-            auth_provider: typeof u.app_metadata?.provider === "string" ? u.app_metadata.provider : null,
-          });
+        const pendingUserIds = new Set(userIds);
+        let authPage = 1;
+        while (pendingUserIds.size > 0 && authPage <= 50) {
+          const authRes = await admin.auth.admin.listUsers({ page: authPage, perPage: 1000 });
+          const authUsers = authRes?.data?.users ?? [];
+          for (const u of authUsers) {
+            const uid = String(u.id);
+            authById.set(uid, {
+              last_sign_in_at: u.last_sign_in_at ?? null,
+              auth_provider: typeof u.app_metadata?.provider === "string" ? u.app_metadata.provider : null,
+            });
+            pendingUserIds.delete(uid);
+          }
+          // deno-lint-ignore no-explicit-any
+          const nextPage = (authRes?.data as any)?.nextPage ?? null;
+          if (!nextPage && authUsers.length < 1000) {
+            break;
+          }
+          authPage = typeof nextPage === "number" && nextPage > authPage ? nextPage : authPage + 1;
+        }
+        if (pendingUserIds.size > 0) {
+          await Promise.all(
+            Array.from(pendingUserIds).map(async (uid) => {
+              const singleRes = await admin.auth.admin.getUserById(uid).catch(() => null);
+              const u = singleRes?.data?.user;
+              if (u) {
+                authById.set(uid, {
+                  last_sign_in_at: u.last_sign_in_at ?? null,
+                  auth_provider: typeof u.app_metadata?.provider === "string" ? u.app_metadata.provider : null,
+                });
+              }
+            }),
+          );
         }
       } catch {
         // Non-fatal if auth admin listing is unavailable
