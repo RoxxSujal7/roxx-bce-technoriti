@@ -33,7 +33,16 @@ const StaffAttendance = () => {
   } = useAuth();
   const videoHostRef = useRef(null);
   const scannerRef = useRef(null);
-  const cameFromScannerRef = useRef(false);
+  const mountedRef = useRef(true);
+  const lookupSeqRef = useRef(0);
+  const checkinSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   const [scannerOpen, setScannerOpen] = useState(false);
   const [cameraError, setCameraError] = useState('');
@@ -83,6 +92,7 @@ const StaffAttendance = () => {
 
   const runLookup = useCallback(async (code) => {
     const clean = String(code || '').trim().toUpperCase();
+    const seq = ++lookupSeqRef.current;
     if (!PASS_CODE_EXACT_RE.test(clean)) {
       setPassInfo(null);
       setErrorMsg('Enter a valid Pass ID (TR27- followed by 10 hex characters).');
@@ -95,12 +105,16 @@ const StaffAttendance = () => {
         method: 'POST',
         body: { pass_code: clean, action: 'lookup' },
       });
+      if (!mountedRef.current || seq !== lookupSeqRef.current) return;
       setPassInfo(res);
     } catch (err) {
+      if (!mountedRef.current || seq !== lookupSeqRef.current) return;
       setPassInfo(null);
       setErrorMsg(err?.message || 'Pass not found or unavailable.');
     } finally {
-      setLookupLoading(false);
+      if (mountedRef.current && seq === lookupSeqRef.current) {
+        setLookupLoading(false);
+      }
     }
   }, []);
 
@@ -140,7 +154,6 @@ const StaffAttendance = () => {
           return;
         }
         active = false;
-        cameFromScannerRef.current = true;
         setCameraError('');
         setManualInput(code);
         setScannerOpen(false);
@@ -180,13 +193,13 @@ const StaffAttendance = () => {
 
   const handleManualSubmit = (e) => {
     e.preventDefault();
-    cameFromScannerRef.current = false;
     void runLookup(manualInput);
   };
 
   const handleCheckIn = async (person, row) => {
     if (!passInfo?.pass_code || checkingKey !== null) return;
     const key = `${person.member_id || 'leader'}::${row.key}`;
+    const seq = ++checkinSeqRef.current;
     setCheckingKey(key);
     setErrorMsg('');
     try {
@@ -201,14 +214,15 @@ const StaffAttendance = () => {
           competition_id: row.competition_id ?? null,
         },
       });
+      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
       setPassInfo(res);
-      if (res?.checked_in && cameFromScannerRef.current) {
-        setScannerOpen(true);
-      }
     } catch (err) {
+      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
       setErrorMsg(err?.message || 'Check-in failed.');
     } finally {
-      setCheckingKey(null);
+      if (mountedRef.current && seq === checkinSeqRef.current) {
+        setCheckingKey(null);
+      }
     }
   };
 

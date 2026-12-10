@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { ArrowLeft, Download, Search } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -39,36 +39,54 @@ const StaffList = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [data, setData] = useState({ expected_count: 0, checked_in_count: 0, rows: [] });
+  const mountedRef = useRef(true);
+  const listSeqRef = useRef(0);
+  const effectiveCheckpoint = isCoordinator ? 'competition' : checkpoint;
+  const effectiveDayLabel =
+    effectiveCheckpoint === 'mess' || effectiveCheckpoint === 'hostel' ? dayLabel : null;
 
   useEffect(() => {
-    if (isCoordinator) setCheckpoint('competition');
-  }, [isCoordinator]);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (isCoordinator && checkpoint !== 'competition') {
+      setCheckpoint('competition');
+    }
+  }, [isCoordinator, checkpoint]);
 
   const fetchList = useCallback(async () => {
     if (!canFetchList) return;
+    const seq = ++listSeqRef.current;
     setLoading(true);
     setErrorMsg('');
     try {
-      const cp = isCoordinator ? 'competition' : checkpoint;
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: {
           action: 'list',
-          checkpoint: cp,
-          day_label: cp === 'mess' || cp === 'hostel' ? dayLabel : null,
+          checkpoint: effectiveCheckpoint,
+          day_label: effectiveDayLabel,
         },
       });
+      if (!mountedRef.current || seq !== listSeqRef.current) return;
       setData({
         expected_count: Number(res?.expected_count || 0),
         checked_in_count: Number(res?.checked_in_count || 0),
         rows: Array.isArray(res?.rows) ? res.rows : [],
       });
     } catch (err) {
+      if (!mountedRef.current || seq !== listSeqRef.current) return;
       setErrorMsg(err?.message || 'Unable to load attendance list.');
     } finally {
-      setLoading(false);
+      if (mountedRef.current && seq === listSeqRef.current) {
+        setLoading(false);
+      }
     }
-  }, [canFetchList, isCoordinator, checkpoint, dayLabel]);
+  }, [canFetchList, effectiveCheckpoint, effectiveDayLabel]);
 
   useEffect(() => {
     if (!authLoading && canFetchList) {
@@ -112,9 +130,14 @@ const StaffList = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `technoriti-attendance-${checkpoint}.csv`;
+    a.download = `technoriti-attendance-${effectiveCheckpoint}.csv`;
+    a.style.display = 'none';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    window.setTimeout(() => {
+      URL.revokeObjectURL(url);
+    }, 1000);
   };
 
   const gateView = renderStaffAccessGate({

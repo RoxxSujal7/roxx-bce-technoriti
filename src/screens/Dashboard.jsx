@@ -1788,28 +1788,6 @@ const Dashboard = () => {
           <Card className="registration-card p-4 rounded-4 text-center">
             <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
           </Card>
-        ) : isEditPage && !registrationOpen ? (
-          <Row className="justify-content-center">
-            <Col lg={7}>
-              <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
-                <h4 className="text-white mb-2">Registration Editing Unavailable</h4>
-                <p className="text-white-50 small mb-3">
-                  Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
-                </p>
-                <div>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline-light"
-                    className="rounded-pill px-4"
-                    onClick={() => navigate('/dashboard')}
-                  >
-                    Back to Dashboard
-                  </Button>
-                </div>
-              </Card>
-            </Col>
-          </Row>
         ) : isEditPage && registrationOpen && !isProfileLocked ? (
           <Row className="justify-content-center">
             <Col lg={9} xl={8}>
@@ -3206,6 +3184,11 @@ const Dashboard = () => {
                   </div>
                 ) : (
                 <>
+                {isEditPage && !registrationOpen && (
+                  <div role="alert" className="alert alert-warning text-dark small">
+                    <strong>Registration Editing Unavailable:</strong> Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
+                  </div>
+                )}
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
