@@ -3569,3 +3569,163 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
   assertEquals(unk.exists, false);
   assertEquals(unk.mode, "new");
 });
+
+Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified team members with bundled stay in individual mode", async () => {
+  const regId = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+  const bundledMemberId = "11111111-aaaa-4111-8111-111111111111";
+  const pendingSeparateMemberId = "22222222-bbbb-4222-8222-222222222222";
+  const storedCheckins: Record<string, unknown>[] = [];
+
+  const members = [
+    {
+      id: bundledMemberId,
+      full_name: "Bundled Stay Member",
+      roll_number: "24CSE10",
+      payment_status: "VERIFIED",
+      accommodation_id: "both",
+      accommodation_days: 2,
+      accommodation_payment_status: "not_required",
+    },
+    {
+      id: pendingSeparateMemberId,
+      full_name: "Pending Separate Member",
+      roll_number: "24CSE11",
+      payment_status: "VERIFIED",
+      accommodation_id: "both",
+      accommodation_days: 2,
+      accommodation_payment_status: "pending",
+    },
+  ];
+
+  const regRow = {
+    id: regId,
+    pass_code: "TR27-AABB112233",
+    full_name: "Individual Leader",
+    roll_number: "24CSE01",
+    college: "BCE Bhagalpur",
+    team_name: "AlphaSquad",
+    team_size: 3,
+    status: "VERIFIED",
+    accommodation_id: "none",
+    accommodation_days: 0,
+    accommodation_payment_mode: "individual",
+    leader_accommodation_payment_status: "not_required",
+    primary_arena_id: "hackathon",
+    primary_competition: { id: "hackathon", title: "The Limited-AI Hackathon" },
+    accommodation_plan: null,
+    arenas: [{ competition_id: "hackathon", is_primary: true, competition: { id: "hackathon", title: "The Limited-AI Hackathon" } }],
+    members,
+  };
+
+  const handler = makeVerifyPassHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async getCoordinatorCompetitions() {
+        return [];
+      },
+      async fetchVerifiedRegistrationsBatch(offset) {
+        return { rows: offset === 0 ? [regRow] : [], error: false };
+      },
+      async fetchPassCheckinsBatch() {
+        return { rows: [...storedCheckins], error: false };
+      },
+      async lookupRegistrationByPassCode(passCode) {
+        return { data: passCode === "TR27-AABB112233" ? regRow : null, error: false };
+      },
+      async fetchRegistrationMembers() {
+        return { rows: members, error: false };
+      },
+      async fetchRegistrationCheckins() {
+        return { rows: [...storedCheckins], error: false };
+      },
+      async insertPassCheckin(row) {
+        const created = {
+          id: `ci-${storedCheckins.length + 1}`,
+          registration_id: row.registration_id,
+          registration_member_id: row.registration_member_id,
+          checkpoint: row.checkpoint,
+          day_label: row.day_label,
+          competition_id: row.competition_id,
+          checked_in_at: "2026-12-10T01:00:00Z",
+          staff: { full_name: "Gate Staff" },
+        };
+        storedCheckins.unshift(created);
+        return { data: created, conflict: false, error: false };
+      },
+      async findExistingPassCheckin() {
+        return { checked_in_at: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // 1) Lookup marks bundled verified member stay_verified: true, pending separate stay member stay_verified: false
+  const lookupRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABB112233" }),
+  );
+  assertEquals(lookupRes.status, 200);
+  const lookupBody = await lookupRes.json();
+  const bundledPerson = lookupBody.people.find((p: Record<string, unknown>) => p.member_id === bundledMemberId);
+  const pendingPerson = lookupBody.people.find((p: Record<string, unknown>) => p.member_id === pendingSeparateMemberId);
+  assertEquals(bundledPerson.stay_verified, true);
+  assertEquals(
+    bundledPerson.checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess" && c.day_label === "day1" && c.allowed === true),
+    true,
+  );
+  assertEquals(pendingPerson.stay_verified, false);
+  assertEquals(
+    pendingPerson.checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess" && c.day_label === "day1" && c.allowed === false),
+    true,
+  );
+
+  // 2) List for mess/hostel includes bundled verified member and omits pending separate stay member
+  for (const cp of ["mess", "hostel"]) {
+    const listRes = await handler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", { action: "list", checkpoint: cp, day_label: "day1" }),
+    );
+    assertEquals(listRes.status, 200);
+    const listBody = await listRes.json();
+    assertEquals(listBody.rows.length, 1);
+    assertEquals(listBody.rows[0].member_id, bundledMemberId);
+  }
+
+  // 3) Checkin succeeds for bundled verified member and returns not verified for pending separate stay member
+  const messCiRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABB112233",
+      member_id: bundledMemberId,
+      checkpoint: "mess",
+      day_label: "day1",
+    }),
+  );
+  assertEquals(messCiRes.status, 200);
+  assertEquals((await messCiRes.json()).checked_in, true);
+
+  const hostelCiRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABB112233",
+      member_id: bundledMemberId,
+      checkpoint: "hostel",
+      day_label: "day2",
+    }),
+  );
+  assertEquals(hostelCiRes.status, 200);
+  assertEquals((await hostelCiRes.json()).checked_in, true);
+
+  const blockedCiRes = await handler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABB112233",
+      member_id: pendingSeparateMemberId,
+      checkpoint: "mess",
+      day_label: "day1",
+    }),
+  );
+  assertEquals(blockedCiRes.status, 200);
+  const blockedCiBody = await blockedCiRes.json();
+  assertEquals(blockedCiBody.ok, false);
+  assertEquals(blockedCiBody.status, "not verified");
+});
