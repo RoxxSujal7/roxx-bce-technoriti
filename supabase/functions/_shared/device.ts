@@ -60,13 +60,14 @@ function toHex(bytes: ArrayBuffer): string {
   return hex;
 }
 
-function fromHex(hex: string): Uint8Array | null {
+function fromHex(hex: string): ArrayBuffer | null {
   if (!/^[0-9a-f]+$/i.test(hex) || hex.length % 2 !== 0) return null;
-  const out = new Uint8Array(hex.length / 2);
+  const buf = new ArrayBuffer(hex.length / 2);
+  const out = new Uint8Array(buf);
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
-  return out;
+  return buf;
 }
 
 export async function mintDeviceToken(params: {
