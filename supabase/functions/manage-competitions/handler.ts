@@ -2,7 +2,7 @@ import { authenticateRequest, requirePrivilegedMfa, requireRole, type AuthLookup
 import { createEdgeHandler } from "../_shared/edge.ts";
 import { errorResponse, jsonResponse, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanText, isValidCompetitionId, parseStrictInt } from "../_shared/validation.ts";
+import { cleanText, isValidCompetitionId, MAX_TEAM_SIZE, parseStrictInt } from "../_shared/validation.ts";
 
 export interface ManageCompetitionsDeps {
   authLookup: AuthLookup;
@@ -293,16 +293,16 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
       updates.description = desc;
     }
     if (body.min_team_size !== undefined) {
-      const minSize = parseStrictInt(body.min_team_size, 1, 25);
+      const minSize = parseStrictInt(body.min_team_size, 1, MAX_TEAM_SIZE);
       if (minSize === null) {
-        return errorResponse(400, "VALIDATION_ERROR", "min_team_size must be an integer 1..25.", corsHeaders);
+        return errorResponse(400, "VALIDATION_ERROR", `min_team_size must be an integer 1..${MAX_TEAM_SIZE}.`, corsHeaders);
       }
       updates.min_team_size = minSize;
     }
     if (body.max_team_size !== undefined) {
-      const maxSize = parseStrictInt(body.max_team_size, 1, 25);
+      const maxSize = parseStrictInt(body.max_team_size, 1, MAX_TEAM_SIZE);
       if (maxSize === null) {
-        return errorResponse(400, "VALIDATION_ERROR", "max_team_size must be an integer 1..25.", corsHeaders);
+        return errorResponse(400, "VALIDATION_ERROR", `max_team_size must be an integer 1..${MAX_TEAM_SIZE}.`, corsHeaders);
       }
       updates.max_team_size = maxSize;
     }

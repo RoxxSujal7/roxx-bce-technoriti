@@ -2,6 +2,7 @@ const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-
 const UTR_REGEX = /^\d{12}$/;
 const PHONE_10_REGEX = /^\d{10}$/;
 const COMP_ID_REGEX = /^[a-z0-9_-]{2,40}$/;
+export const MAX_TEAM_SIZE = 25;
 
 export function isValidUuid(value: unknown): value is string {
   return typeof value === "string" && UUID_REGEX.test(value.trim());
@@ -83,9 +84,9 @@ export function parseAdditionalArenas(
       }
       const cleanId = obj.competition_id.trim();
       if (seen.has(cleanId)) continue;
-      const itemSize = parseStrictInt(obj.team_size, 1, 20);
+      const itemSize = parseStrictInt(obj.team_size, 1, MAX_TEAM_SIZE);
       if (itemSize === null) {
-        return { ok: false, message: `Team size for ${cleanId} must be a whole number between 1 and 20.` };
+        return { ok: false, message: `Team size for ${cleanId} must be a whole number between 1 and ${MAX_TEAM_SIZE}.` };
       }
       const itemName = cleanText(obj.team_name ?? primaryTeamName, 2, 80);
       if (!itemName) {
