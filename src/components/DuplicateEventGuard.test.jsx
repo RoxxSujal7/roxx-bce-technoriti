@@ -257,7 +257,7 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     fireEvent.click(primaryCombo);
     const hackathonOpt = await screen.findByRole('option', { name: /The Limited-AI Hackathon — Already Joined/i });
     expect(hackathonOpt).toBeDisabled();
-    const rcPlaneOpt = await screen.findByRole('option', { name: /The RC Plane Challenge/i });
-    expect(rcPlaneOpt).toBeEnabled();
+    const mazeSolverOpt = await screen.findByRole('option', { name: /The Maze Solver/i });
+    expect(mazeSolverOpt).toBeEnabled();
   }, 15000);
 });

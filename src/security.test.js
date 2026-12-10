@@ -275,9 +275,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     await fillDelegateStepAndAdvance();
 
-    // Dynamic team size range respects Nukkad Natak (6-20) rules
+    // Dynamic team size range respects Nukkad Natak (10-22) rules
     fireEvent.change(screen.getByLabelText(/Primary Competition \*/i), { target: { value: 'nukkad' } });
-    const teamSelect = screen.getByDisplayValue(/6 Members/i);
+    const teamSelect = screen.getByDisplayValue(/10 Members/i);
     expect(teamSelect).toBeInTheDocument();
 
     // Switch back to Hackathon & advance to Step 3 -> Step 4
@@ -1803,8 +1803,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     });
   });
 
-  test('Events catalog exposes all 26 official Technoriti competitions across the 5 categories', () => {
-    const { competitionsList } = require('./content/events');
+  test('Events catalog exposes all 26 official 2K27 Technoriti competitions across the 5 categories with PDF metadata', () => {
+    const { competitionsList, getLensSlides, getHaloReelItems, getCinematicItems } = require('./content/events');
     expect(competitionsList).toHaveLength(26);
     const titles = new Set(competitionsList.map((c) => c.title));
     [
@@ -1812,31 +1812,51 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       'Code Chaos',
       'The Coding Quiz Challenge',
       'Cybersecurity Capture The Flag (CTF)',
-      'The RC Plane Challenge',
-      'The MAZE SOLVER',
-      'Hurdle-Mania',
+      'The Open Innovation Challenge',
+      'The Maze Solver',
+      'Hurdle-Mania: A Robotics Challenge',
       'Line Follower Robo-Race',
       'Circuit Innovators Challenge',
       'MATLAB Challenge',
-      'RoboSoccer — Robotics Football',
-      'Robo Sumo Tournament — Heavy Robotics / Combat',
-      'BRIDGE IT — Load Bearing Challenge',
-      'BUILD IT — Tower Challenge',
-      'SEISMIC SURVIVOR — Earthquake-Proof Building',
-      'GEO-STRUCT: Disaster & Plate Dynamics',
-      'RC Thrust Challenge — Aerospace / Propulsion',
-      'SolidWorks Design Challenge — CAD / Mechanical Design',
+      'RoboSoccer - Robotics Football',
+      'Robo Sumo Tournament - Heavy Robotics / Combat',
+      'Robo-War',
+      'BRIDGE IT - Load Bearing Challenge',
+      'BUILD IT - Tower Challenge',
+      'SEISMIC SURVIVOR - Earthquake-Proof Building',
+      'RC Thrust Challenge - Aerospace / Propulsion',
+      'SolidWorks Design Challenge - CAD / Mechanical Design',
       'Quiz Competition',
-      'Debate Competition',
+      'PaintBall and Fun Event',
       'Nukkad Natak',
-      'Singing',
-      'Dancing',
+      'Singing (Solo / Group)',
+      'Dance (Solo / Group)',
       'FreeFire E-Sports',
       'BGMI E-Sports',
       'Chess.com E-Sports',
     ].forEach((expectedTitle) => {
       expect(titles.has(expectedTitle)).toBe(true);
     });
+    for (const forbidden of ['Singing - Solo', 'Singing - Group', 'Dance - Solo', 'Dance - Group', 'The RC Plane Challenge', 'GEO-STRUCT: Disaster & Plate Dynamics', 'Debate Competition']) {
+      expect(titles.has(forbidden)).toBe(false);
+    }
+    for (const c of competitionsList) {
+      expect(c.duration).toBeTruthy();
+      expect(c.department).toBeTruthy();
+      expect(c.team_size).toBeTruthy();
+    }
+    expect(getLensSlides(competitionsList)).toHaveLength(26);
+    expect(getHaloReelItems(competitionsList)).toHaveLength(26);
+    expect(getCinematicItems(competitionsList)).toHaveLength(26);
+
+    // Standard 250/100 pricing_settings applies uniformly to all events including openinnovation & paintball
+    const computeFee = (count, hasPaidFirst = false) =>
+      count <= 0 ? 0 : (hasPaidFirst ? 100 : 250) + Math.max(0, count - 1) * 100;
+    expect(computeFee(1)).toBe(250);
+    expect(computeFee(2)).toBe(350);
+    expect(computeFee(3)).toBe(450);
+    expect(competitionsList.find((c) => c.id === 'openinnovation')?.fee_inr).toBe(0);
+    expect(competitionsList.find((c) => c.id === 'paintball')?.fee_inr).toBe(0);
   });
 
   test('Events page visibly renders all 5 category pills and category section headers', () => {
@@ -1849,8 +1869,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     expect(screen.getByRole('button', { name: /All Competitions \(26\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /01 · CODING & CYBERSECURITY \(4\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /02 · ROBOTICS & HARDWARE \(8\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /03 · DESIGN, CIVIL & MECHANICAL \(6\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /02 · ROBOTICS & HARDWARE \(9\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /03 · DESIGN, CIVIL & MECHANICAL \(5\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /04 · CULTURAL & LITERARY ARENA \(5\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /05 · ESPORTS & GAMING \(3\)/i })).toBeInTheDocument();
 
@@ -4345,8 +4365,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
 
     const checkSpy = jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockImplementation(async (name, compIds) => {
       const clean = String(name || '').toLowerCase();
-      if (Array.isArray(compIds) && compIds.includes('rcplane') && clean === 'alpha squad') {
-        return { available: false, conflicting_competition_ids: ['rcplane'] };
+      if (Array.isArray(compIds) && compIds.includes('mazesolver') && clean === 'alpha squad') {
+        return { available: false, conflicting_competition_ids: ['mazesolver'] };
       }
       return { available: true, conflicting_competition_ids: [] };
     });
@@ -4395,25 +4415,25 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       expect(checkSpy).toHaveBeenCalledWith('Alpha Squad', ['hackathon']);
     });
     expect(await screen.findByText(/Available in The Limited-AI Hackathon/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Solo$/i })).toBeInTheDocument();
+    expect(screen.getByDisplayValue(/3 Members/i)).toBeInTheDocument();
 
-    // Select RC Plane in Additional Competitions -> opens per-competition card immediately
-    fireEvent.change(screen.getByLabelText(/Additional Competitions \(Optional\)/i), { target: { value: 'rcplane' } });
+    // Select Maze Solver in Additional Competitions -> opens per-competition card immediately
+    fireEvent.change(screen.getByLabelText(/Additional Competitions \(Optional\)/i), { target: { value: 'mazesolver' } });
 
-    const addNameInput = await screen.findByLabelText(/Team or entry name for The RC Plane Challenge/i);
+    const addNameInput = await screen.findByLabelText(/Team or entry name for The Maze Solver/i);
     expect(addNameInput).toHaveValue('Alpha Squad');
 
     // Pre-filled 'Alpha Squad' is rejected ONLY for RC Plane -> Next is disabled until unique RC Plane team name is entered
-    expect(await screen.findByText(/Not Available — already registered in The RC Plane Challenge/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Not Available — already registered in The Maze Solver/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Next/i })).toBeDisabled();
 
     // Update RC Plane team size to 3 and enter unique name 'Sky Hawks'
-    fireEvent.change(screen.getByLabelText(/Team Size for The RC Plane Challenge/i), { target: { value: '3' } });
+    fireEvent.change(screen.getByLabelText(/Team Size for The Maze Solver/i), { target: { value: '3' } });
     fireEvent.change(addNameInput, { target: { value: 'Sky Hawks' } });
     await waitFor(() => {
-      expect(checkSpy).toHaveBeenCalledWith('Sky Hawks', ['rcplane']);
+      expect(checkSpy).toHaveBeenCalledWith('Sky Hawks', ['mazesolver']);
     });
-    expect(await screen.findByText(/Available in The RC Plane Challenge/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Available in The Maze Solver/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
     await screen.findByText(/03 \/\/ Campus Accommodation/i);
@@ -4430,8 +4450,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           body: expect.objectContaining({
             primary_arena_id: 'hackathon',
             team_name: 'Alpha Squad',
-            additional_arena_ids: ['rcplane'],
-            additional_arenas: [{ competition_id: 'rcplane', team_size: 3, team_name: 'Sky Hawks' }],
+            additional_arena_ids: ['mazesolver'],
+            additional_arenas: [{ competition_id: 'mazesolver', team_size: 3, team_name: 'Sky Hawks' }],
           }),
         }),
       );
