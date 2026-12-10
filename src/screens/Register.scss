@@ -771,6 +771,12 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.75rem;
+    min-width: 0;
+
+    > * {
+      min-width: 0;
+      max-width: 100%;
+    }
   }
 
   .dash-join-input-row {
@@ -778,9 +784,10 @@
     flex-direction: row;
     align-items: stretch;
     gap: 0.45rem;
-    flex: 1 1 280px;
+    flex: 1 1 260px;
     width: 100%;
     max-width: 420px;
+    min-width: 0;
 
     .dash-join-code-input {
       min-height: 40px !important;
@@ -796,6 +803,7 @@
     }
 
     @media (max-width: 639.98px) {
+      flex: 1 1 100%;
       max-width: 100%;
 
       .dash-join-code-input {
@@ -806,6 +814,14 @@
       .dash-join-submit-btn {
         padding: 0.42rem 0.85rem !important;
         font-size: 0.8rem !important;
+      }
+    }
+
+    @media (max-width: 399.98px) {
+      flex-wrap: wrap;
+
+      .dash-join-submit-btn {
+        width: 100% !important;
       }
     }
   }
@@ -2243,5 +2259,208 @@ html.site-theme-light {
 
   .register-fee-row-note {
     color: #475569 !important;
+  }
+}
+
+@keyframes dash-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+.dash-loading-state {
+  width: 100%;
+  min-width: 0;
+}
+
+.dash-loading-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.95rem;
+  border-radius: 9999px;
+  background: rgba(168, 56, 189, 0.11);
+  border: 1px solid rgba(217, 156, 230, 0.24);
+  color: var(--site-fg-secondary, rgba(244, 244, 248, 0.88));
+  max-width: 100%;
+}
+
+.dash-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #d896ec;
+  background: rgba(168, 56, 189, 0.2);
+}
+
+.dash-loading-label {
+  font-size: 0.85rem;
+  font-weight: 500;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.dash-loading-card {
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.dash-loading-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.dash-loading-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.dash-loading-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+}
+
+.dash-skeleton-shimmer {
+  display: block;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.05) 0%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  background-size: 200% 100%;
+  animation: dash-shimmer 1.5s ease-in-out infinite;
+}
+
+.dash-skeleton-pill {
+  width: 112px;
+  height: 24px;
+  border-radius: 9999px;
+}
+
+.dash-skeleton-badge {
+  width: 132px;
+  height: 22px;
+  border-radius: 9999px;
+}
+
+.dash-skeleton-title {
+  width: min(240px, 72%);
+  height: 22px;
+  border-radius: 8px;
+}
+
+.dash-skeleton-subtitle {
+  width: min(340px, 92%);
+  height: 14px;
+  border-radius: 6px;
+}
+
+.dash-skeleton-tile {
+  height: 46px;
+  border-radius: 10px;
+}
+
+.dash-skeleton-btn {
+  width: 136px;
+  height: 36px;
+  border-radius: 9999px;
+
+  &.is-sm {
+    width: 104px;
+  }
+}
+
+@media (max-width: 575.98px) {
+  .dash-loading-status {
+    width: 100%;
+    padding: 0.55rem 0.85rem;
+    border-radius: 14px;
+  }
+
+  .dash-loading-label {
+    font-size: 0.81rem;
+  }
+
+  .dash-loading-card {
+    padding: 0.95rem !important;
+  }
+
+  .dash-loading-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.5rem;
+  }
+
+  .dash-skeleton-pill {
+    width: 96px;
+    height: 22px;
+  }
+
+  .dash-skeleton-badge {
+    width: 110px;
+    height: 20px;
+  }
+
+  .dash-skeleton-tile {
+    height: 40px;
+  }
+
+  .dash-skeleton-btn {
+    flex: 1 1 120px;
+    width: auto;
+    height: 34px;
+
+    &.is-sm {
+      width: auto;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dash-skeleton-shimmer {
+    animation: none;
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+html.site-theme-light {
+  .dash-loading-status {
+    background: rgba(147, 38, 168, 0.08);
+    border-color: rgba(147, 38, 168, 0.22);
+    color: #1e1b2e;
+  }
+
+  .dash-loading-spinner {
+    background: rgba(147, 38, 168, 0.14);
+    color: #7e1d91;
+  }
+
+  .dash-skeleton-shimmer {
+    background: linear-gradient(
+      90deg,
+      rgba(15, 23, 42, 0.05) 0%,
+      rgba(15, 23, 42, 0.11) 50%,
+      rgba(15, 23, 42, 0.05) 100%
+    );
+    background-size: 200% 100%;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dash-skeleton-shimmer {
+      background: rgba(15, 23, 42, 0.07);
+    }
   }
 }
