@@ -138,6 +138,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
     mfaFactors,
     clearAuthError,
     clearPasswordRecovery,
+    refreshPasswordStatus,
     refreshMfaStatus,
     signOut,
   } = useAuth();
@@ -500,6 +501,7 @@ export const NeuralAccessLogin: React.FC<NeuralAccessLoginProps> = ({
       }
       setUpdateStatus('Password updated successfully.');
       clearSensitiveFields();
+      await refreshPasswordStatus?.();
       clearPasswordRecovery();
       onPasswordUpdated?.();
     } catch {

@@ -281,6 +281,7 @@ const Dashboard = () => {
   const [utrInput, setUtrInput] = useState('');
   const [utrScreenshot, setUtrScreenshot] = useState(null);
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [utrCompressing, setUtrCompressing] = useState(false);
   const [utrError, setUtrError] = useState('');
   const [copiedBankField, setCopiedBankField] = useState('');
 
@@ -288,6 +289,9 @@ const Dashboard = () => {
   const [proofModalTarget, setProofModalTarget] = useState(null);
   const [standaloneScreenshot, setStandaloneScreenshot] = useState(null);
   const [uploadingScreenshot, setUploadingScreenshot] = useState(false);
+  const [standaloneCompressing, setStandaloneCompressing] = useState(false);
+  const profileFormDirtyRef = useRef(false);
+  const lastSyncedProfileIdRef = useRef('');
   const [screenshotStatusMsg, setScreenshotStatusMsg] = useState('');
   const [screenshotErrMsg, setScreenshotErrMsg] = useState('');
 
@@ -476,16 +480,22 @@ const Dashboard = () => {
 
   useEffect(() => {
     if (profile) {
-      const collegeVal = profile.college || '';
-      setProfileForm({
-        full_name: profile.full_name || '',
-        roll_number: profile.roll_number || '',
-        phone: profile.phone || '',
-        college: collegeVal,
-        branch: profile.branch || '',
-        year_of_study: profile.year_of_study || '',
-      });
-      setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
+      const nextId = String(profile.id || '');
+      const switchedUser = lastSyncedProfileIdRef.current !== nextId;
+      if (!profileFormDirtyRef.current || switchedUser) {
+        lastSyncedProfileIdRef.current = nextId;
+        profileFormDirtyRef.current = false;
+        const collegeVal = profile.college || '';
+        setProfileForm({
+          full_name: profile.full_name || '',
+          roll_number: profile.roll_number || '',
+          phone: profile.phone || '',
+          college: collegeVal,
+          branch: profile.branch || '',
+          year_of_study: profile.year_of_study || '',
+        });
+        setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
+      }
       if (typeof profile.has_paid_first_pass === 'boolean') {
         setHasPaidFirstPass(profile.has_paid_first_pass);
       }
@@ -882,6 +892,7 @@ const Dashboard = () => {
         }
         return;
       }
+      profileFormDirtyRef.current = false;
       const updated = await refreshProfile();
       if (!mountedRef.current) return;
       setServerProfile((prev) => ({ ...(prev || {}), ...(updated || {}), ...normalizedValues }));
@@ -1258,9 +1269,18 @@ const Dashboard = () => {
       return;
     }
     if (previewHint?.already_joined) {
-      const needsPay = previewHint.member_payment_status !== 'VERIFIED' && Number(previewHint.your_fee_inr) > 0;
+      const memberStatus = String(previewHint.member_payment_status || 'PENDING_PAYMENT').toUpperCase();
+      const needsPay =
+        (memberStatus === 'PENDING_PAYMENT' || memberStatus === 'REJECTED') &&
+        Number(previewHint.your_fee_inr) > 0;
       if (needsPay) {
         openJoinedPaymentFromMatch(previewHint);
+        return;
+      }
+      if (memberStatus === 'PENDING_VERIFICATION') {
+        setJoinError(
+          `Your payment for team ${previewHint.pass_code || code} is already submitted and pending admin verification.`,
+        );
         return;
       }
       setJoinError(
@@ -1523,22 +1543,43 @@ const Dashboard = () => {
       setEditError('Mobile number must be exactly 10 digits.');
       return;
     }
-    if (
-      !editForm.full_name.trim() ||
-      !editForm.roll_number.trim() ||
-      !editForm.college.trim() ||
-      !editForm.branch.trim() ||
-      !YEAR_OF_STUDY_OPTIONS.includes(editForm.year_of_study.trim())
-    ) {
-      setEditError('Please complete all participant details including Year of Study.');
+    const cleanFullName = editForm.full_name.trim();
+    const cleanRollNumber = editForm.roll_number.trim();
+    const cleanCollege = editForm.college.trim();
+    const cleanBranch = editForm.branch.trim();
+    const cleanYear = editForm.year_of_study.trim();
+    const cleanTeamName = editForm.team_name.trim();
+
+    if (cleanFullName.length < 2 || cleanFullName.length > 120) {
+      setEditError('Full Name must be between 2 and 120 characters.');
       return;
     }
-    if (editForm.team_name.trim().length < 2) {
-      setEditError('Please enter a Team Name (at least 2 characters).');
+    if (cleanRollNumber.length < 2 || cleanRollNumber.length > 40) {
+      setEditError('College Registration Number must be between 2 and 40 characters.');
+      return;
+    }
+    if (cleanCollege.length < 2 || cleanCollege.length > 160) {
+      setEditError('College must be between 2 and 160 characters.');
+      return;
+    }
+    if (cleanBranch.length < 2 || cleanBranch.length > 120) {
+      setEditError('Branch must be between 2 and 120 characters.');
+      return;
+    }
+    if (!YEAR_OF_STUDY_OPTIONS.includes(cleanYear)) {
+      setEditError('Please select a valid Year of Study.');
+      return;
+    }
+    if (cleanTeamName.length < 2 || cleanTeamName.length > 80) {
+      setEditError('Please enter a Team Name (2 to 80 characters).');
       return;
     }
     if (editTeamNameCheck.status === 'taken') {
       setEditError('This Team Name is Not Available for your selected primary competition.');
+      return;
+    }
+    if (editTeamNameCheck.status === 'checking') {
+      setEditError('Checking team name availability for your primary competition. Please wait a moment.');
       return;
     }
     const editSelectedArenas = [editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean);
@@ -1551,14 +1592,20 @@ const Dashboard = () => {
       return;
     }
     for (const addEntry of editStructuredAdditionalArenas) {
-      if (addEntry.team_name.length < 2) {
+      if (addEntry.team_name.length < 2 || addEntry.team_name.length > 80) {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
-        setEditError(`Please enter a Team / Entry Name (at least 2 characters) for ${compTitle}.`);
+        setEditError(`Please enter a Team / Entry Name (2 to 80 characters) for ${compTitle}.`);
         return;
       }
-      if (editAdditionalNameChecks[addEntry.competition_id]?.status === 'taken') {
+      const addCheckStatus = editAdditionalNameChecks[addEntry.competition_id]?.status;
+      if (addCheckStatus === 'taken') {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
         setEditError(`The chosen Team Name is already taken in ${compTitle}.`);
+        return;
+      }
+      if (addCheckStatus === 'checking') {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setEditError(`Checking team name availability in ${compTitle}. Please wait a moment.`);
         return;
       }
     }
@@ -1741,6 +1788,28 @@ const Dashboard = () => {
           <Card className="registration-card p-4 rounded-4 text-center">
             <p className="text-white-50 small mb-0">Loading your delegate dashboard...</p>
           </Card>
+        ) : isEditPage && !registrationOpen ? (
+          <Row className="justify-content-center">
+            <Col lg={7}>
+              <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
+                <h4 className="text-white mb-2">Registration Editing Unavailable</h4>
+                <p className="text-white-50 small mb-3">
+                  Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
+                </p>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline-light"
+                    className="rounded-pill px-4"
+                    onClick={() => navigate('/dashboard')}
+                  >
+                    Back to Dashboard
+                  </Button>
+                </div>
+              </Card>
+            </Col>
+          </Row>
         ) : isEditPage && registrationOpen && !isProfileLocked ? (
           <Row className="justify-content-center">
             <Col lg={9} xl={8}>
@@ -2426,7 +2495,14 @@ const Dashboard = () => {
                           form="edit-registration-form"
                           variant="purple"
                           className="btn-mobile-full rounded-pill px-4"
-                          disabled={savingEdit || editTeamNameCheck.status === 'taken' || editTeamNameCheck.status === 'checking'}
+                          disabled={
+                            savingEdit ||
+                            editTeamNameCheck.status === 'taken' ||
+                            editTeamNameCheck.status === 'checking' ||
+                            Object.values(editAdditionalNameChecks).some(
+                              (c) => c?.status === 'taken' || c?.status === 'checking',
+                            )
+                          }
                         >
                           {savingEdit ? 'Saving...' : 'Save Changes'}
                         </Button>
@@ -2813,10 +2889,13 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            minLength={2}
+                            maxLength={120}
                             placeholder="Enter your full name"
                             className={`dark-input${profileMissingKeys.includes('full_name') ? ' is-missing-field' : ''}`}
                             value={profileForm.full_name}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
                               setProfileForm((p) => ({ ...p, full_name: e.target.value }));
                             }}
@@ -2828,10 +2907,13 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            minLength={2}
+                            maxLength={40}
                             placeholder="Enter your college registration number (e.g. 24103123001)"
                             className={`dark-input${profileMissingKeys.includes('roll_number') ? ' is-missing-field' : ''}`}
                             value={profileForm.roll_number}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
                               setProfileForm((p) => ({ ...p, roll_number: e.target.value }));
                             }}
@@ -2845,11 +2927,13 @@ const Dashboard = () => {
                             required={Boolean(pendingJoinCode)}
                             type="tel"
                             inputMode="numeric"
+                            minLength={10}
                             maxLength={10}
                             placeholder="10-digit mobile number"
                             className={`dark-input${profileMissingKeys.includes('phone') ? ' is-missing-field' : ''}`}
                             value={profileForm.phone}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
                               setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }));
                             }}
@@ -2861,10 +2945,13 @@ const Dashboard = () => {
                           <Form.Label className="register-field-label text-white">Branch *</Form.Label>
                           <Form.Control
                             required={Boolean(pendingJoinCode)}
+                            minLength={2}
+                            maxLength={120}
                             placeholder="e.g. CSE, ECE, ME, CE"
                             className={`dark-input${profileMissingKeys.includes('branch') ? ' is-missing-field' : ''}`}
                             value={profileForm.branch}
                             onChange={(e) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
                               setProfileForm((p) => ({ ...p, branch: e.target.value }));
                             }}
@@ -2883,6 +2970,7 @@ const Dashboard = () => {
                             placeholder="Select your year"
                             options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
                             onChange={(nextYear) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'year_of_study'));
                               setProfileForm((p) => ({ ...p, year_of_study: nextYear }));
                             }}
@@ -2904,16 +2992,19 @@ const Dashboard = () => {
                             otherLabel="Enter college name"
                             otherPlaceholder="Enter college name"
                             onSelectCollege={(collegeName) => {
+                              profileFormDirtyRef.current = true;
                               setIsOtherCollege(false);
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: collegeName }));
                             }}
                             onSelectOther={(prefill) => {
+                              profileFormDirtyRef.current = true;
                               setIsOtherCollege(true);
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: prefill || '' }));
                             }}
                             onCustomChange={(nextVal) => {
+                              profileFormDirtyRef.current = true;
                               setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
                               setProfileForm((p) => ({ ...p, college: nextVal }));
                             }}
@@ -3672,7 +3763,8 @@ const Dashboard = () => {
                                 <span>Edit Registration</span>
                               </Button>
                             )}
-                            {reg.status !== 'VERIFIED' && (
+                            {reg.status !== 'VERIFIED' &&
+                              !(reg.status === 'PENDING_VERIFICATION' && (latestPay?.screenshot_url || reg.pending_screenshot_url)) && (
                               <Button
                                 size="sm"
                                 variant="outline-light"
@@ -4114,7 +4206,10 @@ const Dashboard = () => {
                                     Update Stay / Days
                                   </Button>
                               )}
-                              {joinFee > 0 && reg.member_id && joinPayStatus !== 'VERIFIED' && (
+                              {joinFee > 0 &&
+                                reg.member_id &&
+                                joinPayStatus !== 'VERIFIED' &&
+                                !(joinPayStatus === 'PENDING_VERIFICATION' && reg.member_screenshot_url) && (
                                 <Button
                                   size="sm"
                                   variant="outline-light"
@@ -4159,14 +4254,17 @@ const Dashboard = () => {
       <Modal
         show={Boolean(session) && !authLoading && isProfileActive && !profileLoadError && Boolean(activeReg)}
         onHide={() => {
+          if (submittingUtr || utrCompressing) return;
           setActiveReg(null);
           setUtrScreenshot(null);
         }}
+        backdrop={submittingUtr || utrCompressing ? 'static' : true}
+        keyboard={!submittingUtr && !utrCompressing}
         centered
         scrollable
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!submittingUtr && !utrCompressing} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Submit Payment UTR • {activeReg?.pass_code}
           </Modal.Title>
@@ -4347,6 +4445,7 @@ const Dashboard = () => {
                 compact
                 value={utrScreenshot}
                 onChange={setUtrScreenshot}
+                onCompressingChange={setUtrCompressing}
                 existingUrl={
                   activeReg?.is_accommodation_payment
                     ? (activeReg?.accommodation_screenshot_url || null)
@@ -4375,16 +4474,18 @@ const Dashboard = () => {
       <Modal
         show={Boolean(proofModalTarget)}
         onHide={() => {
-          if (!uploadingScreenshot) {
+          if (!uploadingScreenshot && !standaloneCompressing) {
             setProofModalTarget(null);
             setStandaloneScreenshot(null);
             setScreenshotErrMsg('');
           }
         }}
+        backdrop={uploadingScreenshot || standaloneCompressing ? 'static' : true}
+        keyboard={!uploadingScreenshot && !standaloneCompressing}
         centered
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!uploadingScreenshot && !standaloneCompressing} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Payment Screenshot • {proofModalTarget?.passCode}
           </Modal.Title>
@@ -4408,6 +4509,7 @@ const Dashboard = () => {
             id="modal-standalone-screenshot"
             value={standaloneScreenshot}
             onChange={setStandaloneScreenshot}
+            onCompressingChange={setStandaloneCompressing}
             existingUrl={proofModalTarget?.existingUrl || null}
             savingStandalone={uploadingScreenshot}
             onSaveStandalone={(compressed) =>
@@ -4435,10 +4537,12 @@ const Dashboard = () => {
             setRemoveMemberError('');
           }
         }}
+        backdrop={removingMemberId ? 'static' : true}
+        keyboard={!removingMemberId}
         centered
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!removingMemberId} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             Remove Unverified Member
           </Modal.Title>

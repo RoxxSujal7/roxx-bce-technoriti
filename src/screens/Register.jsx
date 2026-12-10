@@ -140,6 +140,7 @@ const Register = () => {
   // Server integration state
   const [creatingReg, setCreatingReg] = useState(false);
   const [submittingUtr, setSubmittingUtr] = useState(false);
+  const [utrCompressing, setUtrCompressing] = useState(false);
   const [formError, setFormError] = useState('');
   const [modalError, setModalError] = useState('');
   const [serverRegistration, setServerRegistration] = useState(null);
@@ -460,6 +461,9 @@ const Register = () => {
       setPaymentDetails(existingPaymentDetails);
     }
     setSubmittedPayment(null);
+    setUtrNumber('');
+    setUtrScreenshot(null);
+    setClipboardError('');
     setFormError('');
     setModalError('');
     setCurrentStep(targetStep);
@@ -2464,6 +2468,7 @@ const Register = () => {
       <Modal
         show={showCheckoutModal}
         onHide={() => {
+          if (submittingUtr || utrCompressing) return;
           setShowCheckoutModal(false);
           if (submittedPayment || String(serverRegistration?.status || '').toUpperCase() === 'VERIFIED') {
             idempotencyKeyRef.current = null;
@@ -2471,14 +2476,17 @@ const Register = () => {
             setServerRegistration(null);
             setUtrNumber('');
             setUtrScreenshot(null);
+            setClipboardError('');
             setModalError('');
           }
         }}
+        backdrop={submittingUtr || utrCompressing ? 'static' : true}
+        keyboard={!submittingUtr && !utrCompressing}
         centered
         scrollable
         className="technoriti-payment-modal"
       >
-        <Modal.Header closeButton closeVariant={isLight ? undefined : 'white'}>
+        <Modal.Header closeButton={!submittingUtr && !utrCompressing} closeVariant={isLight ? undefined : 'white'}>
           <Modal.Title className="text-white fs-5 fw-bold">
             {String(serverRegistration?.status || '').toUpperCase() === 'VERIFIED'
               ? "Pass Confirmed · Technoriti '27"
@@ -2684,6 +2692,7 @@ const Register = () => {
                     id="reg-payment-screenshot"
                     value={utrScreenshot}
                     onChange={setUtrScreenshot}
+                    onCompressingChange={setUtrCompressing}
                     disabled={submittingUtr}
                   />
                 </div>
@@ -2692,6 +2701,7 @@ const Register = () => {
                   <Button
                     variant="outline-light"
                     type="button"
+                    disabled={submittingUtr || utrCompressing}
                     onClick={() => setShowCheckoutModal(false)}
                     className="flex-fill rounded-pill"
                   >

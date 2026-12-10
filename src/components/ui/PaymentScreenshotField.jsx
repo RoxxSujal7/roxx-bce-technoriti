@@ -76,13 +76,20 @@ export default function PaymentScreenshotField({
   existingLabel = 'Proof',
   onSaveStandalone = null,
   savingStandalone = false,
+  onCompressingChange = null,
   disabled = false,
   compact = false,
 }) {
   const inputRef = useRef(null);
+  const mountedRef = useRef(true);
+  const onCompressingRef = useRef(onCompressingChange);
   const [compressing, setCompressing] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const lastPreviewRef = useRef(null);
+
+  useEffect(() => {
+    onCompressingRef.current = onCompressingChange;
+  }, [onCompressingChange]);
 
   useEffect(() => {
     const prevUrl = lastPreviewRef.current;
@@ -94,7 +101,10 @@ export default function PaymentScreenshotField({
   }, [value]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      onCompressingRef.current?.(false);
       if (lastPreviewRef.current && lastPreviewRef.current.startsWith('blob:')) {
         URL.revokeObjectURL?.(lastPreviewRef.current);
       }
@@ -106,16 +116,28 @@ export default function PaymentScreenshotField({
     if (!file) return;
     setErrorMsg('');
     setCompressing(true);
+    onCompressingRef.current?.(true);
     try {
       const compressed = await compressPaymentScreenshot(file);
+      if (!mountedRef.current) {
+        if (compressed?.previewUrl?.startsWith('blob:')) {
+          URL.revokeObjectURL?.(compressed.previewUrl);
+        }
+        return;
+      }
       onChange?.(compressed);
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not process screenshot image.');
-      onChange?.(null);
+      if (mountedRef.current) {
+        setErrorMsg(err?.message || 'Could not process screenshot image.');
+        onChange?.(null);
+      }
     } finally {
-      setCompressing(false);
-      if (inputRef.current) {
-        inputRef.current.value = '';
+      if (mountedRef.current) {
+        setCompressing(false);
+        onCompressingRef.current?.(false);
+        if (inputRef.current) {
+          inputRef.current.value = '';
+        }
       }
     }
   };

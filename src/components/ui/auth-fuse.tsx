@@ -1335,6 +1335,7 @@ function SignUpForm({
                 <SelectedEmailBar
                   email={email}
                   onChangeEmail={() => {
+                    signupTurnstile.reset();
                     setErrorMsg(null);
                     setInfoMsg(null);
                     updateStep("email");
@@ -1921,6 +1922,7 @@ export function EmailOtpForm({
 
   const handleChangeEmail = () => {
     completeOtpPasswordSetup?.();
+    otpTurnstile.reset();
     setStep("email");
     setCode("");
     setPassword("");

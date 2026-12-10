@@ -157,7 +157,7 @@ const ThemedSelect = ({
           autoComplete="off"
           readOnly={!searchable}
           disabled={disabled}
-          required={required && !value}
+          required={Boolean(searchable && required && !value)}
           className={`dark-input ${searchable ? 'college-select-input' : 'themed-select-readonly'} ${inputClassName}`.trim()}
           placeholder={open && searchable ? searchPlaceholder : placeholder}
           value={displayValue}
@@ -181,6 +181,24 @@ const ThemedSelect = ({
           onChange={handleInputChange}
           onKeyDown={handleKeyDown}
         />
+        {!searchable && required && !disabled && (
+          <input
+            type="text"
+            tabIndex={-1}
+            aria-hidden="true"
+            required
+            value={value || ''}
+            onChange={() => {}}
+            style={{
+              position: 'absolute',
+              inset: 0,
+              width: '100%',
+              height: '100%',
+              opacity: 0,
+              pointerEvents: 'none',
+            }}
+          />
+        )}
         {open && searchable && query ? (
           <button
             type="button"

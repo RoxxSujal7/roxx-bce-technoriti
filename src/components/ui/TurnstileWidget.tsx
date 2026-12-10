@@ -72,11 +72,14 @@ function loadTurnstileScript(): Promise<Window['turnstile'] | null> {
   scriptPromise = new Promise((resolve) => {
     const existing = document.querySelector('script[src^="https://challenges.cloudflare.com/turnstile/v0/api.js"]');
     if (existing) {
-      if (existing.getAttribute('data-turnstile-status') === 'error') {
-        existing.remove();
-      } else if (window.turnstile && typeof window.turnstile.render === 'function') {
+      const existingStatus = existing.getAttribute('data-turnstile-status');
+      const isSettledReady = Boolean(window.turnstile && typeof window.turnstile.render === 'function');
+      if (isSettledReady) {
         void waitTurnstileReady(window.turnstile).then(resolve);
         return;
+      }
+      if (existingStatus === 'error' || existingStatus === 'loaded') {
+        existing.remove();
       } else {
         let done = false;
         const finish = (ok: boolean) => {
@@ -90,6 +93,7 @@ function loadTurnstileScript(): Promise<Window['turnstile'] | null> {
             resolve(null);
             return;
           }
+          existing.setAttribute('data-turnstile-status', 'loaded');
           void waitTurnstileReady(window.turnstile).then((ts) => {
             if (!ts) scriptPromise = null;
             resolve(ts);
@@ -105,6 +109,7 @@ function loadTurnstileScript(): Promise<Window['turnstile'] | null> {
     const script = document.createElement('script');
     script.src = TURNSTILE_SCRIPT_SRC;
     script.async = true;
+    script.setAttribute('data-turnstile-status', 'loading');
 
     let done = false;
     const finish = (ok: boolean) => {
@@ -193,7 +198,16 @@ export function useSmartTurnstile() {
   const reset = useCallback(() => {
     clearPending();
     setToken('');
-    setStatus(typeof window !== 'undefined' && window.turnstile ? 'verifying' : 'loading');
+    setStatus((prev) =>
+      typeof window !== 'undefined' &&
+      window.turnstile &&
+      typeof window.turnstile.render === 'function' &&
+      prev !== 'error' &&
+      prev !== 'stalled' &&
+      prev !== 'loading'
+        ? 'verifying'
+        : 'loading',
+    );
     setResetKey((k) => k + 1);
   }, [clearPending]);
 
@@ -350,6 +364,7 @@ export default function TurnstileWidget({
     needsInteractionRef.current = false;
     autoRetriedRef.current = false;
     clearAllTimers();
+    callbacksRef.current.onToken?.('');
     updateStatus('loading');
 
     loadTurnstileScript().then((turnstile) => {
@@ -455,14 +470,17 @@ export default function TurnstileWidget({
     if (!siteKey || resetKey === 0) return;
     needsInteractionRef.current = false;
     autoRetriedRef.current = false;
+    callbacksRef.current.onToken?.('');
     if (widgetIdRef.current !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
       try {
         window.turnstile.reset(widgetIdRef.current);
         updateStatus('verifying');
         startVerifyTimers();
+        return;
       } catch (_) {}
     }
-  }, [siteKey, resetKey, startVerifyTimers, updateStatus]);
+    handleRetry();
+  }, [siteKey, resetKey, startVerifyTimers, updateStatus, handleRetry]);
 
   if (!siteKey) return null;
 
