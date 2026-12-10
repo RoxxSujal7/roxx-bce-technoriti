@@ -7,6 +7,8 @@ import Dashboard from '../screens/Dashboard';
 import * as AuthContext from '../context/AuthContext';
 import * as ThemeContext from '../context/ThemeContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
+import * as imageCompressionModule from '../lib/imageCompression';
+import * as PaymentScreenshotFieldModule from '../components/ui/PaymentScreenshotField';
 
 describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
   const origIO = window.IntersectionObserver;
@@ -315,5 +317,141 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
     });
 
     expect(await screen.findByText(/₹600 \(Event ₹250 \+ Stay ₹350\)/i)).toBeInTheDocument();
+  }, 15000);
+
+  test('joined member separate stay/mess panel reads member_* fields and uploads screenshot under member targetType', async () => {
+    const profile = mockParticipantAuth();
+    let memberWantsMess = true;
+    let memberWantsStay = true;
+
+    jest.spyOn(imageCompressionModule, 'compressPaymentScreenshot').mockResolvedValue({
+      file: new Blob(['img'], { type: 'image/webp' }),
+      mimeType: 'image/webp',
+      compressedBytes: 256,
+      previewUrl: 'blob:mock-accom-shot',
+      width: 400,
+      height: 300,
+    });
+
+    const uploadSpy = jest
+      .spyOn(PaymentScreenshotFieldModule, 'uploadPaymentScreenshot')
+      .mockResolvedValue('user-stay-1/member/mem-accom-1/shot.webp');
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts) => {
+      if (fn === 'get-my-registrations') {
+        return {
+          profile,
+          registrations: [],
+          joined_registrations: [
+            {
+              id: 'reg-leader-1',
+              pass_code: 'TR27-ACCOM1',
+              team_name: 'Stay Team',
+              full_name: 'Team Leader',
+              primary_arena_id: 'hackathon',
+              primary_competition: { id: 'hackathon', title: 'The Limited-AI Hackathon' },
+              team_size: 2,
+              status: 'VERIFIED',
+              accommodation_id: 'none',
+              accommodation_days: 1,
+              accommodation_payment_mode: 'individual',
+              member_id: 'mem-accom-1',
+              member_event_fee_inr: 250,
+              member_accommodation_id: 'none',
+              member_accommodation_days: 1,
+              member_accommodation_fee_inr: 0,
+              member_wants_mess: memberWantsMess,
+              member_wants_stay: memberWantsStay,
+              member_accom_fee_inr: 175,
+              member_accommodation_payment_status: 'rejected',
+              member_accommodation_utr_number: '111122223333',
+              member_accommodation_rejection_reason: 'Blurry receipt',
+              member_fee_inr: 250,
+              member_payment_status: 'VERIFIED',
+              members: [],
+            },
+          ],
+          has_paid_first_pass: true,
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100, registration_open: true },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '11223344', ifsc_code: 'SBIN0001' },
+        };
+      }
+      if (fn === 'join-registration' && opts?.method === 'PATCH' && opts?.body?.action === 'update_accommodation') {
+        memberWantsMess = Boolean(opts.body.wants_mess);
+        memberWantsStay = Boolean(opts.body.wants_stay);
+        return { ok: true };
+      }
+      if (fn === 'submit-utr') {
+        return { accommodation_payment: { accommodation_payment_status: 'submitted' } };
+      }
+      return {};
+    });
+
+    const { container } = render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <Dashboard />
+      </MemoryRouter>,
+    );
+
+    // Joins tab shows member_wants_stay & member_wants_mess checked plus member UTR & rejection reason
+    const joinedTab = await screen.findByRole('button', { name: /Joined Teams/i });
+    fireEvent.click(joinedTab);
+
+    const stayCheckbox = await screen.findByLabelText(/Stay ₹50/i);
+    const messCheckbox = screen.getByLabelText(/Mess ₹125/i);
+    expect(stayCheckbox).toBeChecked();
+    expect(messCheckbox).toBeChecked();
+    expect(screen.getByText('111122223333')).toBeInTheDocument();
+    expect(screen.getByText(/Rejection Reason: Blurry receipt/i)).toBeInTheDocument();
+
+    // Unchecking Stay preserves memberWantsMess: true
+    fireEvent.click(stayCheckbox);
+    await waitFor(() => {
+      expect(edgeSpy).toHaveBeenCalledWith('join-registration', {
+        method: 'PATCH',
+        body: {
+          action: 'update_accommodation',
+          registration_id: 'reg-leader-1',
+          member_id: 'mem-accom-1',
+          wants_mess: true,
+          wants_stay: false,
+        },
+      });
+    });
+
+    // Open Retry Mess/Stay UTR modal, attach screenshot, and submit
+    fireEvent.click(screen.getByRole('button', { name: /Retry Mess\/Stay UTR/i }));
+    expect(await screen.findByText(/Stay \/ Mess Fee/i)).toBeInTheDocument();
+
+    const fileInput = container.querySelector('input[type="file"]') || document.querySelector('input[type="file"]');
+    expect(fileInput).toBeTruthy();
+    const fakeFile = new File(['dummy'], 'receipt.png', { type: 'image/png' });
+    fireEvent.change(fileInput, { target: { files: [fakeFile] } });
+    await waitFor(() => {
+      expect(imageCompressionModule.compressPaymentScreenshot).toHaveBeenCalledWith(fakeFile);
+    });
+
+    const utrField = screen.getByPlaceholderText(/432109876543/i);
+    fireEvent.change(utrField, { target: { value: '998877665544' } });
+    fireEvent.click(screen.getByRole('button', { name: /Submit UTR for Verification/i }));
+
+    await waitFor(() => {
+      expect(uploadSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          targetType: 'member',
+          targetId: 'mem-accom-1',
+        }),
+      );
+    });
+    expect(edgeSpy).toHaveBeenCalledWith('submit-utr', {
+      method: 'POST',
+      body: {
+        action: 'submit_accommodation_utr',
+        target_type: 'member',
+        target_id: 'mem-accom-1',
+        utr_number: '998877665544',
+        screenshot_path: 'user-stay-1/member/mem-accom-1/shot.webp',
+      },
+    });
   }, 15000);
 });

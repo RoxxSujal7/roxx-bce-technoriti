@@ -1045,9 +1045,12 @@ const Dashboard = () => {
     try {
       let screenshotPath = null;
       if (utrScreenshot) {
+        const isMemberTarget =
+          (activeReg.target_type === 'member' || activeReg.is_member_payment) &&
+          Boolean(activeReg.target_id || activeReg.member_id);
         screenshotPath = await uploadPaymentScreenshot({
-          targetType: activeReg.is_member_payment && activeReg.member_id ? 'member' : 'registration',
-          targetId: activeReg.is_member_payment && activeReg.member_id ? activeReg.member_id : activeReg.id,
+          targetType: isMemberTarget ? 'member' : 'registration',
+          targetId: isMemberTarget ? (activeReg.target_id || activeReg.member_id) : activeReg.id,
           compressed: utrScreenshot,
         });
       }
@@ -3614,6 +3617,12 @@ const Dashboard = () => {
                                     setUtrScreenshot(null);
                                     setActiveReg({
                                       ...reg,
+                                      accommodation_id:
+                                        reg.accommodation_id && reg.accommodation_id !== 'none'
+                                          ? reg.accommodation_id
+                                          : deriveAccommodationId(reg.leader_wants_mess, reg.leader_wants_stay),
+                                      accommodation_fee_snapshot_inr: Number(reg.leader_accommodation_fee_inr),
+                                      accommodation_screenshot_url: reg.leader_accommodation_screenshot_url || null,
                                       computed_total_inr: Number(reg.leader_accommodation_fee_inr),
                                       is_accommodation_payment: true,
                                       target_type: 'leader',
@@ -3851,8 +3860,12 @@ const Dashboard = () => {
                           ) && (() => {
                             const memberAccomStatus = String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase();
                             const memberAccomFee = Number(reg.member_accom_fee_inr ?? reg.accommodation_fee_inr ?? 0);
+                            const memberWantsMess = Boolean(reg.member_wants_mess ?? reg.wants_mess);
+                            const memberWantsStay = Boolean(reg.member_wants_stay ?? reg.wants_stay);
+                            const memberAccomUtr = reg.member_accommodation_utr_number ?? reg.accommodation_utr_number ?? '';
+                            const memberAccomRejection = reg.member_accommodation_rejection_reason ?? reg.accommodation_rejection_reason ?? '';
                             const memberAccomMeta = getAccommodationStatusMeta(memberAccomStatus);
-                            const hasExistingTeamChoice = Boolean(reg.wants_mess || reg.wants_stay);
+                            const hasExistingTeamChoice = memberWantsMess || memberWantsStay;
                             const parentTeamLocked =
                               (reg.accommodation_payment_mode || 'team') === 'team' &&
                               (reg.status === 'PENDING_VERIFICATION' || reg.status === 'VERIFIED');
@@ -3881,11 +3894,11 @@ const Dashboard = () => {
                                     id={`member-stay-${reg.member_id || reg.id}`}
                                     label={`Stay ₹${accomRates.lodging}`}
                                     disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
-                                    checked={Boolean(reg.wants_stay)}
+                                    checked={memberWantsStay}
                                     onChange={(e) => handleUpdateAccommodationChoice({
                                       registrationId: reg.id,
                                       memberId: reg.member_id,
-                                      wantsMess: Boolean(reg.wants_mess),
+                                      wantsMess: memberWantsMess,
                                       wantsStay: e.target.checked,
                                     })}
                                   />
@@ -3894,23 +3907,23 @@ const Dashboard = () => {
                                     id={`member-mess-${reg.member_id || reg.id}`}
                                     label={`Mess ₹${accomRates.mess}`}
                                     disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
-                                    checked={Boolean(reg.wants_mess)}
+                                    checked={memberWantsMess}
                                     onChange={(e) => handleUpdateAccommodationChoice({
                                       registrationId: reg.id,
                                       memberId: reg.member_id,
                                       wantsMess: e.target.checked,
-                                      wantsStay: Boolean(reg.wants_stay),
+                                      wantsStay: memberWantsStay,
                                     })}
                                   />
                                   {memberAccomFee > 0 && (
                                     <span className="text-purple fw-semibold">Due: ₹{memberAccomFee}</span>
                                   )}
                                 </div>
-                                {reg.accommodation_utr_number && (
+                                {memberAccomUtr && (
                                   <div className="small text-white-50 mt-2">
-                                    Mess/Stay UTR: <code className="text-white">{reg.accommodation_utr_number}</code> • {memberAccomMeta.label}
-                                    {reg.accommodation_rejection_reason && (
-                                      <div className="text-danger mt-1">Rejection Reason: {reg.accommodation_rejection_reason}</div>
+                                    Mess/Stay UTR: <code className="text-white">{memberAccomUtr}</code> • {memberAccomMeta.label}
+                                    {memberAccomRejection && (
+                                      <div className="text-danger mt-1">Rejection Reason: {memberAccomRejection}</div>
                                     )}
                                   </div>
                                 )}
@@ -3932,7 +3945,10 @@ const Dashboard = () => {
                                           team_name: reg.team_name,
                                           primary_competition: reg.primary_competition,
                                           primary_arena_id: reg.primary_arena_id,
-                                          accommodation_id: deriveAccommodationId(reg.wants_mess, reg.wants_stay),
+                                          accommodation_id: deriveAccommodationId(memberWantsMess, memberWantsStay),
+                                          accommodation_days: clampStayDays(reg.member_accommodation_days),
+                                          accommodation_fee_snapshot_inr: memberAccomFee,
+                                          accommodation_screenshot_url: reg.member_accommodation_screenshot_url || null,
                                           computed_total_inr: memberAccomFee,
                                           is_accommodation_payment: true,
                                           target_type: 'member',
@@ -4134,7 +4150,11 @@ const Dashboard = () => {
           <div className="payment-amount-banner mb-3">
             <div className="min-w-0">
               <div className="text-white-75 small fw-semibold">
-                {activeReg?.is_member_payment ? 'Join Pass Fee' : 'Payable Amount'}
+                {activeReg?.is_accommodation_payment
+                  ? 'Stay / Mess Fee'
+                  : activeReg?.is_member_payment
+                    ? 'Join Pass Fee'
+                    : 'Payable Amount'}
               </div>
               <div className="small text-white-50 text-truncate">
                 {activeReg?.team_name
@@ -4164,7 +4184,7 @@ const Dashboard = () => {
                 </span>
               </div>
             )}
-            {activeReg?.is_member_payment ? (
+            {activeReg?.is_accommodation_payment ? null : activeReg?.is_member_payment ? (
               <div className="summary-row d-flex justify-content-between small py-1">
                 <span className="text-white-75">Event Join Fee</span>
                 <span className="text-white">
@@ -4290,9 +4310,11 @@ const Dashboard = () => {
                 value={utrScreenshot}
                 onChange={setUtrScreenshot}
                 existingUrl={
-                  activeReg?.is_member_payment
-                    ? activeReg?.member_screenshot_url
-                    : sortPaymentsNewestFirst(activeReg?.payments)[0]?.screenshot_url || activeReg?.pending_screenshot_url || null
+                  activeReg?.is_accommodation_payment
+                    ? (activeReg?.accommodation_screenshot_url || null)
+                    : activeReg?.is_member_payment
+                      ? activeReg?.member_screenshot_url
+                      : sortPaymentsNewestFirst(activeReg?.payments)[0]?.screenshot_url || activeReg?.pending_screenshot_url || null
                 }
                 disabled={submittingUtr}
               />
