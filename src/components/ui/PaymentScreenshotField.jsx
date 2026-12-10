@@ -88,7 +88,7 @@ export default function PaymentScreenshotField({
     const prevUrl = lastPreviewRef.current;
     const nextUrl = value?.previewUrl || null;
     if (prevUrl && prevUrl !== nextUrl && prevUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(prevUrl);
+      URL.revokeObjectURL?.(prevUrl);
     }
     lastPreviewRef.current = nextUrl;
   }, [value]);
@@ -96,7 +96,7 @@ export default function PaymentScreenshotField({
   useEffect(() => {
     return () => {
       if (lastPreviewRef.current && lastPreviewRef.current.startsWith('blob:')) {
-        URL.revokeObjectURL(lastPreviewRef.current);
+        URL.revokeObjectURL?.(lastPreviewRef.current);
       }
     };
   }, []);

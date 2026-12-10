@@ -441,16 +441,16 @@ describe('Individual Campus Stay & Multi-Day Billing Flows', () => {
           targetId: 'mem-accom-1',
         }),
       );
-    });
-    expect(edgeSpy).toHaveBeenCalledWith('submit-utr', {
-      method: 'POST',
-      body: {
-        action: 'submit_accommodation_utr',
-        target_type: 'member',
-        target_id: 'mem-accom-1',
-        utr_number: '998877665544',
-        screenshot_path: 'user-stay-1/member/mem-accom-1/shot.webp',
-      },
+      expect(edgeSpy).toHaveBeenCalledWith('submit-utr', {
+        method: 'POST',
+        body: {
+          action: 'submit_accommodation_utr',
+          target_type: 'member',
+          target_id: 'mem-accom-1',
+          utr_number: '998877665544',
+          screenshot_path: 'user-stay-1/member/mem-accom-1/shot.webp',
+        },
+      });
     });
   }, 15000);
 });
