@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import StaffAttendance from '../screens/StaffAttendance';
 import StaffList from '../screens/StaffList';
@@ -236,12 +236,13 @@ describe('Staff & VerifyPass MFA (aal2) + Coordinator redirect loop prevention (
     const runOAuthCallbackCase = async ({ role, target = '/staff/list', mfaNext = 'aal1', mfaCurrent = 'aal1' }) => {
       let authCb = null;
       const profileRow = { id: 'u-oauth', role, is_active: true, email: 'user@example.com' };
+      const sessionObj = { access_token: 'jwt-1', user: { id: 'u-oauth', email: 'user@example.com' } };
       const authMock = {
         onAuthStateChange: jest.fn((cb) => {
           authCb = cb;
           return { data: { subscription: { unsubscribe: jest.fn() } } };
         }),
-        getSession: jest.fn().mockResolvedValue({ data: { session: null }, error: null }),
+        getSession: jest.fn().mockResolvedValue({ data: { session: sessionObj }, error: null }),
         signOut: jest.fn().mockResolvedValue({ error: null }),
         rpc: jest.fn().mockResolvedValue({ data: { has_password: true }, error: null }),
         mfa: {
@@ -295,7 +296,9 @@ describe('Staff & VerifyPass MFA (aal2) + Coordinator redirect loop prevention (
       );
 
       await waitFor(() => expect(authCb).toBeTruthy());
-      await authCb('SIGNED_IN', { access_token: 'jwt-1', user: { id: 'u-oauth', email: 'user@example.com' } });
+      await act(async () => {
+        await authCb('SIGNED_IN', sessionObj);
+      });
       return view;
     };
 
