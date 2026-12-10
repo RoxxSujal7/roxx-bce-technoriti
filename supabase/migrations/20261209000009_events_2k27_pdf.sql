@@ -1,27 +1,15 @@
 -- Align public.competitions with BCE Technoriti 2K27 Event List (non-destructive, no DELETE).
+-- Renumbers all rows to 1..26 (PDF order) and 101..104 (extra rows) to avoid UNIQUE(num_id) conflicts.
 -- Note: duration, department, and teamType remain in frontend src/content/events.jsx.
 
--- 1. Deactivate events removed from 2K27 PDF (0 registrations; coordinator_assignments kept intact)
+BEGIN;
+
+-- 1. Shift existing num_id values out of 1..1000 so renumbering never collides (idempotent on re-run)
 UPDATE public.competitions
-SET is_active = false
-WHERE id IN ('geostruct', 'debate');
+SET num_id = num_id + 1000
+WHERE num_id <= 1000;
 
--- 2. Reactivate existing robowar row as Robo-War (0 registrations)
-UPDATE public.competitions
-SET
-  is_active = true,
-  num_id = 13,
-  title = 'Robo-War',
-  min_team_size = 4,
-  max_team_size = 4
-WHERE id = 'robowar';
-
--- 3. Title alignments for existing active events (fees untouched)
-UPDATE public.competitions SET title = 'Hurdle-Mania: A Robotics Challenge' WHERE id = 'hurdlemania';
-UPDATE public.competitions SET title = 'Singing (Solo / Group)' WHERE id = 'singing';
-UPDATE public.competitions SET title = 'Dance (Solo / Group)' WHERE id = 'dancing';
-
--- 4. Insert new 2K27 events (standard 250/100 pricing_settings applies; fee_inr = 0 matches existing rows)
+-- 2. Insert new 2K27 events with their final PDF num_id (standard 250/100 pricing_settings applies)
 INSERT INTO public.competitions (
   id,
   num_id,
@@ -60,6 +48,65 @@ INSERT INTO public.competitions (
   )
 ON CONFLICT (id) DO NOTHING;
 
+-- 3. Assign final num_id values (1..26 PDF order, 101..104 extra rows)
+UPDATE public.competitions AS c
+SET num_id = m.final_num_id
+FROM (
+  VALUES
+    ('hackathon', 1),
+    ('codechaos', 2),
+    ('codingquiz', 3),
+    ('cyberctf', 4),
+    ('openinnovation', 5),
+    ('mazesolver', 6),
+    ('hurdlemania', 7),
+    ('linefollower', 8),
+    ('circuitinnovators', 9),
+    ('matlab', 10),
+    ('robosoccer', 11),
+    ('robosumo', 12),
+    ('robowar', 13),
+    ('bridgeit', 14),
+    ('buildit', 15),
+    ('seismicsurvivor', 16),
+    ('rcthrust', 17),
+    ('solidworks', 18),
+    ('quiz', 19),
+    ('paintball', 20),
+    ('nukkad', 21),
+    ('singing', 22),
+    ('dancing', 23),
+    ('freefire', 24),
+    ('bgmi', 25),
+    ('chesscom', 26),
+    ('rcplane', 101),
+    ('geostruct', 102),
+    ('debate', 103),
+    ('cinematography', 104)
+) AS m(id, final_num_id)
+WHERE c.id = m.id;
+
+-- 4. Deactivate events removed from 2K27 PDF (0 registrations; coordinator_assignments kept intact)
+UPDATE public.competitions
+SET is_active = false
+WHERE id IN ('geostruct', 'debate');
+
+-- 5. Reactivate existing robowar row as Robo-War (0 registrations)
+UPDATE public.competitions
+SET
+  is_active = true,
+  title = 'Robo-War',
+  min_team_size = 4,
+  max_team_size = 4
+WHERE id = 'robowar';
+
+-- 6. Title alignments for existing active events (fees untouched)
+UPDATE public.competitions SET title = 'Hurdle-Mania: A Robotics Challenge' WHERE id = 'hurdlemania';
+UPDATE public.competitions SET title = 'Singing (Solo / Group)' WHERE id = 'singing';
+UPDATE public.competitions SET title = 'Dance (Solo / Group)' WHERE id = 'dancing';
+
+COMMIT;
+
 /*
 -- ============================================================================
 -- RUN MANUALLY AFTER CHECKING THE REGISTRATION
@@ -95,10 +142,26 @@ UPDATE public.competitions SET min_team_size = 10, max_team_size = 22 WHERE id =
 -- ============================================================================
 -- ROLLBACK SQL
 -- ============================================================================
+BEGIN;
+UPDATE public.competitions SET num_id = num_id + 1000 WHERE num_id <= 1000;
+UPDATE public.competitions AS c
+SET num_id = m.old_num_id
+FROM (
+  VALUES
+    ('hackathon', 1), ('codechaos', 2), ('codingquiz', 3), ('cyberctf', 4),
+    ('rcplane', 5), ('mazesolver', 6), ('hurdlemania', 7), ('linefollower', 8),
+    ('circuitinnovators', 9), ('matlab', 10), ('robosoccer', 11), ('robosumo', 12),
+    ('bridgeit', 13), ('buildit', 14), ('seismicsurvivor', 15), ('geostruct', 16),
+    ('rcthrust', 17), ('solidworks', 18), ('quiz', 19), ('debate', 20),
+    ('nukkad', 21), ('singing', 22), ('dancing', 23), ('freefire', 24),
+    ('bgmi', 25), ('chesscom', 26), ('robowar', 10001), ('cinematography', 10024)
+) AS m(id, old_num_id)
+WHERE c.id = m.id;
 UPDATE public.competitions SET is_active = true WHERE id IN ('geostruct', 'debate');
-UPDATE public.competitions SET is_active = false, num_id = 10001, title = 'RoboWar', min_team_size = 1, max_team_size = 4 WHERE id = 'robowar';
+UPDATE public.competitions SET is_active = false, title = 'RoboWar', min_team_size = 1, max_team_size = 4 WHERE id = 'robowar';
 UPDATE public.competitions SET title = 'Hurdle-Mania' WHERE id = 'hurdlemania';
 UPDATE public.competitions SET title = 'Singing' WHERE id = 'singing';
 UPDATE public.competitions SET title = 'Dancing' WHERE id = 'dancing';
 UPDATE public.competitions SET is_active = false WHERE id IN ('openinnovation', 'paintball');
+COMMIT;
 */
