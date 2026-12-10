@@ -1,5 +1,4 @@
 import { useState, useMemo, useEffect, lazy, Suspense } from "react";
-import { Link } from "react-router-dom";
 import TitleJumbotron from "../components/Title_Jumbotron";
 import { getEventsPageSubtitle } from '../content/subtitle_texts';
 import EventCard from "../components/event_card";
