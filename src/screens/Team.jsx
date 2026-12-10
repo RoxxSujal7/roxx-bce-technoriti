@@ -9,7 +9,7 @@ import LeaderMorphCard from "../components/LeaderMorphCard";
 import {
     digitalVision,
     leadershipSections,
-    noticeAttribution,
+    // noticeAttribution removed from Leadership page render
 } from "../content/teams";
 
 const MORPH_TIERS = new Set(["featured", "prominent", "secondary"]);
@@ -52,7 +52,6 @@ const Teams = () => {
                                             <LeaderMorphCard
                                                 member={member}
                                                 roleTitle={section.title || "Leadership"}
-                                                noticeAttribution={noticeAttribution}
                                                 loading={section.tier === "featured" ? "eager" : "lazy"}
                                                 objectPosition={member?.photoPosition}
                                                 actionLabel={isDeveloperSection && member?.route ? "View Profile" : undefined}
@@ -108,12 +107,6 @@ const Teams = () => {
                     </Container>
                 );
             })}
-
-            {noticeAttribution ? (
-                <Container className="wrapper my-3">
-                    <p className="team-notice-attribution">{noticeAttribution}</p>
-                </Container>
-            ) : null}
 
             {/* The Person Behind the Digital Vision */}
             {digitalVision && (
