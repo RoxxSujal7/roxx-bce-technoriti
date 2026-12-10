@@ -260,4 +260,129 @@ describe('Prevent duplicate team join or re-registration for the same event', ()
     const mazeSolverOpt = await screen.findByRole('option', { name: /The Maze Solver/i });
     expect(mazeSolverOpt).toBeEnabled();
   }, 15000);
+
+  test('saves only on Save & Pay, shows itemized fee breakdown, and updates same draft on Back without false team conflict', async () => {
+    process.env.REACT_APP_REGISTRATION_OPEN = 'true';
+    mockAuthAndTheme();
+
+    jest.spyOn(supabaseClientModule, 'fetchPublicCompetitionsCatalog').mockResolvedValue({ data: [], error: null });
+    const checkTeamSpy = jest.spyOn(supabaseClientModule, 'checkTeamNameAvailability').mockResolvedValue({
+      available: true,
+      conflicting_competition_ids: [],
+    });
+
+    const edgeSpy = jest.spyOn(supabaseClientModule, 'callEdgeFunction').mockImplementation(async (fn, opts) => {
+      if (fn === 'get-my-registrations') {
+        return {
+          registrations: [],
+          joined_registrations: [],
+          pricing_settings: { first_team_fee_inr: 250, repeat_team_fee_inr: 100 },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '11223344', ifsc_code: 'SBIN0001234' },
+        };
+      }
+      if (fn === 'create-registration') {
+        return {
+          registration: {
+            id: 'reg-draft-99',
+            pass_code: 'TR27-DRAFT99',
+            full_name: completeProfile.full_name,
+            team_name: 'Byte Runners',
+            primary_arena_id: 'hackathon',
+            team_size: 4,
+            accommodation_id: 'mess',
+            accommodation_days: 3,
+            computed_total_inr: 625,
+            status: 'PENDING_PAYMENT',
+            arenas: [{ competition_id: 'hackathon', is_primary: true, team_size: 4, team_name: 'Byte Runners' }],
+          },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '11223344', ifsc_code: 'SBIN0001234' },
+        };
+      }
+      if (fn === 'update-registration') {
+        return {
+          registration: {
+            id: 'reg-draft-99',
+            pass_code: 'TR27-DRAFT99',
+            full_name: completeProfile.full_name,
+            team_name: 'Byte Runners',
+            primary_arena_id: 'hackathon',
+            team_size: 4,
+            accommodation_id: 'lodging',
+            accommodation_days: 2,
+            computed_total_inr: 350,
+            status: 'PENDING_PAYMENT',
+            arenas: [{ competition_id: 'hackathon', is_primary: true, team_size: 4, team_name: 'Byte Runners' }],
+            ...opts?.body,
+          },
+          payment_details: { configured: true, bank_name: 'SBI', account_number: '11223344', ifsc_code: 'SBIN0001234' },
+        };
+      }
+      return {};
+    });
+
+    render(
+      <MemoryRouter initialEntries={['/register?arena=hackathon&plan=mess']}>
+        <Register />
+      </MemoryRouter>,
+    );
+
+    // Step 1 -> Step 2
+    fireEvent.click(await screen.findByRole('button', { name: /Next/i }));
+    await screen.findByText(/02 \/\/ Arena Selection/i);
+    fireEvent.change(screen.getByLabelText(/^Team Name \*$/i), { target: { value: 'Byte Runners' } });
+    await screen.findByText(/Available in The Limited-AI Hackathon/i);
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+
+    // Step 3 -> keep Mess Only (3d = 375) -> Step 4
+    await screen.findByText(/Stay & Dining/i);
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+
+    // Step 4 shows itemized fee breakdown without having saved to DB yet
+    expect(await screen.findByLabelText(/Fee breakdown details/i)).toBeInTheDocument();
+    expect(screen.getByText(/First Pass Fee/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your Campus Stay · Mess Only/i)).toBeInTheDocument();
+    expect(screen.getByText(/₹125\/day × 3 days/i)).toBeInTheDocument();
+    expect(screen.getByText(/Applies to you only/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).toHaveTextContent('Save & Pay ₹625');
+    expect(edgeSpy).not.toHaveBeenCalledWith('create-registration', expect.anything());
+
+    // Clicking Save & Pay creates draft and opens checkout modal with Fee Breakdown
+    fireEvent.click(screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i }));
+    await waitFor(() => expect(edgeSpy).toHaveBeenCalledWith('create-registration', expect.anything()));
+    expect(await screen.findByText(/Fee Breakdown/i)).toBeInTheDocument();
+
+    // Pay Later -> Back -> switching stay plan updates existing draft via PATCH and excludes draft id on team check
+    fireEvent.click(screen.getByRole('button', { name: /Pay Later/i }));
+    expect(await screen.findByText(/Editing Saved Registration \(TR27-DRAFT99\)/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /< Back/i }));
+    await screen.findByText(/Stay & Dining/i);
+    fireEvent.click(screen.getByText(/^Lodging Only$/i));
+    fireEvent.click(screen.getByRole('button', { name: /^2 Days$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /< Back/i }));
+    await waitFor(() => {
+      expect(checkTeamSpy).toHaveBeenLastCalledWith('Byte Runners', ['hackathon'], 'reg-draft-99');
+    });
+
+    // Advance back to Step 4 and click Update & Pay -> calls update-registration (PATCH), NOT create-registration again
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    const updateBtn = screen.getByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i });
+    expect(updateBtn).toHaveTextContent('Update & Pay ₹350');
+    fireEvent.click(updateBtn);
+
+    await waitFor(() => {
+      expect(edgeSpy).toHaveBeenCalledWith(
+        'update-registration',
+        expect.objectContaining({
+          method: 'PATCH',
+          body: expect.objectContaining({
+            registration_id: 'reg-draft-99',
+            accommodation_id: 'lodging',
+            accommodation_days: 2,
+          }),
+        }),
+      );
+    });
+    expect(edgeSpy.mock.calls.filter(([fn]) => fn === 'create-registration')).toHaveLength(1);
+  }, 15000);
 });

@@ -1224,6 +1224,74 @@ const Register = () => {
                 </div>
               )}
 
+              {isEditableDraft && !requiresProfileSetup && (
+                <div
+                  role="status"
+                  className="register-draft-banner p-3 rounded-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                >
+                  <div className="small">
+                    <span className="fw-semibold text-white">
+                      Editing Saved Registration ({serverRegistration.pass_code || 'Draft'})
+                    </span>
+                    <div className="text-white-75 mt-1">
+                      Edit any detail freely — clicking <strong>Update &amp; Pay</strong> updates this same registration instead of creating a duplicate.
+                    </div>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline-purple"
+                    size="sm"
+                    className="rounded-pill px-3"
+                    onClick={() => setShowCheckoutModal(true)}
+                  >
+                    Resume Payment
+                  </Button>
+                </div>
+              )}
+
+              {!isEditableDraft && latestResumeDraft && !submittedPayment && !requiresProfileSetup && (
+                <div
+                  role="status"
+                  className="register-draft-banner p-3 rounded-3 mb-4 d-flex flex-wrap align-items-center justify-content-between gap-2"
+                >
+                  <div className="small">
+                    <span className="fw-semibold text-white">
+                      Unpaid Registration Saved ({latestResumeDraft.pass_code || 'Draft'})
+                      {latestResumeDraft.team_name ? ` · Team "${latestResumeDraft.team_name}"` : ''}
+                    </span>
+                    <div className="text-white-75 mt-1">
+                      Payment is pending for{' '}
+                      {catalog.find((c) => c.id === latestResumeDraft.primary_arena_id)?.title ||
+                        latestResumeDraft.primary_arena_id}
+                      . Edit that same team or resume payment anytime.
+                    </div>
+                  </div>
+                  <div className="d-flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      variant="outline-purple"
+                      size="sm"
+                      className="rounded-pill px-3"
+                      onClick={() => hydrateFromDraft(latestResumeDraft, 1)}
+                    >
+                      Edit This Team
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="purple"
+                      size="sm"
+                      className="rounded-pill px-3"
+                      onClick={() => {
+                        hydrateFromDraft(latestResumeDraft, 3);
+                        setShowCheckoutModal(true);
+                      }}
+                    >
+                      Pay ₹{Number(latestResumeDraft.computed_total_inr ?? 0)}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {requiresProfileSetup ? (
                 <div className="edit-section-card p-3 p-sm-4">
                   <div role="status" className="alert alert-warning text-dark small mb-3">
@@ -1691,12 +1759,48 @@ const Register = () => {
                                     ✓ Available in {primaryComp?.title || 'selected competition'}.
                                   </span>
                                 ) : teamNameCheck.status === 'taken' ? (
-                                  <span className="text-danger fw-semibold" role="alert">
-                                    ✕ Not Available — already registered in{' '}
-                                    {teamNameCheck.conflicts
-                                      .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
-                                      .join(', ') || primaryComp?.title || 'selected competition'}.
-                                  </span>
+                                  (() => {
+                                    const ownPrimaryDraft = findOwnDraftByTeamName(
+                                      formData.primaryArena,
+                                      formData.teamName,
+                                    );
+                                    if (ownPrimaryDraft) {
+                                      return (
+                                        <div role="status" className="register-own-draft-notice mt-1 small">
+                                          <span className="fw-semibold text-warning d-block">
+                                            You already started an unpaid registration for this team ({ownPrimaryDraft.pass_code || 'Draft'}).
+                                          </span>
+                                          <div className="d-flex flex-wrap gap-2 mt-1">
+                                            <button
+                                              type="button"
+                                              className="register-inline-action-pill"
+                                              onClick={() => hydrateFromDraft(ownPrimaryDraft, 1)}
+                                            >
+                                              Edit This Unpaid Team
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="register-inline-action-pill"
+                                              onClick={() => {
+                                                hydrateFromDraft(ownPrimaryDraft, 3);
+                                                setShowCheckoutModal(true);
+                                              }}
+                                            >
+                                              Pay ₹{Number(ownPrimaryDraft.computed_total_inr ?? 0)} Now
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    }
+                                    return (
+                                      <span className="text-danger fw-semibold" role="alert">
+                                        ✕ Not Available — already registered in{' '}
+                                        {teamNameCheck.conflicts
+                                          .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                                          .join(', ') || primaryComp?.title || 'selected competition'}.
+                                      </span>
+                                    );
+                                  })()
                                 ) : (
                                   <span className="text-white-50">
                                     {parsedTeamSize === 1
@@ -1865,11 +1969,31 @@ const Register = () => {
                                                   ✓ Available in {comp?.title || aId}.
                                                 </span>
                                               )}
-                                              {checkState.status === 'taken' && (
-                                                <span className="text-danger fw-semibold" role="alert">
-                                                  ✕ Not Available — already registered in {comp?.title || aId}.
-                                                </span>
-                                              )}
+                                              {checkState.status === 'taken' &&
+                                                (() => {
+                                                  const ownAddDraft = findOwnDraftByTeamName(aId, cfg.teamName);
+                                                  if (ownAddDraft) {
+                                                    return (
+                                                      <div role="status" className="register-own-draft-notice mt-1 small">
+                                                        <span className="fw-semibold text-warning d-block">
+                                                          Part of your unpaid registration ({ownAddDraft.pass_code || 'Draft'}).
+                                                        </span>
+                                                        <button
+                                                          type="button"
+                                                          className="register-inline-action-pill mt-1"
+                                                          onClick={() => hydrateFromDraft(ownAddDraft, 1)}
+                                                        >
+                                                          Edit This Unpaid Registration
+                                                        </button>
+                                                      </div>
+                                                    );
+                                                  }
+                                                  return (
+                                                    <span className="text-danger fw-semibold" role="alert">
+                                                      ✕ Not Available — already registered in {comp?.title || aId}.
+                                                    </span>
+                                                  );
+                                                })()}
                                               {checkState.status === 'idle' && (
                                                 <span className="text-white-50">
                                                   Enter at least 2 characters to verify name in {comp?.title || aId}.
@@ -2088,24 +2212,52 @@ const Register = () => {
                           </div>
                         )}
 
-                        <div className="fee-summary-strip p-3 p-sm-4 rounded-3 mb-3 d-flex justify-content-between align-items-center flex-wrap gap-3">
-                          <div>
-                            <div className="register-fee-eyebrow text-white-50 small">
-                              Total Payable (Your Pass + Your Stay)
-                            </div>
-                            <div className="total-display text-white fw-bold fs-3 mt-1">
-                              ₹{previewTotal}
-                              <span className="fs-6 text-white-50 fw-normal ms-2">
-                                ({parsedTeamSize === 1 ? 'Solo Entry' : `Leader · Team of ${parsedTeamSize}`})
-                              </span>
-                            </div>
-                            <div className="small text-white-75 mt-1">
-                              {!hasPaidFirstPass ? 'First Pass Fee' : 'Repeat Pass Fee'}: ₹{passFee}
-                              {additionalCost > 0 ? ` · Extra Arenas (${formData.additionalArenas.length}): ₹${additionalCost}` : ''}
-                              {' · '}Your Stay{formData.accommodation !== 'none' ? ` (${stayDays}d)` : ''}: ₹{accomCost}
+                        <div className="fee-summary-strip p-3 p-sm-4 rounded-3 mb-3">
+                          <div className="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                            <div>
+                              <div className="register-fee-eyebrow text-white-50 small">
+                                Itemized Fee Breakdown (Your Pass + Your Stay)
+                              </div>
+                              <div className="total-display text-white fw-bold fs-3 mt-1">
+                                ₹{previewTotal}
+                                <span className="fs-6 text-white-50 fw-normal ms-2">
+                                  ({parsedTeamSize === 1 ? 'Solo Entry' : `Leader · Team of ${parsedTeamSize}`})
+                                </span>
+                              </div>
                             </div>
                           </div>
-                          <div className="w-100 mt-1">
+
+                          <div className="register-fee-breakdown" aria-label="Fee breakdown details">
+                            {feeLineItems.map((item) => (
+                              <div key={item.key} className="register-fee-row">
+                                <div className="register-fee-row-info">
+                                  <div className="register-fee-row-title text-white fw-semibold small">
+                                    {item.title}
+                                  </div>
+                                  <div className="register-fee-row-sub text-white-75 small">
+                                    {item.subtitle}
+                                  </div>
+                                  {item.note && (
+                                    <div className="register-fee-row-note text-white-50">
+                                      {item.note}
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="register-fee-row-amount text-white fw-bold">
+                                  ₹{item.amount}
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="w-100 mt-3">
+                            <p className="small text-white-50 mb-1">
+                              Nothing is saved until you click{' '}
+                              <strong className="text-white-75">
+                                {isEditableDraft ? 'Update & Pay' : 'Save & Pay'}
+                              </strong>
+                              . Going back later lets you update this same entry cleanly.
+                            </p>
                             <p className="small text-white-75 mb-0">
                               By continuing, you agree to our{' '}
                               <Link to="/policies" className="text-purple">Event Policies &amp; Privacy Notice</Link>.
@@ -2161,7 +2313,7 @@ const Register = () => {
                         </>
                       ) : (
                         <>
-                          <span>Continue to Payment</span>
+                          <span>{isEditableDraft ? `Update & Pay ₹${previewTotal}` : `Save & Pay ₹${previewTotal}`}</span>
                           <Check size={16} aria-hidden="true" />
                         </>
                       )}
@@ -2259,6 +2411,17 @@ const Register = () => {
                       serverRegistration?.accommodation_days || stayDays,
                     )}
                   </span>
+                </div>
+                <div className="register-modal-fee-split border-top border-secondary mt-2 pt-2">
+                  <div className="small text-white-50 fw-semibold mb-1">Fee Breakdown</div>
+                  {feeLineItems.map((item) => (
+                    <div key={`modal-${item.key}`} className="summary-row d-flex justify-content-between small py-1">
+                      <span className="text-white-75">
+                        {item.title} ({item.subtitle}):
+                      </span>
+                      <span className="text-white fw-semibold">₹{item.amount}</span>
+                    </div>
+                  ))}
                 </div>
                 <div className="summary-row d-flex justify-content-between fw-bold pt-2 border-top border-secondary mt-2">
                   <span>Payable Total (Verified)</span>

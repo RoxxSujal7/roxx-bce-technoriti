@@ -3199,6 +3199,7 @@ const Dashboard = () => {
                             const needsPay =
                               match.already_joined &&
                               match.member_payment_status !== 'VERIFIED' &&
+                              match.member_payment_status !== 'PENDING_VERIFICATION' &&
                               Number(match.your_fee_inr) > 0;
                             const matchEventFee = Number(match.your_event_fee_inr ?? match.your_fee_inr ?? fallbackBaseEventFee);
                             const matchFinalBill = needsPay

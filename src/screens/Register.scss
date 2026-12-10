@@ -2158,3 +2158,90 @@ html.site-theme-light .payment-screenshot-box .screenshot-format-badge {
     transform: rotate(360deg);
   }
 }
+
+.register-draft-banner {
+  background: rgba(162, 50, 179, 0.12);
+  border: 1px solid rgba(168, 184, 255, 0.34);
+}
+
+.register-own-draft-notice {
+  background: rgba(245, 158, 11, 0.1);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+}
+
+.register-fee-breakdown {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.register-fee-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.register-fee-row-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.register-fee-row-note {
+  font-size: 0.74rem;
+  margin-top: 0.12rem;
+}
+
+.register-fee-row-amount {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 0.96rem;
+}
+
+html.site-theme-light {
+  .register-draft-banner {
+    background: rgba(147, 38, 168, 0.07);
+    border-color: rgba(147, 38, 168, 0.28);
+
+    .text-white {
+      color: #14111a !important;
+    }
+
+    .text-white-75 {
+      color: #3f3850 !important;
+    }
+  }
+
+  .register-own-draft-notice {
+    background: rgba(245, 158, 11, 0.08);
+    border-color: rgba(217, 119, 6, 0.35);
+
+    .text-warning {
+      color: #92400e !important;
+    }
+  }
+
+  .register-fee-row {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.1);
+  }
+
+  .register-fee-row-title,
+  .register-fee-row-amount {
+    color: #14111a !important;
+  }
+
+  .register-fee-row-sub {
+    color: #334155 !important;
+  }
+
+  .register-fee-row-note {
+    color: #475569 !important;
+  }
+}
