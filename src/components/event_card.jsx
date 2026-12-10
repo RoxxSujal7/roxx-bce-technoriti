@@ -177,15 +177,17 @@ function EventCard(props) {
                                     <div className="meta-val">{venueTiming}</div>
                                 </div>
                             </Col>
-                            <Col sm={showPrizes ? 6 : 12} xs={12}>
-                                <div className="meta-box">
-                                    <div className="meta-label">Student Coordinators</div>
-                                    <div className="meta-val">
-                                        {mp.coordinator || "TBA"}{" "}
-                                        {mp.coordinator_phone ? <span className="meta-sub-note">({mp.coordinator_phone})</span> : null}
+                            {props.hideCoordinator ? null : (
+                                <Col sm={showPrizes ? 6 : 12} xs={12}>
+                                    <div className="meta-box">
+                                        <div className="meta-label">Student Coordinators</div>
+                                        <div className="meta-val">
+                                            {mp.coordinator || "TBA"}{" "}
+                                            {mp.coordinator_phone ? <span className="meta-sub-note">({mp.coordinator_phone})</span> : null}
+                                        </div>
                                     </div>
-                                </div>
-                            </Col>
+                                </Col>
+                            )}
                         </Row>
                     </div>
 
