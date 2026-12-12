@@ -897,7 +897,7 @@ export const competitionsList = [
 
 // Curated high-resolution competition imagery
 export const competitionImages = {
-    hackathon: "https://images.unsplash.com/photo-1531482615713-2afd69097998?auto=format&fit=crop&w=800&q=80",
+    hackathon: `${process.env.PUBLIC_URL || ""}/videos/hackathon-poster.webp`,
     codechaos: `${process.env.PUBLIC_URL || ""}/videos/codechaos-poster.webp`,
     codingquiz: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",
     cyberctf: `${process.env.PUBLIC_URL || ""}/videos/cyberctf-poster.webp`,
@@ -926,6 +926,7 @@ export const competitionImages = {
 };
 
 export const competitionVideos = {
+    hackathon: `${process.env.PUBLIC_URL || ""}/videos/hackathon-showcase.mp4`,
     codechaos: `${process.env.PUBLIC_URL || ""}/videos/codechaos-showcase.mp4`,
     cyberctf: `${process.env.PUBLIC_URL || ""}/videos/cyberctf-showcase.mp4`,
     dancing: `${process.env.PUBLIC_URL || ""}/videos/dance-showcase.mp4`,
