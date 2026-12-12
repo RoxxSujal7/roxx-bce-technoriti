@@ -1,5 +1,11 @@
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import { cn } from "../lib/utils";
+import { useMotion } from "../context/MotionContext";
+import {
+  isReducedMotionPreferred,
+  isSaveDataEnabled,
+  useElementInView,
+} from "../lib/videoPlayback";
 import "./CinematicList.scss";
 
 /**
@@ -47,7 +53,20 @@ export function CinematicListItem({
   const triggerRef = useRef(null);
   const hadInlineFocusRef = useRef(false);
   const wasExpandedRef = useRef(isExpanded);
+  const [isHovered, setIsHovered] = useState(false);
   const [videoFailed, setVideoFailed] = useState(false);
+  const { useStaticFallback } = useMotion();
+  const isInView = useElementInView(itemRef);
+  const saveData = useMemo(isSaveDataEnabled, []);
+  const prefersReduced = isReducedMotionPreferred() || useStaticFallback;
+  const shouldPlayVideo = Boolean(
+    videoSrc &&
+      !videoFailed &&
+      (isHovered || isExpanded) &&
+      isInView &&
+      !saveData &&
+      !prefersReduced
+  );
 
   useEffect(() => {
     setVideoFailed(false);
@@ -89,6 +108,8 @@ export function CinematicListItem({
   return (
     <div
       ref={itemRef}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
       className={cn(
         "cinematic-list-item group",
         isFaq && "variant-faq",
@@ -99,7 +120,7 @@ export function CinematicListItem({
         {/* Background Image / Video Layer (only when src or videoSrc is present) */}
         {(src || videoSrc) && (
           <div className="cinematic-bg-layer" aria-hidden="true">
-            {videoSrc && !videoFailed ? (
+            {shouldPlayVideo ? (
               <video
                 src={videoSrc}
                 poster={src || undefined}

@@ -9,6 +9,7 @@ import {
 } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../lib/utils";
+import { isSaveDataEnabled } from "../lib/videoPlayback";
 import { useMotion } from "../context/MotionContext";
 import "./HaloReel.scss";
 
@@ -60,6 +61,7 @@ export function HaloReel({
   const stageRef = React.useRef(null);
   const { isIntroDone, useStaticFallback } = useMotion();
   const reduceMotion = useReducedMotion() || useStaticFallback;
+  const saveData = React.useMemo(isSaveDataEnabled, []);
 
   const count = items ? items.length : 0;
 
@@ -392,7 +394,7 @@ export function HaloReel({
                 exit="exit"
                 transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
               >
-                {activeMobileItem?.videoSrc && !reduceMotion ? (
+                {activeMobileItem?.videoSrc && isInView && !reduceMotion && !saveData ? (
                   <video
                     key={activeMobileItem.videoSrc}
                     src={activeMobileItem.videoSrc}
@@ -495,6 +497,8 @@ export function HaloReel({
               width={cardW}
               height={cardH}
               reduceMotion={reduceMotion}
+              isStageInView={isInView}
+              saveData={saveData}
               onHoverChange={(hovered) => {
                 hoverRef.current = hovered;
               }}
@@ -525,6 +529,8 @@ function WheelCard({
   height,
   decorative,
   reduceMotion,
+  isStageInView,
+  saveData,
   onHoverChange,
 }) {
   const count = items.length;
@@ -550,8 +556,17 @@ function WheelCard({
 
   const cos = useTransform(rotation, (r) => Math.cos(index * step + r));
   const sin = useTransform(rotation, (r) => Math.sin(index * step + r));
+  const [isFront, setIsFront] = React.useState(() => cos.get() >= 0.2);
   const [imgFailed, setImgFailed] = React.useState(false);
   const [videoFailed, setVideoFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsFront(cos.get() >= 0.2);
+    return cos.on("change", (c) => {
+      const front = c >= 0.2;
+      setIsFront((prev) => (prev === front ? prev : front));
+    });
+  }, [cos]);
 
   React.useEffect(() => {
     setImgFailed(false);
@@ -592,7 +607,7 @@ function WheelCard({
       }}
       className="absolute overflow-hidden shadow-xl"
     >
-      {item.videoSrc && !reduceMotion && !videoFailed ? (
+      {item.videoSrc && isStageInView && isFront && !reduceMotion && !saveData && !videoFailed ? (
         <video
           src={item.videoSrc}
           poster={item.src || undefined}

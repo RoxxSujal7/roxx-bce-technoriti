@@ -15,6 +15,7 @@ import {
 } from "motion/react";
 import { cn } from "../../lib/utils";
 import { useMotion } from "../../context/MotionContext";
+import { isSaveDataEnabled, useElementInView } from "../../lib/videoPlayback";
 
 export interface HeroCarouselItem {
   id: string;
@@ -67,6 +68,7 @@ export function HeroCarousel({
 }: HeroCarouselProps) {
   const { useStaticFallback } = useMotion();
   const prefersReduced = Boolean(useReducedMotion()) || useStaticFallback;
+  const saveData = React.useMemo(isSaveDataEnabled, []);
   const safeList = Array.isArray(items) ? items : [];
   const count = safeList.length;
   const safeInitial = clampIndex(initialIndex, count);
@@ -75,6 +77,7 @@ export function HeroCarousel({
   const [dragging, setDragging] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const isInView = useElementInView(stageRef);
   const railRef = useRef<HTMLDivElement | null>(null);
   const wheelLockRef = useRef<number>(0);
   const didDragRef = useRef(false);
@@ -347,7 +350,7 @@ export function HeroCarousel({
           className="absolute inset-0 pointer-events-none"
           style={{ backgroundColor: active.accent || "#170f22" }}
         >
-          {active.videoSrc && !prefersReduced && !videoFailed ? (
+          {active.videoSrc && isInView && !prefersReduced && !saveData && !videoFailed ? (
             <video
               key={active.videoSrc}
               src={active.videoSrc}
