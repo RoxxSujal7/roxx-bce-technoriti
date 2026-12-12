@@ -36,7 +36,7 @@ export const competitionsList = [
         category: "Coding & Cybersecurity",
         category_id: "coding",
         imgsrc: "/rect55.png",
-        desc: "A 3-day hackathon enforcing a strict cap of 20 AI prompts through a custom portal. Teams progress through Build in Public, Constraint Hackathon, and a final Reverse Hackathon under full AI lockdown.",
+        desc: "A 6-hour intensive hackathon capping total AI assistance at 20 logged prompts via the official custom web portal (counter starts at 20/20 and locks AI at 0). Teams navigate three escalating stages: Stage 1 Build in Public (ship MVP + live GitHub progress), Stage 2 Constraint Hackathon (live technical constraints injected mid-round), and Stage 3 Reverse Hackathon & Full AI Lockdown.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -46,8 +46,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "10:00 AM – 4:00 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Aniket / Himanshu Vishwas",
+        faculty_coordinator: "Mrs. Anubhooti Purbey & Dr. Abha Kumari",
+        coordinator: "Rohan Kumar Jha, Ravi Kumar, Richa Kumari (Desk: Aniket / Himanshu Vishwas)",
         coordinator_phone: "8802632032 / 9128571355",
+        rulebook_pdf: "/rulebooks/CSE.pdf",
+        rulebook_page: 1,
+        rulebook_section: "1. The Limited-AI Hackathon",
+        rulebook_highlights: [
+            { label: "3 Stages (6 Hours)", value: "Stage 1: Build in Public · Stage 2: Constraint Hackathon · Stage 3: Reverse Hackathon (0 AI Lockdown)" },
+            { label: "AI Prompt Quota", value: "Strict cap of 20 AI prompts per team via the official custom web portal (live counter from 20/20 to 0)" },
+            { label: "Submission & Demo", value: "GitHub repository commits, engineering architectural writeup, 5-min live demo + 2-min jury Q&A" }
+        ],
         faqques: [
             "How is the 20-AI-prompt limit enforced?",
             "What are the three stages of the hackathon?",
@@ -69,7 +78,7 @@ export const competitionsList = [
         category: "Coding & Cybersecurity",
         category_id: "coding",
         imgsrc: "/rect55.png",
-        desc: "Teams of 3 share a single computer with no AI permitted. Competitors rotate seats every 10 minutes in relay coding, code blind for 3 minutes with screens off, and fix 5 hidden bugs in the bug hunt.",
+        desc: "Zero-AI team coding battle where 3 members share one workstation with no external internet. Rotate seats silently every 10 minutes in Relay Coding, write bug-free syntax with monitors switched off in 3-minute Blind Coding, and race to patch 5 hidden bugs in the final Bug Hunt.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -79,8 +88,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "2:00 PM – 5:00 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Dev Raj Dev / Anukul Anand",
+        faculty_coordinator: "Mr. Nikhil Kumar & Mrs. Sneh Krishna",
+        coordinator: "Ravi Kumar (Desk: Dev Raj Dev / Anukul Anand)",
         coordinator_phone: "9631766064 / 7633072155",
+        rulebook_pdf: "/rulebooks/CSE.pdf",
+        rulebook_page: 3,
+        rulebook_section: "2. Code Chaos",
+        rulebook_highlights: [
+            { label: "3 Chaos Rounds", value: "R1: Relay Coding (10-min whistle seat swaps) · R2: Blind Coding (3 min screens off) · R3: Bug Hunt (fix 5 hidden bugs)" },
+            { label: "Hardware & AI Policy", value: "1 shared lab workstation per team · Strictly Zero AI and Zero Internet · C, C++, Java & Python supported" },
+            { label: "Fair Play Rule", value: "No verbal handoff allowed during the 10-minute relay seat rotation" }
+        ],
         faqques: [
             "How does the 10-minute relay rotation work?",
             "What happens during the blind coding segment?",
@@ -102,7 +120,7 @@ export const competitionsList = [
         category: "Coding & Cybersecurity",
         category_id: "coding",
         imgsrc: "/rect55.png",
-        desc: "A fast-paced live quiz played on phones with 15 to 30 seconds per question. Test speed and accuracy across three rounds: rapid fire trivia, guess the output, and spot the bug.",
+        desc: "Fast-paced smartphone-based live quiz testing speed and CS fundamentals under strict 15–30 second timers per question across three escalating rounds: Rapid Fire Trivia, Guess the Output, and Spot the Bug.",
         prize_pool: "₹3,000",
         first_prize: "₹2,000",
         second_prize: "₹1,000",
@@ -112,8 +130,17 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "11:00 AM – 12:30 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Ankit Srivastava / Aakash Bhardwaj",
+        faculty_coordinator: "Dr. Mintu Singh & Mrs. Anubhooti Purbey",
+        coordinator: "Richa Kumari (Desk: Ankit Srivastava / Aakash Bhardwaj)",
         coordinator_phone: "6200271610 / 9113490269",
+        rulebook_pdf: "/rulebooks/CSE.pdf",
+        rulebook_page: 4,
+        rulebook_section: "3. The Coding Quiz Challenge",
+        rulebook_highlights: [
+            { label: "3 Live Rounds", value: "R1: Rapid Fire CS Trivia · R2: Guess the Output · R3: Spot the Bug" },
+            { label: "Format & Device", value: "Individual participation on smartphones via the live quiz platform (15–30 seconds per question)" },
+            { label: "Tie-Breaker", value: "Combined answer accuracy and millisecond response speed" }
+        ],
         faqques: [
             "What device is needed to participate?",
             "What are the three rounds of the quiz?",
@@ -135,7 +162,7 @@ export const competitionsList = [
         category: "Coding & Cybersecurity",
         category_id: "coding",
         imgsrc: "/rect55.png",
-        desc: "A 3-hour, beginner-friendly Capture The Flag treasure hunt across a safe simulated system. Solve puzzles across cryptography, a web scavenger hunt, and the final boss vault.",
+        desc: "A 3-hour, beginner-friendly cybersecurity treasure hunt in an isolated simulation sandbox. Capture hidden flag{...} tokens across Cryptography Puzzles, a Web Scavenger Hunt, and the Final Boss Vault to climb the live scoreboard.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -145,8 +172,17 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "2:00 PM – 5:00 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Dev Raj Dev / Shailendra",
+        faculty_coordinator: "Dr. Punam Prabha & Mrs. Sneh Krishna",
+        coordinator: "Rohan Kumar Jha (Desk: Dev Raj Dev / Shailendra)",
         coordinator_phone: "9631766064 / 7295084407",
+        rulebook_pdf: "/rulebooks/CSE.pdf",
+        rulebook_page: 5,
+        rulebook_section: "4. Cybersecurity Capture The Flag (CTF)",
+        rulebook_highlights: [
+            { label: "3 Progression Stages", value: "Stage 1: Cryptography Puzzle · Stage 2: Web Scavenger Hunt · Stage 3: The Boss Vault" },
+            { label: "Flag Format & Scoring", value: "Submit captured flag{...} strings to the live jeopardy scoreboard (faster clears win ties)" },
+            { label: "Scope Rule", value: "Target only the isolated simulation environment; automated brute-forcers or DoS tools are banned" }
+        ],
         faqques: [
             "Do I need prior cybersecurity experience to join?",
             "What challenge categories are included?",
@@ -168,7 +204,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 5 present working electrical, hardware, or sustainability prototypes tackling real-world engineering problems across a 2-hour innovation showcase and jury evaluation.",
+        desc: "Teams of 2 to 5 build and demonstrate original working software, hardware, embedded IoT, or sustainability prototypes solving real-world challenges across a two-round Pitch & PoC Demo followed by a Final Jury Evaluation & Viva.",
         prize_pool: "",
         team_size: "Team 2 to 5",
         min_team_size: 2,
@@ -176,8 +212,19 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "11:00 AM – 1:00 PM",
         venue: "ECE Department, BCE Bhagalpur",
+        faculty_coordinator: "Mr. Saurabh Kumar, Dr. Dibya Bharti, Dr. Bablesh Kumar Jha, Mr. Diwakar Verma & Mr. Amit Kumar Singh",
+        coordinator: "Shravan Kumar / Ashutosh Chandra",
+        coordinator_phone: "7857052304 / 9341785939",
         fee_type: "per_team",
         fee_inr: 0,
+        rulebook_pdf: "/rulebooks/EE.pdf",
+        rulebook_page: 5,
+        rulebook_section: "3. The Open Innovation Challenge",
+        rulebook_highlights: [
+            { label: "Two-Round Format", value: "R1: Pitch & Working Proof-of-Concept Demo (5–7 min, 100 marks) · R2: Final Jury Evaluation & Technical Viva (5 min, 100 marks decide winners)" },
+            { label: "Team & Originality", value: "2 to 5 members (cross-branch allowed) · Must present genuine in-house prototypes; ready-made/plagiarized kits disqualified" },
+            { label: "Judging Rubric (100)", value: "Innovation, engineering feasibility, live working demo, scalability, and real-world impact" }
+        ],
         faqques: [
             "What domains qualify for The Open Innovation Challenge?",
             "What should teams bring to the evaluation?",
@@ -203,7 +250,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 build a fully autonomous bot fitting inside a 20 cm cube with a 12 V max supply. Across 2 rounds, final score equals completion time plus penalties, and the lowest score wins.",
+        desc: "Teams of 2 to 4 build a fully autonomous bot fitting within a 20 × 20 cm footprint (unrestricted height, 12 V max onboard battery) to navigate a 25 × 25 cm cell maze (23.8 cm clearance). Teams get 5 minutes total across up to 2 runs, earning 50 points per checkpoint with completion time breaking ties.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -213,8 +260,17 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "2:00 PM – 4:00 PM",
         venue: "Conference Hall, BCE Bhagalpur",
-        coordinator: "Manish Kumar / Saurav Singh",
-        coordinator_phone: "9523338938 / 8340488701",
+        faculty_coordinator: "Mr. Saurabh Kumar, Dr. Dibya Bharti, Mrs. Baibhav Bishal & Prof. Sudhir Kumar",
+        coordinator: "Luv Kumar (Desk: Manish Kumar / Saurav Singh)",
+        coordinator_phone: "6206972867 / 9523338938 / 8340488701",
+        rulebook_pdf: "/rulebooks/EE.pdf",
+        rulebook_page: 1,
+        rulebook_section: "1. The Maze Solver",
+        rulebook_highlights: [
+            { label: "Bot Specs", value: "100% Autonomous only · Max footprint 20 × 20 cm (height unrestricted) · Max 12 V DC onboard battery" },
+            { label: "Maze Dimensions", value: "25 × 25 cm grid cells with 23.8 cm path clearance, matte black floor, and white/yellow boundary walls" },
+            { label: "Run Time & Scoring", value: "5 minutes total across up to 2 rounds · 50 pts per checkpoint cleared; fastest completion time breaks ties" }
+        ],
         faqques: [
             "What are the bot dimension and voltage limits?",
             "Is wireless or manual control allowed?",
@@ -236,7 +292,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 navigate a wired or wireless rover over arena hurdles in the shortest time. Bots must stay within 25 × 25 × 15 cm, 3 kg weight, and 18 V maximum power.",
+        desc: "Teams of 2 to 4 pilot a wired or wireless (>=15 m range, mandatory E-Stop) custom rover across multi-terrain arena hurdles in the shortest time. Bots must stay within 25 × 25 × 15 cm, 5 kg max weight, and 18 V DC (max 3 runs; a clean obstacle run earns a 20-second bonus).",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -246,17 +302,26 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "10:00 AM – 1:00 PM",
         venue: "Main Ground, BCE Bhagalpur",
-        coordinator: "Ashish Kumar / Suraj Kumar",
-        coordinator_phone: "",
+        faculty_coordinator: "Mr. Diwakar Verma, Ms. Nimmi & Mr. Ajnish Kumar Sharma",
+        coordinator: "Kumar Gaurav (Desk: Ashish Kumar / Suraj Kumar)",
+        coordinator_phone: "6299120260",
+        rulebook_pdf: "/rulebooks/EE.pdf",
+        rulebook_page: 3,
+        rulebook_section: "2. Hurdlemania: A Robotics Challenge",
+        rulebook_highlights: [
+            { label: "Rover Limits", value: "Max 25 × 25 × 15 cm · Max 5 kg weight · Max 18 V DC supply · No Lego/ready-made kits allowed" },
+            { label: "Control & Safety", value: "Wired or wireless (>=15 m range) with a mandatory Emergency Stop (E-Stop) mechanism" },
+            { label: "Runs & Bonus", value: "Up to 3 arena attempts · Clean zero-touch obstacle run awards a 20-second time bonus" }
+        ],
         faqques: [
             "What are the rover size, weight, and voltage limits?",
             "What obstacles are on the hurdle track?",
-            "Are wired bots allowed?"
+            "Are wired bots and bonus points supported?"
         ],
         faqans: [
-            "Maximum footprint 25 cm × 25 cm × 15 cm, maximum weight 3 kg, and maximum supply voltage of 18 V DC.",
+            "Maximum size 25 cm × 25 cm × 15 cm, maximum weight 5 kg, and maximum supply voltage of 18 V DC. Ready-made Lego kits are not permitted.",
             "Expect inclines, speed breakers, sand/gravel patches, seesaw bridges, narrow planks, and hairpin turns.",
-            "Yes, both wired (minimum 5 m slack tether) and wireless 2.4 GHz rovers are permitted."
+            "Yes—both wired and wireless rovers (>=15 m control range) with a mandatory E-Stop are permitted across max 3 runs; a clean run earns a 20-second bonus."
         ]
     },
     {
@@ -269,7 +334,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Build a fully autonomous line-following robot with no remote control; completion time breaks ties. Round 1 elimination runs on an 8×8 ft arena (5 checkpoints, 40 marks), and the Final runs on a 10×10 or 12×12 ft arena (8 checkpoints, 55 marks).",
+        desc: "Build a fully autonomous line-following robot (25 × 25 cm max footprint, zero remote control) to trace a ~20 mm matte black track. Round 1 runs on an 8×8 ft arena (5 checkpoints + 15 tech marks = 40 marks), and the Final runs on a 10×10 or 12×12 ft track (8 checkpoints + 15 tech marks = 55 marks); shortest valid time breaks ties.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -279,8 +344,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "2:00 PM – 6:00 PM",
         venue: "ECE Department, BCE Bhagalpur",
-        coordinator: "Manish Kumar / Saurav Singh",
+        faculty_coordinator: "Mr. Rohit Kumar",
+        coordinator: "Gulshan Kumar, Shashwat Kumar Sah (Desk: Manish Kumar / Saurav Singh)",
         coordinator_phone: "9523338938 / 8340488701",
+        rulebook_pdf: "/rulebooks/ECE.pdf",
+        rulebook_page: 14,
+        rulebook_section: "Line Follower RoboRace Official Rulebook",
+        rulebook_highlights: [
+            { label: "Bot & Track Specs", value: "Autonomous only (no remote) · Max 25 × 25 cm footprint · ~20 mm matte black line on white surface" },
+            { label: "Round 1 Qualifier", value: "8×8 ft arena · 5 checkpoints (25 marks) + 15 technical marks = 40 marks total" },
+            { label: "Grand Finale", value: "10×10 or 12×12 ft high-speed track · 8 checkpoints (40 marks) + 15 tech marks = 55 marks; lowest time wins ties" }
+        ],
         faqques: [
             "How is scoring split between checkpoints and technical design?",
             "What arena sizes are used in Round 1 and the Final?",
@@ -302,7 +376,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 4 members design, wire, and code a working hardware prototype in 2 hours using the supplied circuit box (Arduino Uno, sensors, motors) and their own laptops. Entries are evaluated out of 100 marks.",
+        desc: "Two-round embedded hardware sprint: build, wire, and program working microcontroller prototypes using the organizer-supplied circuit box (Arduino Uno/MCU, sensors, motors) and your own laptops. Round 1 shortlists the Top 4 teams into the Round 2 Grand Finale, scored out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -312,8 +386,17 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "10:00 AM – 12:00 PM",
         venue: "ECE Department, BCE Bhagalpur",
-        coordinator: "Ranjan Kumar / Gaurav Kumar",
+        faculty_coordinator: "Mr. Pushpendra Dwivedi",
+        coordinator: "Prince Prabhakar, Shashwat Kumar Sah (Desk: Ranjan Kumar / Gaurav Kumar)",
         coordinator_phone: "8210355418 / 9341490218",
+        rulebook_pdf: "/rulebooks/ECE.pdf",
+        rulebook_page: 21,
+        rulebook_section: "Circuit Innovators Challenge — Two-Round Edition",
+        rulebook_highlights: [
+            { label: "Two-Round Funnel", value: "Round 1 Hardware Qualifier -> Top 4 teams advance to the Round 2 Grand Finale" },
+            { label: "Supplied Kit & Setup", value: "Organizers supply standardized circuit box (Arduino Uno/MCU, sensors, motors); bring own laptop + Arduino IDE" },
+            { label: "100-Mark Rubric", value: "Functional Output (30) · Programming (20) · Circuit Design (15) · Reliability (15) · Creativity (10) · Demo (10)" }
+        ],
         faqques: [
             "What hardware components are supplied?",
             "What should participants bring?",
@@ -335,7 +418,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Open to teams of 3 to 4 from all branches across four timed stages: R1 30-MCQ quiz (25 min, top 10–12 advance), R2 coding and plotting (40 min, 5 tasks, top 8 advance), R3 simulation (40 min, top 5 advance), and the 30-minute Final.",
+        desc: "Open across all engineering branches over four progressive elimination stages totaling 135 minutes: R1 30 MCQs (+1/-0.25, 25 min -> Top 10–12), R2 5 coding & plotting tasks (40 min, 50 marks -> Top 8), R3 2 real-world simulations (40 min, 30 marks -> Top 5), and Final (30 min, 20 marks).",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -345,17 +428,26 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "1:00 PM – 3:00 PM",
         venue: "ECE Department, BCE Bhagalpur",
-        coordinator: "Priyanshu / Rohit Kumar",
+        faculty_coordinator: "Dr. Poonam Kumari",
+        coordinator: "Somya Garima, Avinash Raj (Desk: Priyanshu / Rohit Kumar)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/ECE.pdf",
+        rulebook_page: 3,
+        rulebook_section: "03. MATLAB Challenge",
+        rulebook_highlights: [
+            { label: "4 Timed Stages (135m)", value: "R1: 30 MCQs (+1/-0.25, 25m) -> R2: 5 Scripts/Plots (40m, 50m) -> R3: 2 Simulations (40m, 30m) -> Final: 30m (20m)" },
+            { label: "Advancement Funnel", value: "Top 10–12 advance after R1 · Top 8 advance after R2 · Top 5 compete in the Final" },
+            { label: "Final Evaluation", value: "60% Output Accuracy · 20% Code Efficiency & Cleanliness · 20% Plot Clarity & Labeling" }
+        ],
         faqques: [
             "Who can participate in the MATLAB Challenge?",
             "What are the four timed elimination stages?",
-            "Which MATLAB version and toolboxes are provided?"
+            "How are final round submissions graded?"
         ],
         faqans: [
-            "Open to teams of up to 2 students across all engineering branches.",
-            "R1: 30-MCQ screening (25 min); R2: 5 coding & plotting tasks (40 min); R3: Simulink system modeling (40 min); Final: 30-min engineering challenge.",
-            "Licensed MATLAB & Simulink workstations with Control System and Signal Processing toolboxes are provided in the lab."
+            "Open across all engineering branches; teams compete on on-site licensed MATLAB & Simulink workstations.",
+            "R1: 30 MCQs (+1/-0.25, 25 min) -> R2: 5 coding & plotting problems (40 min, 50 marks) -> R3: 2 engineering simulations (40 min, 30 marks) -> Final (30 min, 20 marks).",
+            "Evaluated on 60% output accuracy, 20% code quality/efficiency, and 20% plot readability & documentation."
         ]
     },
     {
@@ -368,7 +460,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 field custom bots weighing up to 7 kg in a single-elimination bracket. Each match runs 10 minutes across two 300-second halves.",
+        desc: "Teams of 2 to 4 field custom soccer bots (max 30 cm W × 40 cm H, 7.0 kg incl. 5% tol., 24 V DC onboard battery) on an 18 × 12 ft turf arena with 60 cm goals and a 42 mm ball. Matches run 10 minutes across two 300-second halves + 150-second halftime in a single-elimination bracket.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -378,8 +470,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "10:00 AM – 2:00 PM",
         venue: "Indoor, BCE Bhagalpur",
-        coordinator: "Md. Aman Ansari / Madan Kumar Jha",
+        faculty_coordinator: "Dr. Paridhi Rai",
+        coordinator: "Rishu Kumar, Nancy Kumari (Desk: Md. Aman Ansari / Madan Kumar Jha)",
         coordinator_phone: "9546684329 / 7360983955",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 5,
+        rulebook_section: "3. RoboSoccer (Robotics Football)",
+        rulebook_highlights: [
+            { label: "Bot Specs", value: "Max 30 cm W × 40 cm H · Max 7.0 kg (5% tolerance) · Max 24 V DC onboard battery" },
+            { label: "Turf Arena", value: "18 × 12 ft artificial turf field · 60 cm goalposts · Standard 42 mm match ball" },
+            { label: "Match Format", value: "Single-elimination knockout · 10-min matches (two 300s halves + 150s halftime)" }
+        ],
         faqques: [
             "What are the soccer bot weight and dimension limits?",
             "What is the match duration and tournament format?",
@@ -401,7 +502,7 @@ export const competitionsList = [
         category: "Robotics & Hardware",
         category_id: "robotics",
         imgsrc: "/rect55.png",
-        desc: "Teams of 3 to 4 build combat bots within a 30 cm cube and 5 kg weight limit. Matches run best of 3 rounds with the goal of pushing the opponent out of the ring.",
+        desc: "Teams of 3 to 4 build heavy-pushing 2WD/4WD combat bots fitting inside a 30 × 30 × 30 cm box (5.0 kg max, 24.0–25.2 V DC). Best-of-3 Dohyo ring bouts run 2–3 minutes per round; pushing opponents out wins, while >30 seconds immobilization forfeits.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -411,8 +512,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "2:00 PM – 5:00 PM",
         venue: "Indoor, BCE Bhagalpur",
-        coordinator: "Shubham Thakur / Vinit Kumar",
+        faculty_coordinator: "Mr. Manoj Kumar & Mr. Kumar Gaurav",
+        coordinator: "Umang Kumar, Sakshi Chouhan (Desk: Shubham Thakur / Vinit Kumar)",
         coordinator_phone: "9166344621 / 8302534925",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 6,
+        rulebook_section: "4. Robo Sumo Tournament",
+        rulebook_highlights: [
+            { label: "Bot & Power Limits", value: "Must fit 30 × 30 × 30 cm box · Max 5.0 kg weight · 24.0–25.2 V DC · 2WD or 4WD drive" },
+            { label: "Dohyo Bout Rules", value: "Best of 3 rounds (2–3 min each) · >30s immobilization results in round forfeit" },
+            { label: "Banned Gear", value: "Pneumatics, hydraulics, magnetic downforce, suction cups, and destructive weapons strictly prohibited" }
+        ],
         faqques: [
             "What are the size and weight limits for Robo Sumo?",
             "How are matches won?",
@@ -433,7 +543,7 @@ export const competitionsList = [
         department: "ECE",
         category: "Robotics & Hardware",
         category_id: "robotics",
-        desc: "Teams of 4 field custom-built combat robots inside an armored knockout arena for 2.5 hours of high-torque head-to-head battles.",
+        desc: "Under-8 kg robotic combat inside an armored arena (8.000 kg standard, 8.800 kg absolute cap including 10% tolerance; 8.801 kg+ ineligible). Teams of 4 battle across intense 3-minute (180 s) knockout bouts with mandatory master isolation switch and pre-match scrutineering.",
         team_size: "Team 4",
         min_team_size: 4,
         max_team_size: 4,
@@ -441,8 +551,19 @@ export const competitionsList = [
         event_time: "11:00 AM – 1:30 PM",
         venue: "ECE Department, BCE Bhagalpur",
         imgsrc: "/rect55.png",
+        faculty_coordinator: "Prof. Prashant Kumar",
+        coordinator: "Shashwat Kumar Sah, Gautam Kumar & Ayush Suman",
+        coordinator_phone: "",
         fee_type: "per_member",
         fee_inr: 0,
+        rulebook_pdf: "/rulebooks/ECE.pdf",
+        rulebook_page: 30,
+        rulebook_section: "TECHNORITI 2027 — Robo War Official Rulebook",
+        rulebook_highlights: [
+            { label: "Weight Class (<8 kg)", value: "8.000 kg standard · 8.800 kg absolute ceiling (incl. 10% tolerance); 8.801 kg+ rejected at weigh-in" },
+            { label: "Bout & Safety Rules", value: "3-minute (180 s) armored arena bouts · Wired or wireless control · Mandatory accessible master isolation switch" },
+            { label: "Scrutineering", value: "Pre-match safety & electrical inspection mandatory before entering the arena" }
+        ],
         faqques: [
             "What bot classes and control modes are permitted?",
             "Are active spinners or pneumatics allowed?",
@@ -468,7 +589,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Build a model bridge spanning a 60 cm clear gap within 3 hours using organizer-provided materials. Bridges are load-tested until failure and scored out of 100 based on structural efficiency (load divided by mass).",
+        desc: "Build a load-bearing model bridge spanning a 60 cm clear gap (max 70 cm L × 15 cm W × 20 cm H, 500 g max mass) in 3 hours using the provided kit (100–120 sticks, glue, 2 m thread). Tested to failure and scored out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -478,8 +599,17 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "11:00 AM – 1:00 PM",
         venue: "Civil Block, BCE Bhagalpur",
-        coordinator: "Aman Kumar / Vivek Sharma",
+        faculty_coordinator: "Dr. Ashish Kumar Singh & Kishore Kunal",
+        coordinator: "Harsh Kumar (Desk: Aman Kumar / Vivek Sharma)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/CE.pdf",
+        rulebook_page: 2,
+        rulebook_section: "1 BRIDGE IT — Load-Bearing Challenge",
+        rulebook_highlights: [
+            { label: "Span & Geometry", value: "60 cm clear span (no intermediate supports) · Max 70 cm L × 15 cm W × 20 cm H · Max 500 g dead weight" },
+            { label: "Kit & Build Time", value: "3 hours on-site · Kit supplies 100–120 sticks, glue, and 2 m thread" },
+            { label: "100-Mark Scoring", value: "Load Capacity (50) · Structural Efficiency Load ÷ Mass (25) · Design (10) · Dimensions (10) · Viva (5)" }
+        ],
         faqques: [
             "What clear span and build time are allotted?",
             "Are construction materials provided on-site?",
@@ -501,7 +631,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Construct the tallest free-standing tower between 80 and 150 cm within 90 minutes. Towers are scored out of 100 marks after surviving a 60-second stability hold and carrying a 250 g top load for 30 seconds.",
+        desc: "Construct the tallest self-standing tower (80–150 cm tall, 30 × 30 cm max base) in 90 minutes from a 100-stick kit. Towers must pass a 60-second unsupported hold, carry a 250 g top load for 30 seconds, and pass the stability test for 100 marks.",
         prize_pool: "₹4,000",
         first_prize: "₹2,500",
         second_prize: "₹1,500",
@@ -511,8 +641,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "2:00 PM – 4:00 PM",
         venue: "Civil Block, BCE Bhagalpur",
-        coordinator: "Md. Danish / Saurabh Kumar",
+        faculty_coordinator: "Prof. Rajkishore & Md. Hamdam Alam",
+        coordinator: "Alok Kumar (Desk: Md. Danish / Saurabh Kumar)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/CE.pdf",
+        rulebook_page: 3,
+        rulebook_section: "2 BUILD IT — Tower Challenge",
+        rulebook_highlights: [
+            { label: "Height & Footprint", value: "80–150 cm self-standing height · Max 30 × 30 cm base · 90-min build from 100 sticks kit" },
+            { label: "Survival Tests", value: "60s unsupported hold + 250 g top load for 30s (+ optional 10s fan wind test)" },
+            { label: "100-Mark Scoring", value: "Height (35) · Stability (25) · Top Load (20) · Material Efficiency (10) · Design (10)" }
+        ],
         faqques: [
             "What are the height requirements and time limit?",
             "What stability tests must the tower pass?",
@@ -534,7 +673,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Design a multi-storey frame structure (3 storeys suggested) to withstand 4 shake levels on a calibrated shake table. Models carry a 250 to 500 g roof load and are scored out of 100 marks.",
+        desc: "Build a minimum 3-storey earthquake-resistant model (60–80 cm H, 30 × 30 cm base) in 2–3 hours from 100–150 sticks & cardboard. Structures carry a 250–500 g roof load across 4 progressive shake-table levels (10s -> 10s -> 15s -> 15–20s), scored out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -544,8 +683,17 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "10:00 AM – 12:00 PM",
         venue: "Civil Block, BCE Bhagalpur",
-        coordinator: "Aman Kumar / Md. Danish",
+        faculty_coordinator: "Dr. Prabhakar Kumar & Brijbhan Rao",
+        coordinator: "Atulya Kumar (Desk: Aman Kumar / Md. Danish)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/CE.pdf",
+        rulebook_page: 4,
+        rulebook_section: "3 SEISMIC SURVIVOR — Earthquake-Proof Building",
+        rulebook_highlights: [
+            { label: "Structure Specs", value: "Min 3 storeys (60–80 cm H, 30 × 30 cm base) · Built in 2–3h using 100–150 sticks, cardboard & base plate" },
+            { label: "4 Shake Levels", value: "250–500 g roof load tested across L1 (10s), L2 (10s), L3 (15s), and L4 (15–20s) shake-table excitation" },
+            { label: "100-Mark Scoring", value: "Shake Survival Levels (10+20+25+20 = 75) · Efficiency (10) · Design (10) · Viva (5)" }
+        ],
         faqques: [
             "How is the seismic test conducted?",
             "What roof load must the model carry?",
@@ -567,7 +715,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Teams of 2 to 4 fabricate a custom electric propulsion rig powered by at most a 4S LiPo battery. Rigs undergo static load-cell thrust testing with a mandatory signal-loss failsafe.",
+        desc: "Build and test a custom electric RC propulsion rig (max 2.5 kg, 50 × 50 cm frame, up to 4S LiPo, mandatory signal-loss failsafe). Teams clear R1 Technical Inspection & Static Load-Cell Test Rig before competing in R2 Thrust-to-Weight & Payload/Tug trials.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -577,8 +725,17 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "10:00 AM – 2:00 PM",
         venue: "Heat Engine Lab (Mechanical Dept.), BCE Bhagalpur",
-        coordinator: "Nitish Kumar / Deepak Verma",
-        coordinator_phone: "",
+        faculty_coordinator: "Mechanical Engineering Dept. Faculty",
+        coordinator: "Vivek Kumar / Ashutosh Jha (Desk: Nitish Kumar / Deepak Verma)",
+        coordinator_phone: "7463906660 / 9508020647",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 2,
+        rulebook_section: "RC Thrust Challenge",
+        rulebook_highlights: [
+            { label: "Rig & Safety Limits", value: "Max 2.5 kg weight · Max 50 × 50 cm frame · Max 4S LiPo battery · Mandatory throttle cut-off failsafe" },
+            { label: "Two-Round Trials", value: "R1: Technical Inspection & Static Load-Cell Rig · R2: Thrust-to-Weight & Payload/Tug Challenge" },
+            { label: "Judging Breakdown", value: "40% Thrust-to-Weight Ratio · 30% Engineering Presentation · 30% Controlled Flight / Performance" }
+        ],
         faqques: [
             "What battery and motor limits apply?",
             "How is thrust measured?",
@@ -600,7 +757,7 @@ export const competitionsList = [
         category: "Design, Civil & Mechanical",
         category_id: "design",
         imgsrc: "/rect55.png",
-        desc: "Solo participants compete across 3 CAD rounds lasting 45, 90, and 120 minutes. All part modeling, assemblies, and drawings are created strictly on on-site CAD lab workstations.",
+        desc: "Solo CAD engineering marathon on on-site SolidWorks 2023+ lab workstations (personal laptops, USB drives, and AI banned) across 3 progressive rounds: R1 Part Modeling (45 min), R2 Assembly & Mates (90 min), and R3 Final Mechanism + Exploded 2D Drawings & Defense (120 min).",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -610,8 +767,17 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "2:00 PM – 5:00 PM",
         venue: "C-DAC / Conference, BCE Bhagalpur",
-        coordinator: "Vikash Singh / Ravi Ranjan",
+        faculty_coordinator: "Mr. Ritesh Kumar",
+        coordinator: "Umang Kumar (Desk: Vikash Singh / Ravi Ranjan)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 4,
+        rulebook_section: "2. SolidWorks Design Challenge",
+        rulebook_highlights: [
+            { label: "3 Timed CAD Rounds", value: "R1: Parametric Part (45m) · R2: Assembly & Mates (90m) · R3: Complex Mechanism + Exploded 2D Drawing & Defense (120m)" },
+            { label: "Lab & File Rules", value: "On-site SolidWorks 2023+ workstations only (no personal laptops/drives/AI) · Save files as TeamID_RoundNo" },
+            { label: "Scoring Criteria", value: "Dimensional accuracy, fully constrained sketches, zero interference, mass properties & time" }
+        ],
         faqques: [
             "Can participants bring their own laptops or pre-made templates?",
             "What do the 3 CAD rounds test?",
@@ -637,7 +803,7 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Begins with a 20-minute written elimination of 30 questions to shortlist finalists. Qualifiers advance to KBC-style themed stage rounds spanning 9 teams and 8 rounds with a progressive elimination funnel.",
+        desc: "Starts with a 20-minute written screening (30 questions; earliest submission wins ties). The Top 9 teams advance to KBC-style 4 stages / 8 themed rounds (narrowing 9 -> 6 -> 4 -> 2 -> Winner), with 1 lifeline awarded to Stage 4 finalists.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -647,8 +813,17 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "3:00 PM – 5:00 PM",
         venue: "ECE Department, BCE Bhagalpur",
-        coordinator: "Adarsh Raj / Swati Priya",
+        faculty_coordinator: "Dr. Shimpee Seema",
+        coordinator: "Nikhil Choudhary, Nisha Bharti (Desk: Adarsh Raj / Swati Priya)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/ECE.pdf",
+        rulebook_page: 5,
+        rulebook_section: "04. Quiz Competition",
+        rulebook_highlights: [
+            { label: "Written Elimination", value: "20 minutes · 30 multiple/short questions · Earliest submission timestamp breaks ties" },
+            { label: "KBC Stage Funnel", value: "Top 9 teams advance across 4 stages / 8 themed rounds (9 -> 6 -> 4 -> 2 -> Champion)" },
+            { label: "Finals & Fair Play", value: "Stage 4 finalists receive 1 strategic lifeline · No phones, smartwatches, or outside aids" }
+        ],
         faqques: [
             "How do teams qualify for the stage rounds?",
             "What topics are covered in the quiz?",
@@ -670,7 +845,7 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Teams of 3 to 4 compete in tactical capture-and-elimination paintball skirmishes across obstacle-filled zones with safety gear provided on site.",
+        desc: "Action-packed outdoor fun arena pairing tactical PaintBall zone skirmishes (safety masks & markers provided) with official high-energy team field games: Patintero (3×2 grid ~7.5×5 m, taggers restricted to lines) and Dodge-It (6-player mixed squads, Best of 3 sets, 5 center balls, 10s hold cap).",
         prize_pool: "",
         team_size: "Team 3 to 4",
         min_team_size: 3,
@@ -678,17 +853,28 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "3:00 PM – 5:00 PM",
         venue: "Volleyball Ground, BCE Bhagalpur",
+        faculty_coordinator: "Dr. Shimpee Seema",
+        coordinator: "Nisha Kumari, Tannu Verma & Khushi Kumari",
+        coordinator_phone: "",
         fee_type: "per_team",
         fee_inr: 0,
+        rulebook_pdf: "/rulebooks/ECE.pdf",
+        rulebook_page: 8,
+        rulebook_section: "06. PaintBall and Fun Event",
+        rulebook_highlights: [
+            { label: "PaintBall Skirmish", value: "Timed obstacle-zone rounds with organizer-issued protective masks, vests & markers" },
+            { label: "Patintero Field Game", value: "3×2 (~7.5×5 m) grid · Taggers keep both feet on grid lines while blocking runners" },
+            { label: "Dodge-It Format", value: "6-player teams (incl. 1–2 girls) · Best of 3 sets with 5 center balls & strict 10-second hold limit" }
+        ],
         faqques: [
-            "Is safety equipment provided?",
-            "How are squad matches structured?",
-            "Are personal markers or gear allowed?"
+            "Is PaintBall safety equipment provided?",
+            "What other field games are part of the Fun Event?",
+            "What are the squad rules for Patintero and Dodge-It?"
         ],
         faqans: [
             "Yes, protective masks, vests, markers, and paintball pellets are issued by the ECE organizing team before each round.",
-            "Teams of 3 to 4 face off in timed objective/elimination rounds; fastest clean squad wins advance.",
-            "Only official organizer-supplied markers and safety masks are allowed inside the arena."
+            "Alongside PaintBall, the arena hosts official team field games Patintero (grid tag) and Dodge-It (Best of 3 dodgeball).",
+            "Patintero runs on a 3×2 (~7.5×5 m) court with taggers staying on lines; Dodge-It fields 6 players (including 1–2 girls) with a 10-second ball hold rule."
         ]
     },
     {
@@ -701,7 +887,7 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Perform a live, unamplified street play on Day 1 with 10 to 22 participants in uniform single-coloured kurta and dupatta attire. Presentations are capped at 25 minutes and scored out of 100 marks.",
+        desc: "High-impact live, strictly unamplified street play featuring 10 to 22 participants (including acoustic instrumentalists) in compulsory uniform single-coloured kurta & dupatta attire. Maximum 25 minutes stage time (no mics/recordings), scored out of 100 marks.",
         prize_pool: "₹5,000",
         first_prize: "₹3,000",
         second_prize: "₹2,000",
@@ -711,8 +897,17 @@ export const competitionsList = [
         event_date: "Day 1 · January 2027",
         event_time: "1:30 PM – 3:30 PM",
         venue: "Civil Block, BCE Bhagalpur",
-        coordinator: "Prashant Kumar / Shreya Raj",
+        faculty_coordinator: "Mukesh Kr. Paswan",
+        coordinator: "Rashendra Kumar (Desk: Prashant Kumar / Shreya Raj)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/Cultural.pdf",
+        rulebook_page: 2,
+        rulebook_section: "1 NUKKAD NATAK",
+        rulebook_highlights: [
+            { label: "Team & Dress Code", value: "10–22 participants (incl. instrumentalists) · Uniform single-coloured kurta & dupatta compulsory" },
+            { label: "Live Vocals Only", value: "25-minute maximum duration · Microphones, amplifiers & pre-recorded tracks strictly banned" },
+            { label: "100-Mark Rubric", value: "Theme Impact (25) · Acting & Voice (25) · Creativity (20) · Teamwork (20) · Time & Rules (10)" }
+        ],
         faqques: [
             "What are the dress code and amplification rules?",
             "What is the time limit and team size?",
@@ -734,7 +929,7 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Take the Day 3 stage solo or in a group of 1 to 7 participants. Live vocal performances have a 4-minute maximum duration and are judged out of 100 marks.",
+        desc: "Live Solo (1) or Group (up to 7) vocal competition on Day 3 capped at 4 minutes per slot. Report & submit clean karaoke backing tracks 30 minutes prior (bring own instruments/cables); evaluated out of 100 marks.",
         prize_pool: "₹4,000",
         first_prize: "₹2,500",
         second_prize: "₹1,500",
@@ -744,8 +939,17 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "2:00 PM – 5:00 PM",
         venue: "Conference Hall, BCE Bhagalpur",
-        coordinator: "Ritik Raj / Shreya Raj",
+        faculty_coordinator: "Prof. Punam Prabha",
+        coordinator: "Rahul Kumar (Desk: Ritik Raj / Shreya Raj)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/Cultural.pdf",
+        rulebook_page: 3,
+        rulebook_section: "2 SINGING",
+        rulebook_highlights: [
+            { label: "Format & Limit", value: "Solo (1) or Group (up to 7) · Strictly 4 minutes maximum live performance" },
+            { label: "Reporting & Audio", value: "Report & submit karaoke track 30 min prior to slot · Bring personal instruments/cables" },
+            { label: "100-Mark Rubric", value: "Vocal Quality (30) · Rhythm/Taal (25) · Expression (20) · Originality (15) · Time Management (10)" }
+        ],
         faqques: [
             "Can I perform with a karaoke track or live instrument?",
             "What is the maximum performance time?",
@@ -767,7 +971,7 @@ export const competitionsList = [
         category: "Cultural & Literary Arena",
         category_id: "cultural",
         imgsrc: "/rect55.png",
-        desc: "Present a solo or group choreography of up to 7 participants on Day 3. Performances run up to 4 minutes and are evaluated out of 100 marks.",
+        desc: "Showcase Solo (1) or Group (2–7) choreography up to 4 minutes on Day 3. Report and submit edited audio tracks 30 minutes prior at the cultural desk; judged out of 100 marks across technique, choreography, sync, and expression.",
         prize_pool: "₹4,000",
         first_prize: "₹2,500",
         second_prize: "₹1,500",
@@ -777,8 +981,17 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "2:00 PM – 5:00 PM",
         venue: "Conference Hall, BCE Bhagalpur",
-        coordinator: "Tanya Singh / Prashant Kumar",
+        faculty_coordinator: "Dr. Prabhakar Kumar",
+        coordinator: "Shivani Kumari (Desk: Tanya Singh / Prashant Kumar)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/Cultural.pdf",
+        rulebook_page: 4,
+        rulebook_section: "3 DANCE",
+        rulebook_highlights: [
+            { label: "Format & Timing", value: "Solo (1) or Group (2–7 performers) · Maximum 4 minutes stage time" },
+            { label: "Audio Submission", value: "Report & submit edited MP3 audio track at least 30 minutes prior to performance slot" },
+            { label: "100-Mark Rubric", value: "Technique (25) · Choreography (25) · Synchronization (20) · Expression (20) · Overall Presentation (10)" }
+        ],
         faqques: [
             "What dance styles are allowed?",
             "How should audio tracks be submitted?",
@@ -804,7 +1017,7 @@ export const competitionsList = [
         category: "Esports & Gaming",
         category_id: "gaming",
         imgsrc: "/rect55.png",
-        desc: "Compete in mobile squad battle royale matches under Mechanical E-Sports. Coordinate rotations, finishes, and Booyah! placements to top the squad leaderboard.",
+        desc: "Mobile-only Squad ESPORTS mode battle royale across Bermuda, Purgatory & Kalahari (Death Cam ON, Gun Property OFF). Official placement points (#1: 12 down to #10: 1) + 1 pt/kill; Championship Rush rule requires a Booyah! once passing 90+ points.",
         prize_pool: "₹6,000",
         first_prize: "Squad: ₹3,000",
         second_prize: "Squad: ₹2,000",
@@ -814,8 +1027,17 @@ export const competitionsList = [
         event_date: "Day 2 · January 2027",
         event_time: "3:00 PM – 5:00 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Dev Raj Dev / Ratan Kumar",
+        faculty_coordinator: "Mr. Janmejay Kumar",
+        coordinator: "Rishu Kumar, Asmit (Desk: Dev Raj Dev / Ratan Kumar)",
         coordinator_phone: "9631766064 / 9142750917",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 7,
+        rulebook_section: "Section 5A: Free Fire E-Sports",
+        rulebook_highlights: [
+            { label: "Room Settings", value: "Bermuda, Purgatory & Kalahari · ESPORTS mode · Death Cam ON · Gun Property OFF" },
+            { label: "Points & Rush Rule", value: "Placement pts (#1: 12, #2: 9, #3: 8 ... #10: 1) + 1 pt/finish · Teams at 90+ pts must secure a Booyah! to clinch the title" },
+            { label: "Device Fair Play", value: "Mobile smartphones only; emulators, iPads/tablets, triggers, and third-party overlays banned" }
+        ],
         faqques: [
             "Are emulators, iPads, or triggers allowed?",
             "What maps are played?",
@@ -837,7 +1059,7 @@ export const competitionsList = [
         category: "Esports & Gaming",
         category_id: "gaming",
         imgsrc: "/rect55.png",
-        desc: "Squad up for mobile battle royale qualifiers under Mechanical E-Sports. Top 20 squads from the qualifier lobbies advance to the championship finals.",
+        desc: "Squad TPP mobile & tablet tournament across Erangel, Miramar & Sanhok (emulators strictly banned). Qualifiers (3 matches) shortlist the Top 20 squads into 4-match Championship Finals, scored by official placement points (#1: 10, #2: 6, #3: 5, #4: 4, #5: 3, #6: 2, #7–#8: 1) + 1 pt/kill.",
         prize_pool: "₹6,000",
         first_prize: "Squad: ₹3,000",
         second_prize: "Squad: ₹2,000",
@@ -847,17 +1069,26 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "10:00 AM – 1:00 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Ratan Kumar / Nitish Kumar",
+        faculty_coordinator: "Mr. Janmejay Kumar",
+        coordinator: "Rishu Kumar, Asmit (Desk: Ratan Kumar / Nitish Kumar)",
         coordinator_phone: "9142750917",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 7,
+        rulebook_section: "Section 5B: BGMI E-Sports",
+        rulebook_highlights: [
+            { label: "Tournament Funnel", value: "Squad TPP on Erangel, Miramar & Sanhok · Qualifiers (3 matches) -> Top 20 Finals (4 matches)" },
+            { label: "Scoring Table", value: "WWCD #1: 10 pts · #2: 6 · #3: 5 · #4: 4 · #5: 3 · #6: 2 · #7–#8: 1 pt + 1 pt per finish" },
+            { label: "Allowed Hardware", value: "Mobile phones & tablets only · PC emulators, GFX tools, and unauthorized mods strictly banned" }
+        ],
         faqques: [
             "How do squads qualify for the BGMI finals?",
             "What device and anti-cheat rules apply?",
-            "Which maps are included in the rotation?"
+            "Which maps and scoring points are used?"
         ],
         faqans: [
-            "All registered 4-player squads compete in qualifier lobbies; the top 20 squads advance to the multi-map championship finals.",
-            "Only mobile phones are permitted (no emulators, iPads, or GFX/cheat tools). Players must use their registered in-game IDs.",
-            "Erangel, Miramar, and Sanhok (Squad TPP)."
+            "All registered 4-player squads play 3 Qualifier matches; the Top 20 squads advance to the 4-match Championship Finals.",
+            "Only mobile phones and tablets are permitted (emulators, GFX tools, and cheat utilities are banned). Registered in-game IDs are verified.",
+            "Erangel, Miramar, and Sanhok (Squad TPP). Placement awards 10/6/5/4/3/2/1/1 points (#1–#8) plus 1 point per finish."
         ]
     },
     {
@@ -870,7 +1101,7 @@ export const competitionsList = [
         category: "Esports & Gaming",
         category_id: "gaming",
         imgsrc: "/rect55.png",
-        desc: "Test your tactical calculation in an individual online rapid 10+0 tournament hosted on Chess.com. Fair play rules strictly prohibit engine assistance or secondary screens.",
+        desc: "Individual 1v1 Rapid 10+0 championship hosted on Chess.com progressing from Play-Ins (Double Elimination) -> Group Stage -> Top 8 Playoff Bracket. Chess engines, assistance, or secondary screens lead to immediate disqualification.",
         prize_pool: "₹3,000",
         first_prize: "₹2,000",
         second_prize: "₹1,000",
@@ -880,17 +1111,26 @@ export const competitionsList = [
         event_date: "Day 3 · January 2027",
         event_time: "10:00 AM – 12:00 PM",
         venue: "CSE Department, BCE Bhagalpur",
-        coordinator: "Sumit Kumar / Rahul Anand",
+        faculty_coordinator: "Mr. Janmejay Kumar",
+        coordinator: "Rishu Kumar, Asmit (Desk: Sumit Kumar / Rahul Anand)",
         coordinator_phone: "",
+        rulebook_pdf: "/rulebooks/ME.pdf",
+        rulebook_page: 7,
+        rulebook_section: "Section 5C: Chess.com E-Sports",
+        rulebook_highlights: [
+            { label: "3-Stage Bracket", value: "Play-Ins (Double Elimination) -> Group Stage -> Top 8 Single/Knockout Playoff Bracket" },
+            { label: "Time Control", value: "Individual 1v1 Rapid 10+0 (10 minutes per player, 0s increment) on verified Chess.com IDs" },
+            { label: "Fair Play Zero-Tolerance", value: "Engines, opening databases, external coaching, or secondary screens trigger instant disqualification" }
+        ],
         faqques: [
-            "What time control and format are used?",
+            "What time control and tournament stages are used?",
             "What account is required?",
             "How is fair play enforced?"
         ],
         faqans: [
-            "Individual Rapid 10+0 (10 minutes per player, zero increment) Swiss / Arena rounds leading to top-board knockouts.",
+            "Individual 1v1 Rapid 10+0 matches progress through Play-Ins (Double Elimination), a Group Stage, and a Top 8 Playoff Bracket.",
             "Participants must compete with an active, verified Chess.com account registered prior to round start.",
-            "Chess.com fair-play detection and proctor monitoring strictly prohibit chess engines, opening books, or secondary screens."
+            "Chess.com fair-play detection and proctor monitoring strictly prohibit chess engines, opening books, or secondary screens — violations cause immediate disqualification."
         ]
     }
 ];
@@ -950,6 +1190,17 @@ export const formatTeamSizeLabel = (comp, fallback = "1–4 Members") => {
     return `${min}–${max} Members`;
 };
 
+/** Builds a direct rulebook PDF URL pointing to this event's exact section page. */
+export const getEventRulebookUrl = (comp) => {
+    if (!comp?.rulebook_pdf) return "";
+    const base = `${process.env.PUBLIC_URL || ""}${comp.rulebook_pdf}`;
+    const page = Number(comp.rulebook_page);
+    if (Number.isFinite(page) && page >= 1) {
+        return `${base}#page=${page}&view=FitH`;
+    }
+    return base;
+};
+
 const staticCompetitionsById = new Map();
 
 // Build eventmap lookup table mapping both numeric IDs and slug keys
@@ -958,6 +1209,7 @@ const eventmap = {};
 competitionsList.forEach((c) => {
     c.cover_img = competitionImages[c.id] || DEFAULT_COVER_IMG;
     c.video_src = competitionVideos[c.id] || "";
+    c.rulebook_url = getEventRulebookUrl(c);
     staticCompetitionsById.set(c.id, c);
     eventmap[c.numId] = c;
     eventmap[c.id] = c;
@@ -984,12 +1236,25 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false, inclu
             const desc = typeof row.description === "string" && row.description.trim()
                 ? row.description.trim()
                 : (base.desc || "");
-            const faqQuestions = Array.isArray(row.faq_questions) ? row.faq_questions : (base.faqques || []);
-            const faqAnswers = Array.isArray(row.faq_answers) ? row.faq_answers : (base.faqans || []);
+            const faqQuestions = Array.isArray(row.faq_questions) && row.faq_questions.length > 0
+                ? row.faq_questions
+                : (base.faqques || []);
+            const faqAnswers = Array.isArray(row.faq_answers) && row.faq_answers.length > 0
+                ? row.faq_answers
+                : (base.faqans || []);
             const coverImg = (typeof row.cover_img === "string" && row.cover_img.trim())
                 || base.cover_img
                 || competitionImages[row.id]
                 || DEFAULT_COVER_IMG;
+            const coordinator = (typeof row.coordinator === "string" && row.coordinator.trim())
+                || base.coordinator
+                || "";
+            const coordinatorPhone = (typeof row.coordinator_phone === "string" && row.coordinator_phone.trim())
+                || base.coordinator_phone
+                || "";
+            const rulebookPdf = row.rulebook_pdf || base.rulebook_pdf || "";
+            const rulebookPage = Number(row.rulebook_page ?? base.rulebook_page ?? 1);
+            const rulebookSection = row.rulebook_section || base.rulebook_section || "";
 
             return {
                 ...base,
@@ -1014,11 +1279,17 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false, inclu
                 event_date: row.event_date || base.event_date || "January 2027",
                 event_time: row.event_time || base.event_time || "09:00 AM",
                 venue: row.venue || base.venue || "BCE Bhagalpur",
-                coordinator: row.coordinator ?? base.coordinator ?? "",
-                coordinator_phone: row.coordinator_phone ?? base.coordinator_phone ?? "",
+                faculty_coordinator: row.faculty_coordinator || base.faculty_coordinator || "",
+                coordinator,
+                coordinator_phone: coordinatorPhone,
                 cover_img: coverImg,
                 video_src: (typeof row.video_src === "string" && row.video_src.trim()) || base.video_src || competitionVideos[row.id] || "",
                 imgsrc: base.imgsrc || "/rect55.png",
+                rulebook_pdf: rulebookPdf,
+                rulebook_page: rulebookPage,
+                rulebook_section: rulebookSection,
+                rulebook_url: getEventRulebookUrl({ rulebook_pdf: rulebookPdf, rulebook_page: rulebookPage }),
+                rulebook_highlights: Array.isArray(base.rulebook_highlights) ? base.rulebook_highlights : [],
                 faqques: faqQuestions,
                 faqans: faqAnswers,
                 fee_type: row.fee_type || base.fee_type || "per_member",

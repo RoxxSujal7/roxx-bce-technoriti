@@ -113,6 +113,20 @@
             color: var(--site-cyan, #00ffff);
         }
 
+        .meta-faculty-line {
+            margin-top: 6px;
+            padding-top: 6px;
+            border-top: 1px dashed var(--site-border, rgba(255, 255, 255, 0.1));
+            font-size: 0.78rem;
+            line-height: 1.35;
+            color: var(--site-fg-muted, #cccccc);
+        }
+
+        .meta-faculty-label {
+            color: var(--site-accent, #6071e4);
+            font-weight: 600;
+        }
+
         .prize-highlight {
             color: var(--site-success-text, #00ff88);
             font-weight: 700;
@@ -124,7 +138,7 @@
     display: block;
     max-width: 95% !important;
     margin-left: clamp(0rem, 2vw, 1.5rem);
-    margin-bottom: 1.5rem;
+    margin-bottom: 1.25rem;
     color: var(--site-fg-secondary, rgb(215, 215, 215));
     font-size: 1rem;
     line-height: 1.6;
@@ -133,6 +147,76 @@
         margin-left: 0;
         max-width: 100% !important;
         text-align: left;
+    }
+}
+
+.event-rulebook-highlights {
+    max-width: 95%;
+    margin: 0 0 1.35rem clamp(0rem, 2vw, 1.5rem);
+    padding: 0.9rem 1.05rem;
+    border-radius: 12px;
+    background: var(--site-card-inset, rgba(255, 255, 255, 0.03));
+    border: 1px solid var(--site-border, rgba(255, 255, 255, 0.1));
+
+    @media(max-width: 767px) {
+        max-width: 100%;
+        margin-left: 0;
+        padding: 0.85rem 0.9rem;
+    }
+
+    .rulebook-highlights-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        margin-bottom: 0.7rem;
+        padding-bottom: 0.55rem;
+        border-bottom: 1px solid var(--site-border, rgba(255, 255, 255, 0.08));
+    }
+
+    .rulebook-highlights-title {
+        font-size: 0.74rem;
+        font-weight: 700;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+        color: var(--site-accent, #6071e4);
+    }
+
+    .rulebook-highlights-section {
+        font-size: 0.74rem;
+        font-weight: 600;
+        color: var(--site-fg-subtle, #aaaaaa);
+    }
+
+    .rulebook-highlights-list {
+        margin: 0;
+        display: grid;
+        gap: 0.45rem;
+    }
+
+    .rulebook-highlight-item {
+        display: grid;
+        grid-template-columns: minmax(120px, 165px) 1fr;
+        gap: 0.4rem 0.85rem;
+        font-size: 0.86rem;
+        line-height: 1.45;
+
+        @media(max-width: 575px) {
+            grid-template-columns: 1fr;
+            gap: 0.15rem;
+        }
+
+        dt {
+            margin: 0;
+            font-weight: 600;
+            color: var(--site-fg, #ffffff);
+        }
+
+        dd {
+            margin: 0;
+            color: var(--site-fg-secondary, rgb(215, 215, 215));
+        }
     }
 }
 
@@ -168,10 +252,67 @@
 
 .btn-row {
     display: flex;
-    justify-content: flex-end;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin-top: 1.35rem;
 
-    @media(max-width: 767px) {
-        justify-content: center;
+    @media(max-width: 575px) {
+        flex-direction: column;
+        align-items: stretch;
+
+        .button-with-icon,
+        .btn-rulebook {
+            width: 100% !important;
+            justify-content: center;
+        }
+    }
+}
+
+.btn-rulebook {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 48px;
+    padding: 10px 20px;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-decoration: none !important;
+    background: var(--site-card-inset, rgba(96, 113, 228, 0.08));
+    color: var(--site-fg, #ffffff) !important;
+    border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.18));
+    box-shadow: var(--site-shadow, 0 4px 14px rgba(0, 0, 0, 0.28));
+    transition: transform 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    cursor: pointer;
+
+    &:hover {
+        transform: translateY(-1px);
+        background: rgba(96, 113, 228, 0.18);
+        border-color: var(--site-accent, #6071e4);
+        box-shadow: 0 6px 20px rgba(96, 113, 228, 0.25);
+    }
+
+    &:focus-visible {
+        outline: 2px solid var(--site-accent, #6071e4);
+        outline-offset: 2px;
+    }
+
+    .btn-rulebook-page {
+        font-size: 0.72rem;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 9999px;
+        background: rgba(96, 113, 228, 0.2);
+        color: var(--site-accent, #8b98ff);
+        letter-spacing: 0.02em;
+    }
+
+    .btn-rulebook-ext {
+        opacity: 0.72;
     }
 }
 

@@ -2,8 +2,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import "./event_card.scss";
 import { useNavigate } from "react-router-dom";
 import OneFaqQuestion from "./One_faq_question";
-import eventmap, { competitionVideos } from "../content/events";
+import eventmap, { competitionVideos, getEventRulebookUrl } from "../content/events";
 import { Row, Col } from "react-bootstrap";
+import { ExternalLink, FileText } from "lucide-react";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 import { useAuth } from "../context/AuthContext";
@@ -244,11 +245,16 @@ function EventCard(props) {
                             {props.hideCoordinator ? null : (
                                 <Col sm={showPrizes ? 6 : 12} xs={12}>
                                     <div className="meta-box">
-                                        <div className="meta-label">Student Coordinators</div>
+                                        <div className="meta-label">Coordinators</div>
                                         <div className="meta-val">
                                             {mp.coordinator || "TBA"}{" "}
                                             {mp.coordinator_phone ? <span className="meta-sub-note">({mp.coordinator_phone})</span> : null}
                                         </div>
+                                        {mp.faculty_coordinator ? (
+                                            <div className="meta-faculty-line">
+                                                <span className="meta-faculty-label">Faculty:</span> {mp.faculty_coordinator}
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </Col>
                             )}
@@ -260,6 +266,28 @@ function EventCard(props) {
                             {mp.desc}
                         </div>
 
+                        {Array.isArray(mp.rulebook_highlights) && mp.rulebook_highlights.length > 0 && (
+                            <div className="event-rulebook-highlights">
+                                <div className="rulebook-highlights-head">
+                                    <span className="rulebook-highlights-title">Official Rulebook Highlights</span>
+                                    {mp.rulebook_section ? (
+                                        <span className="rulebook-highlights-section">
+                                            {mp.rulebook_section}
+                                            {mp.rulebook_page ? ` · p.${mp.rulebook_page}` : ""}
+                                        </span>
+                                    ) : null}
+                                </div>
+                                <dl className="rulebook-highlights-list">
+                                    {mp.rulebook_highlights.map((item, idx) => (
+                                        <div className="rulebook-highlight-item" key={item.label || idx}>
+                                            <dt>{item.label}</dt>
+                                            <dd>{item.value}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </div>
+                        )}
+
                         {faqitems.length > 0 && (
                             <div className="accordion accordion-flush eventac px-4" id={`accordion-${props.eventid}`}>
                                 {faqitems}
@@ -267,7 +295,7 @@ function EventCard(props) {
                         )}
                     </div>
 
-                    <div className="row btn-row justify-content-center">
+                    <div className="btn-row">
                         {mp.is_active === false ? (
                             <ButtonWithIcon disabled>
                                 Registration Paused for {mp.title}
@@ -276,6 +304,22 @@ function EventCard(props) {
                             <ButtonWithIcon onClick={handleRegisterClick}>
                                 Register for {mp.title}
                             </ButtonWithIcon>
+                        )}
+                        {getEventRulebookUrl(mp) && (
+                            <a
+                                href={getEventRulebookUrl(mp)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn-rulebook"
+                                aria-label={`Open Event Rulebook for ${mp.title}${mp.rulebook_section ? ` — ${mp.rulebook_section}` : ""}`}
+                            >
+                                <FileText size={16} aria-hidden="true" />
+                                <span>Event Rulebook</span>
+                                {mp.rulebook_page ? (
+                                    <span className="btn-rulebook-page">p.{mp.rulebook_page}</span>
+                                ) : null}
+                                <ExternalLink size={14} className="btn-rulebook-ext" aria-hidden="true" />
+                            </a>
                         )}
                     </div>
                 </div>

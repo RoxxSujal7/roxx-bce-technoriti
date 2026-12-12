@@ -5809,4 +5809,58 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       useAuthSpy.mockRestore();
     }
   });
+
+  test('Every competition maps to an existing rulebook PDF, section page anchor, highlights, and renders Event Rulebook CTA beside Register', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const EventCard = require('./components/event_card').default;
+    const {
+      competitionsList,
+      getEventRulebookUrl,
+      mergeCompetitionsWithDb,
+    } = require('./content/events');
+
+    expect(competitionsList).toHaveLength(26);
+    for (const comp of competitionsList) {
+      expect(comp.rulebook_pdf).toMatch(/^\/rulebooks\/(CE|CSE|Cultural|ECE|EE|ME)\.pdf$/);
+      const absPdfPath = path.join(process.cwd(), 'public', comp.rulebook_pdf.replace(/^\//, ''));
+      expect(fs.existsSync(absPdfPath)).toBe(true);
+      expect(Number.isInteger(comp.rulebook_page)).toBe(true);
+      expect(comp.rulebook_page).toBeGreaterThanOrEqual(1);
+      expect(comp.rulebook_section).toBeTruthy();
+      expect(comp.faculty_coordinator).toBeTruthy();
+      expect(Array.isArray(comp.rulebook_highlights)).toBe(true);
+      expect(comp.rulebook_highlights.length).toBeGreaterThanOrEqual(2);
+      for (const h of comp.rulebook_highlights) {
+        expect(h.label).toBeTruthy();
+        expect(h.value).toBeTruthy();
+      }
+      expect(getEventRulebookUrl(comp)).toBe(`${comp.rulebook_pdf}#page=${comp.rulebook_page}&view=FitH`);
+    }
+
+    expect(getEventRulebookUrl(null)).toBe('');
+
+    // DB merge keeps rulebook metadata & highlights intact and falls back on blank coordinator
+    const merged = mergeCompetitionsWithDb([
+      { id: 'robosumo', num_id: 12, coordinator: '', coordinator_phone: '', is_active: true, is_visible: true },
+    ]);
+    expect(merged[0].rulebook_pdf).toBe('/rulebooks/ME.pdf');
+    expect(merged[0].rulebook_page).toBe(6);
+    expect(merged[0].rulebook_url).toBe('/rulebooks/ME.pdf#page=6&view=FitH');
+    expect(merged[0].coordinator).toMatch(/Umang Kumar/i);
+    expect(merged[0].rulebook_highlights.length).toBeGreaterThanOrEqual(2);
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <EventCard eventid="1" competition={competitionsList[0]} />
+      </MemoryRouter>
+    );
+    const rulebookLink = screen.getByRole('link', { name: /Open Event Rulebook for The Limited-AI Hackathon/i });
+    expect(rulebookLink).toHaveAttribute('href', '/rulebooks/CSE.pdf#page=1&view=FitH');
+    expect(rulebookLink).toHaveAttribute('target', '_blank');
+    expect(rulebookLink).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    expect(screen.getByText(/Official Rulebook Highlights/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mrs\. Anubhooti Purbey & Dr\. Abha Kumari/i)).toBeInTheDocument();
+    unmount();
+  });
 });
