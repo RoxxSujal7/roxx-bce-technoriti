@@ -899,7 +899,7 @@ export const competitionsList = [
 export const competitionImages = {
     hackathon: `${process.env.PUBLIC_URL || ""}/videos/hackathon-poster.webp`,
     codechaos: `${process.env.PUBLIC_URL || ""}/videos/codechaos-poster.webp`,
-    codingquiz: "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?auto=format&fit=crop&w=800&q=80",
+    codingquiz: `${process.env.PUBLIC_URL || ""}/videos/codingquiz-poster.webp`,
     cyberctf: `${process.env.PUBLIC_URL || ""}/videos/cyberctf-poster.webp`,
     openinnovation: "https://images.unsplash.com/photo-1581092918056-0c4c3acd3789?auto=format&fit=crop&w=800&q=80",
     mazesolver: "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80",
@@ -928,6 +928,7 @@ export const competitionImages = {
 export const competitionVideos = {
     hackathon: `${process.env.PUBLIC_URL || ""}/videos/hackathon-showcase.mp4`,
     codechaos: `${process.env.PUBLIC_URL || ""}/videos/codechaos-showcase.mp4`,
+    codingquiz: `${process.env.PUBLIC_URL || ""}/videos/codingquiz-showcase.mp4`,
     cyberctf: `${process.env.PUBLIC_URL || ""}/videos/cyberctf-showcase.mp4`,
     dancing: `${process.env.PUBLIC_URL || ""}/videos/dance-showcase.mp4`,
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-showcase.mp4`,
