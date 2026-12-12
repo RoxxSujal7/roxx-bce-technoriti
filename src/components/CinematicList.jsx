@@ -1,11 +1,11 @@
-import React, { useEffect, useId, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import { cn } from "../lib/utils";
 import { useMotion } from "../context/MotionContext";
 import {
   isReducedMotionPreferred,
-  isSaveDataEnabled,
   useElementInView,
 } from "../lib/videoPlayback";
+import AdaptiveVideo from "./ui/AdaptiveVideo";
 import "./CinematicList.scss";
 
 /**
@@ -54,23 +54,15 @@ export function CinematicListItem({
   const hadInlineFocusRef = useRef(false);
   const wasExpandedRef = useRef(isExpanded);
   const [isHovered, setIsHovered] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
   const { useStaticFallback } = useMotion();
   const isInView = useElementInView(itemRef);
-  const saveData = useMemo(isSaveDataEnabled, []);
   const prefersReduced = isReducedMotionPreferred() || useStaticFallback;
   const shouldPlayVideo = Boolean(
     videoSrc &&
-      !videoFailed &&
       (isHovered || isExpanded) &&
       isInView &&
-      !saveData &&
       !prefersReduced
   );
-
-  useEffect(() => {
-    setVideoFailed(false);
-  }, [videoSrc]);
 
   useEffect(() => {
     const wasExpanded = wasExpandedRef.current;
@@ -120,29 +112,12 @@ export function CinematicListItem({
         {/* Background Image / Video Layer (only when src or videoSrc is present) */}
         {(src || videoSrc) && (
           <div className="cinematic-bg-layer" aria-hidden="true">
-            {shouldPlayVideo ? (
-              <video
-                src={videoSrc}
-                poster={src || undefined}
-                autoPlay
-                muted
-                loop
-                playsInline
-                disablePictureInPicture
-                controls={false}
-                preload="metadata"
-                onError={() => setVideoFailed(true)}
-                className="cinematic-bg-img"
-              />
-            ) : (
-              <img
-                src={src}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                className="cinematic-bg-img"
-              />
-            )}
+            <AdaptiveVideo
+              videoSrc={videoSrc}
+              poster={src}
+              active={shouldPlayVideo}
+              className="cinematic-bg-img"
+            />
             <div className="cinematic-bg-gradient" />
           </div>
         )}

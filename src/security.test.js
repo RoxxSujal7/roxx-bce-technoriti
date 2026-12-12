@@ -5863,4 +5863,66 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByText(/Mrs\. Anubhooti Purbey & Dr\. Abha Kumari/i)).toBeInTheDocument();
     unmount();
   });
+
+  test('Adaptive showcase videos exist in both HQ and Lite tiers and switch cleanly by network speed', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const AdaptiveVideo = require('./components/ui/AdaptiveVideo').default;
+    const {
+      competitionVideos,
+    } = require('./content/events');
+    const {
+      deriveLiteVideoSrc,
+      getNetworkVideoTier,
+    } = require('./lib/videoPlayback');
+
+    for (const hqUrl of Object.values(competitionVideos)) {
+      const liteUrl = deriveLiteVideoSrc(hqUrl);
+      expect(liteUrl).toMatch(/-lite\.mp4$/);
+      expect(fs.existsSync(path.join(process.cwd(), 'public', hqUrl.replace(/^\//, '')))).toBe(true);
+      expect(fs.existsSync(path.join(process.cwd(), 'public', liteUrl.replace(/^\//, '')))).toBe(true);
+    }
+
+    const origConn = navigator.connection;
+    try {
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { effectiveType: '4g', downlink: 12, rtt: 40, saveData: false },
+      });
+      expect(getNetworkVideoTier()).toBe('hq');
+      const rHq = render(
+        <AdaptiveVideo videoSrc="/videos/freefire-showcase.mp4" poster="/videos/freefire-poster.webp" />
+      );
+      expect(document.querySelector('video')?.getAttribute('src')).toBe('/videos/freefire-showcase.mp4');
+      rHq.unmount();
+
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { effectiveType: '3g', downlink: 1.4, rtt: 220, saveData: false },
+      });
+      expect(getNetworkVideoTier()).toBe('lite');
+      const rLite = render(
+        <AdaptiveVideo videoSrc="/videos/freefire-showcase.mp4" poster="/videos/freefire-poster.webp" />
+      );
+      expect(document.querySelector('video')?.getAttribute('src')).toBe('/videos/freefire-lite.mp4');
+      rLite.unmount();
+
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { effectiveType: '2g', downlink: 0.3, rtt: 800, saveData: true },
+      });
+      expect(getNetworkVideoTier()).toBe('poster');
+      const rPoster = render(
+        <AdaptiveVideo videoSrc="/videos/freefire-showcase.mp4" poster="/videos/freefire-poster.webp" />
+      );
+      expect(document.querySelector('video')).toBeNull();
+      expect(document.querySelector('img')?.getAttribute('src')).toBe('/videos/freefire-poster.webp');
+      rPoster.unmount();
+    } finally {
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: origConn,
+      });
+    }
+  });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./event_card.scss";
 import { useNavigate } from "react-router-dom";
 import OneFaqQuestion from "./One_faq_question";
@@ -6,12 +6,12 @@ import eventmap, { competitionVideos, getEventRulebookUrl } from "../content/eve
 import { Row, Col } from "react-bootstrap";
 import { ExternalLink, FileText } from "lucide-react";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
+import AdaptiveVideo from "./ui/AdaptiveVideo";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 import { useAuth } from "../context/AuthContext";
 import { useMotion } from "../context/MotionContext";
 import {
     isReducedMotionPreferred,
-    isSaveDataEnabled,
     useElementInView,
 } from "../lib/videoPlayback";
 
@@ -80,13 +80,11 @@ function EventCard(props) {
     const { useStaticFallback } = useMotion();
     const showPrizes = typeof props.showPrizes === "boolean" ? props.showPrizes : Boolean(prizesVisible);
     const [pricing, setPricing] = useState({ first: 250, repeat: 100 });
-    const [videoFailed, setVideoFailed] = useState(false);
     const desktopMediaRef = useRef(null);
     const mobileMediaRef = useRef(null);
     const desktopInView = useElementInView(desktopMediaRef);
     const mobileInView = useElementInView(mobileMediaRef);
-    const saveData = useMemo(isSaveDataEnabled, []);
-    const disableAutoVideo = saveData || isReducedMotionPreferred() || useStaticFallback;
+    const disableAutoVideo = isReducedMotionPreferred() || useStaticFallback;
     const mp = props.competition || eventmap[props.eventid] || eventmap["1"];
     const eventVideoSrc = mp?.video_src || (mp?.id ? competitionVideos[mp.id] : "") || "";
 
@@ -115,35 +113,16 @@ function EventCard(props) {
 
     const renderMediaArtwork = (mobile = false) => {
         const slotVisible = mobile ? mobileInView : desktopInView;
-        if (eventVideoSrc && (!videoFailed || mp.cover_img)) {
-            const playVideo = slotVisible && !disableAutoVideo && !videoFailed;
+        if (eventVideoSrc) {
+            const playVideo = slotVisible && !disableAutoVideo;
             return (
                 <div className={`sideimg-box sideimg-box--video mx-auto${mobile ? " is-mobile" : ""}`}>
-                    {playVideo ? (
-                        <video
-                            src={eventVideoSrc}
-                            poster={mp.cover_img || undefined}
-                            autoPlay
-                            muted
-                            loop
-                            playsInline
-                            disablePictureInPicture
-                            controls={false}
-                            preload="metadata"
-                            aria-hidden="true"
-                            onError={() => setVideoFailed(true)}
-                            className="sideimg-video"
-                        />
-                    ) : (
-                        <img
-                            src={mp.cover_img}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            aria-hidden="true"
-                            className="sideimg-video"
-                        />
-                    )}
+                    <AdaptiveVideo
+                        videoSrc={eventVideoSrc}
+                        poster={mp.cover_img}
+                        active={playVideo}
+                        className="sideimg-video"
+                    />
                     <div className="sideimg-video-overlay">
                         <div className="sideimg-tag" style={mobile ? { fontSize: "1.08rem" } : undefined}>{mp.title}</div>
                         {!mobile && <div className="sideimg-sub">{mp.category || "Competition"}</div>}
