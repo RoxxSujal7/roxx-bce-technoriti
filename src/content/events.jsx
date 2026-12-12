@@ -922,12 +922,13 @@ export const competitionImages = {
     dancing: "https://images.unsplash.com/photo-1508700929628-666bc8bd84ea?auto=format&fit=crop&w=800&q=80",
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-poster.webp`,
     bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-poster.webp`,
-    chesscom: "https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=800&q=80"
+    chesscom: `${process.env.PUBLIC_URL || ""}/videos/chess-poster.webp`,
 };
 
 export const competitionVideos = {
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-showcase.mp4`,
     bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-showcase.mp4`,
+    chesscom: `${process.env.PUBLIC_URL || ""}/videos/chess-showcase.mp4`,
 };
 
 const DEFAULT_COVER_IMG = "https://images.unsplash.com/photo-1518770660439-4636190af475?auto=format&fit=crop&w=800&q=80";
