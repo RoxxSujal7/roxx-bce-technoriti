@@ -1,0 +1,85 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "TECHNORITI '27 Platform Architecture",
+    "output": "technoriti-architecture.html",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "registration-flow",
+        "label": "Registration & Payment Flow",
+        "focus": ["users", "vercel", "spa", "edge", "db", "storage"],
+        "note": "Delegates browse events, register, and submit UTRs through transactional RPCs."
+      },
+      {
+        "id": "auth-security",
+        "label": "Auth & Security Controls",
+        "focus": ["users", "turnstile", "spa", "auth", "edge"],
+        "note": "Turnstile challenge, device HMAC tokens, Supabase Auth, and RBAC guards."
+      },
+      {
+        "id": "attendance-alerts",
+        "label": "QR Check-In & Notifications",
+        "focus": ["spa", "edge", "db", "telegram", "email"],
+        "note": "Gate and event scans verify passes in PostgreSQL and dispatch Telegram and email alerts."
+      }
+    ]
+  },
+  "components": [
+    { "id": "users", "type": "external", "label": "Delegates & Staff", "sublabel": "Mobile / Desktop", "pos": [40, 270], "size": [145, 62] },
+    { "id": "turnstile", "type": "security", "label": "Cloudflare Turnstile", "sublabel": "Bot Protection", "pos": [40, 90], "size": [155, 62] },
+    { "id": "vercel", "type": "cloud", "label": "Vercel CDN", "sublabel": "CSP · Analytics · Speed", "pos": [265, 270], "size": [155, 62] },
+    { "id": "spa", "type": "frontend", "label": "React 18 SPA", "sublabel": "26 Events · QR · Admin", "pos": [500, 270], "size": [155, 62] },
+    { "id": "auth", "type": "security", "label": "Supabase Auth", "sublabel": "OAuth · OTP · MFA", "pos": [500, 90], "size": [155, 62], "tag": "RBAC + AAL2" },
+    { "id": "edge", "type": "backend", "label": "14 Edge Functions", "sublabel": "CORS · Rate Limit · API", "pos": [765, 270], "size": [165, 64] },
+    { "id": "email", "type": "external", "label": "Resend Email", "sublabel": "Payment Receipts", "pos": [765, 90], "size": [155, 62] },
+    { "id": "telegram", "type": "messagebus", "label": "Telegram Bot API", "sublabel": "Scan & Check-In Alerts", "pos": [765, 450], "size": [165, 62] },
+    { "id": "db", "type": "database", "label": "PostgreSQL + RLS", "sublabel": "15 Tables · ACID RPCs", "pos": [1030, 270], "size": [160, 64] },
+    { "id": "storage", "type": "cloud", "label": "Supabase Storage", "sublabel": "UTRs & Official Docs", "pos": [1030, 450], "size": [160, 62] }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "Supabase Data Layer",
+      "wraps": ["db", "storage"]
+    }
+  ],
+  "connections": [
+    { "id": "users-vercel", "from": "users", "to": "vercel", "label": "HTTPS", "variant": "emphasis" },
+    { "id": "users-turnstile", "from": "users", "to": "turnstile", "label": "Challenge", "variant": "security", "fromSide": "top", "toSide": "bottom" },
+    { "id": "vercel-spa", "from": "vercel", "to": "spa", "label": "SPA Bundle" },
+    { "id": "spa-auth", "from": "spa", "to": "auth", "label": "JWT / OAuth", "variant": "security", "fromSide": "top", "toSide": "bottom" },
+    { "id": "spa-edge", "from": "spa", "to": "edge", "label": "API / HMAC", "variant": "emphasis" },
+    { "id": "edge-db", "from": "edge", "to": "db", "label": "SQL / RPC" },
+    { "id": "edge-storage", "from": "edge", "to": "storage", "label": "Signed URLs", "variant": "dashed", "fromSide": "bottom", "toSide": "left" },
+    { "id": "edge-email", "from": "edge", "to": "email", "label": "Receipts", "variant": "dashed", "fromSide": "top", "toSide": "bottom" },
+    { "id": "edge-telegram", "from": "edge", "to": "telegram", "label": "Bot Alerts", "variant": "dashed", "fromSide": "bottom", "toSide": "top", "labelDy": 68 }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Frontend & Edge Delivery",
+      "items": [
+        "React 18 + TypeScript + Three.js on Vercel CDN",
+        "Strict CSP, HSTS, camera=(self) headers, Vercel Analytics & Speed Insights"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Serverless & Data Layer",
+      "items": [
+        "14 Deno Edge Functions enforce CORS allowlists, pricing, and RBAC",
+        "PostgreSQL RLS + transactional RPCs guarantee UTR uniqueness and fee integrity"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Security & Live Operations",
+      "items": [
+        "Cloudflare Turnstile + HMAC device tokens protect login and registration",
+        "Real-time Telegram alerts on QR pass lookups and gate/event check-ins"
+      ]
+    }
+  ]
+}

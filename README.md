@@ -7,6 +7,20 @@
 
 ---
 
+## Live Homepage Preview
+
+![TECHNORITI '27 Homepage](docs/assets/home-preview.png)
+
+---
+
+## System Architecture
+
+> Interactive explorable diagram: [docs/architecture/technoriti-architecture.html](docs/architecture/technoriti-architecture.html)
+
+![TECHNORITI '27 Platform Architecture](docs/assets/architecture-diagram.png)
+
+---
+
 ## 1. Project Overview
 
 **ROXX TECHNORITI** is the production full-stack festival platform powering **TECHNORITI '27** ([technoritibce.in](https://technoritibce.in)). Built with **React 18**, **TypeScript**, **Tailwind CSS**, **Sass**, **Bootstrap 5**, **Three.js / Framer Motion**, and **Supabase** (PostgreSQL + RLS + RPCs + 14 Deno Edge Functions), it handles public showcases, multi-step delegate registration and UPI verification, QR pass generation, multi-checkpoint gate/event/mess/hostel attendance scanning with live Telegram alerts, and role-based administration.
