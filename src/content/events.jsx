@@ -919,13 +919,14 @@ export const competitionImages = {
     paintball: "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80",
     nukkad: "https://images.unsplash.com/photo-1460723237483-7a6dc9d0b212?auto=format&fit=crop&w=800&q=80",
     singing: "https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80",
-    dancing: "https://images.unsplash.com/photo-1508700929628-666bc8bd84ea?auto=format&fit=crop&w=800&q=80",
+    dancing: `${process.env.PUBLIC_URL || ""}/videos/dance-poster.webp`,
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-poster.webp`,
     bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-poster.webp`,
     chesscom: `${process.env.PUBLIC_URL || ""}/videos/chess-poster.webp`,
 };
 
 export const competitionVideos = {
+    dancing: `${process.env.PUBLIC_URL || ""}/videos/dance-showcase.mp4`,
     freefire: `${process.env.PUBLIC_URL || ""}/videos/freefire-showcase.mp4`,
     bgmi: `${process.env.PUBLIC_URL || ""}/videos/bgmi-showcase.mp4`,
     chesscom: `${process.env.PUBLIC_URL || ""}/videos/chess-showcase.mp4`,
