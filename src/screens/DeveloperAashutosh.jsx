@@ -1,5 +1,5 @@
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import Elias from "../components/ui/elias-author-hero";
 import { LinkedinIcon } from "../components/ui/SocialIcons";
 import { getDeveloperBySlug } from "../content/developers";
@@ -79,6 +79,15 @@ const DeveloperAashutosh = () => {
   return (
     <div className="dev-aashutosh-page">
       <div className="dev-aashutosh-elias-wrap">
+        <Link
+          to="/developers/sujal"
+          aria-label="Visit Developer Sujal Kumar page"
+          title="Developer 01 — Sujal Kumar"
+          className="dev-aashutosh-sujal-btn"
+        >
+          <span className="dev-aashutosh-sujal-arrow" aria-hidden="true">←</span>
+          <span>Sujal Kumar</span>
+        </Link>
         <a
           href="https://www.linkedin.com/in/-aashu-kr/"
           target="_blank"
