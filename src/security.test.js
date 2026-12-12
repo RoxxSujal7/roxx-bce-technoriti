@@ -1888,6 +1888,12 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(codeHalo?.src).toMatch(/\/videos\/codechaos-poster\.webp$/);
     expect(codeCinematic?.videoSrc).toMatch(/\/videos\/codechaos-showcase\.mp4$/);
 
+    const ctfHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'cyberctf');
+    const ctfCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'cyberctf');
+    expect(ctfHalo?.videoSrc).toMatch(/\/videos\/cyberctf-showcase\.mp4$/);
+    expect(ctfHalo?.src).toMatch(/\/videos\/cyberctf-poster\.webp$/);
+    expect(ctfCinematic?.videoSrc).toMatch(/\/videos\/cyberctf-showcase\.mp4$/);
+
     // Standard 250/100 pricing_settings applies uniformly to all events including openinnovation & paintball
     const computeFee = (count, hasPaidFirst = false) =>
       count <= 0 ? 0 : (hasPaidFirst ? 100 : 250) + Math.max(0, count - 1) * 100;
