@@ -22,7 +22,7 @@ Deno.serve((req) => {
           .select(
             `
           *,
-          profile:profiles!registrations_user_id_fkey(email, year_of_study, has_paid_first_pass),
+          profile:profiles!registrations_user_id_fkey(email, year_of_study, tshirt_size, has_paid_first_pass),
           primary_competition:competitions!registrations_primary_arena_id_fkey(id, title, category),
           arenas:registration_arenas(competition_id, is_primary, fee_snapshot_inr, team_name, team_size, competition:competitions(id, title)),
           payments(id, utr_number, amount_inr, status, rejection_reason, submitted_at, verified_at, verified_by, screenshot_path),
@@ -98,7 +98,7 @@ Deno.serve((req) => {
             `
             id, registration_id, user_id, full_name, roll_number, fee_inr, event_fee_snapshot_inr, accommodation_id, accommodation_days, accommodation_fee_snapshot_inr, payment_status, utr_number, rejection_reason, submitted_at, verified_at, joined_at, screenshot_path,
             wants_mess, wants_stay, accommodation_fee_inr, accommodation_payment_status, accommodation_utr_number, accommodation_rejection_reason, accommodation_submitted_at, accommodation_verified_at, accommodation_screenshot_path,
-            profile:profiles!registration_members_user_id_fkey(email, phone, college, branch, year_of_study, has_paid_first_pass),
+            profile:profiles!registration_members_user_id_fkey(email, phone, college, branch, year_of_study, tshirt_size, has_paid_first_pass),
             registration:registrations(id, pass_code, team_name, primary_arena_id, full_name, accommodation_payment_mode)
           `,
           )
@@ -262,7 +262,7 @@ Deno.serve((req) => {
       let profilesQuery = admin
         .from("profiles")
         .select(
-          "id, email, full_name, roll_number, phone, college, branch, year_of_study, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at",
+          "id, email, full_name, roll_number, phone, college, branch, year_of_study, tshirt_size, role, is_active, has_paid_first_pass, first_pass_verified_at, created_at",
           { count: "exact" },
         )
         .order("created_at", { ascending: false });

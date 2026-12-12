@@ -387,7 +387,7 @@ export default function UserInfo({
                               {user.college || '—'}
                             </div>
                             <div className="mt-0.5 text-xs text-muted-foreground">
-                              {[user.branch, user.year_of_study, user.roll_number ? `Roll: ${user.roll_number}` : null]
+                              {[user.branch, user.year_of_study, user.roll_number ? `Roll: ${user.roll_number}` : null, user.tshirt_size ? `T-Shirt: ${user.tshirt_size}` : null]
                                 .filter(Boolean)
                                 .join(' · ') || 'No academic details'}
                             </div>
@@ -679,6 +679,7 @@ export default function UserInfo({
                             selectedUser.branch,
                             selectedUser.year_of_study,
                             selectedUser.roll_number ? `Roll ${selectedUser.roll_number}` : null,
+                            selectedUser.tshirt_size ? `T-Shirt ${selectedUser.tshirt_size}` : null,
                           ]
                             .filter(Boolean)
                             .join(' · ') || '—'}

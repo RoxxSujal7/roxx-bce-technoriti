@@ -56,7 +56,8 @@ export const about_college_text = (
         rel="noopener noreferrer"
         className="bs_college_link"
       >
-        Official Website: www.bcebhagalpur.ac.in ↗
+        <span className="bs_college_link_text">Official Website: www.bcebhagalpur.ac.in</span>
+        <span className="bs_college_link_arrow" aria-hidden="true">↗</span>
       </a>
       <a
         href="https://journal.bcebhagalpur.ac.in/ojd-database1"
@@ -64,7 +65,8 @@ export const about_college_text = (
         rel="noopener noreferrer"
         className="bs_college_link"
       >
-        Journal Portal: journal.bcebhagalpur.ac.in/ojd-database1 ↗
+        <span className="bs_college_link_text">Journal Portal: journal.bcebhagalpur.ac.in</span>
+        <span className="bs_college_link_arrow" aria-hidden="true">↗</span>
       </a>
     </div>
   </div>

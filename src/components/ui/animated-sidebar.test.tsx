@@ -212,6 +212,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
         has_paid_first_pass: true,
       },
@@ -340,6 +341,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
             college: 'Bhagalpur College of Engineering, Bhagalpur',
             branch: 'CSE',
             year_of_study: '3rd Year',
+            tshirt_size: 'L',
             is_active: true,
           },
           error: null,
@@ -373,6 +375,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       target: { value: 'Bhagalpur College of Engineering, Bhagalpur' },
     });
     fireEvent.change(screen.getByLabelText(/Year of Study \*/i), { target: { value: '3rd Year' } });
+    fireEvent.change(screen.getByLabelText(/Your T-Shirt Size \*/i), { target: { value: 'L' } });
     fireEvent.click(screen.getByRole('button', { name: /Save & Join Team/i }));
 
     await waitFor(() => {
@@ -398,6 +401,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
         has_paid_first_pass: false,
       },
@@ -473,7 +477,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
   function setupDashboard({
     profileOverrides = {},
     refreshResult = null,
-    updateRow = { id: 'u-1', full_name: 'Sujal Kumar', roll_number: '24103', phone: '9876543210', college: 'BCE Bhagalpur', branch: 'CSE', year_of_study: '3rd Year' },
+    updateRow = { id: 'u-1', full_name: 'Sujal Kumar', roll_number: '24103', phone: '9876543210', college: 'BCE Bhagalpur', branch: 'CSE', year_of_study: '3rd Year', tshirt_size: 'L' },
     callEdgeImpl,
   }: {
     profileOverrides?: Record<string, unknown>;
@@ -502,6 +506,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       college: 'BCE Bhagalpur',
       branch: 'CSE',
       year_of_study: '3rd Year',
+      tshirt_size: 'L',
       is_active: true,
       has_paid_first_pass: false,
       ...profileOverrides,
@@ -549,6 +554,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       college: 'BCE Bhagalpur',
       branch: 'CSE',
       year_of_study: '3rd Year',
+      tshirt_size: 'L',
       is_active: true,
       has_paid_first_pass: false,
     };
@@ -584,6 +590,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       college: 'BCE Bhagalpur',
       branch: 'CSE',
       year_of_study: '3rd Year',
+      tshirt_size: 'L',
       is_active: true,
       has_paid_first_pass: false,
     };
@@ -662,6 +669,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       college: 'BCE Bhagalpur',
       branch: 'CSE',
       year_of_study: '3rd Year',
+      tshirt_size: 'L',
     };
     const { edgeSpy } = setupDashboard({
       profileOverrides: { phone: '' },
@@ -750,6 +758,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
       college: 'BCE Bhagalpur',
       branch: 'CSE',
       year_of_study: '3rd Year',
+      tshirt_size: 'L',
       is_active: true,
       has_paid_first_pass: false,
     };

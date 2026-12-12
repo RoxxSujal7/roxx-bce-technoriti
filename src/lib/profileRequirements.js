@@ -1,5 +1,16 @@
 export const YEAR_OF_STUDY_OPTIONS = ['1st Year', '2nd Year', '3rd Year', '4th Year'];
 
+export const TSHIRT_SIZE_OPTIONS = [
+  { value: 'XS', label: 'XS (Extra Small)' },
+  { value: 'S', label: 'S (Small)' },
+  { value: 'M', label: 'M (Medium)' },
+  { value: 'L', label: 'L (Large)' },
+  { value: 'XL', label: 'XL (Extra Large)' },
+  { value: 'XXL', label: 'XXL (Double XL)' },
+];
+
+export const TSHIRT_SIZE_VALUES = TSHIRT_SIZE_OPTIONS.map((o) => o.value);
+
 export const PROFILE_REQUIRED_FIELDS = [
   {
     key: 'full_name',
@@ -30,6 +41,12 @@ export const PROFILE_REQUIRED_FIELDS = [
     inputId: 'dash-year-of-study',
     label: 'Year of Study',
     check: (v) => YEAR_OF_STUDY_OPTIONS.includes(String(v || '').trim()),
+  },
+  {
+    key: 'tshirt_size',
+    inputId: 'dash-tshirt-size',
+    label: 'Your T-Shirt Size',
+    check: (v) => TSHIRT_SIZE_VALUES.includes(String(v || '').trim().toUpperCase()),
   },
   {
     key: 'college',

@@ -1,12 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import "./event_card.scss";
 import { useNavigate } from "react-router-dom";
 import OneFaqQuestion from "./One_faq_question";
-import eventmap, { competitionVideos } from "../content/events";
+import eventmap, { competitionVideos, getEventRulebookUrl } from "../content/events";
 import { Row, Col } from "react-bootstrap";
+import { ExternalLink, FileText } from "lucide-react";
 import ButtonWithIcon from "./ui/ButtonWithIcon";
+import AdaptiveVideo from "./ui/AdaptiveVideo";
 import { isSupabaseConfigured, supabase } from "../lib/supabaseClient";
 import { useAuth } from "../context/AuthContext";
+import { useMotion } from "../context/MotionContext";
+import {
+    isReducedMotionPreferred,
+    useElementInView,
+} from "../lib/videoPlayback";
 
 const getCategoryIconSvg = (categoryId) => {
     switch (categoryId) {
@@ -70,9 +77,14 @@ const getCategoryIconSvg = (categoryId) => {
 function EventCard(props) {
     const navigate = useNavigate();
     const { prizesVisible } = useAuth();
+    const { useStaticFallback } = useMotion();
     const showPrizes = typeof props.showPrizes === "boolean" ? props.showPrizes : Boolean(prizesVisible);
     const [pricing, setPricing] = useState({ first: 250, repeat: 100 });
-    const [videoFailed, setVideoFailed] = useState(false);
+    const desktopMediaRef = useRef(null);
+    const mobileMediaRef = useRef(null);
+    const desktopInView = useElementInView(desktopMediaRef);
+    const mobileInView = useElementInView(mobileMediaRef);
+    const disableAutoVideo = isReducedMotionPreferred() || useStaticFallback;
     const mp = props.competition || eventmap[props.eventid] || eventmap["1"];
     const eventVideoSrc = mp?.video_src || (mp?.id ? competitionVideos[mp.id] : "") || "";
 
@@ -100,21 +112,15 @@ function EventCard(props) {
     if (!mp) return null;
 
     const renderMediaArtwork = (mobile = false) => {
-        if (eventVideoSrc && !videoFailed) {
+        const slotVisible = mobile ? mobileInView : desktopInView;
+        if (eventVideoSrc) {
+            const playVideo = slotVisible && !disableAutoVideo;
             return (
                 <div className={`sideimg-box sideimg-box--video mx-auto${mobile ? " is-mobile" : ""}`}>
-                    <video
-                        src={eventVideoSrc}
-                        poster={mp.cover_img || undefined}
-                        autoPlay
-                        muted
-                        loop
-                        playsInline
-                        disablePictureInPicture
-                        controls={false}
-                        preload="metadata"
-                        aria-hidden="true"
-                        onError={() => setVideoFailed(true)}
+                    <AdaptiveVideo
+                        videoSrc={eventVideoSrc}
+                        poster={mp.cover_img}
+                        active={playVideo}
                         className="sideimg-video"
                     />
                     <div className="sideimg-video-overlay">
@@ -167,7 +173,7 @@ function EventCard(props) {
     return (
         <div className={`EventCard container${props.inlineMode ? " EventCard--inline" : ""}`}>
             <div className="row align-items-center">
-                <div className="col-lg-4 col-md-5 d-none d-md-block imagecol">
+                <div ref={desktopMediaRef} className="col-lg-4 col-md-5 d-none d-md-block imagecol">
                     {renderMediaArtwork(false)}
                 </div>
 
@@ -179,7 +185,7 @@ function EventCard(props) {
                         </div>
                     )}
 
-                    <div className="d-block d-md-none mb-3 text-center">
+                    <div ref={mobileMediaRef} className="d-block d-md-none mb-3 text-center">
                         {renderMediaArtwork(true)}
                     </div>
 
@@ -199,8 +205,14 @@ function EventCard(props) {
                             )}
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
-                                    <div className="meta-label">Team &amp; Registration Pass</div>
-                                    <div className="meta-val">{mp.team_size || "1–4 Members"} • <span className="meta-fee-highlight">₹{pricing.first} (1st) · ₹{pricing.repeat} (repeat)</span></div>
+                                    <div className="meta-label">Team Size &amp; Pass (Per Member)</div>
+                                    <div className="meta-val">
+                                        {mp.team_size || "1–4 Members"} •{" "}
+                                        <span className="meta-fee-highlight">₹{pricing.first} / member</span>
+                                    </div>
+                                    <div className="meta-fee-note">
+                                        1st event ₹{pricing.first} · Extra events ₹{pricing.repeat} per member
+                                    </div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
@@ -212,11 +224,16 @@ function EventCard(props) {
                             {props.hideCoordinator ? null : (
                                 <Col sm={showPrizes ? 6 : 12} xs={12}>
                                     <div className="meta-box">
-                                        <div className="meta-label">Student Coordinators</div>
+                                        <div className="meta-label">Coordinators</div>
                                         <div className="meta-val">
                                             {mp.coordinator || "TBA"}{" "}
                                             {mp.coordinator_phone ? <span className="meta-sub-note">({mp.coordinator_phone})</span> : null}
                                         </div>
+                                        {mp.faculty_coordinator ? (
+                                            <div className="meta-faculty-line">
+                                                <span className="meta-faculty-label">Faculty:</span> {mp.faculty_coordinator}
+                                            </div>
+                                        ) : null}
                                     </div>
                                 </Col>
                             )}
@@ -228,6 +245,28 @@ function EventCard(props) {
                             {mp.desc}
                         </div>
 
+                        {Array.isArray(mp.rulebook_highlights) && mp.rulebook_highlights.length > 0 && (
+                            <div className="event-rulebook-highlights">
+                                <div className="rulebook-highlights-head">
+                                    <span className="rulebook-highlights-title">Official Rulebook Highlights</span>
+                                    {mp.rulebook_section ? (
+                                        <span className="rulebook-highlights-section">
+                                            {mp.rulebook_section}
+                                            {mp.rulebook_page ? ` · p.${mp.rulebook_page}` : ""}
+                                        </span>
+                                    ) : null}
+                                </div>
+                                <dl className="rulebook-highlights-list">
+                                    {mp.rulebook_highlights.map((item, idx) => (
+                                        <div className="rulebook-highlight-item" key={item.label || idx}>
+                                            <dt>{item.label}</dt>
+                                            <dd>{item.value}</dd>
+                                        </div>
+                                    ))}
+                                </dl>
+                            </div>
+                        )}
+
                         {faqitems.length > 0 && (
                             <div className="accordion accordion-flush eventac px-4" id={`accordion-${props.eventid}`}>
                                 {faqitems}
@@ -235,7 +274,7 @@ function EventCard(props) {
                         )}
                     </div>
 
-                    <div className="row btn-row justify-content-center">
+                    <div className="btn-row">
                         {mp.is_active === false ? (
                             <ButtonWithIcon disabled>
                                 Registration Paused for {mp.title}
@@ -244,6 +283,22 @@ function EventCard(props) {
                             <ButtonWithIcon onClick={handleRegisterClick}>
                                 Register for {mp.title}
                             </ButtonWithIcon>
+                        )}
+                        {getEventRulebookUrl(mp) && (
+                            <a
+                                href={getEventRulebookUrl(mp)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="btn-rulebook"
+                                aria-label={`Open Event Rulebook for ${mp.title}${mp.rulebook_section ? ` — ${mp.rulebook_section}` : ""}`}
+                            >
+                                <FileText size={16} aria-hidden="true" />
+                                <span>Event Rulebook</span>
+                                {mp.rulebook_page ? (
+                                    <span className="btn-rulebook-page">p.{mp.rulebook_page}</span>
+                                ) : null}
+                                <ExternalLink size={14} className="btn-rulebook-ext" aria-hidden="true" />
+                            </a>
                         )}
                     </div>
                 </div>

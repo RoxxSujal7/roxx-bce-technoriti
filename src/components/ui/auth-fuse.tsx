@@ -23,7 +23,6 @@ import {
   setAuthRateCooldown,
 } from "../../lib/deviceIdentity";
 import TurnstileWidget, { preloadTurnstileScript, useSmartTurnstile } from "./TurnstileWidget";
-import { TechnoritiEmblem, TechnoritiWordmark } from "../TechnoritiLogo";
 
 const LightAsteroidPlanet = lazy(() => import("./lightesteriod"));
 
@@ -2792,32 +2791,6 @@ function AuthSceneLoader({ isLight }: { isLight: boolean }) {
   );
 }
 
-function AuthBrandLockup({ isLight }: { isLight: boolean }) {
-  return (
-    <div
-      className={
-        isLight
-          ? "mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-[#14111a]/15"
-          : "mb-4 flex items-center justify-center gap-2.5 pb-3.5 border-0 border-b border-solid border-white/10"
-      }
-    >
-      <TechnoritiEmblem className="h-7 w-auto shrink-0" />
-      <div className="flex flex-col items-start leading-none">
-        <TechnoritiWordmark className="h-[15px] w-auto shrink-0" />
-        <span
-          className={
-            isLight
-              ? "mt-1 text-[9px] font-semibold tracking-[0.2em] text-[#4338ca] uppercase"
-              : "mt-1 text-[9px] font-semibold tracking-[0.2em] text-[#93a6ff] uppercase"
-          }
-        >
-          BCE BHAGALPUR
-        </span>
-      </div>
-    </div>
-  );
-}
-
 export function AuthUI({
   signInContent = {},
   signUpContent = {},
@@ -2954,7 +2927,6 @@ export function AuthUI({
           size={340}
           className="auth-fuse-card w-full max-w-[390px] sm:max-w-[400px] pointer-events-auto bg-transparent text-inherit border-0 rounded-[18px]"
         >
-          <AuthBrandLockup isLight={isLight} />
           <AuthFormContainer
             isSignIn={isSignIn}
             onToggle={toggleForm}

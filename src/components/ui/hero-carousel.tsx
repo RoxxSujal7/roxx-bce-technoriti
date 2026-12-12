@@ -15,6 +15,8 @@ import {
 } from "motion/react";
 import { cn } from "../../lib/utils";
 import { useMotion } from "../../context/MotionContext";
+import { useElementInView } from "../../lib/videoPlayback";
+import AdaptiveVideo from "./AdaptiveVideo";
 
 export interface HeroCarouselItem {
   id: string;
@@ -75,6 +77,7 @@ export function HeroCarousel({
   const [dragging, setDragging] = useState(false);
 
   const stageRef = useRef<HTMLDivElement | null>(null);
+  const isInView = useElementInView(stageRef);
   const railRef = useRef<HTMLDivElement | null>(null);
   const wheelLockRef = useRef<number>(0);
   const didDragRef = useRef(false);
@@ -86,11 +89,6 @@ export function HeroCarousel({
   const safeIndex = clampIndex(index, count);
   const active = safeList[safeIndex];
   const hasActive = Boolean(active);
-  const [videoFailed, setVideoFailed] = useState(false);
-
-  useEffect(() => {
-    setVideoFailed(false);
-  }, [active?.videoSrc]);
 
   useLayoutEffect(() => {
     onActiveChangeRef.current = onActiveChange;
@@ -347,32 +345,14 @@ export function HeroCarousel({
           className="absolute inset-0 pointer-events-none"
           style={{ backgroundColor: active.accent || "#170f22" }}
         >
-          {active.videoSrc && !prefersReduced && !videoFailed ? (
-            <video
-              key={active.videoSrc}
-              src={active.videoSrc}
-              poster={active.image}
-              autoPlay
-              muted
-              loop
-              playsInline
-              disablePictureInPicture
-              controls={false}
-              preload="metadata"
-              aria-hidden="true"
-              onError={() => setVideoFailed(true)}
-              className="w-full h-full object-cover object-center opacity-75 pointer-events-none"
-            />
-          ) : (
-            <img
-              src={active.image}
-              alt=""
-              aria-hidden="true"
-              decoding="async"
-              className="w-full h-full object-cover object-center opacity-75"
-              draggable={false}
-            />
-          )}
+          <AdaptiveVideo
+            videoSrc={active.videoSrc}
+            poster={active.image}
+            active={Boolean(active.videoSrc && isInView && !prefersReduced)}
+            draggable={false}
+            imgLoading="eager"
+            className="w-full h-full object-cover object-center opacity-75 pointer-events-none"
+          />
           <div
             className="absolute inset-0"
             style={{

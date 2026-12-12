@@ -228,6 +228,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '2nd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -343,6 +344,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '2nd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -1641,6 +1643,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -1872,6 +1875,39 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(bgmiHalo?.videoSrc).toMatch(/\/videos\/bgmi-showcase\.mp4$/);
     expect(bgmiHalo?.src).toMatch(/\/videos\/bgmi-poster\.webp$/);
     expect(bgmiCinematic?.videoSrc).toMatch(/\/videos\/bgmi-showcase\.mp4$/);
+    const chessHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'chesscom');
+    const chessCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'chesscom');
+    expect(chessHalo?.videoSrc).toMatch(/\/videos\/chess-showcase\.mp4$/);
+    expect(chessHalo?.src).toMatch(/\/videos\/chess-poster\.webp$/);
+    expect(chessCinematic?.videoSrc).toMatch(/\/videos\/chess-showcase\.mp4$/);
+    const danceHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'dancing');
+    const danceCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'dancing');
+    expect(danceHalo?.videoSrc).toMatch(/\/videos\/dance-showcase\.mp4$/);
+    expect(danceHalo?.src).toMatch(/\/videos\/dance-poster\.webp$/);
+    expect(danceCinematic?.videoSrc).toMatch(/\/videos\/dance-showcase\.mp4$/);
+    const codeHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'codechaos');
+    const codeCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'codechaos');
+    expect(codeHalo?.videoSrc).toMatch(/\/videos\/codechaos-showcase\.mp4$/);
+    expect(codeHalo?.src).toMatch(/\/videos\/codechaos-poster\.webp$/);
+    expect(codeCinematic?.videoSrc).toMatch(/\/videos\/codechaos-showcase\.mp4$/);
+
+    const ctfHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'cyberctf');
+    const ctfCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'cyberctf');
+    expect(ctfHalo?.videoSrc).toMatch(/\/videos\/cyberctf-showcase\.mp4$/);
+    expect(ctfHalo?.src).toMatch(/\/videos\/cyberctf-poster\.webp$/);
+    expect(ctfCinematic?.videoSrc).toMatch(/\/videos\/cyberctf-showcase\.mp4$/);
+
+    const hackHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'hackathon');
+    const hackCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'hackathon');
+    expect(hackHalo?.videoSrc).toMatch(/\/videos\/hackathon-showcase\.mp4$/);
+    expect(hackHalo?.src).toMatch(/\/videos\/hackathon-poster\.webp$/);
+    expect(hackCinematic?.videoSrc).toMatch(/\/videos\/hackathon-showcase\.mp4$/);
+
+    const quizHalo = getHaloReelItems(competitionsList).find((item) => item.id === 'codingquiz');
+    const quizCinematic = getCinematicItems(competitionsList).find((item) => item.rawId === 'codingquiz');
+    expect(quizHalo?.videoSrc).toMatch(/\/videos\/codingquiz-showcase\.mp4$/);
+    expect(quizHalo?.src).toMatch(/\/videos\/codingquiz-poster\.webp$/);
+    expect(quizCinematic?.videoSrc).toMatch(/\/videos\/codingquiz-showcase\.mp4$/);
 
     // Standard 250/100 pricing_settings applies uniformly to all events including openinnovation & paintball
     const computeFee = (count, hasPaidFirst = false) =>
@@ -1921,6 +1957,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
       },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
@@ -2053,6 +2090,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '1st Year',
+        tshirt_size: 'M',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -2653,6 +2691,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       profileLoadError: false,
@@ -3461,6 +3500,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       college: 'Bhagalpur College of Engineering, Bhagalpur',
       branch: 'CSE',
       year_of_study: '2nd Year',
+      tshirt_size: 'L',
       has_paid_first_pass: false,
     };
 
@@ -3950,6 +3990,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByLabelText(/Phone \(10 digits\) \*/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Your T-Shirt Size \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
     expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
   });
@@ -3970,6 +4011,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: '',
         branch: '',
         year_of_study: '',
+        tshirt_size: '',
         has_paid_first_pass: false,
       },
       isPasswordRecovery: false,
@@ -3995,6 +4037,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     // Account Profile auto-opens right after login when required fields are missing
     expect(await screen.findByText(/Profile Setup Required:/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Your T-Shirt Size \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Account Profile/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /New Registration/i }));
     expect(screen.getByText(/save your profile before creating a new registration/i)).toBeInTheDocument();
@@ -4008,6 +4051,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     expect(await screen.findByText(/Complete Your Account Profile First:/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Your T-Shirt Size \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Profile & Continue/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).not.toBeInTheDocument();
   });
@@ -4059,6 +4103,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '',
+        tshirt_size: 'L',
         has_paid_first_pass: false,
       },
       isPasswordRecovery: false,
@@ -4100,6 +4145,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(updatePayloads[0]).toEqual(
       expect.objectContaining({
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         full_name: 'Sujal Kumar',
         branch: 'CSE',
       }),
@@ -4380,6 +4426,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'ECE',
         year_of_study: '3rd Year',
+        tshirt_size: 'M',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -4748,6 +4795,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '2nd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       registrationOpen: true,
@@ -4873,6 +4921,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       registrationOpen: true,
@@ -5091,6 +5140,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       registrationOpen: true,
@@ -5757,6 +5807,122 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     } finally {
       callEdgeSpy.mockRestore();
       useAuthSpy.mockRestore();
+    }
+  });
+
+  test('Every competition maps to an existing rulebook PDF, section page anchor, highlights, and renders Event Rulebook CTA beside Register', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const EventCard = require('./components/event_card').default;
+    const {
+      competitionsList,
+      getEventRulebookUrl,
+      mergeCompetitionsWithDb,
+    } = require('./content/events');
+
+    expect(competitionsList).toHaveLength(26);
+    for (const comp of competitionsList) {
+      expect(comp.rulebook_pdf).toMatch(/^\/rulebooks\/(CE|CSE|Cultural|ECE|EE|ME)\.pdf$/);
+      const absPdfPath = path.join(process.cwd(), 'public', comp.rulebook_pdf.replace(/^\//, ''));
+      expect(fs.existsSync(absPdfPath)).toBe(true);
+      expect(Number.isInteger(comp.rulebook_page)).toBe(true);
+      expect(comp.rulebook_page).toBeGreaterThanOrEqual(1);
+      expect(comp.rulebook_section).toBeTruthy();
+      expect(comp.faculty_coordinator).toBeTruthy();
+      expect(Array.isArray(comp.rulebook_highlights)).toBe(true);
+      expect(comp.rulebook_highlights.length).toBeGreaterThanOrEqual(2);
+      for (const h of comp.rulebook_highlights) {
+        expect(h.label).toBeTruthy();
+        expect(h.value).toBeTruthy();
+      }
+      expect(getEventRulebookUrl(comp)).toBe(`${comp.rulebook_pdf}#page=${comp.rulebook_page}&view=FitH`);
+    }
+
+    expect(getEventRulebookUrl(null)).toBe('');
+
+    // DB merge keeps rulebook metadata & highlights intact and falls back on blank coordinator
+    const merged = mergeCompetitionsWithDb([
+      { id: 'robosumo', num_id: 12, coordinator: '', coordinator_phone: '', is_active: true, is_visible: true },
+    ]);
+    expect(merged[0].rulebook_pdf).toBe('/rulebooks/ME.pdf');
+    expect(merged[0].rulebook_page).toBe(6);
+    expect(merged[0].rulebook_url).toBe('/rulebooks/ME.pdf#page=6&view=FitH');
+    expect(merged[0].coordinator).toMatch(/Umang Kumar/i);
+    expect(merged[0].rulebook_highlights.length).toBeGreaterThanOrEqual(2);
+
+    const { unmount } = render(
+      <MemoryRouter>
+        <EventCard eventid="1" competition={competitionsList[0]} />
+      </MemoryRouter>
+    );
+    const rulebookLink = screen.getByRole('link', { name: /Open Event Rulebook for The Limited-AI Hackathon/i });
+    expect(rulebookLink).toHaveAttribute('href', '/rulebooks/CSE.pdf#page=1&view=FitH');
+    expect(rulebookLink).toHaveAttribute('target', '_blank');
+    expect(rulebookLink).toHaveAttribute('rel', expect.stringContaining('noopener'));
+    expect(screen.getByText(/Official Rulebook Highlights/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mrs\. Anubhooti Purbey & Dr\. Abha Kumari/i)).toBeInTheDocument();
+    unmount();
+  });
+
+  test('Adaptive showcase videos exist in both HQ and Lite tiers and switch cleanly by network speed', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const AdaptiveVideo = require('./components/ui/AdaptiveVideo').default;
+    const {
+      competitionVideos,
+    } = require('./content/events');
+    const {
+      deriveLiteVideoSrc,
+      getNetworkVideoTier,
+    } = require('./lib/videoPlayback');
+
+    for (const hqUrl of Object.values(competitionVideos)) {
+      const liteUrl = deriveLiteVideoSrc(hqUrl);
+      expect(liteUrl).toMatch(/-lite\.mp4$/);
+      expect(fs.existsSync(path.join(process.cwd(), 'public', hqUrl.replace(/^\//, '')))).toBe(true);
+      expect(fs.existsSync(path.join(process.cwd(), 'public', liteUrl.replace(/^\//, '')))).toBe(true);
+    }
+
+    const origConn = navigator.connection;
+    try {
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { effectiveType: '4g', downlink: 12, rtt: 40, saveData: false },
+      });
+      expect(getNetworkVideoTier()).toBe('hq');
+      const rHq = render(
+        <AdaptiveVideo videoSrc="/videos/freefire-showcase.mp4" poster="/videos/freefire-poster.webp" />
+      );
+      expect(document.querySelector('video')?.getAttribute('src')).toBe('/videos/freefire-showcase.mp4');
+      rHq.unmount();
+
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { effectiveType: '3g', downlink: 1.4, rtt: 220, saveData: false },
+      });
+      expect(getNetworkVideoTier()).toBe('lite');
+      const rLite = render(
+        <AdaptiveVideo videoSrc="/videos/freefire-showcase.mp4" poster="/videos/freefire-poster.webp" />
+      );
+      expect(document.querySelector('video')?.getAttribute('src')).toBe('/videos/freefire-lite.mp4');
+      rLite.unmount();
+
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: { effectiveType: '2g', downlink: 0.3, rtt: 800, saveData: true },
+      });
+      expect(getNetworkVideoTier()).toBe('poster');
+      const rPoster = render(
+        <AdaptiveVideo videoSrc="/videos/freefire-showcase.mp4" poster="/videos/freefire-poster.webp" />
+      );
+      expect(document.querySelector('video')).toBeNull();
+      expect(document.querySelector('img')?.getAttribute('src')).toBe('/videos/freefire-poster.webp');
+      rPoster.unmount();
+    } finally {
+      Object.defineProperty(navigator, 'connection', {
+        configurable: true,
+        value: origConn,
+      });
     }
   });
 });

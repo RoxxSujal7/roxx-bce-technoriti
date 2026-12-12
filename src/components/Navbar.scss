@@ -297,9 +297,9 @@
 
 .navbar_transparent,
 .navbar-transparent {
-    background-color: rgba(0, 0, 0, 0.42);
-    border-bottom: 1px solid transparent;
-    backdrop-filter: blur(10px);
+    background-color: rgba(6, 5, 10, 0.84);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    backdrop-filter: blur(12px);
 
     .nav-item,
     .navbar-social-icons {
@@ -349,8 +349,9 @@ html.site-theme-light .navbar-main {
 
 html.site-theme-light .navbar_transparent,
 html.site-theme-light .navbar-transparent {
-    background-color: rgba(250, 248, 252, 0.86);
-    border-bottom: 1px solid rgba(20, 17, 26, 0.06);
+    background-color: rgba(250, 248, 252, 0.94);
+    border-bottom: 1px solid rgba(20, 17, 26, 0.08);
+    box-shadow: 0 4px 18px rgba(20, 17, 26, 0.06);
     backdrop-filter: blur(12px);
 
     .nav-icons a {
@@ -552,14 +553,15 @@ html.site-theme-light .navbar-mobile-dev-btn {
 
     .navbar_transparent,
     .navbar-transparent {
-        background: linear-gradient(to bottom, rgba(0, 0, 0, 0.5) 0%, rgba(0, 0, 0, 0.14) 70%, rgba(0, 0, 0, 0) 100%);
-        border-bottom-color: transparent;
+        background: rgba(6, 5, 10, 0.94);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
     }
 
     html.site-theme-light .navbar_transparent,
     html.site-theme-light .navbar-transparent {
-        background: linear-gradient(to bottom, rgba(250, 248, 252, 0.72) 0%, rgba(250, 248, 252, 0.22) 70%, rgba(250, 248, 252, 0) 100%);
-        border-bottom-color: transparent;
+        background: rgba(250, 248, 252, 0.96);
+        border-bottom: 1px solid rgba(20, 17, 26, 0.08);
+        box-shadow: 0 4px 16px rgba(20, 17, 26, 0.06);
     }
 
     .navbar_black {

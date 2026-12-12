@@ -9,6 +9,7 @@ import {
 } from "framer-motion";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "../lib/utils";
+import AdaptiveVideo from "./ui/AdaptiveVideo";
 import { useMotion } from "../context/MotionContext";
 import "./HaloReel.scss";
 
@@ -392,26 +393,15 @@ export function HaloReel({
                 exit="exit"
                 transition={{ duration: 0.44, ease: [0.22, 1, 0.36, 1] }}
               >
-                {activeMobileItem?.videoSrc && !reduceMotion ? (
-                  <video
-                    key={activeMobileItem.videoSrc}
-                    src={activeMobileItem.videoSrc}
-                    poster={activeMobileItem.src || undefined}
-                    autoPlay
-                    muted
-                    loop
-                    playsInline
-                    disablePictureInPicture
-                    controls={false}
-                    preload="metadata"
-                    className="halo-mobile-img"
-                  />
-                ) : activeMobileItem?.src ? (
-                  <img
-                    src={activeMobileItem.src}
+                {activeMobileItem?.videoSrc || activeMobileItem?.src ? (
+                  <AdaptiveVideo
+                    videoSrc={activeMobileItem.videoSrc}
+                    poster={activeMobileItem.src}
+                    active={Boolean(activeMobileItem?.videoSrc && isInView && !reduceMotion)}
                     alt={activeMobileItem.alt ?? activeMobileItem.title ?? ""}
+                    ariaHidden={false}
                     draggable={false}
-                    decoding="async"
+                    imgLoading="eager"
                     className="halo-mobile-img"
                   />
                 ) : (
@@ -495,6 +485,7 @@ export function HaloReel({
               width={cardW}
               height={cardH}
               reduceMotion={reduceMotion}
+              isStageInView={isInView}
               onHoverChange={(hovered) => {
                 hoverRef.current = hovered;
               }}
@@ -525,6 +516,7 @@ function WheelCard({
   height,
   decorative,
   reduceMotion,
+  isStageInView,
   onHoverChange,
 }) {
   const count = items.length;
@@ -550,12 +542,19 @@ function WheelCard({
 
   const cos = useTransform(rotation, (r) => Math.cos(index * step + r));
   const sin = useTransform(rotation, (r) => Math.sin(index * step + r));
+  const [isFront, setIsFront] = React.useState(() => cos.get() >= 0.2);
   const [imgFailed, setImgFailed] = React.useState(false);
-  const [videoFailed, setVideoFailed] = React.useState(false);
+
+  React.useEffect(() => {
+    setIsFront(cos.get() >= 0.2);
+    return cos.on("change", (c) => {
+      const front = c >= 0.2;
+      setIsFront((prev) => (prev === front ? prev : front));
+    });
+  }, [cos]);
 
   React.useEffect(() => {
     setImgFailed(false);
-    setVideoFailed(false);
   }, [item?.src, item?.videoSrc]);
 
   const x = useTransform(cos, (c) => c * radiusX);
@@ -592,29 +591,16 @@ function WheelCard({
       }}
       className="absolute overflow-hidden shadow-xl"
     >
-      {item.videoSrc && !reduceMotion && !videoFailed ? (
-        <video
-          src={item.videoSrc}
-          poster={item.src || undefined}
-          autoPlay
-          muted
-          loop
-          playsInline
-          disablePictureInPicture
-          controls={false}
-          preload="metadata"
-          aria-hidden={decorative || undefined}
-          onError={() => setVideoFailed(true)}
-          className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
-        />
-      ) : item.src && !imgFailed ? (
-        <img
-          src={item.src}
+      {(item.videoSrc || (item.src && !imgFailed)) ? (
+        <AdaptiveVideo
+          videoSrc={item.videoSrc}
+          poster={!imgFailed ? item.src : undefined}
+          active={Boolean(item.videoSrc && isStageInView && isFront && !reduceMotion)}
           alt={decorative ? "" : (item.alt ?? "")}
+          ariaHidden={Boolean(decorative)}
           draggable={false}
-          decoding="async"
-          loading={!decorative && (index < 3 || index >= slots - 2) ? "eager" : "lazy"}
-          onError={() => setImgFailed(true)}
+          imgLoading={!decorative && (index < 3 || index >= slots - 2) ? "eager" : "lazy"}
+          onImgError={() => setImgFailed(true)}
           className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
         />
       ) : (

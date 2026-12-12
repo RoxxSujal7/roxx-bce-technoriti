@@ -23,7 +23,12 @@ import PaymentScreenshotField, {
   attachPaymentScreenshot,
   uploadPaymentScreenshot,
 } from '../components/ui/PaymentScreenshotField';
-import { getMissingProfileFields, PROFILE_REQUIRED_FIELDS, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRequirements';
+import {
+  getMissingProfileFields,
+  PROFILE_REQUIRED_FIELDS,
+  TSHIRT_SIZE_OPTIONS,
+  YEAR_OF_STUDY_OPTIONS,
+} from '../lib/profileRequirements';
 import {
   STAY_DAYS_OPTIONS,
   STAY_PLAN_META,
@@ -297,6 +302,7 @@ const Dashboard = () => {
     college: '',
     branch: '',
     year_of_study: '',
+    tshirt_size: '',
   });
   const [savingProfile, setSavingProfile] = useState(false);
   const [showProfile, setShowProfile] = useState(false);
@@ -529,6 +535,7 @@ const Dashboard = () => {
           college: collegeVal,
           branch: profile.branch || '',
           year_of_study: profile.year_of_study || '',
+          tshirt_size: profile.tshirt_size || '',
         });
         setIsOtherCollege(Boolean(collegeVal) && !biharEngineeringColleges.includes(collegeVal));
       }
@@ -891,6 +898,7 @@ const Dashboard = () => {
       college: profileForm.college.trim(),
       branch: profileForm.branch.trim(),
       year_of_study: profileForm.year_of_study.trim(),
+      tshirt_size: profileForm.tshirt_size.trim().toUpperCase(),
     };
 
     const missing = getMissingProfileFields(normalizedValues);
@@ -2784,6 +2792,11 @@ const Dashboard = () => {
                         <span className="text-white-50 small text-break">
                           {profile?.email || session?.user?.email}
                         </span>
+                        {profileForm.tshirt_size && (
+                          <Badge bg="secondary" className="text-uppercase">
+                            T-Shirt: {profileForm.tshirt_size}
+                          </Badge>
+                        )}
                         {!loadingData && (hasPaidFirstPass || registrations.length > 0 || joinedRegistrations.length > 0) && (
                           <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
                             {hasPaidFirstPass
@@ -2866,17 +2879,22 @@ const Dashboard = () => {
               {/* Expandable Account Profile Panel (hidden until Profile icon is clicked or incomplete profile attempts to join) */}
               {showProfileCard && (
                 <Card ref={profileCardRef} className="registration-card p-3 p-sm-4 rounded-4 mb-4">
-                  <div className="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-secondary">
-                    <div className="d-flex align-items-center gap-2">
-                      <User size={16} className="text-purple" aria-hidden="true" />
-                      <h5 className="text-white fw-bold mb-0">Account Profile</h5>
+                  <div className="d-flex justify-content-between align-items-start gap-2 mb-3 pb-3 border-bottom border-secondary">
+                    <div className="d-flex align-items-start gap-2 min-w-0">
+                      <User size={18} className="text-purple mt-1 flex-shrink-0" aria-hidden="true" />
+                      <div className="min-w-0">
+                        <h5 className="text-white fw-bold mb-0">Account Profile</h5>
+                        <p className="text-white-50 mb-0 mt-1" style={{ fontSize: '0.78rem' }}>
+                          Required for event passes, team joins &amp; fest T-shirt kit allocation.
+                        </p>
+                      </div>
                     </div>
                     {!isProfileIncomplete && (
                       <button
                         type="button"
                         aria-label="Close Account Profile"
                         onClick={closeProfilePanel}
-                        className="college-select-icon-btn position-static"
+                        className="college-select-icon-btn position-static flex-shrink-0"
                       >
                         <X size={16} aria-hidden="true" />
                       </button>
@@ -2885,7 +2903,7 @@ const Dashboard = () => {
 
                   {isProfileIncomplete && !pendingJoinCode && !profileError && (
                     <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
-                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, and College before creating a new registration or joining any team.
+                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, Your T-Shirt Size, and College before creating a new registration or joining any team.
                     </div>
                   )}
                   {pendingJoinCode && !profileError && (
@@ -2992,6 +3010,25 @@ const Dashboard = () => {
                         </Form.Group>
                       </Col>
                       <Col xs={12} md={6}>
+                        <Form.Group controlId="dash-tshirt-size">
+                          <Form.Label className="register-field-label text-white">Your T-Shirt Size *</Form.Label>
+                          <ThemedSelect
+                            id="dash-tshirt-size"
+                            ariaLabel="Your T-Shirt Size *"
+                            required={Boolean(pendingJoinCode)}
+                            inputClassName={profileMissingKeys.includes('tshirt_size') ? 'is-missing-field' : ''}
+                            value={profileForm.tshirt_size}
+                            placeholder="Select your T-shirt size"
+                            options={TSHIRT_SIZE_OPTIONS}
+                            onChange={(nextSize) => {
+                              profileFormDirtyRef.current = true;
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'tshirt_size'));
+                              setProfileForm((p) => ({ ...p, tshirt_size: nextSize }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12}>
                         <Form.Group controlId="dash-college">
                           <Form.Label className="register-field-label text-white">College *</Form.Label>
                           <CollegeSelect
@@ -3026,7 +3063,7 @@ const Dashboard = () => {
                         </Form.Group>
                       </Col>
                     </Row>
-                    <div className="d-flex justify-content-end gap-2 mt-4">
+                    <div className="d-flex flex-column-reverse flex-sm-row justify-content-end gap-2 mt-4">
                       {!isProfileIncomplete && (
                         <Button
                           type="button"
@@ -3056,8 +3093,8 @@ const Dashboard = () => {
                     </div>
                   </Form>
 
-                  <div className="mt-4 pt-3 border-top border-secondary">
-                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+                  <div className="dash-security-strip mt-4">
+                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
                       <div className="d-flex align-items-center gap-2 flex-wrap">
                         <KeyRound size={15} className="text-purple" aria-hidden="true" />
                         <span className="text-white fw-semibold small">Sign-In Password</span>
