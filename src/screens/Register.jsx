@@ -10,7 +10,11 @@ import { biharEngineeringColleges } from '../content/colleges';
 import CollegeSelect from '../components/ui/CollegeSelect';
 import ThemedSelect from '../components/ui/ThemedSelect';
 import PaymentScreenshotField, { uploadPaymentScreenshot } from '../components/ui/PaymentScreenshotField';
-import { getMissingProfileFields, YEAR_OF_STUDY_OPTIONS } from '../lib/profileRequirements';
+import {
+  getMissingProfileFields,
+  TSHIRT_SIZE_OPTIONS,
+  YEAR_OF_STUDY_OPTIONS,
+} from '../lib/profileRequirements';
 import {
   buildDefaultAdditionalEntry,
   clampStayDays,
@@ -153,6 +157,7 @@ const Register = () => {
     college: '',
     branch: '',
     year_of_study: '',
+    tshirt_size: '',
   });
   const [isProfileOtherCollege, setIsProfileOtherCollege] = useState(false);
   const [savingProfileSetup, setSavingProfileSetup] = useState(false);
@@ -181,6 +186,7 @@ const Register = () => {
       college: profile.college || '',
       branch: profile.branch || '',
       year_of_study: profile.year_of_study || '',
+      tshirt_size: profile.tshirt_size || '',
     });
     setFormData((prev) => ({
       ...prev,
@@ -221,6 +227,7 @@ const Register = () => {
       college: profileSetupForm.college.trim(),
       branch: profileSetupForm.branch.trim(),
       year_of_study: profileSetupForm.year_of_study.trim(),
+      tshirt_size: profileSetupForm.tshirt_size.trim().toUpperCase(),
     };
     const missing = getMissingProfileFields(normalized);
     if (missing.length > 0) {
@@ -1426,7 +1433,7 @@ const Register = () => {
               {requiresProfileSetup ? (
                 <div className="edit-section-card p-3 p-sm-4">
                   <div role="status" className="alert alert-warning text-dark small mb-3">
-                    <strong>Complete Your Account Profile First:</strong> Before creating a new team or event registration, please save your student details (Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, and College).
+                    <strong>Complete Your Account Profile First:</strong> Before creating a new team or event registration, please save your student details (Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, Your T-Shirt Size, and College).
                   </div>
                   {profileSetupError && (
                     <div role="alert" className="alert alert-danger small mb-3">
@@ -1524,6 +1531,24 @@ const Register = () => {
                         </Form.Group>
                       </Col>
                       <Col md={6}>
+                        <Form.Group controlId="reg-profile-tshirt">
+                          <Form.Label className="register-field-label text-white">Your T-Shirt Size *</Form.Label>
+                          <ThemedSelect
+                            id="reg-profile-tshirt"
+                            ariaLabel="Your T-Shirt Size *"
+                            required
+                            inputClassName={profileMissingKeys.includes('tshirt_size') ? 'is-missing-field' : ''}
+                            value={profileSetupForm.tshirt_size}
+                            placeholder="Select your T-shirt size"
+                            options={TSHIRT_SIZE_OPTIONS}
+                            onChange={(nextSize) => {
+                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'tshirt_size'));
+                              setProfileSetupForm((p) => ({ ...p, tshirt_size: nextSize }));
+                            }}
+                          />
+                        </Form.Group>
+                      </Col>
+                      <Col xs={12}>
                         <Form.Group controlId="reg-profile-college">
                           <Form.Label className="register-field-label text-white">College *</Form.Label>
                           <CollegeSelect

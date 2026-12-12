@@ -714,6 +714,13 @@
     }
   }
 
+  .dash-security-strip {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 0.85rem 1rem;
+  }
+
   .dash-profile-chevron {
     transition: transform 180ms ease;
 
@@ -1074,7 +1081,8 @@ html.site-theme-light .register-page-wrapper {
   .register-signin-banner,
   .dashboard-reg-card,
   .edit-section-card,
-  .order-summary-box {
+  .order-summary-box,
+  .dash-security-strip {
     background: rgba(147, 38, 168, 0.04);
     border-color: rgba(15, 23, 42, 0.08) !important;
   }

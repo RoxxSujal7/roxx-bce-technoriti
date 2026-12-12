@@ -228,6 +228,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '2nd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -343,6 +344,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '2nd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -1641,6 +1643,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -1954,6 +1957,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
       },
       isPasswordRecovery: false,
       clearPasswordRecovery: jest.fn(),
@@ -2086,6 +2090,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '1st Year',
+        tshirt_size: 'M',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -2686,6 +2691,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       profileLoadError: false,
@@ -3494,6 +3500,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       college: 'Bhagalpur College of Engineering, Bhagalpur',
       branch: 'CSE',
       year_of_study: '2nd Year',
+      tshirt_size: 'L',
       has_paid_first_pass: false,
     };
 
@@ -3983,6 +3990,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByLabelText(/Phone \(10 digits\) \*/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Branch \*/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Your T-Shirt Size \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save & Join Team/i })).toBeInTheDocument();
     expect(edgeSpy).not.toHaveBeenCalledWith('join-registration', expect.anything());
   });
@@ -4003,6 +4011,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: '',
         branch: '',
         year_of_study: '',
+        tshirt_size: '',
         has_paid_first_pass: false,
       },
       isPasswordRecovery: false,
@@ -4028,6 +4037,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     // Account Profile auto-opens right after login when required fields are missing
     expect(await screen.findByText(/Profile Setup Required:/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Your T-Shirt Size \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Account Profile/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /New Registration/i }));
     expect(screen.getByText(/save your profile before creating a new registration/i)).toBeInTheDocument();
@@ -4041,6 +4051,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
     expect(await screen.findByText(/Complete Your Account Profile First:/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/Year of Study \*/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Your T-Shirt Size \*/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Save Profile & Continue/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /PROCEED TO PAYMENT GATEWAY/i })).not.toBeInTheDocument();
   });
@@ -4092,6 +4103,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '',
+        tshirt_size: 'L',
         has_paid_first_pass: false,
       },
       isPasswordRecovery: false,
@@ -4133,6 +4145,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(updatePayloads[0]).toEqual(
       expect.objectContaining({
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         full_name: 'Sujal Kumar',
         branch: 'CSE',
       }),
@@ -4413,6 +4426,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'ECE',
         year_of_study: '3rd Year',
+        tshirt_size: 'M',
         is_active: true,
       },
       isPasswordRecovery: false,
@@ -4781,6 +4795,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '2nd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       registrationOpen: true,
@@ -4906,6 +4921,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       registrationOpen: true,
@@ -5124,6 +5140,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         college: 'Bhagalpur College of Engineering, Bhagalpur',
         branch: 'CSE',
         year_of_study: '3rd Year',
+        tshirt_size: 'L',
         is_active: true,
       },
       registrationOpen: true,
