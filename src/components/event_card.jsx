@@ -225,8 +225,14 @@ function EventCard(props) {
                             )}
                             <Col sm={6} xs={12}>
                                 <div className="meta-box">
-                                    <div className="meta-label">Team &amp; Registration Pass</div>
-                                    <div className="meta-val">{mp.team_size || "1–4 Members"} • <span className="meta-fee-highlight">₹{pricing.first} (1st) · ₹{pricing.repeat} (repeat)</span></div>
+                                    <div className="meta-label">Team Size &amp; Pass (Per Member)</div>
+                                    <div className="meta-val">
+                                        {mp.team_size || "1–4 Members"} •{" "}
+                                        <span className="meta-fee-highlight">₹{pricing.first} / member</span>
+                                    </div>
+                                    <div className="meta-fee-note">
+                                        1st event ₹{pricing.first} · Extra events ₹{pricing.repeat} per member
+                                    </div>
                                 </div>
                             </Col>
                             <Col sm={6} xs={12}>
