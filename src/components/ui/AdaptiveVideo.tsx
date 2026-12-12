@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from "react";
 import { useAdaptiveVideoSrc } from "../../lib/videoPlayback";
 
+export interface AdaptiveVideoProps {
+  videoSrc?: string;
+  poster?: string;
+  active?: boolean;
+  className?: string;
+  alt?: string;
+  imgLoading?: "lazy" | "eager";
+  ariaHidden?: boolean;
+  onImgError?: React.ReactEventHandler<HTMLImageElement>;
+  draggable?: boolean;
+}
+
 /**
  * Network-aware showcase video player.
  * Uses HQ `-showcase.mp4` on fast/4G connections, seamlessly switches to `-lite.mp4`
@@ -17,7 +29,7 @@ export function AdaptiveVideo({
   ariaHidden = true,
   onImgError,
   draggable,
-}) {
+}: AdaptiveVideoProps) {
   const { src: adaptiveSrc, videoHandlers } = useAdaptiveVideoSrc(videoSrc);
   const [videoFailed, setVideoFailed] = useState(false);
 
