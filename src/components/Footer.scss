@@ -345,49 +345,16 @@
         margin-bottom: 0;
       }
 
-      .footer-social-icons {
+      .footer-social-card-wrap {
         margin-bottom: 0;
       }
     }
 
-    .footer-social-icons {
+    .footer-social-card-wrap {
       display: flex;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 12px;
-      margin-bottom: 18px;
-
-      .social-btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 44px;
-        height: 44px;
-        border-radius: 10px;
-        background: var(--site-surface-alt, rgba(255, 255, 255, 0.06));
-        border: 1px solid var(--site-border, rgba(255, 255, 255, 0.12));
-        color: var(--site-fg, rgba(255, 255, 255, 0.9));
-        font-size: 20px;
-        text-decoration: none;
-        transition: background 0.18s ease, border-color 0.18s ease, transform 0.15s ease, box-shadow 0.18s ease;
-
-        &:hover {
-          background: var(--site-accent-soft, rgba(96, 113, 228, 0.25));
-          border-color: var(--site-accent, #6071e4);
-          color: var(--site-accent-bright, #ffffff);
-          transform: translateY(-2px);
-          box-shadow: 0 6px 18px rgba(96, 113, 228, 0.25);
-        }
-
-        &:active {
-          transform: scale(0.96);
-        }
-
-        &:focus-visible {
-          outline: 2px solid var(--site-accent, #6071e4);
-          outline-offset: 3px;
-        }
-      }
+      justify-content: flex-start;
+      margin-bottom: 12px;
     }
 
     .footer-warden-box {

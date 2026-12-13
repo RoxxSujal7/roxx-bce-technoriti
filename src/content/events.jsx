@@ -49,7 +49,7 @@ export const competitionsList = [
         faculty_coordinator: "Mrs. Anubhooti Purbey & Dr. Abha Kumari",
         coordinator: "Rohan Kumar Jha, Ravi Kumar, Richa Kumari (Desk: Aniket / Himanshu Vishwas)",
         coordinator_phone: "8802632032 / 9128571355",
-        rulebook_pdf: "/rulebooks/CSE.pdf",
+        rulebook_pdf: "/rulebooks/events/CSE_Limited_AI_Hackathon.pdf",
         rulebook_page: 1,
         rulebook_section: "1. The Limited-AI Hackathon",
         rulebook_highlights: [
@@ -91,8 +91,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Nikhil Kumar & Mrs. Sneh Krishna",
         coordinator: "Ravi Kumar (Desk: Dev Raj Dev / Anukul Anand)",
         coordinator_phone: "9631766064 / 7633072155",
-        rulebook_pdf: "/rulebooks/CSE.pdf",
-        rulebook_page: 3,
+        rulebook_pdf: "/rulebooks/events/CSE_Code_Chaos.pdf",
+        rulebook_page: 1,
         rulebook_section: "2. Code Chaos",
         rulebook_highlights: [
             { label: "3 Chaos Rounds", value: "R1: Relay Coding (10-min whistle seat swaps) · R2: Blind Coding (3 min screens off) · R3: Bug Hunt (fix 5 hidden bugs)" },
@@ -133,8 +133,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Mintu Singh & Mrs. Anubhooti Purbey",
         coordinator: "Richa Kumari (Desk: Ankit Srivastava / Aakash Bhardwaj)",
         coordinator_phone: "6200271610 / 9113490269",
-        rulebook_pdf: "/rulebooks/CSE.pdf",
-        rulebook_page: 4,
+        rulebook_pdf: "/rulebooks/events/CSE_Coding_Quiz_Challenge.pdf",
+        rulebook_page: 1,
         rulebook_section: "3. The Coding Quiz Challenge",
         rulebook_highlights: [
             { label: "3 Live Rounds", value: "R1: Rapid Fire CS Trivia · R2: Guess the Output · R3: Spot the Bug" },
@@ -175,8 +175,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Punam Prabha & Mrs. Sneh Krishna",
         coordinator: "Rohan Kumar Jha (Desk: Dev Raj Dev / Shailendra)",
         coordinator_phone: "9631766064 / 7295084407",
-        rulebook_pdf: "/rulebooks/CSE.pdf",
-        rulebook_page: 5,
+        rulebook_pdf: "/rulebooks/events/CSE_Cyber_Security_CTF.pdf",
+        rulebook_page: 1,
         rulebook_section: "4. Cybersecurity Capture The Flag (CTF)",
         rulebook_highlights: [
             { label: "3 Progression Stages", value: "Stage 1: Cryptography Puzzle · Stage 2: Web Scavenger Hunt · Stage 3: The Boss Vault" },
@@ -217,8 +217,8 @@ export const competitionsList = [
         coordinator_phone: "7857052304 / 9341785939",
         fee_type: "per_team",
         fee_inr: 0,
-        rulebook_pdf: "/rulebooks/EE.pdf",
-        rulebook_page: 5,
+        rulebook_pdf: "/rulebooks/events/EE_Open_Innovation_Challenge.pdf",
+        rulebook_page: 1,
         rulebook_section: "3. The Open Innovation Challenge",
         rulebook_highlights: [
             { label: "Two-Round Format", value: "R1: Pitch & Working Proof-of-Concept Demo (5–7 min, 100 marks) · R2: Final Jury Evaluation & Technical Viva (5 min, 100 marks decide winners)" },
@@ -263,7 +263,7 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Saurabh Kumar, Dr. Dibya Bharti, Mrs. Baibhav Bishal & Prof. Sudhir Kumar",
         coordinator: "Luv Kumar (Desk: Manish Kumar / Saurav Singh)",
         coordinator_phone: "6206972867 / 9523338938 / 8340488701",
-        rulebook_pdf: "/rulebooks/EE.pdf",
+        rulebook_pdf: "/rulebooks/events/EE_Maze_Solver.pdf",
         rulebook_page: 1,
         rulebook_section: "1. The Maze Solver",
         rulebook_highlights: [
@@ -305,8 +305,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Diwakar Verma, Ms. Nimmi & Mr. Ajnish Kumar Sharma",
         coordinator: "Kumar Gaurav (Desk: Ashish Kumar / Suraj Kumar)",
         coordinator_phone: "6299120260",
-        rulebook_pdf: "/rulebooks/EE.pdf",
-        rulebook_page: 3,
+        rulebook_pdf: "/rulebooks/events/EE_Hurdlemania.pdf",
+        rulebook_page: 1,
         rulebook_section: "2. Hurdlemania: A Robotics Challenge",
         rulebook_highlights: [
             { label: "Rover Limits", value: "Max 25 × 25 × 15 cm · Max 5 kg weight · Max 18 V DC supply · No Lego/ready-made kits allowed" },
@@ -347,8 +347,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Rohit Kumar",
         coordinator: "Gulshan Kumar, Shashwat Kumar Sah (Desk: Manish Kumar / Saurav Singh)",
         coordinator_phone: "9523338938 / 8340488701",
-        rulebook_pdf: "/rulebooks/ECE.pdf",
-        rulebook_page: 14,
+        rulebook_pdf: "/rulebooks/events/ECE_Line_Follower_RoboRace.pdf",
+        rulebook_page: 1,
         rulebook_section: "Line Follower RoboRace Official Rulebook",
         rulebook_highlights: [
             { label: "Bot & Track Specs", value: "Autonomous only (no remote) · Max 25 × 25 cm footprint · ~20 mm matte black line on white surface" },
@@ -389,8 +389,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Pushpendra Dwivedi",
         coordinator: "Prince Prabhakar, Shashwat Kumar Sah (Desk: Ranjan Kumar / Gaurav Kumar)",
         coordinator_phone: "8210355418 / 9341490218",
-        rulebook_pdf: "/rulebooks/ECE.pdf",
-        rulebook_page: 21,
+        rulebook_pdf: "/rulebooks/events/ECE_Circuit_Innovators_Challenge.pdf",
+        rulebook_page: 1,
         rulebook_section: "Circuit Innovators Challenge — Two-Round Edition",
         rulebook_highlights: [
             { label: "Two-Round Funnel", value: "Round 1 Hardware Qualifier -> Top 4 teams advance to the Round 2 Grand Finale" },
@@ -431,8 +431,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Poonam Kumari",
         coordinator: "Somya Garima, Avinash Raj (Desk: Priyanshu / Rohit Kumar)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/ECE.pdf",
-        rulebook_page: 3,
+        rulebook_pdf: "/rulebooks/events/ECE_MATLAB_Challenge.pdf",
+        rulebook_page: 1,
         rulebook_section: "03. MATLAB Challenge",
         rulebook_highlights: [
             { label: "4 Timed Stages (135m)", value: "R1: 30 MCQs (+1/-0.25, 25m) -> R2: 5 Scripts/Plots (40m, 50m) -> R3: 2 Simulations (40m, 30m) -> Final: 30m (20m)" },
@@ -473,8 +473,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Paridhi Rai",
         coordinator: "Rishu Kumar, Nancy Kumari (Desk: Md. Aman Ansari / Madan Kumar Jha)",
         coordinator_phone: "9546684329 / 7360983955",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 5,
+        rulebook_pdf: "/rulebooks/events/Mechanical_RoboSoccer.pdf",
+        rulebook_page: 1,
         rulebook_section: "3. RoboSoccer (Robotics Football)",
         rulebook_highlights: [
             { label: "Bot Specs", value: "Max 30 cm W × 40 cm H · Max 7.0 kg (5% tolerance) · Max 24 V DC onboard battery" },
@@ -515,8 +515,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Manoj Kumar & Mr. Kumar Gaurav",
         coordinator: "Umang Kumar, Sakshi Chouhan (Desk: Shubham Thakur / Vinit Kumar)",
         coordinator_phone: "9166344621 / 8302534925",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 6,
+        rulebook_pdf: "/rulebooks/events/Mechanical_Robo_Sumo.pdf",
+        rulebook_page: 1,
         rulebook_section: "4. Robo Sumo Tournament",
         rulebook_highlights: [
             { label: "Bot & Power Limits", value: "Must fit 30 × 30 × 30 cm box · Max 5.0 kg weight · 24.0–25.2 V DC · 2WD or 4WD drive" },
@@ -556,8 +556,8 @@ export const competitionsList = [
         coordinator_phone: "",
         fee_type: "per_member",
         fee_inr: 0,
-        rulebook_pdf: "/rulebooks/ECE.pdf",
-        rulebook_page: 30,
+        rulebook_pdf: "/rulebooks/events/ECE_Robo_War.pdf",
+        rulebook_page: 1,
         rulebook_section: "TECHNORITI 2027 — Robo War Official Rulebook",
         rulebook_highlights: [
             { label: "Weight Class (<8 kg)", value: "8.000 kg standard · 8.800 kg absolute ceiling (incl. 10% tolerance); 8.801 kg+ rejected at weigh-in" },
@@ -602,8 +602,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Ashish Kumar Singh & Kishore Kunal",
         coordinator: "Harsh Kumar (Desk: Aman Kumar / Vivek Sharma)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/CE.pdf",
-        rulebook_page: 2,
+        rulebook_pdf: "/rulebooks/events/Civil_Bridge_It.pdf",
+        rulebook_page: 1,
         rulebook_section: "1 BRIDGE IT — Load-Bearing Challenge",
         rulebook_highlights: [
             { label: "Span & Geometry", value: "60 cm clear span (no intermediate supports) · Max 70 cm L × 15 cm W × 20 cm H · Max 500 g dead weight" },
@@ -644,8 +644,8 @@ export const competitionsList = [
         faculty_coordinator: "Prof. Rajkishore & Md. Hamdam Alam",
         coordinator: "Alok Kumar (Desk: Md. Danish / Saurabh Kumar)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/CE.pdf",
-        rulebook_page: 3,
+        rulebook_pdf: "/rulebooks/events/Civil_Build_It.pdf",
+        rulebook_page: 1,
         rulebook_section: "2 BUILD IT — Tower Challenge",
         rulebook_highlights: [
             { label: "Height & Footprint", value: "80–150 cm self-standing height · Max 30 × 30 cm base · 90-min build from 100 sticks kit" },
@@ -686,8 +686,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Prabhakar Kumar & Brijbhan Rao",
         coordinator: "Atulya Kumar (Desk: Aman Kumar / Md. Danish)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/CE.pdf",
-        rulebook_page: 4,
+        rulebook_pdf: "/rulebooks/events/Civil_Seismic_Survivor.pdf",
+        rulebook_page: 1,
         rulebook_section: "3 SEISMIC SURVIVOR — Earthquake-Proof Building",
         rulebook_highlights: [
             { label: "Structure Specs", value: "Min 3 storeys (60–80 cm H, 30 × 30 cm base) · Built in 2–3h using 100–150 sticks, cardboard & base plate" },
@@ -728,8 +728,8 @@ export const competitionsList = [
         faculty_coordinator: "Mechanical Engineering Dept. Faculty",
         coordinator: "Vivek Kumar / Ashutosh Jha (Desk: Nitish Kumar / Deepak Verma)",
         coordinator_phone: "7463906660 / 9508020647",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 2,
+        rulebook_pdf: "/rulebooks/events/Mechanical_RC_Thrust_Challenge.pdf",
+        rulebook_page: 1,
         rulebook_section: "RC Thrust Challenge",
         rulebook_highlights: [
             { label: "Rig & Safety Limits", value: "Max 2.5 kg weight · Max 50 × 50 cm frame · Max 4S LiPo battery · Mandatory throttle cut-off failsafe" },
@@ -770,8 +770,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Ritesh Kumar",
         coordinator: "Umang Kumar (Desk: Vikash Singh / Ravi Ranjan)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 4,
+        rulebook_pdf: "/rulebooks/events/Mechanical_SolidWorks_Design_Challenge.pdf",
+        rulebook_page: 1,
         rulebook_section: "2. SolidWorks Design Challenge",
         rulebook_highlights: [
             { label: "3 Timed CAD Rounds", value: "R1: Parametric Part (45m) · R2: Assembly & Mates (90m) · R3: Complex Mechanism + Exploded 2D Drawing & Defense (120m)" },
@@ -816,8 +816,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Shimpee Seema",
         coordinator: "Nikhil Choudhary, Nisha Bharti (Desk: Adarsh Raj / Swati Priya)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/ECE.pdf",
-        rulebook_page: 5,
+        rulebook_pdf: "/rulebooks/events/ECE_Quiz_Competition.pdf",
+        rulebook_page: 1,
         rulebook_section: "04. Quiz Competition",
         rulebook_highlights: [
             { label: "Written Elimination", value: "20 minutes · 30 multiple/short questions · Earliest submission timestamp breaks ties" },
@@ -858,8 +858,8 @@ export const competitionsList = [
         coordinator_phone: "",
         fee_type: "per_team",
         fee_inr: 0,
-        rulebook_pdf: "/rulebooks/ECE.pdf",
-        rulebook_page: 8,
+        rulebook_pdf: "/rulebooks/events/ECE_PaintBall_and_Fun_Event.pdf",
+        rulebook_page: 1,
         rulebook_section: "06. PaintBall and Fun Event",
         rulebook_highlights: [
             { label: "PaintBall Skirmish", value: "Timed obstacle-zone rounds with organizer-issued protective masks, vests & markers" },
@@ -900,8 +900,8 @@ export const competitionsList = [
         faculty_coordinator: "Mukesh Kr. Paswan",
         coordinator: "Rashendra Kumar (Desk: Prashant Kumar / Shreya Raj)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/Cultural.pdf",
-        rulebook_page: 2,
+        rulebook_pdf: "/rulebooks/events/Cultural_Nukkad_Natak.pdf",
+        rulebook_page: 1,
         rulebook_section: "1 NUKKAD NATAK",
         rulebook_highlights: [
             { label: "Team & Dress Code", value: "10–22 participants (incl. instrumentalists) · Uniform single-coloured kurta & dupatta compulsory" },
@@ -942,8 +942,8 @@ export const competitionsList = [
         faculty_coordinator: "Prof. Punam Prabha",
         coordinator: "Rahul Kumar (Desk: Ritik Raj / Shreya Raj)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/Cultural.pdf",
-        rulebook_page: 3,
+        rulebook_pdf: "/rulebooks/events/Cultural_Singing.pdf",
+        rulebook_page: 1,
         rulebook_section: "2 SINGING",
         rulebook_highlights: [
             { label: "Format & Limit", value: "Solo (1) or Group (up to 7) · Strictly 4 minutes maximum live performance" },
@@ -984,8 +984,8 @@ export const competitionsList = [
         faculty_coordinator: "Dr. Prabhakar Kumar",
         coordinator: "Shivani Kumari (Desk: Tanya Singh / Prashant Kumar)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/Cultural.pdf",
-        rulebook_page: 4,
+        rulebook_pdf: "/rulebooks/events/Cultural_Dance.pdf",
+        rulebook_page: 1,
         rulebook_section: "3 DANCE",
         rulebook_highlights: [
             { label: "Format & Timing", value: "Solo (1) or Group (2–7 performers) · Maximum 4 minutes stage time" },
@@ -1030,8 +1030,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Janmejay Kumar",
         coordinator: "Rishu Kumar, Asmit (Desk: Dev Raj Dev / Ratan Kumar)",
         coordinator_phone: "9631766064 / 9142750917",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 7,
+        rulebook_pdf: "/rulebooks/events/Mechanical_E_Sports.pdf",
+        rulebook_page: 1,
         rulebook_section: "Section 5A: Free Fire E-Sports",
         rulebook_highlights: [
             { label: "Room Settings", value: "Bermuda, Purgatory & Kalahari · ESPORTS mode · Death Cam ON · Gun Property OFF" },
@@ -1072,8 +1072,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Janmejay Kumar",
         coordinator: "Rishu Kumar, Asmit (Desk: Ratan Kumar / Nitish Kumar)",
         coordinator_phone: "9142750917",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 7,
+        rulebook_pdf: "/rulebooks/events/Mechanical_E_Sports.pdf",
+        rulebook_page: 1,
         rulebook_section: "Section 5B: BGMI E-Sports",
         rulebook_highlights: [
             { label: "Tournament Funnel", value: "Squad TPP on Erangel, Miramar & Sanhok · Qualifiers (3 matches) -> Top 20 Finals (4 matches)" },
@@ -1114,8 +1114,8 @@ export const competitionsList = [
         faculty_coordinator: "Mr. Janmejay Kumar",
         coordinator: "Rishu Kumar, Asmit (Desk: Sumit Kumar / Rahul Anand)",
         coordinator_phone: "",
-        rulebook_pdf: "/rulebooks/ME.pdf",
-        rulebook_page: 7,
+        rulebook_pdf: "/rulebooks/events/Mechanical_E_Sports.pdf",
+        rulebook_page: 1,
         rulebook_section: "Section 5C: Chess.com E-Sports",
         rulebook_highlights: [
             { label: "3-Stage Bracket", value: "Play-Ins (Double Elimination) -> Group Stage -> Top 8 Single/Knockout Playoff Bracket" },
@@ -1252,9 +1252,9 @@ export const mergeCompetitionsWithDb = (dbRows, { includeInactive = false, inclu
             const coordinatorPhone = (typeof row.coordinator_phone === "string" && row.coordinator_phone.trim())
                 || base.coordinator_phone
                 || "";
-            const rulebookPdf = row.rulebook_pdf || base.rulebook_pdf || "";
-            const rulebookPage = Number(row.rulebook_page ?? base.rulebook_page ?? 1);
-            const rulebookSection = row.rulebook_section || base.rulebook_section || "";
+            const rulebookPdf = base.rulebook_pdf || row.rulebook_pdf || "";
+            const rulebookPage = Number(base.rulebook_page ?? row.rulebook_page ?? 1);
+            const rulebookSection = base.rulebook_section || row.rulebook_section || "";
 
             return {
                 ...base,

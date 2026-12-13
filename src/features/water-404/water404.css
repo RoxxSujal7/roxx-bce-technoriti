@@ -1,0 +1,45 @@
+.water-404-root {
+  --font-serif-display: 'Playfair Display', Georgia, serif;
+  --font-ui: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+  font-family: var(--font-ui);
+}
+
+.water-404-root .font-serif-display {
+  font-family: var(--font-serif-display);
+}
+
+.water-404-root .font-mono-tech {
+  font-family: var(--font-mono);
+}
+
+.water-404-root .water-404-balance {
+  text-wrap: balance;
+}
+
+.water-404-root input[type='range'].tide-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  outline: none;
+  cursor: pointer;
+}
+
+.water-404-root input[type='range'].tide-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.22);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  transition: transform 0.12s ease;
+}
+
+.water-404-root input[type='range'].tide-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+}

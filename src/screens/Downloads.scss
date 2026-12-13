@@ -4,6 +4,93 @@
   min-height: 100vh;
   padding-bottom: 80px;
 
+  .downloads-vault-section {
+    position: relative;
+    overflow: hidden;
+    background: var(--site-card-bg, rgba(16, 15, 22, 0.72));
+    border: 1px solid var(--site-border, rgba(255, 255, 255, 0.1));
+    box-shadow: var(--site-shadow, 0 24px 60px rgba(0, 0, 0, 0.45));
+  }
+
+  .downloads-vault-dots {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.16;
+    background-image: radial-gradient(var(--site-fg, #ffffff) 1px, transparent 1.25px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 55%, transparent 100%);
+  }
+
+  .downloads-vault-header {
+    position: relative;
+    z-index: 2;
+  }
+
+  .downloads-vault-title {
+    font-family: 'Space Grotesk', 'Inter', sans-serif;
+    font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--site-fg, #ffffff);
+  }
+
+  .downloads-vault-subtitle {
+    color: var(--site-fg-secondary, rgba(255, 255, 255, 0.72));
+    font-size: 0.94rem;
+    max-width: 60ch;
+  }
+
+  .downloads-vault-hint {
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.72rem;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.55));
+    white-space: normal;
+  }
+
+  .downloads-vault-grid {
+    position: relative;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 3.5rem 2rem;
+    padding-top: 2.25rem;
+    padding-bottom: 1rem;
+    justify-items: center;
+    align-items: end;
+  }
+
+  @media (min-width: 768px) {
+    .downloads-vault-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 3.25rem 2rem;
+    }
+  }
+
+  @media (min-width: 1200px) {
+    .downloads-vault-grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 3.25rem 2.25rem;
+    }
+  }
+
+  .downloads-vault-cell {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    justify-content: center;
+    align-items: flex-end;
+    max-width: 100%;
+
+    &:hover,
+    &:focus-within,
+    &:has(.gf-root[data-open]) {
+      z-index: 15;
+    }
+  }
+
   .downloads-toolbar-card,
   .downloads-empty-card {
     background: var(--site-card-grad, linear-gradient(135deg, rgba(29, 28, 28, 0.95), rgba(40, 18, 55, 0.9)));
@@ -53,6 +140,13 @@
     }
   }
 
+  .downloads-count-pill {
+    font-family: ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.74rem;
+    letter-spacing: 0.05em;
+    color: var(--site-fg-muted, rgba(255, 255, 255, 0.58));
+  }
+
   .downloads-search-wrap {
     position: relative;
     display: flex;
@@ -68,7 +162,7 @@
 
   .downloads-search-input {
     width: 100%;
-    padding: 0.55rem 0.95rem 0.55rem 2.4rem;
+    padding: 0.55rem 2.25rem 0.55rem 2.4rem;
     border-radius: 9999px;
     border: 1px solid var(--site-border-strong, rgba(255, 255, 255, 0.2));
     background: var(--site-input-bg, rgba(12, 10, 18, 0.72));
@@ -84,6 +178,26 @@
       outline: none;
       border-color: var(--site-accent, #6071e4);
       box-shadow: 0 0 0 3px var(--site-accent-soft, rgba(96, 113, 228, 0.2));
+    }
+  }
+
+  .downloads-clear-btn {
+    position: absolute;
+    right: 0.55rem;
+    width: 28px;
+    height: 28px;
+    border-radius: 9999px;
+    border: none;
+    background: var(--site-surface-alt, rgba(255, 255, 255, 0.1));
+    color: var(--site-fg-secondary, rgba(255, 255, 255, 0.8));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+
+    &:hover {
+      background: var(--site-accent-soft, rgba(96, 113, 228, 0.25));
+      color: var(--site-fg, #ffffff);
     }
   }
 
@@ -151,6 +265,7 @@
     justify-content: center;
     gap: 0.5rem;
     padding: 0.65rem 1.1rem;
+    min-height: 44px;
     border-radius: 9999px;
     border: 1px solid rgba(255, 255, 255, 0.14);
     background: linear-gradient(135deg, #ab3ec0 0%, #831f96 100%);
@@ -182,8 +297,9 @@
   }
 
   .downloads-secondary-btn {
-    width: 42px;
-    height: 42px;
+    width: 44px;
+    height: 44px;
+    flex-shrink: 0;
     border-radius: 9999px;
     display: inline-flex;
     align-items: center;
@@ -207,6 +323,10 @@
 }
 
 html.site-theme-light .downloads-page-wrapper {
+  .downloads-vault-dots {
+    opacity: 0.12;
+  }
+
   .download-icon-box,
   .download-format-badge {
     color: var(--site-accent, #4338ca);

@@ -16,6 +16,7 @@ import { Container } from "react-bootstrap";
 import { useTheme } from "../context/ThemeContext";
 import { useAuth } from "../context/AuthContext";
 import { ThemedGravityStars } from "../components/ui/themed-gravity-stars";
+import RulebookPdfModal from "../components/RulebookPdfModal";
 import { fetchPublicCompetitionsCatalog, isSupabaseConfigured } from "../lib/supabaseClient";
 import './Events.scss';
 
@@ -46,6 +47,7 @@ function Events() {
     const [viewMode, setViewMode] = useState("cinematic"); // 'cinematic' | 'carousel'
     const [currentIndex, setCurrentIndex] = useState(0);
     const [selectedCompId, setSelectedCompId] = useState(null);
+    const [rulebookComp, setRulebookComp] = useState(null);
     const [isPhone, setIsPhone] = useState(getIsPhoneViewport);
 
     useEffect(() => {
@@ -267,6 +269,7 @@ function Events() {
                                         inlineMode
                                         hideTitleRow
                                         hideCoordinator
+                                        onOpenRulebook={setRulebookComp}
                                         key={comp.id}
                                     />
                                 </div>
@@ -356,7 +359,7 @@ function Events() {
                                 </div>
                             </div>
                             <div className="carousel-active-card-wrap">
-                                <EventCard eventid={currentComp.id} competition={currentComp} hideCoordinator key={currentComp.id} />
+                                <EventCard eventid={currentComp.id} competition={currentComp} hideCoordinator onOpenRulebook={setRulebookComp} key={currentComp.id} />
                             </div>
                         </Container>
                     )}
@@ -365,6 +368,12 @@ function Events() {
 
             <div className='emptybox'></div>
             </ThemedGravityStars>
+            <RulebookPdfModal
+                competition={rulebookComp}
+                onOpenChange={(open) => {
+                    if (!open) setRulebookComp(null);
+                }}
+            />
         </div>
     );
 }

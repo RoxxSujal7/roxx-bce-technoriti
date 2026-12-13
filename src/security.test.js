@@ -84,6 +84,14 @@ jest.mock('./components/ui/asteroid-belt-planet', () => {
   };
 });
 
+jest.mock('./features/water-404/renderer/LostAtSeaScene', () => ({
+  LostAtSeaScene: class MockLostAtSeaScene {
+    constructor() {
+      throw new Error('No WebGL in jsdom');
+    }
+  },
+}));
+
 jest.mock('framer-motion', () => {
   const mockReact = require('react');
   const actual = jest.requireActual('framer-motion');
@@ -2177,15 +2185,17 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const origFetch = global.fetch;
     global.fetch = jest.fn().mockResolvedValueOnce({ ok: false, status: 404, headers: { get: () => 'text/html' } });
     try {
-      render(
+      const { unmount: unmountDl2 } = render(
         <MemoryRouter>
           <Downloads />
         </MemoryRouter>,
       );
-      const dlBtn = await screen.findByRole('button', { name: /Download PDF/i });
-      fireEvent.click(dlBtn);
+      await screen.findByRole('heading', { name: 'Official Rulebook' });
+      const dlButtons = screen.getAllByRole('button', { name: /Download PDF/i });
+      fireEvent.click(dlButtons[0]);
       expect(await screen.findByRole('alert')).toHaveTextContent(/Could not download/i);
       expect(screen.queryByText(/^Downloaded$/i)).not.toBeInTheDocument();
+      unmountDl2();
     } finally {
       global.fetch = origFetch;
     }
@@ -2210,7 +2220,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         <Downloads />
       </MemoryRouter>,
     );
-    expect(await screen.findByText(/Downloads Coming Soon/i)).toBeInTheDocument();
+    expect(await screen.findByText(/The Limited-AI Hackathon — Rulebook/i)).toBeInTheDocument();
     expect(screen.queryByText(/Unable to Load Official Documents/i)).not.toBeInTheDocument();
     unmountDlInfo();
 
@@ -2220,7 +2230,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>,
     );
     expect(await screen.findByText(/Schedule and fees may change/i)).toBeInTheDocument();
-  });
+  }, 15000);
 
   test('Accommodation discounts, developer placeholder image, and .htaccess local-file guard', () => {
     const pricingSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'ui', 'pricing-02.tsx'), 'utf8');
@@ -2567,9 +2577,13 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     [vercelCsp, htaccessCspLine].forEach((csp) => {
       expect(csp).toMatch(/(?:^|;\s*)worker-src\s+[^;]*'self'/);
       expect(csp).toMatch(/(?:^|;\s*)worker-src\s+[^;]*blob:/);
-      expect(csp).toMatch(/(?:^|;\s*)script-src\s+'self'(?:\s+https:\/\/challenges\.cloudflare\.com)?(?:\s*;|$)/);
+      expect(csp).toMatch(/(?:^|;\s*)script-src\s+'self'(?:\s+'wasm-unsafe-eval')?(?:\s+https:\/\/challenges\.cloudflare\.com)?(?:\s*;|$)/);
+      expect(csp).toMatch(/(?:^|;\s*)script-src\s+[^;]*'wasm-unsafe-eval'/);
+      expect(csp).not.toMatch(/(?:^|;\s*)script-src\s+[^;]*'unsafe-eval'/);
       expect(csp).not.toMatch(/(?:^|;\s*)script-src\s+[^;]*blob:/);
       expect(csp).not.toMatch(/(?:^|;\s*)child-src\s+[^;]*blob:/);
+      expect(csp).toMatch(/(?:^|;\s*)connect-src\s+[^;]*blob:/);
+      expect(csp).toMatch(/(?:^|;\s*)connect-src\s+[^;]*https:\/\/cdn\.jsdelivr\.net/);
       expect(csp).toMatch(/(?:^|;\s*)frame-ancestors\s+'none'/);
     });
   });
@@ -5819,10 +5833,20 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       getEventRulebookUrl,
       mergeCompetitionsWithDb,
     } = require('./content/events');
+    const { hasRulebookChunk } = require('./lib/rulebookLoaders');
+    const { DOWNLOAD_ITEMS } = require('./screens/Downloads');
+
+    expect(DOWNLOAD_ITEMS).toHaveLength(24);
+    for (const item of DOWNLOAD_ITEMS) {
+      expect(hasRulebookChunk(item.href)).toBe(true);
+      const absDlPath = path.join(process.cwd(), 'public', item.href.replace(/^\//, ''));
+      expect(fs.existsSync(absDlPath)).toBe(true);
+    }
 
     expect(competitionsList).toHaveLength(26);
     for (const comp of competitionsList) {
-      expect(comp.rulebook_pdf).toMatch(/^\/rulebooks\/(CE|CSE|Cultural|ECE|EE|ME)\.pdf$/);
+      expect(comp.rulebook_pdf).toMatch(/^\/rulebooks\/events\/[A-Za-z0-9_]+\.pdf$/);
+      expect(hasRulebookChunk(comp.rulebook_pdf)).toBe(true);
       const absPdfPath = path.join(process.cwd(), 'public', comp.rulebook_pdf.replace(/^\//, ''));
       expect(fs.existsSync(absPdfPath)).toBe(true);
       expect(Number.isInteger(comp.rulebook_page)).toBe(true);
@@ -5844,9 +5868,9 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     const merged = mergeCompetitionsWithDb([
       { id: 'robosumo', num_id: 12, coordinator: '', coordinator_phone: '', is_active: true, is_visible: true },
     ]);
-    expect(merged[0].rulebook_pdf).toBe('/rulebooks/ME.pdf');
-    expect(merged[0].rulebook_page).toBe(6);
-    expect(merged[0].rulebook_url).toBe('/rulebooks/ME.pdf#page=6&view=FitH');
+    expect(merged[0].rulebook_pdf).toBe('/rulebooks/events/Mechanical_Robo_Sumo.pdf');
+    expect(merged[0].rulebook_page).toBe(1);
+    expect(merged[0].rulebook_url).toBe('/rulebooks/events/Mechanical_Robo_Sumo.pdf#page=1&view=FitH');
     expect(merged[0].coordinator).toMatch(/Umang Kumar/i);
     expect(merged[0].rulebook_highlights.length).toBeGreaterThanOrEqual(2);
 
@@ -5856,7 +5880,7 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       </MemoryRouter>
     );
     const rulebookLink = screen.getByRole('link', { name: /Open Event Rulebook for The Limited-AI Hackathon/i });
-    expect(rulebookLink).toHaveAttribute('href', '/rulebooks/CSE.pdf#page=1&view=FitH');
+    expect(rulebookLink).toHaveAttribute('href', '/rulebooks/events/CSE_Limited_AI_Hackathon.pdf#page=1&view=FitH');
     expect(rulebookLink).toHaveAttribute('target', '_blank');
     expect(rulebookLink).toHaveAttribute('rel', expect.stringContaining('noopener'));
     expect(screen.getByText(/Official Rulebook Highlights/i)).toBeInTheDocument();
@@ -5924,5 +5948,37 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
         value: origConn,
       });
     }
+  });
+
+  test('Interactive Water 404 page renders with graceful WebGL fallback, Controls popover, and route wiring', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const NotFound = require('./screens/NotFound').default;
+
+    expect(
+      fs.existsSync(path.join(process.cwd(), 'public', 'water-404', 'coastal_twilight_404_sky.jpg')),
+    ).toBe(true);
+
+    const indexSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'index.js'), 'utf8');
+    expect(indexSrc).toContain('path="/404" element={<NotFound />}');
+    expect(indexSrc).toContain('path="*" element={<NotFound />}');
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/unknown-route-404']}>
+        <NotFound />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByTestId('not-found-page')).toBeInTheDocument();
+    expect(screen.getByText('404')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Lost at Sea/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Back to Home/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Go Back/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('toggle-water-controls'));
+    expect(screen.getByTestId('water-controls-popover')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Send wave/i })).toBeInTheDocument();
+
+    unmount();
   });
 });

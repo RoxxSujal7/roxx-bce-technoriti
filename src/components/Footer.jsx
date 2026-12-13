@@ -3,6 +3,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Container } from "react-bootstrap";
 import { ChevronDown } from "lucide-react";
 import { InstagramIcon, LinkedinIcon, TwitterIcon, YoutubeIcon } from "./ui/SocialIcons";
+import SocialCard from "./ui/social-card";
 import HalftoneWordmarkFooter from "./ui/halftone-wordmark-footer";
 import { TechnoritiEmblem, TechnoritiWordmark } from "./TechnoritiLogo";
 import { useTheme } from "../context/ThemeContext";
@@ -190,43 +191,40 @@ const Footer = () => {
           {/* Column 4: Connect & Helpline */}
           <div className="footer-col footer-connect-col">
             <h4 className="footer-col-heading">Connect & Helpline</h4>
-            <div className="footer-social-icons">
-              <a
-                href="https://linkedin.com/in/bhagalpur-college-of-engineering-897354228"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="social-btn"
-                aria-label="LinkedIn"
-              >
-                <LinkedinIcon />
-              </a>
-              <a
-                href="https://www.instagram.com/technoriti.bce/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="social-btn"
-                aria-label="Instagram"
-              >
-                <InstagramIcon />
-              </a>
-              <a
-                href="https://twitter.com/bce_bhagalpur"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="social-btn"
-                aria-label="Twitter / X"
-              >
-                <TwitterIcon />
-              </a>
-              <a
-                href="https://www.youtube.com/@bcebhagalpurofficial"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="social-btn"
-                aria-label="YouTube"
-              >
-                <YoutubeIcon />
-              </a>
+            <div className="footer-social-card-wrap">
+              <SocialCard
+                title={<TechnoritiEmblem variant="dark" className="w-12 h-10" ariaLabel="Technoriti '27" ariaHidden={false} />}
+                socialLinks={[
+                  {
+                    href: "https://linkedin.com/in/bhagalpur-college-of-engineering-897354228",
+                    icon: <LinkedinIcon />,
+                    className: "box1",
+                    delay: "0.24s",
+                    label: "LinkedIn",
+                  },
+                  {
+                    href: "https://www.instagram.com/technoriti.bce/",
+                    icon: <InstagramIcon />,
+                    className: "box2",
+                    delay: "0.16s",
+                    label: "Instagram",
+                  },
+                  {
+                    href: "https://twitter.com/bce_bhagalpur",
+                    icon: <TwitterIcon />,
+                    className: "box3",
+                    delay: "0.08s",
+                    label: "Twitter / X",
+                  },
+                  {
+                    href: "https://www.youtube.com/@bcebhagalpurofficial",
+                    icon: <YoutubeIcon />,
+                    className: "box4",
+                    delay: "0s",
+                    label: "YouTube",
+                  },
+                ]}
+              />
             </div>
 
           </div>
