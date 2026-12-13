@@ -1,6 +1,9 @@
-import { assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { errorResponse } from "../functions/_shared/http.ts";
 import { createSupabaseAuthLookup, type AuthenticatedActor, type AuthLookup } from "../functions/_shared/auth.ts";
+import { resolveDeviceTokenSecret } from "../functions/_shared/device.ts";
+import { verifyTurnstileToken } from "../functions/_shared/turnstile.ts";
+import { cleanUtr12 } from "../functions/_shared/validation.ts";
 import type { RateLimiter } from "../functions/_shared/rateLimit.ts";
 import { makeCreateRegistrationHandler } from "../functions/create-registration/handler.ts";
 import { makeJoinRegistrationHandler } from "../functions/join-registration/handler.ts";
@@ -2980,7 +2983,7 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
     assertEquals((await badRes.json()).error.code, "VALIDATION_ERROR");
   }
 
-  // Allowed on lookup across all passes/checkpoints with no coordinator_assignments read
+  // Gate staff lookup returns gate checkpoint ONLY (least privilege) with no coordinator_assignments read
   const lookupRes = await verifyPassHandler(
     makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
   );
@@ -2989,28 +2992,47 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
   assertEquals(coordLookupCalls, 0);
   assertEquals(lookupBody.arenas.length, 1);
   assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "gate"), true);
-  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess" && c.day_label === "day1"), true);
-  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "hostel" && c.day_label === "day1"), true);
-  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "competition" && c.competition_id === "robowar"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess"), false);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "hostel"), false);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "competition"), false);
 
-  // Allowed on checkin for gate, mess, hostel, competition and audits checked_in_by = actor.id
-  for (const cpReq of [
-    { checkpoint: "gate" },
+  // Gate staff checkin is allowed ONLY for checkpoint "gate"; mess, hostel, and competition return 403 FORBIDDEN
+  const gateCiRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABBCCDDEE",
+      checkpoint: "gate",
+    }),
+  );
+  assertEquals(gateCiRes.status, 200);
+  assertEquals((await gateCiRes.json()).checked_in, true);
+  assertEquals(insertedBy, ACTORS["tok-gate"].id);
+
+  for (const blockedCp of [
     { checkpoint: "mess", day_label: "day1" },
     { checkpoint: "hostel", day_label: "day1" },
     { checkpoint: "competition", competition_id: "robowar" },
   ]) {
-    const ciRes = await verifyPassHandler(
+    const deniedGateCp = await verifyPassHandler(
       makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
         action: "checkin",
         pass_code: "TR27-AABBCCDDEE",
-        ...cpReq,
+        ...blockedCp,
       }),
     );
-    assertEquals(ciRes.status, 200);
-    const ciBody = await ciRes.json();
-    assertEquals(ciBody.checked_in, true);
-    assertEquals(insertedBy, ACTORS["tok-gate"].id);
+    assertEquals(deniedGateCp.status, 403);
+    assertEquals((await deniedGateCp.json()).error.code, "FORBIDDEN");
+
+    const adminCpRes = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+        action: "checkin",
+        pass_code: "TR27-AABBCCDDEE",
+        ...blockedCp,
+      }),
+    );
+    assertEquals(adminCpRes.status, 200);
+    assertEquals((await adminCpRes.json()).checked_in, true);
+    assertEquals(insertedBy, ACTORS["tok-admin"].id);
   }
 
   // Unverified pass & duplicate checkin / 23505 race responses return 200 ok:false without corrupting state
@@ -3030,7 +3052,7 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
 
   conflictNextInsert = true;
   const conflictCi = await verifyPassHandler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABBCCDDEE",
       checkpoint: "mess",
@@ -3522,6 +3544,9 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
       supabaseAnonKey: "anon-key",
       deviceSecret,
       turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
       async lookupEmailProviders(email) {
         return directory[email] ?? { found: false, confirmed: false, hasPassword: false, providers: [] };
       },
@@ -3540,7 +3565,7 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
         "X-Device-Id": devId,
         "X-Device-Token": init.device_token,
       },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
     }));
     assertEquals(res.status, 200);
     return (await res.json()) as { exists: boolean; mode: string; hasGoogle: boolean; hasPassword: boolean };
@@ -3660,9 +3685,9 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
     ["http://localhost:3000"],
   );
 
-  // 1) Lookup marks bundled verified member stay_verified: true, pending separate stay member stay_verified: false
+  // 1) Lookup (via admin) marks bundled verified member stay_verified: true, pending separate stay member stay_verified: false
   const lookupRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABB112233" }),
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", { action: "lookup", pass_code: "TR27-AABB112233" }),
   );
   assertEquals(lookupRes.status, 200);
   const lookupBody = await lookupRes.json();
@@ -3687,12 +3712,12 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
     assertEquals(listRes.status, 200);
     const listBody = await listRes.json();
     assertEquals(listBody.rows.length, 1);
-    assertEquals(listBody.rows[0].member_id, bundledMemberId);
+    assertEquals(listBody.rows[0].holder_name, "Bundled Stay Member");
   }
 
-  // 3) Checkin succeeds for bundled verified member and returns not verified for pending separate stay member
+  // 3) Checkin (via admin) succeeds for bundled verified member and returns not verified for pending separate stay member
   const messCiRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABB112233",
       member_id: bundledMemberId,
@@ -3704,7 +3729,7 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
   assertEquals((await messCiRes.json()).checked_in, true);
 
   const hostelCiRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABB112233",
       member_id: bundledMemberId,
@@ -3716,7 +3741,7 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
   assertEquals((await hostelCiRes.json()).checked_in, true);
 
   const blockedCiRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABB112233",
       member_id: pendingSeparateMemberId,
@@ -3728,4 +3753,604 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
   const blockedCiBody = await blockedCiRes.json();
   assertEquals(blockedCiBody.ok, false);
   assertEquals(blockedCiBody.status, "not verified");
+});
+
+Deno.test("Phase 0.5 UTR ledger blocks concurrent cross-column reuse, permits same-owner rejected retry, and supports admin release_utr", async () => {
+  // Verify whitespace/case UTR normalization
+  assertEquals(cleanUtr12(" 1234 5678\t9012 "), "123456789012");
+  assertEquals(cleanUtr12("ab1234567890"), null);
+
+  // Stateful atomic ledger simulation matching private.claim_utr_for_owner
+  type LedgerEntry = { owner: string; kind: string; target: string; status: "PENDING_VERIFICATION" | "VERIFIED" | "REJECTED" };
+  const ledger = new Map<string, LedgerEntry>();
+  let claimLock = Promise.resolve();
+
+  const atomicClaim = (utr: string, owner: string, kind: string, target: string): Promise<string> => {
+    const run = claimLock.then(() => {
+      const existing = ledger.get(utr);
+      if (!existing) {
+        ledger.set(utr, { owner, kind, target, status: "PENDING_VERIFICATION" });
+        return utr;
+      }
+      if (existing.status === "REJECTED" && existing.owner === owner && existing.kind === kind && existing.target === target) {
+        existing.status = "PENDING_VERIFICATION";
+        return utr;
+      }
+      const err = new Error(`UTR ${utr} already submitted`) as Error & { code?: string };
+      err.code = "23505";
+      throw err;
+    });
+    claimLock = run.then(() => undefined, () => undefined);
+    return run;
+  };
+
+  Deno.env.set("REGISTRATION_OPEN", "true");
+  try {
+    const submitHandler = makeSubmitUtrHandler(
+      {
+        authLookup,
+        rateLimiter: makeInMemoryLimiter(),
+        isRegistrationOpen: () => true,
+        async submitUtrRpc(params) {
+          try {
+            await atomicClaim(
+              String(params.p_utr_number),
+              String(params.p_user_id),
+              "team_payment",
+              String(params.p_registration_id),
+            );
+            return {
+              data: {
+                id: "pay-1",
+                registration_id: params.p_registration_id,
+                amount_inr: 250,
+                utr_number: params.p_utr_number,
+                status: "PENDING_VERIFICATION",
+              },
+              error: null,
+            };
+          } catch (e) {
+            return { data: null, error: { code: (e as { code?: string }).code ?? "500", message: String(e) } };
+          }
+        },
+        async submitMemberUtrRpc(params) {
+          try {
+            await atomicClaim(
+              String(params.p_utr_number),
+              String(params.p_user_id),
+              "member_payment",
+              String(params.p_member_id),
+            );
+            return {
+              data: { id: params.p_member_id, registration_id: "reg-1", fee_inr: 250, utr_number: params.p_utr_number },
+              error: null,
+            };
+          } catch (e) {
+            return { data: null, error: { code: (e as { code?: string }).code ?? "500", message: String(e) } };
+          }
+        },
+        async submitAccommodationUtrRpc(params) {
+          try {
+            await atomicClaim(
+              String(params.p_utr_number),
+              String(params.p_user_id),
+              params.p_target_type === "leader" ? "leader_accom" : "member_accom",
+              String(params.p_target_id),
+            );
+            return {
+              data: { registration_id: params.p_target_id, fee_inr: 125, utr_number: params.p_utr_number },
+              error: null,
+            };
+          } catch (e) {
+            return { data: null, error: { code: (e as { code?: string }).code ?? "500", message: String(e) } };
+          }
+        },
+        async sendEmail() {
+          return { sent: true, status: "SENT" };
+        },
+      },
+      ["http://localhost:3000"],
+    );
+
+    const regA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const regB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+    // Simultaneous cross-column race (team registration UTR vs leader accommodation UTR by same/different users):
+    // exactly 1 succeeds (201), the other fails closed with 409 DUPLICATE_UTR
+    const [race1, race2] = await Promise.all([
+      submitHandler(
+        makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+          registration_id: regA,
+          utr_number: " 7777 8888 9999 ",
+        }),
+      ),
+      submitHandler(
+        makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+          action: "submit_accommodation_utr",
+          target_type: "leader",
+          target_id: regB,
+          utr_number: "777788889999",
+        }),
+      ),
+    ]);
+    const statuses = [race1.status, race2.status].sort();
+    assertEquals(statuses, [201, 409]);
+
+    // If marked REJECTED, ONLY the SAME owner for the SAME target record can retry it;
+    // a different owner or a different target record is still blocked 409.
+    const ownerEntry = ledger.get("777788889999")!;
+    ownerEntry.status = "REJECTED";
+    const wrongOwner = await submitHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+        member_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        utr_number: "777788889999",
+      }),
+    );
+    assertEquals(wrongOwner.status, 409);
+
+    const wrongTarget = await submitHandler(
+      makeJsonReq("http://localhost/fn", "POST", ownerEntry.owner === ACTORS["tok-participant"].id ? "tok-participant" : "tok-other", {
+        registration_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        utr_number: "777788889999",
+      }),
+    );
+    assertEquals(wrongTarget.status, 409);
+
+    // Same owner + same target record retry succeeds (201)
+    const sameRetryReq = ownerEntry.kind === "team_payment"
+      ? { registration_id: ownerEntry.target, utr_number: "777788889999" }
+      : { action: "submit_accommodation_utr", target_type: "leader", target_id: ownerEntry.target, utr_number: "777788889999" };
+    const sameRetryRes = await submitHandler(
+      makeJsonReq("http://localhost/fn", "POST", ownerEntry.owner === ACTORS["tok-participant"].id ? "tok-participant" : "tok-other", sameRetryReq),
+    );
+    assertEquals(sameRetryRes.status, 201);
+
+    // Admin release_utr releases unverified/rejected claim, and rejects release on VERIFIED UTRs
+    const verifyHandler = makeVerifyPaymentHandler(
+      {
+        authLookup,
+        rateLimiter: makeInMemoryLimiter(),
+        async verifyPaymentRpc() {
+          return { data: null, error: null };
+        },
+        async releaseUtrRpc(params) {
+          const utr = String(params.p_utr_number);
+          const entry = ledger.get(utr);
+          if (!entry) return { data: null, error: { code: "P0002", message: "UTR not found" } };
+          if (entry.status === "VERIFIED") {
+            return { data: null, error: { code: "22023", message: "Cannot release a VERIFIED UTR" } };
+          }
+          ledger.delete(utr);
+          return { data: { released: true, utr_last4: utr.slice(-4), previous_status: entry.status }, error: null };
+        },
+        async fetchPaymentOwnerContext() {
+          return null;
+        },
+        async sendEmail() {
+          return { sent: true, status: "SENT" };
+        },
+      },
+      ["http://localhost:3000"],
+    );
+
+    const participantRelease = await verifyHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+        action: "release_utr",
+        utr_number: "777788889999",
+        reason: "Participant cannot release UTR",
+      }),
+    );
+    assertEquals(participantRelease.status, 403);
+
+    ledger.get("777788889999")!.status = "VERIFIED";
+    const verifiedRelease = await verifyHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+        action: "release_utr",
+        utr_number: "777788889999",
+        reason: "Attempt release on verified UTR",
+      }),
+    );
+    assertEquals(verifiedRelease.status, 400);
+
+    ledger.get("777788889999")!.status = "REJECTED";
+    const okRelease = await verifyHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+        action: "release_utr",
+        utr_number: "7777 8888 9999",
+        reason: "Wrong participant submitted teammate UTR",
+      }),
+    );
+    assertEquals(okRelease.status, 200);
+    assertEquals(ledger.has("777788889999"), false);
+  } finally {
+    Deno.env.delete("REGISTRATION_OPEN");
+  }
+});
+
+Deno.test("Phase 0.5 strict MFA enforces AAL2 on coordinator while keeping gate_staff exempt without strict enrollment", async () => {
+  const customActors: Record<string, AuthenticatedActor> = {
+    "tok-coord-nomfa": {
+      id: "aaaa0000-0000-4000-8000-000000000001",
+      email: "coord-nomfa@technoritibce.in",
+      full_name: "Coord No MFA",
+      role: "coordinator",
+      is_active: true,
+      aal: "aal1",
+      hasVerifiedMfaFactor: false,
+    },
+    "tok-gate-nomfa": {
+      id: "aaaa0000-0000-4000-8000-000000000002",
+      email: "gate-nomfa@technoritibce.in",
+      full_name: "Gate No MFA",
+      role: "gate_staff",
+      is_active: true,
+      aal: "aal1",
+      hasVerifiedMfaFactor: false,
+    },
+  };
+  const coordAndGateAuthLookup: AuthLookup = {
+    async getUserByToken(token) {
+      const a = customActors[token];
+      return a ? { id: a.id, email: a.email } : null;
+    },
+    async getProfileById(id) {
+      return Object.values(customActors).find((a) => a.id === id) ?? null;
+    },
+  };
+
+  const passHandler = makeVerifyPassHandler(
+    {
+      authLookup: coordAndGateAuthLookup,
+      rateLimiter: makeInMemoryLimiter(),
+      async getCoordinatorCompetitions() {
+        return ["robowar"];
+      },
+      async fetchVerifiedRegistrationsBatch() {
+        return { rows: [], error: false };
+      },
+      async fetchPassCheckinsBatch() {
+        return { rows: [], error: false };
+      },
+      async lookupRegistrationByPassCode(passCode) {
+        return {
+          data: {
+            id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            pass_code: passCode,
+            full_name: "Leader",
+            status: "VERIFIED",
+            primary_arena_id: "robowar",
+            primary_comp: { title: "RoboWar" },
+            team_size: 2,
+            additional_arenas: [],
+            accommodation_id: "none",
+            accommodation_days: 1,
+          },
+          error: false,
+        };
+      },
+      async fetchRegistrationMembers() {
+        return { rows: [], error: false };
+      },
+      async fetchRegistrationCheckins() {
+        return { rows: [], error: false };
+      },
+      async insertPassCheckin(row) {
+        return { data: { id: "ci-1", ...row, checked_in_at: "2026-12-13T00:00:00Z", staff: { full_name: "Gate" } }, conflict: false, error: false };
+      },
+      async findExistingPassCheckin() {
+        return { checked_in_at: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  Deno.env.set("ENFORCE_PRIVILEGED_MFA", "true");
+  try {
+    const coordBlocked = await passHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord-nomfa", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+    );
+    assertEquals(coordBlocked.status, 403);
+    assertEquals((await coordBlocked.json()).error.code, "MFA_REQUIRED");
+
+    const gateAllowed = await passHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate-nomfa", { action: "checkin", pass_code: "TR27-AABBCCDDEE", checkpoint: "gate" }),
+    );
+    assertEquals(gateAllowed.status, 200);
+    assertEquals((await gateAllowed.json()).checked_in, true);
+  } finally {
+    Deno.env.delete("ENFORCE_PRIVILEGED_MFA");
+  }
+});
+
+Deno.test("Phase 0.5 auth-email-gate & Turnstile/DEVICE_TOKEN_SECRET fail closed, enforce Turnstile on provider-check, block UA rotation, overwrite XFF, and enforce auth gates", async () => {
+  // 1. DEVICE_TOKEN_SECRET fails closed in non-local production even when service role key is set
+  const origDevSecret = Deno.env.get("DEVICE_TOKEN_SECRET");
+  const origSvcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const origSupaUrl = Deno.env.get("SUPABASE_URL");
+  Deno.env.delete("DEVICE_TOKEN_SECRET");
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service-role-fallback-must-not-be-used");
+  Deno.env.set("SUPABASE_URL", "https://lcrbreoqpperthyyxqvj.supabase.co");
+  try {
+    assertThrows(() => resolveDeviceTokenSecret(), Error, "DEVICE_TOKEN_SECRET missing");
+  } finally {
+    if (origDevSecret !== undefined) Deno.env.set("DEVICE_TOKEN_SECRET", origDevSecret);
+    else Deno.env.delete("DEVICE_TOKEN_SECRET");
+    if (origSvcKey !== undefined) Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", origSvcKey);
+    else Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY");
+    if (origSupaUrl !== undefined) Deno.env.set("SUPABASE_URL", origSupaUrl);
+    else Deno.env.delete("SUPABASE_URL");
+  }
+
+  // 2. verifyTurnstileToken fails closed when secretKey is missing
+  const unsetRes = await verifyTurnstileToken({ secretKey: "", token: "abc" });
+  assertEquals(unsetRes.ok, false);
+  assertEquals(unsetRes.reason, "turnstile_unconfigured");
+
+  const limiter = makeInMemoryLimiter();
+  const deviceSecret = "prod-device-secret-value-99999";
+
+  // 3. auth-email-gate returns 503 when TURNSTILE_SECRET_KEY is unset
+  const unconfiguredGate = makeAuthEmailGateHandler(
+    {
+      rateLimiter: limiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "",
+    },
+    ["http://localhost:3000"],
+  );
+  const res503 = await unconfiguredGate(
+    new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.5" },
+      body: JSON.stringify({ email: "student@bce.ac.in" }),
+    }),
+  );
+  assertEquals(res503.status, 503);
+
+  // 4. Turnstile enforced BEFORE provider-check; spoofed X-Forwarded-For overwritten with clientIp; auth gates enforced staff-exempt
+  let providerLookupCount = 0;
+  let forwardedXff = "";
+  let gatesState = { signup_open: false, signin_open: false };
+  const rolesByEmail: Record<string, string | null> = {
+    "student@bce.ac.in": "participant",
+    "admin@bce.ac.in": "admin",
+  };
+  const gateHandler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: limiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async lookupEmailProviders() {
+        providerLookupCount += 1;
+        return { found: true, confirmed: true, hasPassword: true, providers: ["email"] };
+      },
+      async checkAuthGates() {
+        return gatesState;
+      },
+      async lookupUserRoleByEmail(email) {
+        if (email === "lookup-error@bce.ac.in") throw new Error("DB error");
+        return rolesByEmail[email] ?? null;
+      },
+      async forwardAuthRequest(_input, init) {
+        forwardedXff = new Headers(init?.headers).get("X-Forwarded-For") ?? "";
+        return new Response(JSON.stringify({}), { status: 200 });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const missingTurnstileCheck = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.10" },
+      body: JSON.stringify({ email: "student@bce.ac.in" }),
+    }),
+  );
+  assertEquals(missingTurnstileCheck.status, 403);
+  assertEquals(providerLookupCount, 0);
+
+  // signup blocked when signup_open=false; participant otp blocked when signin_open=false; admin + lookup-error allowed & XFF overwritten
+  const signupClosed = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.10" },
+      body: JSON.stringify({ email: "newuser@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(signupClosed.status, 403);
+  assertEquals((await signupClosed.json()).error_code, "signup_closed");
+
+  const partSigninPaused = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.10" },
+      body: JSON.stringify({ email: "student@bce.ac.in", create_user: false, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(partSigninPaused.status, 403);
+  assertEquals((await partSigninPaused.json()).error_code, "signin_paused");
+
+  // Admin succeeds even with spoofed X-Forwarded-For, and upstream sees real client IP
+  const adminOk = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "198.51.100.42",
+        "X-Forwarded-For": "1.2.3.4",
+      },
+      body: JSON.stringify({ email: "admin@bce.ac.in", create_user: false, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(adminOk.status, 200);
+  assertEquals(forwardedXff, "198.51.100.42");
+
+  // Profile lookup failure fails open so staff cannot be locked out
+  const lookupFailOk = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=recover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.43" },
+      body: JSON.stringify({ email: "lookup-error@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(lookupFailOk.status, 200);
+
+  // 5. UA-rotation on unverified IP hits ae_uv_ip15 ceiling (10/15m)
+  gatesState = { signup_open: true, signin_open: true };
+  for (let i = 1; i <= 10; i++) {
+    const res = await gateHandler(
+      new Request("http://localhost/auth-email-gate?action=recover", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost:3000",
+          "CF-Connecting-IP": "198.51.100.99",
+          "User-Agent": `RotatedAgent/${i}.0`,
+        },
+        body: JSON.stringify({ email: `rot${i}@bce.ac.in`, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+      }),
+    );
+    assertEquals(res.status, 200);
+  }
+  const uaRotBlocked = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=recover", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "198.51.100.99",
+        "User-Agent": "RotatedAgent/11.0",
+      },
+      body: JSON.stringify({ email: "rot11@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(uaRotBlocked.status, 429);
+});
+
+Deno.test("Phase 0.5 verify-pass dispatches Telegram asynchronously with timeout and zero PII", async () => {
+  const tgCalls: Array<{ text: string; hasSignal: boolean }> = [];
+  let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  Deno.env.set("TELEGRAM_BOT_TOKEN", "bot-token-test");
+  Deno.env.set("TELEGRAM_CHAT_ID", "-100123456");
+
+  try {
+    const handler = makeVerifyPassHandler(
+      {
+        authLookup,
+        rateLimiter: makeInMemoryLimiter(),
+        async getCoordinatorCompetitions() {
+          return [];
+        },
+        async fetchVerifiedRegistrationsBatch() {
+          return { rows: [], error: false };
+        },
+        async fetchPassCheckinsBatch() {
+          return { rows: [], error: false };
+        },
+        async lookupRegistrationByPassCode(passCode) {
+          return {
+            data: {
+              id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+              pass_code: passCode,
+              full_name: "Sensitive Leader Name",
+              roll_number: "24CSE999",
+              college: "Private College Name",
+              team_name: "Secret Team",
+              status: "VERIFIED",
+              primary_arena_id: "robowar",
+              primary_competition: { title: "RoboWar" },
+              team_size: 2,
+              additional_arenas: [],
+              accommodation_id: "none",
+              accommodation_days: 1,
+            },
+            error: false,
+          };
+        },
+        async fetchRegistrationMembers() {
+          return {
+            rows: [{ id: "m1", full_name: "Sensitive Member", roll_number: "24CSE998", payment_status: "VERIFIED", accommodation_id: "none", accommodation_days: 1 }],
+            error: false,
+          };
+        },
+        async fetchRegistrationCheckins() {
+          return { rows: [], error: false };
+        },
+        async insertPassCheckin(row) {
+          return { data: { id: "ci-tg", ...row, checked_in_at: "2026-12-13T01:00:00Z", staff: { full_name: "Gate" } }, conflict: false, error: false };
+        },
+        async findExistingPassCheckin() {
+          return { checked_in_at: null };
+        },
+        async sendTelegramRequest(_url, init) {
+          const parsed = JSON.parse(String(init?.body ?? "{}"));
+          tgCalls.push({ text: String(parsed.text ?? ""), hasSignal: Boolean(init?.signal) });
+          await new Promise<void>((resolve) => {
+            pendingTimer = setTimeout(resolve, 400);
+          });
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+      },
+      ["http://localhost:3000"],
+    );
+
+    const t0 = Date.now();
+    const res = await handler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+        action: "checkin",
+        pass_code: "TR27-AABB112233",
+        checkpoint: "gate",
+      }),
+    );
+    const elapsedMs = Date.now() - t0;
+
+    assertEquals(res.status, 200);
+    assertEquals(elapsedMs < 250, true); // Non-blocking: returns before 400ms Telegram mock finishes
+    assertEquals(tgCalls.length, 1);
+    assertEquals(tgCalls[0].hasSignal, true);
+    assertEquals(tgCalls[0].text.includes("TR27-AABB112233"), true);
+    assertEquals(tgCalls[0].text.includes("gate"), true);
+    assertEquals(tgCalls[0].text.includes("Checked In"), true);
+    assertEquals(tgCalls[0].text.includes("RoboWar"), true);
+    assertEquals(tgCalls[0].text.includes("Sensitive Leader Name"), false);
+    assertEquals(tgCalls[0].text.includes("24CSE999"), false);
+    assertEquals(tgCalls[0].text.includes("Private College Name"), false);
+    assertEquals(tgCalls[0].text.includes("Secret Team"), false);
+  } finally {
+    if (pendingTimer !== undefined) clearTimeout(pendingTimer);
+    Deno.env.delete("TELEGRAM_BOT_TOKEN");
+    Deno.env.delete("TELEGRAM_CHAT_ID");
+  }
+});
+
+Deno.test("Phase 0.5 migration contract enforces UTR ledger, 30m hold helper, and auth hooks safely", async () => {
+  const migrationSql = await Deno.readTextFile("supabase/migrations/20261213000001_phase05_security_hardening.sql");
+  for (const requiredMarker of [
+    "GRANT USAGE ON SCHEMA private TO authenticated, service_role",
+    "CREATE TABLE IF NOT EXISTS private.utr_ledger",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_utr_number_active",
+    "private.normalize_utr",
+    "private.claim_utr_for_owner",
+    "public.admin_release_utr_tx",
+    "private.is_member_slot_active",
+    "p_joined_at",
+    "m.joined_at",
+    "INTERVAL '30 minutes'",
+    "private.hook_before_user_created",
+    "bypass_signup_gate",
+    "private.hook_custom_access_token",
+    "supabase_auth_admin",
+    "Cannot release a VERIFIED UTR",
+  ]) {
+    assertEquals(migrationSql.includes(requiredMarker), true, `Missing migration marker: ${requiredMarker}`);
+  }
+  assertEquals(migrationSql.includes("created_at"), false, "registration_members uses joined_at, not created_at");
 });

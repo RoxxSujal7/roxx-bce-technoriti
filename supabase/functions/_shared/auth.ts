@@ -156,7 +156,7 @@ export function requirePrivilegedMfa(
     logSecurityEvent("mfa_aal2_required", { userId: actor.id, role: actor.role, reason: "enrolled_factor_unverified" });
     return errorResponse(403, "MFA_REQUIRED", "Multi-factor authentication verification (AAL2) is required.", corsHeaders);
   }
-  if (strictMode && (actor.role === "super_admin" || actor.role === "admin") && (!actor.hasVerifiedMfaFactor || actor.aal !== "aal2")) {
+  if (strictMode && (actor.role === "super_admin" || actor.role === "admin" || actor.role === "coordinator") && (!actor.hasVerifiedMfaFactor || actor.aal !== "aal2")) {
     logSecurityEvent("mfa_aal2_required", { userId: actor.id, role: actor.role, reason: "strict_policy" });
     return errorResponse(403, "MFA_REQUIRED", "Privileged accounts must enable and verify TOTP MFA.", corsHeaders);
   }

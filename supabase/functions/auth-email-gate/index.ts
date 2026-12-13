@@ -27,6 +27,28 @@ Deno.serve((req) => {
         providers,
       };
     },
+    async checkAuthGates() {
+      const { data, error } = await admin
+        .from("pricing_settings")
+        .select("signup_open, signin_open")
+        .eq("id", "default")
+        .maybeSingle();
+      if (error || !data) return null;
+      return {
+        signup_open: data.signup_open !== false,
+        signin_open: data.signin_open !== false,
+      };
+    },
+    async lookupUserRoleByEmail(email: string) {
+      const { data, error } = await admin
+        .from("profiles")
+        .select("role")
+        .eq("email", email.trim().toLowerCase())
+        .limit(1)
+        .maybeSingle();
+      if (error || !data) return null;
+      return typeof data.role === "string" ? data.role : null;
+    },
   });
   return handler(req);
 });

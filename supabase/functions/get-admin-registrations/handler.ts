@@ -113,6 +113,10 @@ const AUDIT_SAFE_DETAIL_KEYS = [
   "bank_name",
   "ifsc_code",
   "account_last4",
+  "source_kind",
+  "source_id",
+  "previous_status",
+  "reason",
   "before",
   "after",
 ] as const;

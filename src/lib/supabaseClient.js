@@ -535,7 +535,7 @@ const AUTH_SIGNIN_MODES = new Set(['new', 'password', 'google_only', 'otp_only',
  * passwordless Email OTP, or is unconfirmed/new.
  * Falls back safely with checked: false when offline, unconfigured, or rate-limited.
  */
-export async function fetchAuthSignInMode(email) {
+export async function fetchAuthSignInMode(email, captchaToken) {
   const fallback = { exists: null, mode: 'password', hasGoogle: false, hasPassword: false, checked: false };
   const cleanEmail = String(email || '').trim().toLowerCase();
   const baseUrl = String(process.env.REACT_APP_SUPABASE_URL || supabaseUrl || '').trim();
@@ -560,9 +560,12 @@ export async function fetchAuthSignInMode(email) {
     });
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     if (controller) {
-      timeoutId = setTimeout(() => controller.abort(), 3000);
+      timeoutId = setTimeout(() => controller.abort(), 7000);
     }
     const gateUrl = `${baseUrl.replace(/\/+$/, '')}/functions/v1/auth-email-gate?action=provider-check`;
+    const payload = captchaToken
+      ? { email: cleanEmail, gotrue_meta_security: { captcha_token: captchaToken } }
+      : { email: cleanEmail };
     const res = await doFetch(gateUrl, {
       method: 'POST',
       ...(controller ? { signal: controller.signal } : {}),
@@ -572,9 +575,19 @@ export async function fetchAuthSignInMode(email) {
         Authorization: `Bearer ${anonKey}`,
         ...deviceHeaders,
       },
-      body: JSON.stringify({ email: cleanEmail }),
+      body: JSON.stringify(payload),
     });
     if (!res || !res.ok) {
+      if (res && (res.status === 403 || res.status === 503)) {
+        const errData = await res.json().catch(() => null);
+        if (errData?.error_code === 'captcha_failed' || errData?.error_code === 'captcha_unconfigured') {
+          return {
+            ...fallback,
+            captchaError:
+              errData?.msg || 'Security check failed. Please complete the verification and try again.',
+          };
+        }
+      }
       return fallback;
     }
     const data = await res.json();

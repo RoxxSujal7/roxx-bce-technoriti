@@ -27,18 +27,34 @@ export async function sha256Hex(input: string, length = 32): Promise<string> {
   return hex.slice(0, length);
 }
 
+export async function getIpHash(req: Request): Promise<string> {
+  return await sha256Hex(getClientIp(req), 24);
+}
+
 export async function getIpUaHash(req: Request): Promise<string> {
   const ip = getClientIp(req);
   const ua = normalizeUserAgent(req.headers.get("user-agent"));
   return await sha256Hex(`${ip}|${ua}`, 24);
 }
 
+function isLocalDevEnvironment(): boolean {
+  const url = (Deno.env.get("SUPABASE_URL") ?? "").trim().toLowerCase();
+  const explicitLocal = (Deno.env.get("ALLOW_INSECURE_LOCAL_DEV") ?? "").trim().toLowerCase() === "true";
+  return explicitLocal || url.startsWith("http://127.0.0.1") || url.startsWith("http://localhost");
+}
+
 export function resolveDeviceTokenSecret(override?: string): string {
-  const raw = (override ?? Deno.env.get("DEVICE_TOKEN_SECRET") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
-  if (!raw) {
-    throw new Error("Server misconfiguration: DEVICE_TOKEN_SECRET missing.");
+  const explicit = (override ?? Deno.env.get("DEVICE_TOKEN_SECRET") ?? "").trim();
+  if (explicit) {
+    return `technoriti:device-token-v1:${explicit}`;
   }
-  return `technoriti:device-token-v1:${raw}`;
+  if (override === undefined && isLocalDevEnvironment()) {
+    const localFallback = (Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "").trim();
+    if (localFallback) {
+      return `technoriti:device-token-v1:${localFallback}`;
+    }
+  }
+  throw new Error("Server misconfiguration: DEVICE_TOKEN_SECRET missing.");
 }
 
 async function importHmacKey(secret: string): Promise<CryptoKey> {
@@ -95,6 +111,7 @@ export interface DeviceVerificationResult {
   reason: "ok" | "missing" | "malformed" | "expired" | "mismatch" | "bad_sig";
   deviceIdHash: string | null;
   ipUaHash: string;
+  ipHash: string;
 }
 
 export async function verifyDeviceRequest(
@@ -102,51 +119,51 @@ export async function verifyDeviceRequest(
   secret: string,
   nowSeconds?: number,
 ): Promise<DeviceVerificationResult> {
-  const ipUaHash = await getIpUaHash(req);
+  const [ipUaHash, ipHash] = await Promise.all([getIpUaHash(req), getIpHash(req)]);
   const headerDeviceId = cleanDeviceId(req.headers.get("x-device-id"));
   const rawToken = (req.headers.get("x-device-token") ?? "").trim();
 
   if (!rawToken) {
-    return { verified: false, reason: "missing", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "missing", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const parts = rawToken.split(".");
   if (parts.length !== 5 || parts[0] !== TOKEN_VERSION) {
-    return { verified: false, reason: "malformed", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "malformed", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const [, tokenDeviceId, expStr, tokenUaHash, sigHex] = parts;
   if (!cleanDeviceId(tokenDeviceId) || !/^\d{10,12}$/.test(expStr) || !/^[0-9a-f]{12}$/i.test(tokenUaHash)) {
-    return { verified: false, reason: "malformed", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "malformed", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const expSec = Number(expStr);
   const nowSec = nowSeconds ?? Math.floor(Date.now() / 1000);
   if (!Number.isFinite(expSec) || expSec < nowSec) {
-    return { verified: false, reason: "expired", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "expired", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   if (headerDeviceId && headerDeviceId !== tokenDeviceId) {
-    return { verified: false, reason: "mismatch", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "mismatch", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const expectedUaHash = await sha256Hex(normalizeUserAgent(req.headers.get("user-agent")), 12);
   if (expectedUaHash !== tokenUaHash.toLowerCase()) {
-    return { verified: false, reason: "mismatch", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "mismatch", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const sigBytes = fromHex(sigHex);
   if (!sigBytes) {
-    return { verified: false, reason: "malformed", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "malformed", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const payload = `${TOKEN_VERSION}.${tokenDeviceId}.${expStr}.${tokenUaHash}`;
   const key = await importHmacKey(secret);
   const valid = await crypto.subtle.verify("HMAC", key, sigBytes, encoder.encode(payload));
   if (!valid) {
-    return { verified: false, reason: "bad_sig", deviceIdHash: null, ipUaHash };
+    return { verified: false, reason: "bad_sig", deviceIdHash: null, ipUaHash, ipHash };
   }
 
   const deviceIdHash = await sha256Hex(tokenDeviceId, 24);
-  return { verified: true, reason: "ok", deviceIdHash, ipUaHash };
+  return { verified: true, reason: "ok", deviceIdHash, ipUaHash, ipHash };
 }

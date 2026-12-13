@@ -1,4 +1,4 @@
-import { cleanDeviceId, getIpUaHash, mintDeviceToken, resolveDeviceTokenSecret } from "../_shared/device.ts";
+import { cleanDeviceId, getIpHash, getIpUaHash, mintDeviceToken, resolveDeviceTokenSecret } from "../_shared/device.ts";
 import { createEdgeHandler } from "../_shared/edge.ts";
 import { errorResponse, jsonResponse, parseJsonBody } from "../_shared/http.ts";
 import { enforceSequentialRateLimits, type RateLimiter } from "../_shared/rateLimit.ts";
@@ -10,10 +10,10 @@ export interface DeviceInitDeps {
 
 export function makeDeviceInitHandler(deps: DeviceInitDeps, allowedOrigins?: string[]) {
   return createEdgeHandler(["POST"], async (req, corsHeaders) => {
-    const ipUaHash = await getIpUaHash(req);
+    const [ipUaHash, ipHash] = await Promise.all([getIpUaHash(req), getIpHash(req)]);
 
-    // Rate-limit token minting strictly per IP + User-Agent so attackers cannot mint unlimited tokens
-    // while different phones/laptops behind shared college Wi-Fi stay isolated by User-Agent.
+    // Combine per-(IP+UA) limits (shared campus Wi-Fi devices stay isolated) with a generous per-IP ceiling
+    // so User-Agent rotation from a single IP cannot mint unbounded device tokens.
     const rateLimited = await enforceSequentialRateLimits(
       deps.rateLimiter,
       [
@@ -28,6 +28,18 @@ export function makeDeviceInitHandler(deps: DeviceInitDeps, allowedOrigins?: str
           limit: 45,
           windowSeconds: 3600,
           message: "Too many device initialization requests from this browser. Please try again later.",
+        },
+        {
+          bucketKey: `dev_init_ip_1m:${ipHash}`,
+          limit: 120,
+          windowSeconds: 60,
+          message: "Network device initialization limit reached. Please wait a minute.",
+        },
+        {
+          bucketKey: `dev_init_ip_1h:${ipHash}`,
+          limit: 600,
+          windowSeconds: 3600,
+          message: "Network device initialization hourly limit reached. Please try again later.",
         },
       ],
       corsHeaders,

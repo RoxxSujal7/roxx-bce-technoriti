@@ -23,7 +23,7 @@ export function cleanPhone10(value: unknown): string | null {
 
 export function cleanUtr12(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const trimmed = value.trim();
+  const trimmed = value.replace(/\s+/g, "").toUpperCase();
   return UTR_REGEX.test(trimmed) ? trimmed : null;
 }
 

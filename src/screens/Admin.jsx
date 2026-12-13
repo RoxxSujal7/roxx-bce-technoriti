@@ -1580,7 +1580,7 @@ const Admin = () => {
 
   const handleSelectSection = useCallback(
     (nextSection) => {
-      if (role === 'coordinator' && !['overview', 'registrations'].includes(nextSection)) {
+      if (role === 'coordinator' && !['overview', 'registrations', 'security'].includes(nextSection)) {
         return;
       }
       if (role !== 'super_admin' && nextSection === 'staff') {
@@ -1815,7 +1815,7 @@ const Admin = () => {
   }
 
   const mfaEnrolled = Array.isArray(mfaFactors) && mfaFactors.length > 0;
-  const requireRecommendedMfa = role === 'super_admin' || role === 'admin';
+  const requireRecommendedMfa = role === 'super_admin' || role === 'admin' || role === 'coordinator';
 
   return (
     <div className="technoriti-admin-shell bg-background text-foreground">
@@ -1885,7 +1885,7 @@ const Admin = () => {
           </AdminNotice>
         )}
 
-        {role === 'coordinator' ? (
+        {role === 'coordinator' && activeSection !== 'security' ? (
           <Card className="min-w-0">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -3361,7 +3361,7 @@ const Admin = () => {
                           : 'No TOTP authenticator enrolled yet'}
                       </p>
                       <p className="m-0 text-xs text-muted-foreground">
-                        Required for super_admin and admin accounts to protect privileged operations.
+                        Required for super_admin, admin, and coordinator accounts to protect privileged operations.
                       </p>
                     </div>
                   </div>

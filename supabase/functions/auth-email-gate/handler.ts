@@ -20,16 +20,26 @@ export interface AuthEmailProvidersInfo {
   providers: string[];
 }
 
+export interface AuthGatesState {
+  signup_open: boolean;
+  signin_open: boolean;
+}
+
 export interface AuthEmailGateDeps {
   rateLimiter: RateLimiter;
   supabaseUrl: string;
   supabaseAnonKey: string;
   deviceSecret?: string;
   turnstileSecret?: string;
+  allowTurnstileBypassWhenUnset?: boolean;
   forwardAuthRequest?: typeof fetch;
   verifyTurnstile?: typeof verifyTurnstileToken;
   lookupEmailProviders?: (email: string) => Promise<AuthEmailProvidersInfo>;
+  checkAuthGates?: () => Promise<AuthGatesState | null>;
+  lookupUserRoleByEmail?: (email: string) => Promise<string | null>;
 }
+
+const STAFF_ROLES = new Set(["super_admin", "admin", "coordinator", "gate_staff"]);
 
 function goTrueErrorResponse(
   status: number,
@@ -115,24 +125,87 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       });
     }
 
+    const metaSec =
+      body.gotrue_meta_security && typeof body.gotrue_meta_security === "object" && !Array.isArray(body.gotrue_meta_security)
+        ? (body.gotrue_meta_security as Record<string, unknown>)
+        : null;
+    const captchaToken =
+      typeof metaSec?.captcha_token === "string"
+        ? metaSec.captcha_token
+        : typeof body.captcha_token === "string"
+          ? body.captcha_token
+          : null;
+
+    // Require Cloudflare Turnstile server-side BEFORE provider-check or any email dispatch.
+    // Fail closed when TURNSTILE_SECRET_KEY is unset unless explicit test/local bypass is enabled.
+    const turnstileSecret = (deps.turnstileSecret ?? Deno.env.get("TURNSTILE_SECRET_KEY") ?? "").trim();
+    const allowLocalBypass = !turnstileSecret && deps.allowTurnstileBypassWhenUnset === true;
+    if (!turnstileSecret && !allowLocalBypass) {
+      logSecurityEvent("auth_gate_turnstile_unconfigured", { action });
+      return goTrueErrorResponse(
+        503,
+        "captcha_unconfigured",
+        "Security verification is temporarily unavailable. Please try again later.",
+        corsHeaders,
+      );
+    }
+    if (turnstileSecret) {
+      const checkTurnstile = deps.verifyTurnstile ?? verifyTurnstileToken;
+      const tRes = await checkTurnstile({
+        secretKey: turnstileSecret,
+        token: captchaToken,
+        remoteIp: clientIp,
+      });
+      if (!tRes.ok) {
+        return goTrueErrorResponse(
+          403,
+          "captcha_failed",
+          "Security check failed. Please complete the verification and try again.",
+          corsHeaders,
+        );
+      }
+    }
+
+    const emailHash = await sha256Hex(rawEmail, 24);
+
     if (action === "provider-check") {
-      const checkRules = deviceCheck.verified && deviceCheck.deviceIdHash
-        ? [
-            {
-              bucketKey: `pc_dv5:${deviceCheck.deviceIdHash}`,
-              limit: 25,
-              windowSeconds: 300,
-              message: "Too many sign-in checks from this device. Please wait a moment.",
-            },
-          ]
-        : [
-            {
-              bucketKey: `pc_uv5:${deviceCheck.ipUaHash}`,
-              limit: 10,
-              windowSeconds: 300,
-              message: "Too many sign-in checks from this browser. Please refresh and try again.",
-            },
-          ];
+      const checkRules = [
+        {
+          bucketKey: `pc_em5:${emailHash}`,
+          limit: 15,
+          windowSeconds: 300,
+          message: "Too many sign-in checks for this email address. Please wait a moment.",
+        },
+        ...(deviceCheck.verified && deviceCheck.deviceIdHash
+          ? [
+              {
+                bucketKey: `pc_dv5:${deviceCheck.deviceIdHash}`,
+                limit: 25,
+                windowSeconds: 300,
+                message: "Too many sign-in checks from this device. Please wait a moment.",
+              },
+              {
+                bucketKey: `pc_ip5:${deviceCheck.ipHash}`,
+                limit: 200,
+                windowSeconds: 300,
+                message: "Too many sign-in checks from this network. Please wait a moment.",
+              },
+            ]
+          : [
+              {
+                bucketKey: `pc_uv5:${deviceCheck.ipUaHash}`,
+                limit: 10,
+                windowSeconds: 300,
+                message: "Too many sign-in checks from this browser. Please refresh and try again.",
+              },
+              {
+                bucketKey: `pc_uv_ip5:${deviceCheck.ipHash}`,
+                limit: 15,
+                windowSeconds: 300,
+                message: "Too many unverified sign-in checks from this network. Please refresh and try again.",
+              },
+            ]),
+      ];
 
       const checkLimited = await enforceSequentialRateLimits(
         deps.rateLimiter,
@@ -183,39 +256,70 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       });
     }
 
-    const metaSec =
-      body.gotrue_meta_security && typeof body.gotrue_meta_security === "object" && !Array.isArray(body.gotrue_meta_security)
-        ? (body.gotrue_meta_security as Record<string, unknown>)
-        : null;
-    const captchaToken =
-      typeof metaSec?.captcha_token === "string"
-        ? metaSec.captcha_token
-        : typeof body.captcha_token === "string"
-          ? body.captcha_token
-          : null;
+    // Enforce participant signup_open / staff-exempt signin_open server-side before hitting GoTrue
+    if (deps.checkAuthGates) {
+      let gates: AuthGatesState | null = null;
+      try {
+        gates = await deps.checkAuthGates();
+      } catch {
+        gates = null;
+      }
 
-    // Step (b): Verify Cloudflare Turnstile server-side if TURNSTILE_SECRET_KEY is configured
-    const turnstileSecret = (deps.turnstileSecret ?? Deno.env.get("TURNSTILE_SECRET_KEY") ?? "").trim();
-    if (turnstileSecret) {
-      const checkTurnstile = deps.verifyTurnstile ?? verifyTurnstileToken;
-      const tRes = await checkTurnstile({
-        secretKey: turnstileSecret,
-        token: captchaToken,
-        remoteIp: clientIp,
-      });
-      if (!tRes.ok) {
-        return goTrueErrorResponse(
-          403,
-          "captcha_failed",
-          "Security check failed. Please complete the verification and try again.",
-          corsHeaders,
-        );
+      if (gates) {
+        if (action === "signup" && gates.signup_open === false) {
+          logSecurityEvent("auth_gate_signup_closed", { action });
+          return goTrueErrorResponse(
+            403,
+            "signup_closed",
+            "New account sign-ups are currently closed.",
+            corsHeaders,
+          );
+        }
+
+        if (action === "otp" && body.create_user !== false && gates.signup_open === false && deps.lookupEmailProviders) {
+          let accountExists = true;
+          try {
+            const pInfo = await deps.lookupEmailProviders(rawEmail);
+            accountExists = Boolean(pInfo.found);
+          } catch {
+            accountExists = true;
+          }
+          if (!accountExists) {
+            logSecurityEvent("auth_gate_otp_signup_closed", { action });
+            return goTrueErrorResponse(
+              403,
+              "signup_closed",
+              "New account sign-ups are currently closed.",
+              corsHeaders,
+            );
+          }
+        }
+
+        if ((action === "otp" || action === "recover" || action === "resend") && gates.signin_open === false) {
+          let resolvedRole: string | null = null;
+          if (deps.lookupUserRoleByEmail) {
+            try {
+              resolvedRole = await deps.lookupUserRoleByEmail(rawEmail);
+            } catch {
+              resolvedRole = null;
+            }
+          }
+          // Fail open on lookup errors or non-participant/staff roles so staff are never locked out
+          if (resolvedRole && !STAFF_ROLES.has(resolvedRole.toLowerCase())) {
+            logSecurityEvent("auth_gate_signin_paused", { action });
+            return goTrueErrorResponse(
+              403,
+              "signin_paused",
+              "Participant sign-in is currently paused. Staff members can sign in via Admin Login.",
+              corsHeaders,
+            );
+          }
+        }
       }
     }
 
-    const emailHash = await sha256Hex(rawEmail, 24);
-
-    // Step (a): Sequential email + device rate limits (checked shortest-first so 60s retries don't burn 15m/24h quota)
+    // Step (a): Combine per-email limits, verified device limits, unverified per-IP User-Agent-rotation
+    // protections, and generous campus Wi-Fi per-IP ceilings.
     const rules = [
       {
         bucketKey: `ae_cd:${action}:${emailHash}`,
@@ -249,6 +353,18 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
               windowSeconds: 86_400,
               message: "Daily email request limit reached for this device.",
             },
+            {
+              bucketKey: `ae_ip15:${deviceCheck.ipHash}`,
+              limit: 120,
+              windowSeconds: 900,
+              message: "Too many authentication requests from this network. Please wait a few minutes.",
+            },
+            {
+              bucketKey: `ae_ip24:${deviceCheck.ipHash}`,
+              limit: 400,
+              windowSeconds: 86_400,
+              message: "Daily authentication request limit reached for this network.",
+            },
           ]
         : [
             {
@@ -258,10 +374,16 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
               message: "Too many unverified email requests from this browser. Please refresh and try again.",
             },
             {
-              bucketKey: `ae_uv24:${deviceCheck.ipUaHash}`,
-              limit: 6,
+              bucketKey: `ae_uv_ip15:${deviceCheck.ipHash}`,
+              limit: 10,
+              windowSeconds: 900,
+              message: "Too many unverified email requests from this network. Please refresh and try again.",
+            },
+            {
+              bucketKey: `ae_uv_ip24:${deviceCheck.ipHash}`,
+              limit: 25,
               windowSeconds: 86_400,
-              message: "Daily unverified email request limit reached for this browser.",
+              message: "Daily unverified email request limit reached for this network.",
             },
           ]),
     ];
@@ -305,10 +427,9 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
     const userAgent = req.headers.get("user-agent");
     if (userAgent) upstreamHeaders["User-Agent"] = userAgent;
 
-    // Forward real client IP so GoTrue doesn't see every campus request as one Edge Function IP
+    // Always overwrite X-Forwarded-For with verified clientIp so clients cannot spoof gateway IP headers
     if (clientIp !== "unknown") {
-      const existingXff = req.headers.get("x-forwarded-for");
-      upstreamHeaders["X-Forwarded-For"] = existingXff ? existingXff : clientIp;
+      upstreamHeaders["X-Forwarded-For"] = clientIp;
       upstreamHeaders["X-Real-IP"] = clientIp;
     }
 

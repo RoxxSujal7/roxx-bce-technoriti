@@ -389,6 +389,7 @@ function EmailStepField({
   placeholder = "m@example.com",
   disabled = false,
   submitLabel = "Continue",
+  middleSlot,
 }: {
   emailId: string;
   email: string;
@@ -397,6 +398,7 @@ function EmailStepField({
   placeholder?: string;
   disabled?: boolean;
   submitLabel?: string;
+  middleSlot?: React.ReactNode;
 }) {
   return (
     <>
@@ -414,6 +416,7 @@ function EmailStepField({
           autoComplete="email"
         />
       </div>
+      {middleSlot}
       <ButtonWithIcon type="submit" disabled={disabled} className="w-full">
         {submitLabel}
       </ButtonWithIcon>
@@ -526,6 +529,7 @@ export function SignInForm({
       : null,
   );
   const [checkingProvider, setCheckingProvider] = useState(false);
+  const emailCheckTurnstile = useSmartTurnstile();
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -536,9 +540,31 @@ export function SignInForm({
     onStepChange?.(next);
   };
 
+  const executeSignInEmailCheck = async (cleanEmail: string, resolvedToken: string) => {
+    setCheckingProvider(true);
+    try {
+      const res = (await fetchAuthSignInMode(cleanEmail, resolvedToken)) as EmailAuthState & {
+        captchaError?: string;
+      };
+      if (!mountedRef.current) return;
+      if (res?.captchaError) {
+        setErrorMsg(res.captchaError);
+        return;
+      }
+      setAccountState(res);
+      setSignInMode(res?.mode || "password");
+      updateStep("details");
+    } finally {
+      if (mountedRef.current) {
+        setCheckingProvider(false);
+        emailCheckTurnstile.reset();
+      }
+    }
+  };
+
   const handleSignIn = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting || checkingProvider) return;
+    if (submitting || checkingProvider || emailCheckTurnstile.waitingForVerification) return;
     setErrorMsg(null);
     clearAuthError?.();
     if (signinLocked) {
@@ -563,18 +589,10 @@ export function SignInForm({
         updateStep("details");
         return;
       }
-      setCheckingProvider(true);
-      try {
-        const res = (await fetchAuthSignInMode(cleanEmail)) as EmailAuthState;
-        if (!mountedRef.current) return;
-        setAccountState(res);
-        setSignInMode(res?.mode || "password");
-        updateStep("details");
-      } finally {
-        if (mountedRef.current) {
-          setCheckingProvider(false);
-        }
-      }
+      emailCheckTurnstile.ensureVerifiedOrQueue(
+        (resolvedToken) => void executeSignInEmailCheck(cleanEmail, resolvedToken),
+        (msg) => setErrorMsg(msg),
+      );
       return;
     }
     if (!configured || !supabase) {
@@ -654,8 +672,24 @@ export function SignInForm({
                 onEmailChange={setEmail}
                 label={emailLabel}
                 placeholder={emailPlaceholder}
-                disabled={signinLocked || checkingProvider}
-                submitLabel={checkingProvider ? "Checking..." : "Continue"}
+                disabled={signinLocked || checkingProvider || emailCheckTurnstile.waitingForVerification}
+                submitLabel={
+                  emailCheckTurnstile.waitingForVerification
+                    ? "Verifying security..."
+                    : checkingProvider
+                      ? "Checking..."
+                      : "Continue"
+                }
+                middleSlot={
+                  <TurnstileWidget
+                    action="provider_check"
+                    resetKey={emailCheckTurnstile.resetKey}
+                    onToken={emailCheckTurnstile.setToken}
+                    onStatusChange={emailCheckTurnstile.setStatus}
+                    onRetry={() => setErrorMsg(null)}
+                    className="flex justify-center"
+                  />
+                }
               />
             ) : (
               <>
@@ -858,6 +892,7 @@ function SignUpForm({
   const [cooldown, setCooldown] = useState(0);
   const [checkingAccount, setCheckingAccount] = useState(false);
   const [existingAuth, setExistingAuth] = useState<EmailAuthState | null>(null);
+  const emailCheckTurnstile = useSmartTurnstile();
   const signupTurnstile = useSmartTurnstile();
   const resendTurnstile = useSmartTurnstile();
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -943,9 +978,35 @@ function SignUpForm({
     }
   };
 
+  const executeSignUpEmailCheck = async (cleanEmail: string, resolvedToken: string) => {
+    setCheckingAccount(true);
+    try {
+      const res = (await fetchAuthSignInMode(cleanEmail, resolvedToken)) as EmailAuthState & {
+        captchaError?: string;
+      };
+      if (!mountedRef.current) return;
+      if (res?.captchaError) {
+        setErrorMsg(res.captchaError);
+        return;
+      }
+      if (res.checked && res.exists) {
+        setExistingAuth(res);
+        updateStep("existing");
+        return;
+      }
+      setExistingAuth(null);
+      updateStep("details");
+    } finally {
+      if (mountedRef.current) {
+        setCheckingAccount(false);
+        emailCheckTurnstile.reset();
+      }
+    }
+  };
+
   const handleSignUp = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (submitting || checkingAccount || signupTurnstile.waitingForVerification) return;
+    if (submitting || checkingAccount || emailCheckTurnstile.waitingForVerification || signupTurnstile.waitingForVerification) return;
     setErrorMsg(null);
     setInfoMsg(null);
     setExistingAccountHint(false);
@@ -972,22 +1033,10 @@ function SignUpForm({
         updateStep("details");
         return;
       }
-      setCheckingAccount(true);
-      try {
-        const res = (await fetchAuthSignInMode(cleanEmail)) as EmailAuthState;
-        if (!mountedRef.current) return;
-        if (res.checked && res.exists) {
-          setExistingAuth(res);
-          updateStep("existing");
-          return;
-        }
-        setExistingAuth(null);
-        updateStep("details");
-      } finally {
-        if (mountedRef.current) {
-          setCheckingAccount(false);
-        }
-      }
+      emailCheckTurnstile.ensureVerifiedOrQueue(
+        (resolvedToken) => void executeSignUpEmailCheck(cleanEmail, resolvedToken),
+        (msg) => setErrorMsg(msg),
+      );
       return;
     }
     const pwErr = validateStrongPassword(password);
@@ -1207,8 +1256,24 @@ function SignUpForm({
                 emailId={emailId}
                 email={email}
                 onEmailChange={setEmail}
-                disabled={signupLocked || checkingAccount}
-                submitLabel={checkingAccount ? "Checking..." : "Continue"}
+                disabled={signupLocked || checkingAccount || emailCheckTurnstile.waitingForVerification}
+                submitLabel={
+                  emailCheckTurnstile.waitingForVerification
+                    ? "Verifying security..."
+                    : checkingAccount
+                      ? "Checking..."
+                      : "Continue"
+                }
+                middleSlot={
+                  <TurnstileWidget
+                    action="provider_check"
+                    resetKey={emailCheckTurnstile.resetKey}
+                    onToken={emailCheckTurnstile.setToken}
+                    onStatusChange={emailCheckTurnstile.setStatus}
+                    onRetry={() => setErrorMsg(null)}
+                    className="flex justify-center"
+                  />
+                }
               />
             ) : step === "existing" ? (
               <>

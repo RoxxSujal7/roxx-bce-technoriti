@@ -287,7 +287,7 @@ const StaffAttendance = () => {
               <span>{scannerOpen ? 'Close Scanner' : 'Scan QR'}</span>
             </button>
 
-            {!isCoordinator && (
+            {!isCoordinator && !isGateStaff && (
               <select
                 aria-label="Focus checkpoint"
                 className="form-select w-auto"
@@ -414,7 +414,7 @@ const StaffAttendance = () => {
                 const pKey = person.member_id || 'leader';
                 const allRows = Array.isArray(person.checkpoints) ? person.checkpoints : [];
                 const visibleRows =
-                  !isCoordinator && focusCheckpoint !== 'all'
+                  !isCoordinator && !isGateStaff && focusCheckpoint !== 'all'
                     ? allRows.filter((r) => r.checkpoint === focusCheckpoint)
                     : allRows;
 
