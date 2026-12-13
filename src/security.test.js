@@ -84,6 +84,14 @@ jest.mock('./components/ui/asteroid-belt-planet', () => {
   };
 });
 
+jest.mock('three', () => ({
+  WebGLRenderer: class MockWebGLRenderer {
+    constructor() {
+      throw new Error('No WebGL in jsdom');
+    }
+  },
+}));
+
 jest.mock('./features/water-404/renderer/LostAtSeaScene', () => ({
   LostAtSeaScene: class MockLostAtSeaScene {
     constructor() {
@@ -5950,18 +5958,19 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     }
   });
 
-  test('Interactive Water 404 page renders with graceful WebGL fallback, Controls popover, and route wiring', () => {
+  test('Interactive Space 404 page renders DRIFT zero-g HUD, graceful WebGL fallback, CSP img-src, and route wiring', () => {
     const fs = require('fs');
     const path = require('path');
     const NotFound = require('./screens/NotFound').default;
 
-    expect(
-      fs.existsSync(path.join(process.cwd(), 'public', 'water-404', 'coastal_twilight_404_sky.jpg')),
-    ).toBe(true);
-
     const indexSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'index.js'), 'utf8');
     expect(indexSrc).toContain('path="/404" element={<NotFound />}');
     expect(indexSrc).toContain('path="*" element={<NotFound />}');
+
+    const vercelCfg = fs.readFileSync(path.join(process.cwd(), 'vercel.json'), 'utf8');
+    expect(vercelCfg).toContain('https://smartduke.studio');
+    const htaccess = fs.readFileSync(path.join(process.cwd(), 'public', '.htaccess'), 'utf8');
+    expect(htaccess).toContain('https://smartduke.studio');
 
     const { unmount } = render(
       <MemoryRouter initialEntries={['/unknown-route-404']}>
@@ -5970,14 +5979,12 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     );
 
     expect(screen.getByTestId('not-found-page')).toBeInTheDocument();
-    expect(screen.getByText('404')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Lost at Sea/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /404 — Lost in Space/i })).toBeInTheDocument();
+    expect(screen.getByTestId('space-tether-hud')).toHaveTextContent(/Tether/i);
+    expect(screen.getByTestId('space-tether-hud')).toHaveTextContent(/Drift/i);
+    expect(screen.getByText(/Grab him\. Let go\./i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Back to Home/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Go Back/i })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('toggle-water-controls'));
-    expect(screen.getByTestId('water-controls-popover')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Send wave/i })).toBeInTheDocument();
 
     unmount();
   });

@@ -7,15 +7,15 @@ const SAMPLE_PDF =
 
 export default function Default() {
   const defaultZoom =
-    typeof window !== "undefined" && window.innerWidth < 640 ? 0.5 : 1;
+    typeof window !== "undefined" && window.innerWidth < 640 ? 0.56 : 1;
   return (
-    <div className="mx-auto w-full max-w-3xl p-2 sm:p-6">
+    <div className="mx-auto w-full max-w-3xl px-2 pt-20 pb-6 sm:px-6 sm:pt-24">
       <PDFViewer
         src={SAMPLE_PDF}
         fileName="tracemonkey-pldi-09.pdf"
         defaultZoom={defaultZoom}
         showUpload={false}
-        className="h-[calc(100dvh-7rem)] min-h-[460px] sm:h-[640px]"
+        className="h-[calc(100dvh-6.5rem)] min-h-[480px] sm:h-[640px]"
       />
     </div>
   );

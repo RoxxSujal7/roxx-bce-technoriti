@@ -593,6 +593,7 @@ function PDFViewerFileActionsMenu({
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="h-9 w-9 sm:h-8 sm:w-8"
             aria-label="Open PDF actions"
           >
             <HugeiconsIcon icon={MoreHorizontalIcon} className="size-4" />
@@ -660,7 +661,7 @@ function PDFViewerPageNumberControl({
   )
 
   return (
-    <div className="flex items-center text-sm whitespace-nowrap text-primary">
+    <div className="flex items-center text-sm whitespace-nowrap text-foreground">
       <span>Page</span>
       {isEditing ? (
         <Input
@@ -670,7 +671,7 @@ function PDFViewerPageNumberControl({
           pattern="[0-9]*"
           size="sm"
           value={draftPage}
-          className="mx-1 w-14 min-w-14 rounded-md [&_[data-slot=input]]:text-center"
+          className="mx-1 h-9 w-14 min-w-14 rounded-md sm:h-8 [&_[data-slot=input]]:text-center"
           onBlur={() => setIsEditing(false)}
           onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
             const nextValue = event.target.value
@@ -689,7 +690,7 @@ function PDFViewerPageNumberControl({
           type="button"
           variant="ghost"
           size="sm"
-          className="font-normal"
+          className="mx-0.5 h-9 min-w-[38px] px-2 font-medium sm:h-8 sm:min-w-8"
           aria-label={`Current page ${displayPage}. Edit page number`}
           disabled={controlsDisabled || !numPages}
           onClick={() => {
@@ -871,6 +872,7 @@ function PDFViewerSearchControl({
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="h-9 w-9 sm:h-8 sm:w-8"
             aria-label="Search text"
             disabled={controlsDisabled}
           >
@@ -878,7 +880,7 @@ function PDFViewerSearchControl({
           </Button>
         </PopoverTrigger>
       </ToolbarTooltip>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="w-[min(18rem,calc(100vw-1.5rem))] sm:w-72">
         <div className="space-y-3">
           <Input
             placeholder="Search text"
@@ -917,6 +919,7 @@ function PDFViewerSearchControl({
                 type="button"
                 variant="outline"
                 size="icon-sm"
+                className="h-9 w-9 sm:h-8 sm:w-8"
                 aria-label="Previous result"
                 disabled={isSearching || state.total === 0}
                 onClick={() => navigate(-1)}
@@ -927,6 +930,7 @@ function PDFViewerSearchControl({
                 type="button"
                 variant="outline"
                 size="icon-sm"
+                className="h-9 w-9 sm:h-8 sm:w-8"
                 aria-label="Next result"
                 disabled={isSearching || state.total === 0}
                 onClick={() => navigate(1)}
@@ -2256,6 +2260,7 @@ function PDFViewerInner({
                   type="button"
                   variant="ghost"
                   size="icon-sm"
+                  className="h-9 w-9 sm:h-8 sm:w-8"
                   aria-label="Toggle thumbnails"
                   disabled={controlsDisabled}
                   onClick={() => setSidebarOpen((open) => !open)}
@@ -2319,6 +2324,7 @@ function PDFViewerInner({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
+                    className="h-9 w-9 sm:h-8 sm:w-8"
                     aria-label="Zoom out"
                     disabled={
                       controlsDisabled || currentZoomLevel <= ZOOM_OPTIONS[0]
@@ -2343,7 +2349,7 @@ function PDFViewerInner({
                   disabled={controlsDisabled}
                   modal={false}
                 >
-                  <SelectTrigger size="sm" className="w-[72px] min-w-[72px] sm:w-[84px] sm:min-w-[84px]">
+                  <SelectTrigger size="sm" className="h-9 w-[80px] min-w-[80px] px-2 sm:h-8 sm:w-[88px] sm:min-w-[88px]">
                     <SelectValue placeholder="Zoom">
                       {Math.round(currentZoomLevel * 100)}%
                     </SelectValue>
@@ -2361,6 +2367,7 @@ function PDFViewerInner({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
+                    className="h-9 w-9 sm:h-8 sm:w-8"
                     aria-label="Zoom in"
                     disabled={
                       controlsDisabled ||

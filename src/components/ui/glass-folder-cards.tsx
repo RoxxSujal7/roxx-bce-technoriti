@@ -1306,6 +1306,9 @@ canvas.gf-sheet-art[data-ready] { opacity: 1; filter: none; }
 .gf-menu-item {
   all: unset;
   box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
   padding: 9px 12px;
   border-radius: 10px;
   font-size: 13.5px;

@@ -32,7 +32,7 @@ export default function RulebookPdfModal({
   const jumpTimerRef = React.useRef<number | null>(null);
   const open = Boolean(competition?.rulebook_pdf);
   const defaultZoom =
-    open && typeof window !== "undefined" && window.innerWidth < 640 ? 0.5 : 1;
+    open && typeof window !== "undefined" && window.innerWidth < 640 ? 0.56 : 1;
 
   const rulebookPath = competition?.rulebook_pdf || "";
   const targetPage = Math.max(1, Number(competition?.rulebook_page) || 1);
@@ -106,7 +106,7 @@ export default function RulebookPdfModal({
         <DialogPrimitive.Overlay className="fixed inset-0 z-[1100] bg-black/80 backdrop-blur-sm" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-[1100] flex h-[96dvh] w-[calc(100vw-0.5rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background text-foreground shadow-2xl outline-none sm:h-[90vh] sm:w-[96vw] sm:rounded-xl"
+          className="fixed left-1/2 top-1/2 z-[1100] flex h-[94dvh] w-[calc(100vw-0.75rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background pb-[env(safe-area-inset-bottom,0px)] text-foreground shadow-2xl outline-none sm:h-[90vh] sm:w-[96vw] sm:rounded-xl sm:pb-0"
         >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2 sm:px-4 sm:py-3">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
@@ -131,15 +131,15 @@ export default function RulebookPdfModal({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="Open rulebook in new tab"
-                  className="inline-flex h-9 w-9 items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground no-underline hover:bg-accent sm:h-8 sm:w-auto sm:px-2.5 sm:py-1.5"
+                  className="inline-flex h-11 w-11 items-center justify-center gap-1.5 rounded-md border border-border bg-background text-xs font-medium text-foreground no-underline hover:bg-accent sm:h-8 sm:w-auto sm:px-2.5 sm:py-1.5"
                 >
                   <span className="hidden sm:inline">Open in new tab</span>
-                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ExternalLink className="h-4 w-4 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
                 </a>
               ) : null}
               <DialogPrimitive.Close
                 aria-label="Close rulebook reader"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent sm:h-8 sm:w-8"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-md border border-border bg-background text-foreground hover:bg-accent sm:h-8 sm:w-8"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </DialogPrimitive.Close>
