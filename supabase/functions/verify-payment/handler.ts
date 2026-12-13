@@ -225,6 +225,15 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
             html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong> has been verified for team <strong>${escapeHtml(memberCtx.pass_code)}</strong>.</p>`,
             idempotencyKey: `member_pay_verified:${String(data.id)}:${String(data.verified_at ?? "")}`,
           });
+        } else if (String(data.payment_status || "") === "REFUNDED") {
+          emailOutcome = await deps.sendEmail({
+            registrationId: memberCtx.registration_id,
+            eventType: "PAYMENT_REJECTED",
+            recipientEmail: memberCtx.email,
+            subject: `TECHNORITI '27 Team Join Refund Closed (${memberCtx.pass_code})`,
+            html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your hold-expired UTR review for team <strong>${escapeHtml(memberCtx.pass_code)}</strong> has been closed with no team seat assigned. Note: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>This refunded UTR cannot be reused. Please join another open team if you still wish to participate.</p>`,
+            idempotencyKey: `member_pay_refunded:${String(data.id)}:${String(data.verified_at ?? "")}`,
+          });
         } else {
           emailOutcome = await deps.sendEmail({
             registrationId: memberCtx.registration_id,

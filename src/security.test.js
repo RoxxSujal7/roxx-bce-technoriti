@@ -6037,4 +6037,22 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(adminSrc).toContain("role === 'coordinator' && activeSection !== 'security'");
     expect(staffSrc).toContain("!isCoordinator && !isGateStaff && focusCheckpoint !== 'all'");
   });
+
+  test('Dashboard, RegistrationDetailsPanel, and Admin handle REFUND_REVIEW / REFUNDED and lock unremovable members', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const dashboardSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Dashboard.jsx'), 'utf8');
+    const detailsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'RegistrationDetailsPanel.jsx'), 'utf8');
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Admin.jsx'), 'utf8');
+
+    expect(dashboardSrc).toContain("REFUND_REVIEW: 'danger'");
+    expect(dashboardSrc).toContain("REFUNDED: 'secondary'");
+    expect(dashboardSrc).toContain("joinPayStatus === 'REFUNDED'");
+    expect(dashboardSrc).toContain('no team seat was assigned');
+    expect(detailsSrc).toContain("['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED']");
+    expect(adminSrc).toContain("case 'REFUND_REVIEW':");
+    expect(adminSrc).toContain("case 'REFUNDED':");
+    expect(adminSrc).toContain("selectedMemberPay.payment_status === 'REFUND_REVIEW'");
+    expect(adminSrc).toContain('Mark Refund Review Closed');
+  });
 });

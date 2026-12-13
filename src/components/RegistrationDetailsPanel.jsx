@@ -397,9 +397,11 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
         const confirmedCount = (leaderConfirmed ? 1 : 0) + verifiedMembers.length;
 
         const renderMemberRow = (m, idx, isVerifiedMember) => {
-          const isMemberVerified = String(m.payment_status || '').toUpperCase() === 'VERIFIED';
+          const memberPayStatus = String(m.payment_status || '').toUpperCase();
+          const isMemberLocked = ['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(memberPayStatus);
           const isAccomVerified = m.accommodation_payment_status === 'verified';
-          const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberVerified && !isAccomVerified);
+          const isAccomLocked = ['submitted', 'verified'].includes(String(m.accommodation_payment_status || ''));
+          const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberLocked && !isAccomLocked);
           const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
           const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, m.accommodation_id || 'none');
           const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);

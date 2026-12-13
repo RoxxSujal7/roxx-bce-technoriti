@@ -1,7 +1,8 @@
 import { assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { errorResponse } from "../functions/_shared/http.ts";
 import { createSupabaseAuthLookup, type AuthenticatedActor, type AuthLookup } from "../functions/_shared/auth.ts";
-import { resolveDeviceTokenSecret } from "../functions/_shared/device.ts";
+import { mintDeviceToken, resolveDeviceTokenSecret, verifyDeviceRequest } from "../functions/_shared/device.ts";
+import { requirePrivilegedMfa } from "../functions/_shared/auth.ts";
 import { verifyTurnstileToken } from "../functions/_shared/turnstile.ts";
 import { cleanUtr12 } from "../functions/_shared/validation.ts";
 import type { RateLimiter } from "../functions/_shared/rateLimit.ts";
@@ -450,7 +451,7 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
       async removeCoordinatorAssignment() {
         return null;
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -477,7 +478,7 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
       async updateAccommodationPlan(id, updates) {
         return { data: { id, ...updates }, error: null };
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -804,7 +805,7 @@ Deno.test("Privileged Edge Functions block enrolled MFA accounts at AAL1 and enf
       async removeCoordinatorAssignment() {
         return null;
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -1060,7 +1061,7 @@ Deno.test("manage-competitions enforces super_admin on pricing_settings and get-
           audited: true,
         };
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -1200,6 +1201,9 @@ function makeFakeManageAdminsSupabase(opts: {
       };
     },
     async rpc(fnName: string, params: Record<string, unknown>) {
+      if (fnName === "get_mfa_policies") {
+        return { data: { enforce_privileged_mfa: false, enforce_coordinator_mfa: false }, error: null };
+      }
       if (fnName === "get_privileged_mfa_policy") return { data: false, error: null };
       if (fnName === "check_and_increment_rate_limit") {
         return { data: [{ allowed: true, retry_after_seconds: 60 }], error: null };
@@ -1249,7 +1253,7 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
         async removeCoordinatorAssignment() {
           return null;
         },
-        async writeAuditLog() {},
+        async writeAuditLog() { },
       },
       ["http://localhost:3000"],
     );
@@ -1939,7 +1943,7 @@ Deno.test("manage-competitions lets admin/super_admin toggle registration_status
           audited: false,
         };
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -3256,9 +3260,9 @@ Deno.test("device-init mints signed tokens and isolates shared campus Wi-Fi IP b
     ["http://localhost:3000"],
   );
 
-  // 15 requests allowed for Device A (Chrome Android) on shared Wi-Fi IP 203.0.113.10
+  // 250 requests allowed per IP+UA for shared browser profiles behind campus NAT
   let lastToken = "";
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 250; i++) {
     const res = await handler(
       new Request("http://localhost/device-init", {
         method: "POST",
@@ -3276,7 +3280,7 @@ Deno.test("device-init mints signed tokens and isolates shared campus Wi-Fi IP b
     lastToken = data.device_token;
   }
 
-  // 16th request from same IP + same User-Agent is rate-limited
+  // 251st request from same IP + same User-Agent is rate-limited
   const blockedRes = await handler(
     new Request("http://localhost/device-init", {
       method: "POST",
@@ -3426,8 +3430,8 @@ Deno.test("auth-email-gate enforces email/device limits, Turnstile, redirect all
   assertEquals(cooldownRes.status, 429);
   assertEquals(cooldownRes.headers.get("Retry-After"), "60");
 
-  // 5. Device 1 rotating 7 more distinct emails works up to 8 total, then 9th is blocked on device limit
-  for (let i = 2; i <= 8; i++) {
+  // 5. Device 1 rotating 9 more distinct emails works up to 10 total, then 11th is blocked on device limit
+  for (let i = 2; i <= 10; i++) {
     const res = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
       method: "POST",
       headers: {
@@ -4044,8 +4048,16 @@ Deno.test("Phase 0.5 strict MFA enforces AAL2 on coordinator while keeping gate_
     ["http://localhost:3000"],
   );
 
+  // Admin MFA flag (ENFORCE_PRIVILEGED_MFA) must NOT lock out unenrolled coordinators;
+  // only ENFORCE_COORDINATOR_MFA (or DB enforce_coordinator_mfa) enforces unenrolled coordinators.
   Deno.env.set("ENFORCE_PRIVILEGED_MFA", "true");
   try {
+    const coordAllowedWhenOnlyAdminFlagOn = await passHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord-nomfa", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+    );
+    assertEquals(coordAllowedWhenOnlyAdminFlagOn.status, 200);
+
+    Deno.env.set("ENFORCE_COORDINATOR_MFA", "true");
     const coordBlocked = await passHandler(
       makeJsonReq("http://localhost/fn", "POST", "tok-coord-nomfa", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
     );
@@ -4058,6 +4070,7 @@ Deno.test("Phase 0.5 strict MFA enforces AAL2 on coordinator while keeping gate_
     assertEquals(gateAllowed.status, 200);
     assertEquals((await gateAllowed.json()).checked_in, true);
   } finally {
+    Deno.env.delete("ENFORCE_COORDINATOR_MFA");
     Deno.env.delete("ENFORCE_PRIVILEGED_MFA");
   }
 });
@@ -4203,9 +4216,9 @@ Deno.test("Phase 0.5 auth-email-gate & Turnstile/DEVICE_TOKEN_SECRET fail closed
   );
   assertEquals(lookupFailOk.status, 200);
 
-  // 5. UA-rotation on unverified IP hits ae_uv_ip15 ceiling (10/15m)
+  // 5. UA-rotation on unverified IP hits ae_uv_ip15 ceiling (12/15m)
   gatesState = { signup_open: true, signin_open: true };
-  for (let i = 1; i <= 10; i++) {
+  for (let i = 1; i <= 12; i++) {
     const res = await gateHandler(
       new Request("http://localhost/auth-email-gate?action=recover", {
         method: "POST",
@@ -4227,9 +4240,9 @@ Deno.test("Phase 0.5 auth-email-gate & Turnstile/DEVICE_TOKEN_SECRET fail closed
         "Content-Type": "application/json",
         Origin: "http://localhost:3000",
         "CF-Connecting-IP": "198.51.100.99",
-        "User-Agent": "RotatedAgent/11.0",
+        "User-Agent": "RotatedAgent/13.0",
       },
-      body: JSON.stringify({ email: "rot11@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+      body: JSON.stringify({ email: "rot13@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
     }),
   );
   assertEquals(uaRotBlocked.status, 429);
@@ -4348,9 +4361,362 @@ Deno.test("Phase 0.5 migration contract enforces UTR ledger, 30m hold helper, an
     "bypass_signup_gate",
     "private.hook_custom_access_token",
     "supabase_auth_admin",
-    "Cannot release a VERIFIED UTR",
+    "Cannot release a % UTR",
+    "IF v_ledger.status IN ('VERIFIED', 'REFUNDED')",
   ]) {
     assertEquals(migrationSql.includes(requiredMarker), true, `Missing migration marker: ${requiredMarker}`);
   }
   assertEquals(migrationSql.includes("created_at"), false, "registration_members uses joined_at, not created_at");
+});
+
+Deno.test("Phase 0.6 campus NAT simulation: 200 first-time students + retries on one IP succeed within 1 hour while unverified UA-rotation is blocked", async () => {
+  const buckets = new Map<string, number>();
+  const campusLimiter: RateLimiter = {
+    async check(bucketKey: string, limit: number, windowSeconds: number) {
+      const count = (buckets.get(bucketKey) ?? 0) + 1;
+      buckets.set(bucketKey, count);
+      return {
+        allowed: count <= limit,
+        retryAfterSeconds: count > limit ? windowSeconds : 0,
+      };
+    },
+  };
+
+  const deviceSecret = await resolveDeviceTokenSecret("campus-simulation-secret-123456");
+  const initHandler = makeDeviceInitHandler({ rateLimiter: campusLimiter, deviceSecret }, ["http://localhost:3000"]);
+  const gateHandler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: campusLimiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return typeof token === "string" && token.startsWith("valid-") ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async forwardAuthRequest() {
+        return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Realistic frozen Chromium UAs shared across hundreds of phones behind one BCE hostel/campus Wi-Fi NAT IP
+  const sharedAndroidUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const sharedIosUa = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+  const campusIp = "198.51.100.42";
+
+  for (let s = 1; s <= 200; s++) {
+    const ua = s <= 120 ? sharedAndroidUa : sharedIosUa;
+    const deviceId = `student-${String(s).padStart(4, "0")}-device-id`;
+    const email = `student${s}@bcebhagalpur.ac.in`;
+
+    const initRes = await initHandler(new Request("http://localhost/device-init", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": campusIp,
+        "User-Agent": ua,
+      },
+      body: JSON.stringify({ device_id: deviceId }),
+    }));
+    assertEquals(initRes.status, 200, `device-init blocked at student ${s}`);
+    const initBody = await initRes.json();
+
+    // provider-check + signup + 1 OTP/email retry
+    for (const [action, body] of [
+      ["provider-check", { email, gotrue_meta_security: { captcha_token: `valid-pc-${s}` } }],
+      ["signup", { email, password: "Password@2026!", gotrue_meta_security: { captcha_token: `valid-su-${s}` } }],
+      ["resend", { email, type: "signup", gotrue_meta_security: { captcha_token: `valid-rs-${s}` } }],
+    ] as const) {
+      const res = await gateHandler(new Request(`http://localhost/auth-email-gate?action=${action}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost:3000",
+          "CF-Connecting-IP": campusIp,
+          "User-Agent": ua,
+          "X-Device-Id": deviceId,
+          "X-Device-Token": initBody.device_token,
+        },
+        body: JSON.stringify(body),
+      }));
+      assertEquals(res.status, 200, `${action} blocked at student ${s}`);
+    }
+  }
+
+  // Now verify an attacker rotating 21 distinct User-Agents WITHOUT valid device tokens is still blocked at #21
+  for (let i = 1; i <= 20; i++) {
+    const okUnverified = await gateHandler(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": campusIp,
+        "User-Agent": `BotUA-${i}`,
+      },
+      body: JSON.stringify({ email: `probe${i}@bce.ac.in`, gotrue_meta_security: { captcha_token: `valid-bot-${i}` } }),
+    }));
+    assertEquals(okUnverified.status, 200);
+  }
+  const blockedBot = await gateHandler(new Request("http://localhost/auth-email-gate?action=provider-check", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": campusIp,
+      "User-Agent": "BotUA-21",
+    },
+    body: JSON.stringify({ email: "probe21@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-bot-21" } }),
+  }));
+  assertEquals(blockedBot.status, 429);
+});
+
+Deno.test("Phase 0.6 expired hold on full team records UTR for REFUND_REVIEW without assigning seat, and admin can resolve it without approving seat", async () => {
+  const sentEmails: Array<{ subject: string; idempotencyKey: string }> = [];
+  const allowAllLimiter: RateLimiter = {
+    async check() {
+      return { allowed: true, retryAfterSeconds: 0 };
+    },
+  };
+  const submitHandler = makeSubmitUtrHandler(
+    {
+      authLookup,
+      rateLimiter: allowAllLimiter,
+      isRegistrationOpen: () => true,
+      async submitUtrRpc() {
+        return { data: null, error: null };
+      },
+      async submitMemberUtrRpc(params) {
+        return {
+          data: {
+            id: params.p_member_id,
+            registration_id: "reg-full-1",
+            user_id: params.p_user_id,
+            utr_number: params.p_utr_number,
+            fee_inr: 250,
+            payment_status: "REFUND_REVIEW",
+          },
+          error: null,
+        };
+      },
+      async sendEmail(msg) {
+        sentEmails.push({ subject: msg.subject, idempotencyKey: msg.idempotencyKey });
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const memberId = "99999999-9999-4999-8999-999999999999";
+  const subRes = await submitHandler(makeJsonReq("http://localhost/submit-utr", "POST", "tok-participant", {
+    member_id: memberId,
+    utr_number: "777788889999",
+  }));
+  assertEquals(subRes.status, 201);
+  const subBody = await subRes.json();
+  assertEquals(subBody.refund_review, true);
+  assertEquals(subBody.member_payment.payment_status, "REFUND_REVIEW");
+  assertEquals(subBody.message.includes("refund review"), true);
+  assertEquals(subBody.message.includes("no team seat was assigned"), true);
+  assertEquals(sentEmails[0]?.subject.includes("Refund Review"), true);
+
+  const verifySentEmails: Array<{ subject: string; html: string }> = [];
+  const verifyHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowAllLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+      async verifyMemberPaymentRpc(params) {
+        if (params.p_decision === "VERIFIED") {
+          return { data: null, error: { code: "22023", message: "REFUND_REVIEW payments cannot be verified; reject after refund resolution." } };
+        }
+        return {
+          data: {
+            id: params.p_member_id,
+            registration_id: "reg-full-1",
+            payment_status: "REFUNDED",
+            fee_inr: 250,
+            verified_at: "2026-12-13T12:00:00Z",
+          },
+          error: null,
+        };
+      },
+      async fetchPaymentOwnerContext() {
+        return null;
+      },
+      async fetchMemberOwnerContext() {
+        return { email: "p1@example.com", full_name: "Participant One", pass_code: "TR27-FULL99", registration_id: "reg-full-1" };
+      },
+      async sendEmail(msg) {
+        verifySentEmails.push({ subject: msg.subject, html: msg.html });
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const approveBlockedRes = await verifyHandler(makeJsonReq("http://localhost/verify-payment", "POST", "tok-admin", {
+    member_id: memberId,
+    decision: "VERIFIED",
+  }));
+  assertEquals(approveBlockedRes.status, 400);
+
+  const rejectRes = await verifyHandler(makeJsonReq("http://localhost/verify-payment", "POST", "tok-admin", {
+    member_id: memberId,
+    decision: "REJECTED",
+    rejection_reason: "Team filled after hold expiry; refund issued.",
+  }));
+  assertEquals(rejectRes.status, 200);
+  const rejectBody = await rejectRes.json();
+  assertEquals(rejectBody.member_payment.payment_status, "REFUNDED");
+  assertEquals(verifySentEmails[0]?.subject.includes("Refund Closed"), true);
+  assertEquals(verifySentEmails[0]?.html.includes("cannot be reused"), true);
+});
+
+Deno.test("Phase 0.6 MFA policy separation keeps ENFORCE_PRIVILEGED_MFA strict for admins without locking out unenrolled coordinators", async () => {
+  const adminNoMfa: AuthenticatedActor = {
+    id: "a1",
+    email: "admin@example.com",
+    full_name: "Admin",
+    role: "admin",
+    is_active: true,
+    aal: "aal1",
+    hasVerifiedMfaFactor: false,
+    enforcePrivilegedMfa: true,
+    enforceCoordinatorMfa: false,
+  };
+  const coordNoMfa: AuthenticatedActor = {
+    id: "c1",
+    email: "coord@example.com",
+    full_name: "Coord",
+    role: "coordinator",
+    is_active: true,
+    aal: "aal1",
+    hasVerifiedMfaFactor: false,
+    enforcePrivilegedMfa: true,
+    enforceCoordinatorMfa: false,
+  };
+  const coordEnrolledAal1: AuthenticatedActor = {
+    ...coordNoMfa,
+    hasVerifiedMfaFactor: true,
+  };
+
+  // Unenrolled admin blocked when DB enforcePrivilegedMfa = true
+  const adminBlocked = requirePrivilegedMfa(adminNoMfa, {});
+  assertEquals(adminBlocked?.status, 403);
+
+  // Unenrolled coordinator NOT locked out when only admin flag is true
+  assertEquals(requirePrivilegedMfa(coordNoMfa, {}), null);
+
+  // Enrolled coordinator MUST still present AAL2
+  const enrolledCoordBlocked = requirePrivilegedMfa(coordEnrolledAal1, {});
+  assertEquals(enrolledCoordBlocked?.status, 403);
+
+  // Coordinator becomes strictly enforced once DB enforceCoordinatorMfa = true
+  const coordStrictBlocked = requirePrivilegedMfa({ ...coordNoMfa, enforceCoordinatorMfa: true }, {});
+  assertEquals(coordStrictBlocked?.status, 403);
+});
+
+Deno.test("Phase 0.6 DEVICE_TOKEN_SECRET rotation signals auto-recovery via X-Device-Token-Status and supports DEVICE_TOKEN_SECRET_PREVIOUS grace window", async () => {
+  const oldSecret = await resolveDeviceTokenSecret("old-secret-before-rotation");
+  const newSecret = await resolveDeviceTokenSecret("new-secret-after-rotation");
+  const ua = "Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const deviceId = "dev-rotate-1234567890";
+  const minted = await mintDeviceToken({ deviceId, userAgent: ua, secret: oldSecret });
+
+  const makeGateWithPrevious = (prev?: string) => {
+    if (prev !== undefined) Deno.env.set("DEVICE_TOKEN_SECRET_PREVIOUS", prev);
+    else Deno.env.delete("DEVICE_TOKEN_SECRET_PREVIOUS");
+    return makeAuthEmailGateHandler(
+      {
+        rateLimiter: {
+          async check(_bucketKey: string, _limit: number, _windowSeconds: number) {
+            return { allowed: true, retryAfterSeconds: 0 };
+          },
+        },
+        supabaseUrl: "https://example.supabase.co",
+        supabaseAnonKey: "anon-key",
+        deviceSecret: newSecret,
+        turnstileSecret: "turnstile-secret-123",
+        async verifyTurnstile() {
+          return { ok: true };
+        },
+        async forwardAuthRequest() {
+          return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+        },
+      },
+      ["http://localhost:3000"],
+    );
+  };
+
+  try {
+    // Hard rotation without grace secret -> tokenStatus = invalid, request still allowed within unverified bucket + header emitted
+    const hardGate = makeGateWithPrevious(undefined);
+    const hardCheck = await verifyDeviceRequest(
+      new Request("http://localhost/test", { headers: { "User-Agent": ua, "X-Device-Id": deviceId, "X-Device-Token": minted.token } }),
+      newSecret,
+    );
+    assertEquals(hardCheck.verified, false);
+    assertEquals(hardCheck.tokenStatus, "invalid");
+
+    const hardRes = await hardGate(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.55",
+        "User-Agent": ua,
+        "X-Device-Id": deviceId,
+        "X-Device-Token": minted.token,
+      },
+      body: JSON.stringify({ email: "rot@bce.ac.in", gotrue_meta_security: { captcha_token: "ok" } }),
+    }));
+    assertEquals(hardRes.status, 200);
+    assertEquals(hardRes.headers.get("X-Device-Token-Status"), "invalid");
+    assertEquals((hardRes.headers.get("Access-Control-Expose-Headers") ?? "").includes("X-Device-Token-Status"), true);
+
+    // Zero-downtime rotation with DEVICE_TOKEN_SECRET_PREVIOUS -> verified: true + refresh_recommended header
+    const gracefulGate = makeGateWithPrevious("old-secret-before-rotation");
+    const gracefulRes = await gracefulGate(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.56",
+        "User-Agent": ua,
+        "X-Device-Id": deviceId,
+        "X-Device-Token": minted.token,
+      },
+      body: JSON.stringify({ email: "rot2@bce.ac.in", gotrue_meta_security: { captcha_token: "ok" } }),
+    }));
+    assertEquals(gracefulRes.status, 200);
+    assertEquals(gracefulRes.headers.get("X-Device-Token-Status"), "refresh_recommended");
+  } finally {
+    Deno.env.delete("DEVICE_TOKEN_SECRET_PREVIOUS");
+  }
+});
+
+Deno.test("Phase 0.6 migration contract adds REFUND_REVIEW and separate coordinator MFA policy", async () => {
+  const migrationSql = await Deno.readTextFile("supabase/migrations/20261213000001_phase05_security_hardening.sql");
+  for (const requiredMarker of [
+    "'REFUND_REVIEW'",
+    "'REFUNDED'",
+    "MEMBER_PAYMENT_REFUND_REVIEW",
+    "MEMBER_PAYMENT_REFUNDED",
+    "ALTER TABLE private.utr_ledger ENABLE ROW LEVEL SECURITY",
+    "public.remove_team_member_tx",
+    "public.attach_payment_screenshot_tx",
+    "public.update_member_accommodation_tx",
+    "LEAST(joined_at, NOW() - INTERVAL '31 minutes')",
+    "enforce_coordinator_mfa",
+    "public.get_mfa_policies()",
+    "private.enable_coordinator_mfa_policy",
+    "payment_status = 'REFUND_REVIEW'",
+  ]) {
+    assertEquals(migrationSql.includes(requiredMarker), true, `Missing Phase 0.6 migration marker: ${requiredMarker}`);
+  }
 });

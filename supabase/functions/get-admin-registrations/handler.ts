@@ -61,6 +61,8 @@ const VALID_STATUSES = new Set([
   "PENDING_VERIFICATION",
   "VERIFIED",
   "REJECTED",
+  "REFUND_REVIEW",
+  "REFUNDED",
 ]);
 
 const AUDIT_ACTION_REGEX = /^[A-Z0-9_]{2,40}$/;

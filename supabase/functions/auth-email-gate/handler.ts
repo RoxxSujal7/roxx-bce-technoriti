@@ -30,6 +30,7 @@ export interface AuthEmailGateDeps {
   supabaseUrl: string;
   supabaseAnonKey: string;
   deviceSecret?: string;
+  devicePreviousSecrets?: string[];
   turnstileSecret?: string;
   allowTurnstileBypassWhenUnset?: boolean;
   forwardAuthRequest?: typeof fetch;
@@ -115,8 +116,12 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       return goTrueErrorResponse(500, "server_error", "Authentication gate is not configured.", corsHeaders);
     }
 
-    const deviceCheck = await verifyDeviceRequest(req, secret);
+    const deviceCheck = await verifyDeviceRequest(req, secret, undefined, deps.devicePreviousSecrets);
     const clientIp = getClientIp(req);
+    const respHeaders =
+      deviceCheck.tokenStatus === "invalid" || deviceCheck.tokenStatus === "refresh_recommended"
+        ? { ...corsHeaders, "X-Device-Token-Status": deviceCheck.tokenStatus }
+        : corsHeaders;
 
     if (!deviceCheck.verified) {
       logSecurityEvent("auth_gate_unverified_device", {
@@ -146,7 +151,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
         503,
         "captcha_unconfigured",
         "Security verification is temporarily unavailable. Please try again later.",
-        corsHeaders,
+        respHeaders,
       );
     }
     if (turnstileSecret) {
@@ -161,7 +166,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
           403,
           "captcha_failed",
           "Security check failed. Please complete the verification and try again.",
-          corsHeaders,
+          respHeaders,
         );
       }
     }
@@ -180,13 +185,13 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
           ? [
               {
                 bucketKey: `pc_dv5:${deviceCheck.deviceIdHash}`,
-                limit: 25,
+                limit: 30,
                 windowSeconds: 300,
                 message: "Too many sign-in checks from this device. Please wait a moment.",
               },
               {
                 bucketKey: `pc_ip5:${deviceCheck.ipHash}`,
-                limit: 200,
+                limit: 600,
                 windowSeconds: 300,
                 message: "Too many sign-in checks from this network. Please wait a moment.",
               },
@@ -200,7 +205,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
               },
               {
                 bucketKey: `pc_uv_ip5:${deviceCheck.ipHash}`,
-                limit: 15,
+                limit: 20,
                 windowSeconds: 300,
                 message: "Too many unverified sign-in checks from this network. Please refresh and try again.",
               },
@@ -210,10 +215,10 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       const checkLimited = await enforceSequentialRateLimits(
         deps.rateLimiter,
         checkRules,
-        corsHeaders,
+        respHeaders,
         (rule, retryAfterSeconds) => {
           const msg = `${rule.message ?? "Too many requests."} (Try again in ${retryAfterSeconds}s)`;
-          return buildRateLimitResponse(retryAfterSeconds, corsHeaders, msg, {
+          return buildRateLimitResponse(retryAfterSeconds, respHeaders, msg, {
             code: 429,
             error_code: "over_request_rate_limit",
             msg,
@@ -248,7 +253,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
       return new Response(JSON.stringify({ exists, mode, hasGoogle, hasPassword }), {
         status: 200,
         headers: {
-          ...corsHeaders,
+          ...respHeaders,
           "Content-Type": "application/json; charset=utf-8",
           "X-Content-Type-Options": "nosniff",
           "Cache-Control": "no-store",
@@ -272,7 +277,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
             403,
             "signup_closed",
             "New account sign-ups are currently closed.",
-            corsHeaders,
+            respHeaders,
           );
         }
 
@@ -290,7 +295,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
               403,
               "signup_closed",
               "New account sign-ups are currently closed.",
-              corsHeaders,
+              respHeaders,
             );
           }
         }
@@ -311,7 +316,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
               403,
               "signin_paused",
               "Participant sign-in is currently paused. Staff members can sign in via Admin Login.",
-              corsHeaders,
+              respHeaders,
             );
           }
         }
@@ -319,7 +324,7 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
     }
 
     // Step (a): Combine per-email limits, verified device limits, unverified per-IP User-Agent-rotation
-    // protections, and generous campus Wi-Fi per-IP ceilings.
+    // protections, and generous campus Wi-Fi per-IP ceilings (sized for 200+ students/hour + retries).
     const rules = [
       {
         bucketKey: `ae_cd:${action}:${emailHash}`,
@@ -343,25 +348,25 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
         ? [
             {
               bucketKey: `ae_dv15:${deviceCheck.deviceIdHash}`,
-              limit: 8,
+              limit: 10,
               windowSeconds: 900,
               message: "Too many email requests from this device. Please wait a few minutes.",
             },
             {
               bucketKey: `ae_dv24:${deviceCheck.deviceIdHash}`,
-              limit: 20,
+              limit: 25,
               windowSeconds: 86_400,
               message: "Daily email request limit reached for this device.",
             },
             {
               bucketKey: `ae_ip15:${deviceCheck.ipHash}`,
-              limit: 120,
+              limit: 800,
               windowSeconds: 900,
               message: "Too many authentication requests from this network. Please wait a few minutes.",
             },
             {
               bucketKey: `ae_ip24:${deviceCheck.ipHash}`,
-              limit: 400,
+              limit: 2000,
               windowSeconds: 86_400,
               message: "Daily authentication request limit reached for this network.",
             },
@@ -375,13 +380,13 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
             },
             {
               bucketKey: `ae_uv_ip15:${deviceCheck.ipHash}`,
-              limit: 10,
+              limit: 12,
               windowSeconds: 900,
               message: "Too many unverified email requests from this network. Please refresh and try again.",
             },
             {
               bucketKey: `ae_uv_ip24:${deviceCheck.ipHash}`,
-              limit: 25,
+              limit: 30,
               windowSeconds: 86_400,
               message: "Daily unverified email request limit reached for this network.",
             },
@@ -391,10 +396,10 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
     const rateLimited = await enforceSequentialRateLimits(
       deps.rateLimiter,
       rules,
-      corsHeaders,
+      respHeaders,
       (rule, retryAfterSeconds) => {
         const msg = `${rule.message ?? "Too many requests."} (Try again in ${retryAfterSeconds}s)`;
-        return buildRateLimitResponse(retryAfterSeconds, corsHeaders, msg, {
+        return buildRateLimitResponse(retryAfterSeconds, respHeaders, msg, {
           code: 429,
           error_code: "over_request_rate_limit",
           msg,
@@ -448,13 +453,13 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
         502,
         "upstream_unavailable",
         "Authentication service is temporarily unavailable. Please try again.",
-        corsHeaders,
+        respHeaders,
       );
     }
 
     const upstreamText = await upstreamRes.text();
     const responseHeaders: Record<string, string> = {
-      ...corsHeaders,
+      ...respHeaders,
       "Content-Type": upstreamRes.headers.get("content-type") ?? "application/json; charset=utf-8",
       "X-Content-Type-Options": "nosniff",
       "Cache-Control": "no-store",

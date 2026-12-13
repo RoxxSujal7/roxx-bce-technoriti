@@ -76,6 +76,8 @@ const STATUS_BADGE = {
   PENDING_VERIFICATION: 'info',
   VERIFIED: 'success',
   REJECTED: 'danger',
+  REFUND_REVIEW: 'danger',
+  REFUNDED: 'secondary',
 };
 
 function sortPaymentsNewestFirst(payments) {
@@ -1128,11 +1130,14 @@ const Dashboard = () => {
               utr_number: clean,
               ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
             };
-      await callEdgeFunction('submit-utr', {
+      const utrRes = await callEdgeFunction('submit-utr', {
         method: 'POST',
         body: payload,
       });
       if (!mountedRef.current) return;
+      if (utrRes?.message) {
+        setDashboardNotice(utrRes.message);
+      }
       setActiveReg(null);
       setUtrInput('');
       setUtrScreenshot(null);
@@ -3352,8 +3357,9 @@ const Dashboard = () => {
                             const extraCount = Array.isArray(match.additional_arenas) ? match.additional_arenas.length : 0;
                             const needsPay =
                               match.already_joined &&
-                              match.member_payment_status !== 'VERIFIED' &&
-                              match.member_payment_status !== 'PENDING_VERIFICATION' &&
+                              !['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(
+                                String(match.member_payment_status || ''),
+                              ) &&
                               Number(match.your_fee_inr) > 0;
                             const matchEventFee = Number(match.your_event_fee_inr ?? match.your_fee_inr ?? fallbackBaseEventFee);
                             const matchFinalBill = needsPay
@@ -3643,7 +3649,12 @@ const Dashboard = () => {
                                     <span>
                                       {m.full_name || m.roll_number || 'Member'} ({mPayStatus})
                                     </span>
-                                    {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && m.accommodation_payment_status !== 'verified' && (
+                                    {!showFilledDetails &&
+                                      m.id &&
+                                      !['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(
+                                        String(m.payment_status || '').toUpperCase(),
+                                      ) &&
+                                      !['submitted', 'verified'].includes(String(m.accommodation_payment_status || '')) && (
                                       <button
                                         type="button"
                                         className="dash-chip-remove-btn"
@@ -3953,7 +3964,9 @@ const Dashboard = () => {
                               registrationOpen &&
                               Boolean(reg.member_id) &&
                               !isJoinedVerified &&
-                              joinPayStatus !== 'PENDING_VERIFICATION';
+                              joinPayStatus !== 'PENDING_VERIFICATION' &&
+                              joinPayStatus !== 'REFUND_REVIEW' &&
+                              joinPayStatus !== 'REFUNDED';
                             const isEditingThisStay = editingMemberStayId === reg.member_id;
 
                             return (
@@ -4172,7 +4185,16 @@ const Dashboard = () => {
                                   </a>
                                 </>
                               )}
-                              {reg.member_rejection_reason && (
+                              {(joinPayStatus === 'REFUND_REVIEW' || joinPayStatus === 'REFUNDED') && (
+                                <div className="alert alert-warning py-2 px-3 small mt-2 mb-0">
+                                  {joinPayStatus === 'REFUNDED'
+                                    ? reg.member_rejection_reason ||
+                                      'Refund review closed — no team seat was assigned and this refunded UTR cannot be reused.'
+                                    : reg.member_rejection_reason ||
+                                      'Your 30-minute hold expired and the team filled before verification. Your UTR is recorded for admin refund review; no team seat was assigned.'}
+                                </div>
+                              )}
+                              {joinPayStatus !== 'REFUND_REVIEW' && joinPayStatus !== 'REFUNDED' && reg.member_rejection_reason && (
                                 <div className="text-danger mt-1">
                                   Rejection Reason: {reg.member_rejection_reason}
                                 </div>
@@ -4202,6 +4224,8 @@ const Dashboard = () => {
                               Boolean(reg.member_id) &&
                               !isJoinedVerified &&
                               joinPayStatus !== 'PENDING_VERIFICATION' &&
+                              joinPayStatus !== 'REFUND_REVIEW' &&
+                              joinPayStatus !== 'REFUNDED' &&
                               editingMemberStayId !== reg.member_id;
                             return (
                             <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
@@ -4268,7 +4292,7 @@ const Dashboard = () => {
                               )}
                               {joinFee > 0 &&
                                 reg.member_id &&
-                                joinPayStatus !== 'VERIFIED' &&
+                                !['VERIFIED', 'REFUND_REVIEW', 'REFUNDED'].includes(joinPayStatus) &&
                                 !(joinPayStatus === 'PENDING_VERIFICATION' && reg.member_screenshot_url) && (
                                 <Button
                                   size="sm"

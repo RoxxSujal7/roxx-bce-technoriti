@@ -76,7 +76,10 @@ function getStatusBadgeVariant(status) {
     case 'PENDING_VERIFICATION':
       return 'info';
     case 'REJECTED':
+    case 'REFUND_REVIEW':
       return 'danger';
+    case 'REFUNDED':
+      return 'secondary';
     case 'PENDING_PAYMENT':
       return 'warning';
     default:
@@ -747,8 +750,12 @@ const Admin = () => {
         decision,
       };
     } else if (selectedMemberPay) {
-      if (selectedMemberPay.payment_status !== 'PENDING_VERIFICATION') {
+      if (!['PENDING_VERIFICATION', 'REFUND_REVIEW'].includes(selectedMemberPay.payment_status)) {
         setVerifyError('This team join payment is not awaiting verification.');
+        return;
+      }
+      if (decision === 'VERIFIED' && selectedMemberPay.payment_status === 'REFUND_REVIEW') {
+        setVerifyError('Hold-expired refund-review submissions cannot be verified into a full team.');
         return;
       }
       body = { member_id: selectedMemberPay.id, decision };
@@ -2038,6 +2045,8 @@ const Admin = () => {
                           <option value="PENDING_PAYMENT">Pending Payment</option>
                           <option value="VERIFIED">Verified</option>
                           <option value="REJECTED">Rejected</option>
+                          <option value="REFUND_REVIEW">Refund Review</option>
+                          <option value="REFUNDED">Refunded</option>
                         </select>
                       </div>
                       <div className="md:col-span-3">
@@ -2322,7 +2331,7 @@ const Admin = () => {
                           {memberPayments
                             .filter((m) =>
                               activeSection === 'pending-verification'
-                                ? m.payment_status === 'PENDING_VERIFICATION'
+                                ? m.payment_status === 'PENDING_VERIFICATION' || m.payment_status === 'REFUND_REVIEW'
                                 : !filters.status || m.payment_status === filters.status,
                             )
                             .map((m) => (
@@ -4210,33 +4219,51 @@ const Admin = () => {
                   </div>
                 )}
 
-                {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
+                {(selectedMemberPay.payment_status === 'PENDING_VERIFICATION' ||
+                  selectedMemberPay.payment_status === 'REFUND_REVIEW') && (
                   <div className="border-t border-border pt-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-confirmed-amount">Confirmed Bank / UPI Statement Amount (₹)</Label>
-                      <Input
-                        id="admin-confirmed-amount"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={confirmedAmount}
-                        onChange={(e) => setConfirmedAmount(e.target.value)}
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      className="w-full"
-                      disabled={verifying}
-                      onClick={() => handleVerifyDecision('VERIFIED')}
-                    >
-                      {verifying ? 'Processing...' : 'Approve & Verify Join Pass'}
-                    </Button>
+                    {selectedMemberPay.payment_status === 'REFUND_REVIEW' && (
+                      <AdminNotice variant="warning">
+                        Hold expired before submission and team is full. No team seat is allocated — close this record after processing a refund.
+                      </AdminNotice>
+                    )}
+                    {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
+                      <>
+                        <div className="space-y-2">
+                          <Label htmlFor="admin-confirmed-amount">Confirmed Bank / UPI Statement Amount (₹)</Label>
+                          <Input
+                            id="admin-confirmed-amount"
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={confirmedAmount}
+                            onChange={(e) => setConfirmedAmount(e.target.value)}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          className="w-full"
+                          disabled={verifying}
+                          onClick={() => handleVerifyDecision('VERIFIED')}
+                        >
+                          {verifying ? 'Processing...' : 'Approve & Verify Join Pass'}
+                        </Button>
+                      </>
+                    )}
 
                     <div className="space-y-2 pt-2 border-t border-border">
-                      <Label htmlFor="admin-rejection-reason">Rejection Reason (Required to Reject)</Label>
+                      <Label htmlFor="admin-rejection-reason">
+                        {selectedMemberPay.payment_status === 'REFUND_REVIEW'
+                          ? 'Refund Resolution Note (Required to Close)'
+                          : 'Rejection Reason (Required to Reject)'}
+                      </Label>
                       <Input
                         id="admin-rejection-reason"
-                        placeholder="e.g. UTR not found in bank statement / amount mismatch"
+                        placeholder={
+                          selectedMemberPay.payment_status === 'REFUND_REVIEW'
+                            ? 'e.g. Refunded to source UPI after hold expiry'
+                            : 'e.g. UTR not found in bank statement / amount mismatch'
+                        }
                         value={rejectionReason}
                         onChange={(e) => setRejectionReason(e.target.value)}
                       />
@@ -4248,7 +4275,11 @@ const Admin = () => {
                       disabled={verifying}
                       onClick={() => handleVerifyDecision('REJECTED')}
                     >
-                      {verifying ? 'Processing...' : 'Reject UTR Submission'}
+                      {verifying
+                        ? 'Processing...'
+                        : selectedMemberPay.payment_status === 'REFUND_REVIEW'
+                          ? 'Mark Refund Review Closed'
+                          : 'Reject UTR Submission'}
                     </Button>
                   </div>
                 )}

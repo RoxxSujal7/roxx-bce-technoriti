@@ -182,6 +182,15 @@ function writeCachedTokenRecord(record) {
   } catch (_) {}
 }
 
+export function invalidateCachedDeviceToken() {
+  memoryTokenRecord = null;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.removeItem(DEVICE_TOKEN_KEY);
+    }
+  } catch (_) {}
+}
+
 export function getCachedDeviceHeaders() {
   const deviceId = peekExistingSyncDeviceId();
   if (!deviceId) {

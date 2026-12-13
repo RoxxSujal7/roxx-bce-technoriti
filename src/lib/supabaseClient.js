@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
-import { ensureDeviceHeaders, getCachedDeviceHeaders } from './deviceIdentity';
+import { ensureDeviceHeaders, getCachedDeviceHeaders, invalidateCachedDeviceToken } from './deviceIdentity';
 
 const supabaseUrl = (process.env.REACT_APP_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
@@ -68,12 +68,23 @@ export async function guardedSupabaseFetch(input, init = {}) {
     body = await input.clone().text();
   }
 
-  return await doFetch(gateUrl, {
+  const response = await doFetch(gateUrl, {
     ...init,
     method: 'POST',
     headers: mergedHeaders,
     body,
   });
+  const tokenStatus = response?.headers?.get?.('X-Device-Token-Status');
+  if (tokenStatus === 'invalid' || tokenStatus === 'refresh_recommended') {
+    invalidateCachedDeviceToken();
+    void ensureDeviceHeaders({
+      supabaseUrl,
+      supabaseAnonKey,
+      fetchImpl: doFetch,
+      forceRefresh: true,
+    });
+  }
+  return response;
 }
 
 function markSessionExpiredNotice() {
@@ -577,6 +588,16 @@ export async function fetchAuthSignInMode(email, captchaToken) {
       },
       body: JSON.stringify(payload),
     });
+    const tokenStatus = res?.headers?.get?.('X-Device-Token-Status');
+    if (tokenStatus === 'invalid' || tokenStatus === 'refresh_recommended') {
+      invalidateCachedDeviceToken();
+      void ensureDeviceHeaders({
+        supabaseUrl: baseUrl,
+        supabaseAnonKey: anonKey,
+        fetchImpl: doFetch,
+        forceRefresh: true,
+      });
+    }
     if (!res || !res.ok) {
       if (res && (res.status === 403 || res.status === 503)) {
         const errData = await res.json().catch(() => null);

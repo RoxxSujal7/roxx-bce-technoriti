@@ -65,17 +65,40 @@ CREATE TABLE IF NOT EXISTS private.utr_ledger (
   owner_user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
   source_kind TEXT NOT NULL CHECK (source_kind IN ('team_payment', 'member_payment', 'leader_accom', 'member_accom')),
   source_id UUID NOT NULL,
-  status TEXT NOT NULL CHECK (status IN ('PENDING_VERIFICATION', 'VERIFIED', 'REJECTED')),
+  status TEXT NOT NULL CHECK (status IN ('PENDING_VERIFICATION', 'VERIFIED', 'REJECTED', 'REFUND_REVIEW', 'REFUNDED')),
   claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT utr_ledger_format_chk CHECK (utr_number ~ '^\d{12}$')
 );
+
+DO $$
+DECLARE
+  r RECORD;
+BEGIN
+  -- Ensure registration_members.payment_status permits REFUND_REVIEW and terminal REFUNDED (neither holds a team seat)
+  FOR r IN
+    SELECT c.conname
+    FROM pg_constraint c
+    JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = ANY(c.conkey)
+    WHERE c.conrelid = 'public.registration_members'::regclass
+      AND c.contype = 'c'
+      AND a.attname = 'payment_status'
+  LOOP
+    EXECUTE format('ALTER TABLE public.registration_members DROP CONSTRAINT %I', r.conname);
+  END LOOP;
+
+  ALTER TABLE public.registration_members
+    ADD CONSTRAINT registration_members_payment_status_check
+    CHECK (payment_status IN ('PENDING_PAYMENT', 'PENDING_VERIFICATION', 'VERIFIED', 'REJECTED', 'REFUND_REVIEW', 'REFUNDED'));
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_utr_ledger_source
   ON private.utr_ledger (source_kind, source_id);
 
 CREATE INDEX IF NOT EXISTS idx_utr_ledger_owner
   ON private.utr_ledger (owner_user_id);
+
+ALTER TABLE private.utr_ledger ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE private.utr_ledger FROM PUBLIC, anon, authenticated;
 GRANT ALL ON TABLE private.utr_ledger TO service_role;
@@ -171,11 +194,14 @@ $$;
 REVOKE ALL ON FUNCTION private.is_utr_already_used(TEXT) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION private.is_utr_already_used(TEXT) TO service_role;
 
+DROP FUNCTION IF EXISTS private.claim_utr_for_owner(TEXT, UUID, TEXT, UUID);
+
 CREATE OR REPLACE FUNCTION private.claim_utr_for_owner(
   p_utr_number TEXT,
   p_owner_user_id UUID,
   p_source_kind TEXT,
-  p_source_id UUID
+  p_source_id UUID,
+  p_initial_status TEXT DEFAULT 'PENDING_VERIFICATION'
 )
 RETURNS TEXT
 LANGUAGE plpgsql
@@ -185,6 +211,10 @@ AS $$
 DECLARE
   v_norm TEXT := private.normalize_utr(p_utr_number);
   v_existing private.utr_ledger%ROWTYPE;
+  v_target_status TEXT := CASE
+    WHEN p_initial_status = 'REFUND_REVIEW' THEN 'REFUND_REVIEW'
+    ELSE 'PENDING_VERIFICATION'
+  END;
 BEGIN
   IF v_norm !~ '^\d{12}$' THEN
     RAISE EXCEPTION 'Invalid UTR format: must be exactly 12 numeric digits' USING ERRCODE = '22023';
@@ -193,7 +223,7 @@ BEGIN
   INSERT INTO private.utr_ledger (
     utr_number, owner_user_id, source_kind, source_id, status, claimed_at, updated_at
   ) VALUES (
-    v_norm, p_owner_user_id, p_source_kind, p_source_id, 'PENDING_VERIFICATION', NOW(), NOW()
+    v_norm, p_owner_user_id, p_source_kind, p_source_id, v_target_status, NOW(), NOW()
   )
   ON CONFLICT (utr_number) DO NOTHING;
 
@@ -212,7 +242,7 @@ BEGIN
      AND v_existing.source_kind = p_source_kind
      AND v_existing.source_id = p_source_id THEN
     UPDATE private.utr_ledger
-    SET status = 'PENDING_VERIFICATION',
+    SET status = v_target_status,
         updated_at = NOW()
     WHERE utr_number = v_norm;
     RETURN v_norm;
@@ -222,8 +252,8 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.claim_utr_for_owner(TEXT, UUID, TEXT, UUID) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION private.claim_utr_for_owner(TEXT, UUID, TEXT, UUID) TO service_role;
+REVOKE ALL ON FUNCTION private.claim_utr_for_owner(TEXT, UUID, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.claim_utr_for_owner(TEXT, UUID, TEXT, UUID, TEXT) TO service_role;
 
 CREATE OR REPLACE FUNCTION private.update_utr_ledger_status(
   p_utr_number TEXT,
@@ -237,7 +267,7 @@ AS $$
 DECLARE
   v_norm TEXT := private.normalize_utr(p_utr_number);
 BEGIN
-  IF v_norm = '' OR p_status NOT IN ('PENDING_VERIFICATION', 'VERIFIED', 'REJECTED') THEN
+  IF v_norm = '' OR p_status NOT IN ('PENDING_VERIFICATION', 'VERIFIED', 'REJECTED', 'REFUND_REVIEW', 'REFUNDED') THEN
     RETURN;
   END IF;
 
@@ -459,15 +489,44 @@ BEGIN
     AND private.is_member_slot_active(m.payment_status, m.utr_number, m.joined_at);
 
   IF (1 + v_other_active) >= v_reg.team_size THEN
-    IF v_member.payment_status = 'PENDING_PAYMENT' AND v_member.joined_at <= (NOW() - INTERVAL '30 minutes') THEN
-      RAISE EXCEPTION 'Your 30-minute unpaid seat hold expired and team % is now full (% of % slots filled). Contact the organizers for refund assistance before reusing this UTR.',
-        v_reg.pass_code, (1 + v_other_active), v_reg.team_size
-        USING ERRCODE = '22023';
-    ELSE
-      RAISE EXCEPTION 'Team % is already full (% of % slots filled)',
-        v_reg.pass_code, (1 + v_other_active), v_reg.team_size
-        USING ERRCODE = '22023';
-    END IF;
+    -- Never discard a submitted payment UTR when the hold expired or the team filled up:
+    -- record it in UTR ledger & registration_members as REFUND_REVIEW without granting a seat.
+    v_clean_utr := private.claim_utr_for_owner(v_clean_utr, p_user_id, 'member_payment', v_member.id, 'REFUND_REVIEW');
+
+    UPDATE public.registration_members
+    SET utr_number = v_clean_utr,
+        payment_status = 'REFUND_REVIEW',
+        rejection_reason = CASE
+          WHEN v_member.payment_status = 'PENDING_PAYMENT' AND v_member.joined_at <= (NOW() - INTERVAL '30 minutes') THEN
+            'Your 30-minute hold expired and team ' || v_reg.pass_code || ' is now full. Recorded for admin refund review; no team seat was assigned.'
+          ELSE
+            'Team ' || v_reg.pass_code || ' filled before your retry. Recorded for admin refund review; no team seat was assigned.'
+        END,
+        submitted_at = NOW(),
+        verified_by = NULL,
+        verified_at = NULL,
+        screenshot_path = COALESCE(v_clean_shot, screenshot_path)
+    WHERE id = v_member.id
+    RETURNING * INTO v_member;
+
+    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+    VALUES (
+      p_user_id,
+      v_profile.role,
+      'MEMBER_PAYMENT_REFUND_REVIEW',
+      'registration_members',
+      v_member.id::text,
+      jsonb_build_object(
+        'registration_id', v_member.registration_id,
+        'pass_code', COALESCE(v_reg.pass_code, ''),
+        'amount_inr', v_member.fee_inr,
+        'utr_last4', right(v_clean_utr, 4),
+        'has_screenshot', (v_member.screenshot_path IS NOT NULL),
+        'reason', 'hold_expired_or_team_full'
+      )
+    );
+
+    RETURN v_member;
   END IF;
 
   v_clean_utr := private.claim_utr_for_owner(v_clean_utr, p_user_id, 'member_payment', v_member.id);
@@ -612,6 +671,10 @@ BEGIN
     IF v_member.user_id IS DISTINCT FROM p_user_id THEN
       RAISE EXCEPTION 'Forbidden: you do not own this membership record' USING ERRCODE = '42501';
     END IF;
+    IF v_member.payment_status IN ('REFUND_REVIEW', 'REFUNDED') THEN
+      RAISE EXCEPTION 'Team join pass is in % status and cannot submit stay/mess payment.',
+        v_member.payment_status USING ERRCODE = '22023';
+    END IF;
     IF v_member.accommodation_fee_inr <= 0 OR v_member.accommodation_payment_status = 'not_required' THEN
       RAISE EXCEPTION 'No accommodation payment is required for this membership' USING ERRCODE = '22023';
     END IF;
@@ -680,6 +743,7 @@ DECLARE
   v_payment public.payments%ROWTYPE;
   v_reg public.registrations%ROWTYPE;
   v_reason TEXT := NULLIF(trim(COALESCE(p_rejection_reason, '')), '');
+  v_next_status TEXT := p_decision;
   v_first_pass_unlocked BOOLEAN := false;
   v_conflict_title TEXT;
 BEGIN
@@ -810,6 +874,7 @@ DECLARE
   v_member public.registration_members%ROWTYPE;
   v_reg public.registrations%ROWTYPE;
   v_reason TEXT := NULLIF(trim(COALESCE(p_rejection_reason, '')), '');
+  v_next_status TEXT := p_decision;
   v_first_pass_unlocked BOOLEAN := false;
   v_verified_count INTEGER := 0;
   v_occupied_count INTEGER := 0;
@@ -837,7 +902,12 @@ BEGIN
     RAISE EXCEPTION 'Team membership payment record not found' USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_member.payment_status <> 'PENDING_VERIFICATION' THEN
+  IF p_decision = 'VERIFIED' AND v_member.payment_status <> 'PENDING_VERIFICATION' THEN
+    RAISE EXCEPTION 'Team join payment cannot be verified from status %', v_member.payment_status
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF p_decision = 'REJECTED' AND v_member.payment_status NOT IN ('PENDING_VERIFICATION', 'REFUND_REVIEW') THEN
     RAISE EXCEPTION 'Team join payment has already been processed with status %', v_member.payment_status
       USING ERRCODE = '22023';
   END IF;
@@ -904,17 +974,21 @@ BEGIN
     END IF;
   END IF;
 
+  IF v_member.payment_status = 'REFUND_REVIEW' AND p_decision = 'REJECTED' THEN
+    v_next_status := 'REFUNDED';
+  END IF;
+
   UPDATE public.registration_members
-  SET payment_status = p_decision,
+  SET payment_status = v_next_status,
       rejection_reason = v_reason,
       verified_by = p_admin_id,
       verified_at = NOW()
   WHERE id = v_member.id
   RETURNING * INTO v_member;
 
-  PERFORM private.update_utr_ledger_status(v_member.utr_number, p_decision);
+  PERFORM private.update_utr_ledger_status(v_member.utr_number, v_next_status);
 
-  IF p_decision = 'VERIFIED' THEN
+  IF v_next_status = 'VERIFIED' THEN
     v_first_pass_unlocked := private.mark_profile_first_pass_verified(v_member.user_id);
   END IF;
 
@@ -922,7 +996,11 @@ BEGIN
   VALUES (
     p_admin_id,
     v_admin.role,
-    CASE WHEN p_decision = 'VERIFIED' THEN 'MEMBER_PAYMENT_VERIFIED' ELSE 'MEMBER_PAYMENT_REJECTED' END,
+    CASE
+      WHEN v_next_status = 'VERIFIED' THEN 'MEMBER_PAYMENT_VERIFIED'
+      WHEN v_next_status = 'REFUNDED' THEN 'MEMBER_PAYMENT_REFUNDED'
+      ELSE 'MEMBER_PAYMENT_REJECTED'
+    END,
     'registration_members',
     v_member.id::text,
     jsonb_build_object(
@@ -930,6 +1008,7 @@ BEGIN
       'pass_code', COALESCE(v_reg.pass_code, ''),
       'amount_inr', v_member.fee_inr,
       'decision', p_decision,
+      'final_status', v_next_status,
       'rejection_reason', v_reason,
       'first_pass_unlocked', v_first_pass_unlocked
     )
@@ -1134,8 +1213,8 @@ BEGIN
     RAISE EXCEPTION 'UTR % not found in ledger', v_norm USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_ledger.status = 'VERIFIED' THEN
-    RAISE EXCEPTION 'Cannot release a VERIFIED UTR (%).', v_norm USING ERRCODE = '22023';
+  IF v_ledger.status IN ('VERIFIED', 'REFUNDED') THEN
+    RAISE EXCEPTION 'Cannot release a % UTR (%).', v_ledger.status, v_norm USING ERRCODE = '22023';
   END IF;
 
   v_audit_note := 'UTR released by admin: ' || v_clean_reason;
@@ -1166,10 +1245,11 @@ BEGIN
         rejection_reason = v_audit_note,
         submitted_at = NULL,
         verified_by = NULL,
-        verified_at = NULL
+        verified_at = NULL,
+        joined_at = LEAST(joined_at, NOW() - INTERVAL '31 minutes')
     WHERE id = v_ledger.source_id
       AND private.normalize_utr(utr_number) = v_norm
-      AND payment_status <> 'VERIFIED';
+      AND payment_status NOT IN ('VERIFIED', 'REFUNDED');
   ELSIF v_ledger.source_kind = 'leader_accom' THEN
     UPDATE public.registrations
     SET leader_accommodation_utr_number = NULL,
@@ -1751,3 +1831,712 @@ BEGIN
     EXECUTE 'GRANT EXECUTE ON FUNCTION private.hook_custom_access_token(JSONB) TO supabase_auth_admin';
   END IF;
 END $$;
+
+-- ----------------------------------------------------------------------------
+-- 8. Separate coordinator MFA policy (keeps existing super_admin/admin MFA
+--    untouched while preventing immediate coordinator lockout when
+--    enforce_privileged_mfa is already true)
+-- ----------------------------------------------------------------------------
+ALTER TABLE private.security_settings
+  ADD COLUMN IF NOT EXISTS enforce_coordinator_mfa BOOLEAN NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION public.get_mfa_policies()
+RETURNS JSONB
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = private, pg_temp
+AS $$
+  SELECT jsonb_build_object(
+    'enforce_privileged_mfa',
+      COALESCE((SELECT s.enforce_privileged_mfa FROM private.security_settings s WHERE s.id = 1), true),
+    'enforce_coordinator_mfa',
+      COALESCE((SELECT s.enforce_coordinator_mfa FROM private.security_settings s WHERE s.id = 1), false)
+  );
+$$;
+
+REVOKE ALL ON FUNCTION public.get_mfa_policies() FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.get_mfa_policies() TO service_role;
+
+CREATE OR REPLACE FUNCTION private.enable_coordinator_mfa_policy(p_actor_id UUID DEFAULT NULL)
+RETURNS BOOLEAN
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth, private, pg_temp
+AS $$
+DECLARE
+  v_unenrolled_coordinators INTEGER := 0;
+  v_actor_role TEXT := 'system_cutover';
+BEGIN
+  SELECT COUNT(*)::INTEGER
+  INTO v_unenrolled_coordinators
+  FROM public.profiles p
+  WHERE p.role = 'coordinator'
+    AND p.is_active = true
+    AND NOT EXISTS (
+      SELECT 1
+      FROM auth.mfa_factors f
+      WHERE f.user_id = p.id
+        AND f.status = 'verified'
+        AND f.factor_type::text IN ('totp', 'webauthn', 'phone')
+    );
+
+  IF v_unenrolled_coordinators > 0 THEN
+    RAISE EXCEPTION 'Cannot enable strict coordinator MFA: % active coordinator account(s) still have no verified MFA factor.',
+      v_unenrolled_coordinators USING ERRCODE = '22023';
+  END IF;
+
+  IF p_actor_id IS NOT NULL THEN
+    SELECT role INTO v_actor_role
+    FROM public.profiles
+    WHERE id = p_actor_id AND is_active = true AND role = 'super_admin';
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Invalid p_actor_id: coordinator MFA cutover actor must be an active super_admin or NULL.'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
+  INSERT INTO private.security_settings (id, enforce_privileged_mfa, enforce_coordinator_mfa, updated_at, updated_by)
+  VALUES (1, COALESCE((SELECT s.enforce_privileged_mfa FROM private.security_settings s WHERE s.id = 1), true), true, NOW(), p_actor_id)
+  ON CONFLICT (id) DO UPDATE
+    SET enforce_coordinator_mfa = true,
+        updated_at = NOW(),
+        updated_by = EXCLUDED.updated_by;
+
+  INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+  VALUES (
+    p_actor_id,
+    v_actor_role,
+    'COORDINATOR_MFA_POLICY_ENABLED',
+    'private.security_settings',
+    '1',
+    jsonb_build_object('enforce_coordinator_mfa', true)
+  );
+
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.enable_coordinator_mfa_policy(UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION private.enable_coordinator_mfa_policy(UUID) TO service_role;
+
+-- ----------------------------------------------------------------------------
+-- 9. Protect REFUND_REVIEW / PENDING_VERIFICATION / REFUNDED member records from
+--    leader deletion or post-hold stay/screenshot mutations
+-- ----------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION public.remove_team_member_tx(
+  p_actor_id UUID,
+  p_registration_id UUID,
+  p_member_id UUID
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_reg public.registrations%ROWTYPE;
+  v_member public.registration_members%ROWTYPE;
+  v_remaining_count INTEGER := 0;
+BEGIN
+  IF p_actor_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_registration_id IS NULL OR p_member_id IS NULL THEN
+    RAISE EXCEPTION 'registration_id and member_id are required' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = p_actor_id;
+  IF NOT FOUND OR v_profile.is_active = false THEN
+    RAISE EXCEPTION 'Account is inactive or missing profile' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_reg
+  FROM public.registrations
+  WHERE id = p_registration_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Registration not found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_reg.user_id IS DISTINCT FROM p_actor_id THEN
+    RAISE EXCEPTION 'Forbidden: only the team leader can remove members from this team'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_member
+  FROM public.registration_members
+  WHERE id = p_member_id
+    AND registration_id = p_registration_id
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Team member not found in this registration' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF v_member.payment_status IN ('VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED')
+     OR v_member.accommodation_payment_status IN ('submitted', 'verified') THEN
+    RAISE EXCEPTION 'Members with submitted, verified, or refund-review payments cannot be removed by the team leader.'
+      USING ERRCODE = '22023';
+  END IF;
+
+  DELETE FROM public.registration_members WHERE id = v_member.id;
+
+  PERFORM private.recompute_team_accommodation_totals(v_reg.id);
+
+  SELECT COUNT(*) INTO v_remaining_count
+  FROM public.registration_members
+  WHERE registration_id = v_reg.id;
+
+  INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+  VALUES (
+    p_actor_id,
+    v_profile.role,
+    'TEAM_MEMBER_REMOVED',
+    'registrations',
+    v_reg.id::text,
+    jsonb_build_object(
+      'pass_code', v_reg.pass_code,
+      'removed_member_id', v_member.id,
+      'removed_user_id', v_member.user_id,
+      'removed_name', v_member.full_name,
+      'previous_payment_status', v_member.payment_status,
+      'previous_accommodation_payment_status', v_member.accommodation_payment_status,
+      'occupied_slots', 1 + v_remaining_count,
+      'team_size', v_reg.team_size
+    )
+  );
+
+  RETURN jsonb_build_object(
+    'registration_id', v_reg.id,
+    'pass_code', v_reg.pass_code,
+    'removed_member_id', v_member.id,
+    'removed_user_id', v_member.user_id,
+    'removed_name', v_member.full_name,
+    'previous_payment_status', v_member.payment_status,
+    'screenshot_path', COALESCE(v_member.screenshot_path, v_member.accommodation_screenshot_path),
+    'occupied_slots', 1 + v_remaining_count,
+    'team_size', v_reg.team_size
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.remove_team_member_tx(UUID, UUID, UUID) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.remove_team_member_tx(UUID, UUID, UUID) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.attach_payment_screenshot_tx(
+  p_user_id UUID,
+  p_target_type TEXT,
+  p_target_id UUID,
+  p_screenshot_path TEXT
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'public', 'pg_temp'
+AS $function$
+DECLARE
+  v_profile public.profiles%ROWTYPE;
+  v_reg public.registrations%ROWTYPE;
+  v_pay public.payments%ROWTYPE;
+  v_member public.registration_members%ROWTYPE;
+  v_clean_shot TEXT := NULLIF(trim(COALESCE(p_screenshot_path, '')), '');
+  v_expected_prefix TEXT;
+BEGIN
+  IF p_user_id IS NULL OR p_target_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication and target ID are required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_target_type NOT IN ('registration', 'member') THEN
+    RAISE EXCEPTION 'target_type must be registration or member' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = p_user_id;
+  IF NOT FOUND OR v_profile.is_active = false THEN
+    RAISE EXCEPTION 'Account is inactive or missing profile' USING ERRCODE = '42501';
+  END IF;
+
+  v_expected_prefix := p_user_id::text || '/' || CASE WHEN p_target_type = 'member' THEN 'member' ELSE 'reg' END || '/' || p_target_id::text || '/';
+
+  IF v_clean_shot IS NULL
+     OR left(v_clean_shot, char_length(v_expected_prefix)) <> v_expected_prefix
+     OR v_clean_shot LIKE '%..%'
+     OR v_clean_shot !~ '^[0-9a-fA-F-]+/(reg|member)/[0-9a-fA-F-]+/[0-9a-zA-Z._-]+\.(webp|jpg|jpeg|png)$' THEN
+    RAISE EXCEPTION 'Invalid payment screenshot path' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_target_type = 'member' THEN
+    SELECT * INTO v_member FROM public.registration_members WHERE id = p_target_id FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Team membership record not found' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_member.user_id IS DISTINCT FROM p_user_id THEN
+      RAISE EXCEPTION 'Forbidden: you do not own this membership record' USING ERRCODE = '42501';
+    END IF;
+
+    IF v_member.payment_status IN ('VERIFIED', 'REFUND_REVIEW', 'REFUNDED') THEN
+      RAISE EXCEPTION 'Member payment screenshots cannot be modified in status %', v_member.payment_status USING ERRCODE = '22023';
+    END IF;
+
+    IF v_member.payment_status = 'PENDING_VERIFICATION'
+       AND NULLIF(trim(COALESCE(v_member.screenshot_path, '')), '') IS NOT NULL THEN
+      RAISE EXCEPTION 'Payment screenshot is already attached while verification is pending' USING ERRCODE = '22023';
+    END IF;
+
+    UPDATE public.registration_members
+    SET screenshot_path = v_clean_shot
+    WHERE id = v_member.id
+    RETURNING * INTO v_member;
+
+    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+    VALUES (
+      p_user_id,
+      v_profile.role,
+      'PAYMENT_SCREENSHOT_UPDATED',
+      'registration_members',
+      v_member.id::text,
+      jsonb_build_object('registration_id', v_member.registration_id, 'has_screenshot', true)
+    );
+
+    RETURN jsonb_build_object(
+      'target_type', 'member',
+      'member_id', v_member.id,
+      'screenshot_path', v_member.screenshot_path
+    );
+  ELSE
+    SELECT * INTO v_reg FROM public.registrations WHERE id = p_target_id FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Registration not found' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_reg.user_id IS DISTINCT FROM p_user_id THEN
+      RAISE EXCEPTION 'Forbidden: you do not own this registration' USING ERRCODE = '42501';
+    END IF;
+
+    IF v_reg.status = 'VERIFIED' THEN
+      RAISE EXCEPTION 'Verified registration payment screenshots cannot be modified' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT * INTO v_pay
+    FROM public.payments
+    WHERE registration_id = v_reg.id
+      AND user_id = p_user_id
+      AND status IN ('PENDING_VERIFICATION', 'VERIFIED')
+    ORDER BY submitted_at DESC, id DESC
+    LIMIT 1
+    FOR UPDATE;
+
+    IF FOUND THEN
+      IF v_pay.status = 'VERIFIED' THEN
+        RAISE EXCEPTION 'Verified payment screenshots cannot be modified' USING ERRCODE = '22023';
+      END IF;
+
+      IF NULLIF(trim(COALESCE(v_pay.screenshot_path, '')), '') IS NOT NULL THEN
+        RAISE EXCEPTION 'Payment screenshot is already attached while verification is pending' USING ERRCODE = '22023';
+      END IF;
+
+      UPDATE public.payments
+      SET screenshot_path = v_clean_shot
+      WHERE id = v_pay.id
+      RETURNING * INTO v_pay;
+
+      INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+      VALUES (
+        p_user_id,
+        v_profile.role,
+        'PAYMENT_SCREENSHOT_UPDATED',
+        'payments',
+        v_pay.id::text,
+        jsonb_build_object('registration_id', v_reg.id, 'pass_code', v_reg.pass_code, 'has_screenshot', true)
+      );
+
+      RETURN jsonb_build_object(
+        'target_type', 'payment',
+        'payment_id', v_pay.id,
+        'registration_id', v_reg.id,
+        'screenshot_path', v_pay.screenshot_path
+      );
+    ELSE
+      IF v_reg.status = 'PENDING_VERIFICATION'
+         AND NULLIF(trim(COALESCE(v_reg.pending_screenshot_path, '')), '') IS NOT NULL THEN
+        RAISE EXCEPTION 'Payment screenshot is already attached while verification is pending' USING ERRCODE = '22023';
+      END IF;
+
+      UPDATE public.registrations
+      SET pending_screenshot_path = v_clean_shot
+      WHERE id = v_reg.id
+      RETURNING * INTO v_reg;
+
+      INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+      VALUES (
+        p_user_id,
+        v_profile.role,
+        'PAYMENT_SCREENSHOT_UPDATED',
+        'registrations',
+        v_reg.id::text,
+        jsonb_build_object('registration_id', v_reg.id, 'pass_code', v_reg.pass_code, 'has_screenshot', true)
+      );
+
+      RETURN jsonb_build_object(
+        'target_type', 'registration',
+        'registration_id', v_reg.id,
+        'screenshot_path', v_reg.pending_screenshot_path
+      );
+    END IF;
+  END IF;
+END;
+$function$;
+
+REVOKE ALL ON FUNCTION public.attach_payment_screenshot_tx(UUID, TEXT, UUID, TEXT) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.attach_payment_screenshot_tx(UUID, TEXT, UUID, TEXT) TO service_role;
+
+CREATE OR REPLACE FUNCTION public.update_member_accommodation_tx(
+  p_actor_id UUID DEFAULT NULL,
+  p_user_id UUID DEFAULT NULL,
+  p_registration_id UUID DEFAULT NULL,
+  p_member_id UUID DEFAULT NULL,
+  p_accommodation_id TEXT DEFAULT NULL,
+  p_accommodation_days INTEGER DEFAULT 1,
+  p_wants_mess BOOLEAN DEFAULT NULL,
+  p_wants_stay BOOLEAN DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_actor_id UUID := COALESCE(p_actor_id, p_user_id);
+  v_profile public.profiles%ROWTYPE;
+  v_member public.registration_members%ROWTYPE;
+  v_reg public.registrations%ROWTYPE;
+  v_accom public.accommodation_plans%ROWTYPE;
+  v_pricing public.pricing_settings%ROWTYPE;
+  v_clean_accom_id TEXT;
+  v_wants_mess BOOLEAN := false;
+  v_wants_stay BOOLEAN := false;
+  v_accom_days INTEGER := 1;
+  v_accom_fee INTEGER := 0;
+  v_event_fee INTEGER := 0;
+  v_total_fee INTEGER := 0;
+  v_leader_locked BOOLEAN := false;
+  v_new_accom_status TEXT := 'not_required';
+BEGIN
+  IF v_actor_id IS NULL THEN
+    RAISE EXCEPTION 'Authentication is required' USING ERRCODE = '42501';
+  END IF;
+
+  IF p_accommodation_id IS NOT NULL AND length(trim(p_accommodation_id)) > 0 THEN
+    v_clean_accom_id := lower(trim(p_accommodation_id));
+  ELSIF p_wants_mess IS NOT NULL OR p_wants_stay IS NOT NULL THEN
+    v_clean_accom_id := private.derive_accommodation_id(COALESCE(p_wants_mess, false), COALESCE(p_wants_stay, false));
+  ELSE
+    v_clean_accom_id := 'none';
+  END IF;
+
+  SELECT * INTO v_profile FROM public.profiles WHERE id = v_actor_id FOR UPDATE;
+  IF NOT FOUND OR v_profile.is_active = false THEN
+    RAISE EXCEPTION 'Account is inactive or missing profile' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT * INTO v_accom
+  FROM public.accommodation_plans
+  WHERE id = v_clean_accom_id AND is_active = true;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Invalid accommodation plan: %', v_clean_accom_id USING ERRCODE = '22023';
+  END IF;
+
+  v_wants_mess := v_accom.id IN ('mess', 'both');
+  v_wants_stay := v_accom.id IN ('lodging', 'both');
+
+  IF v_accom.id = 'none' THEN
+    v_accom_days := 1;
+    v_accom_fee := 0;
+  ELSE
+    v_accom_days := COALESCE(p_accommodation_days, 1);
+    IF v_accom_days < 1 OR v_accom_days > 7 THEN
+      RAISE EXCEPTION 'Stay duration must be between 1 and 7 days' USING ERRCODE = '22023';
+    END IF;
+    v_accom_fee := v_accom.price_per_person_inr * v_accom_days;
+  END IF;
+
+  -- Leader stay/mess update branch
+  IF p_member_id IS NULL THEN
+    IF p_registration_id IS NULL THEN
+      RAISE EXCEPTION 'Registration ID or member ID is required' USING ERRCODE = '22023';
+    END IF;
+    SELECT * INTO v_reg FROM public.registrations WHERE id = p_registration_id FOR UPDATE;
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'Registration not found' USING ERRCODE = 'P0002';
+    END IF;
+    IF v_reg.user_id IS DISTINCT FROM v_actor_id THEN
+      RAISE EXCEPTION 'Forbidden: only the team leader can update leader stay/mess selection.' USING ERRCODE = '42501';
+    END IF;
+    IF v_reg.leader_accommodation_payment_status IN ('submitted', 'verified') THEN
+      RAISE EXCEPTION 'Your stay/mess selection is locked because your accommodation payment is %.',
+        v_reg.leader_accommodation_payment_status USING ERRCODE = '22023';
+    END IF;
+
+    v_leader_locked := v_reg.status NOT IN ('PENDING_PAYMENT', 'REJECTED');
+    IF v_reg.accommodation_payment_mode = 'team' AND v_leader_locked THEN
+      RAISE EXCEPTION 'Team stay/mess choices are locked once the leader payment is %.',
+        v_reg.status USING ERRCODE = '22023';
+    END IF;
+
+    IF v_leader_locked THEN
+      IF v_reg.accommodation_payment_mode <> 'individual' OR v_reg.leader_accommodation_payment_status NOT IN ('pending', 'rejected') THEN
+        RAISE EXCEPTION 'Stay selection is locked after payment submission.' USING ERRCODE = '22023';
+      END IF;
+      v_new_accom_status := CASE WHEN v_accom_fee > 0 THEN 'pending' ELSE 'not_required' END;
+      UPDATE public.registrations
+      SET accommodation_id = v_accom.id,
+          accommodation_days = v_accom_days,
+          leader_wants_mess = v_wants_mess,
+          leader_wants_stay = v_wants_stay,
+          leader_accommodation_fee_inr = v_accom_fee,
+          leader_accommodation_payment_status = v_new_accom_status,
+          updated_at = NOW()
+      WHERE id = v_reg.id
+      RETURNING * INTO v_reg;
+    ELSIF v_reg.leader_accommodation_payment_status IN ('pending', 'rejected') AND v_reg.accommodation_payment_mode = 'individual' THEN
+      v_new_accom_status := CASE WHEN v_accom_fee > 0 THEN 'pending' ELSE 'not_required' END;
+      v_total_fee := v_reg.team_entry_fee_snapshot_inr + v_reg.primary_fee_snapshot_inr + v_reg.additional_fee_snapshot_inr;
+      UPDATE public.registrations
+      SET accommodation_id = v_accom.id,
+          accommodation_days = v_accom_days,
+          leader_wants_mess = v_wants_mess,
+          leader_wants_stay = v_wants_stay,
+          leader_accommodation_fee_inr = v_accom_fee,
+          leader_accommodation_payment_status = v_new_accom_status,
+          accommodation_fee_snapshot_inr = 0,
+          computed_total_inr = v_total_fee,
+          updated_at = NOW()
+      WHERE id = v_reg.id
+      RETURNING * INTO v_reg;
+    ELSE
+      v_new_accom_status := 'not_required';
+      v_total_fee := v_reg.team_entry_fee_snapshot_inr + v_reg.primary_fee_snapshot_inr + v_reg.additional_fee_snapshot_inr + v_accom_fee;
+      UPDATE public.registrations
+      SET accommodation_id = v_accom.id,
+          accommodation_days = v_accom_days,
+          leader_wants_mess = v_wants_mess,
+          leader_wants_stay = v_wants_stay,
+          leader_accommodation_fee_inr = v_accom_fee,
+          leader_accommodation_payment_status = v_new_accom_status,
+          accommodation_fee_snapshot_inr = v_accom_fee,
+          computed_total_inr = v_total_fee,
+          updated_at = NOW()
+      WHERE id = v_reg.id
+      RETURNING * INTO v_reg;
+
+      IF v_reg.accommodation_payment_mode = 'team' THEN
+        PERFORM private.recompute_team_accommodation_totals(v_reg.id);
+        SELECT * INTO v_reg FROM public.registrations WHERE id = v_reg.id;
+      END IF;
+    END IF;
+
+    RETURN jsonb_build_object(
+      'target_type', 'leader',
+      'registration_id', v_reg.id,
+      'accommodation_id', v_reg.accommodation_id,
+      'accommodation_days', v_reg.accommodation_days,
+      'wants_mess', v_wants_mess,
+      'wants_stay', v_wants_stay,
+      'accommodation_fee_inr', v_accom_fee,
+      'accommodation_payment_status', v_reg.leader_accommodation_payment_status,
+      'computed_total_inr', v_reg.computed_total_inr
+    );
+  END IF;
+
+  -- Member stay/mess update branch
+  SELECT * INTO v_member FROM public.registration_members WHERE id = p_member_id FOR UPDATE;
+  IF NOT FOUND OR (p_registration_id IS NOT NULL AND v_member.registration_id IS DISTINCT FROM p_registration_id) THEN
+    RAISE EXCEPTION 'Team membership record not found' USING ERRCODE = 'P0002';
+  END IF;
+  IF v_member.user_id IS DISTINCT FROM v_actor_id THEN
+    RAISE EXCEPTION 'Forbidden: you do not own this membership record' USING ERRCODE = '42501';
+  END IF;
+  IF v_member.payment_status IN ('REFUND_REVIEW', 'REFUNDED') THEN
+    RAISE EXCEPTION 'Team join pass is in % status and stay options cannot be modified.',
+      v_member.payment_status USING ERRCODE = '22023';
+  END IF;
+  IF v_member.accommodation_payment_status IN ('submitted', 'verified') THEN
+    RAISE EXCEPTION 'Your stay/mess selection is locked because your accommodation payment is %.',
+      v_member.accommodation_payment_status USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_reg FROM public.registrations WHERE id = v_member.registration_id FOR UPDATE;
+  v_leader_locked := v_reg.status IN ('PENDING_VERIFICATION', 'VERIFIED');
+
+  IF v_reg.accommodation_payment_mode = 'team' AND v_member.accommodation_payment_status IN ('not_required', 'pending', 'rejected') AND COALESCE(v_member.accommodation_fee_snapshot_inr, 0) = 0 THEN
+    IF v_leader_locked AND (v_member.wants_mess OR v_member.wants_stay) AND v_member.accommodation_payment_status = 'not_required' THEN
+      RAISE EXCEPTION 'Team stay/mess choices are locked after leader payment submission.' USING ERRCODE = '22023';
+    END IF;
+    v_new_accom_status := CASE
+      WHEN v_leader_locked THEN (CASE WHEN v_accom_fee > 0 THEN 'pending' ELSE 'not_required' END)
+      ELSE 'not_required'
+    END;
+
+    UPDATE public.registration_members
+    SET accommodation_id = v_accom.id,
+        accommodation_days = v_accom_days,
+        wants_mess = v_wants_mess,
+        wants_stay = v_wants_stay,
+        accommodation_fee_inr = v_accom_fee,
+        accommodation_payment_status = v_new_accom_status
+    WHERE id = v_member.id
+    RETURNING * INTO v_member;
+
+    IF NOT v_leader_locked THEN
+      PERFORM private.recompute_team_accommodation_totals(v_reg.id);
+    END IF;
+
+    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+    VALUES (
+      v_actor_id,
+      v_profile.role,
+      'MEMBER_STAY_UPDATED',
+      'registration_members',
+      v_member.id::text,
+      jsonb_build_object(
+        'registration_id', v_member.registration_id,
+        'pass_code', v_reg.pass_code,
+        'accommodation_id', v_accom.id,
+        'accommodation_days', v_accom_days,
+        'accommodation_fee_inr', v_accom_fee,
+        'accommodation_payment_status', v_member.accommodation_payment_status
+      )
+    );
+
+    RETURN jsonb_build_object(
+      'target_type', 'member',
+      'member_id', v_member.id,
+      'registration_id', v_member.registration_id,
+      'pass_code', v_reg.pass_code,
+      'accommodation_id', v_member.accommodation_id,
+      'accommodation_days', v_member.accommodation_days,
+      'wants_mess', v_member.wants_mess,
+      'wants_stay', v_member.wants_stay,
+      'accommodation_fee_inr', v_member.accommodation_fee_inr,
+      'accommodation_payment_status', v_member.accommodation_payment_status,
+      'fee_inr', v_member.fee_inr,
+      'payment_status', v_member.payment_status
+    );
+  END IF;
+
+  IF v_member.accommodation_payment_status IN ('pending', 'rejected') THEN
+    v_new_accom_status := CASE WHEN v_accom_fee > 0 THEN 'pending' ELSE 'not_required' END;
+    UPDATE public.registration_members
+    SET accommodation_id = v_accom.id,
+        accommodation_days = v_accom_days,
+        wants_mess = v_wants_mess,
+        wants_stay = v_wants_stay,
+        accommodation_fee_inr = v_accom_fee,
+        accommodation_payment_status = v_new_accom_status
+    WHERE id = v_member.id
+    RETURNING * INTO v_member;
+
+    INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+    VALUES (
+      v_actor_id,
+      v_profile.role,
+      'MEMBER_STAY_UPDATED',
+      'registration_members',
+      v_member.id::text,
+      jsonb_build_object(
+        'registration_id', v_member.registration_id,
+        'pass_code', v_reg.pass_code,
+        'accommodation_id', v_accom.id,
+        'accommodation_days', v_accom_days,
+        'accommodation_fee_inr', v_accom_fee,
+        'accommodation_payment_status', v_member.accommodation_payment_status
+      )
+    );
+
+    RETURN jsonb_build_object(
+      'target_type', 'member',
+      'member_id', v_member.id,
+      'registration_id', v_member.registration_id,
+      'pass_code', v_reg.pass_code,
+      'accommodation_id', v_member.accommodation_id,
+      'accommodation_days', v_member.accommodation_days,
+      'wants_mess', v_member.wants_mess,
+      'wants_stay', v_member.wants_stay,
+      'accommodation_fee_inr', v_member.accommodation_fee_inr,
+      'accommodation_payment_status', v_member.accommodation_payment_status,
+      'fee_inr', v_member.fee_inr,
+      'payment_status', v_member.payment_status
+    );
+  END IF;
+
+  IF v_member.payment_status NOT IN ('PENDING_PAYMENT', 'REJECTED') THEN
+    RAISE EXCEPTION 'Stay options can only be updated before payment verification is submitted' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_pricing FROM public.pricing_settings WHERE id = 'default';
+  v_event_fee := CASE
+    WHEN v_profile.has_paid_first_pass THEN COALESCE(v_pricing.repeat_team_fee_inr, 100)
+    ELSE COALESCE(v_pricing.first_team_fee_inr, 250)
+  END;
+  v_total_fee := v_event_fee + v_accom_fee;
+
+  UPDATE public.registration_members
+  SET event_fee_snapshot_inr = v_event_fee,
+      accommodation_id = v_accom.id,
+      accommodation_days = v_accom_days,
+      accommodation_fee_snapshot_inr = v_accom_fee,
+      wants_mess = v_wants_mess,
+      wants_stay = v_wants_stay,
+      accommodation_fee_inr = v_accom_fee,
+      accommodation_payment_status = 'not_required',
+      fee_inr = v_total_fee,
+      payment_status = CASE WHEN v_total_fee = 0 THEN 'VERIFIED' ELSE v_member.payment_status END
+  WHERE id = v_member.id
+  RETURNING * INTO v_member;
+
+  IF v_total_fee = 0 AND v_profile.has_paid_first_pass = false THEN
+    UPDATE public.profiles
+    SET has_paid_first_pass = true,
+        first_pass_verified_at = NOW()
+    WHERE id = v_actor_id;
+  END IF;
+
+  INSERT INTO public.audit_logs (actor_id, actor_role, action, target_table, target_id, details)
+  VALUES (
+    v_actor_id,
+    v_profile.role,
+    'MEMBER_STAY_UPDATED',
+    'registration_members',
+    v_member.id::text,
+    jsonb_build_object(
+      'registration_id', v_member.registration_id,
+      'pass_code', v_reg.pass_code,
+      'accommodation_id', v_accom.id,
+      'accommodation_days', v_accom_days,
+      'accommodation_fee_inr', v_accom_fee,
+      'event_fee_inr', v_event_fee,
+      'fee_inr', v_total_fee
+    )
+  );
+
+  RETURN jsonb_build_object(
+    'target_type', 'member',
+    'member_id', v_member.id,
+    'registration_id', v_member.registration_id,
+    'pass_code', v_reg.pass_code,
+    'event_fee_inr', v_event_fee,
+    'accommodation_id', v_member.accommodation_id,
+    'accommodation_days', v_member.accommodation_days,
+    'wants_mess', v_member.wants_mess,
+    'wants_stay', v_member.wants_stay,
+    'accommodation_fee_inr', v_member.accommodation_fee_snapshot_inr,
+    'fee_inr', v_member.fee_inr,
+    'payment_status', v_member.payment_status
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.update_member_accommodation_tx(UUID, UUID, UUID, UUID, TEXT, INTEGER, BOOLEAN, BOOLEAN) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.update_member_accommodation_tx(UUID, UUID, UUID, UUID, TEXT, INTEGER, BOOLEAN, BOOLEAN) TO service_role;
