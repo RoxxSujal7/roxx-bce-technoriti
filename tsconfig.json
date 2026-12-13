@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "target": "es5",
+    "downlevelIteration": true,
     "lib": [
       "dom",
       "dom.iterable",
@@ -22,7 +23,20 @@
     "baseUrl": "src",
     "paths": {
       "@/*": ["*"],
-      "@shadcn/react/questionnaire": ["../node_modules/@shadcn/react/dist/questionnaire/index.d.ts"]
+      "@shadcn/react/questionnaire": ["../node_modules/@shadcn/react/dist/questionnaire/index.d.ts"],
+      "@embedpdf/core/react": ["../node_modules/@embedpdf/core/dist/react/index.d.ts"],
+      "@embedpdf/engines/pdfium-worker-engine": ["../node_modules/@embedpdf/engines/dist/lib/pdfium/web/worker-engine.d.ts"],
+      "@embedpdf/plugin-document-manager/react": ["../node_modules/@embedpdf/plugin-document-manager/dist/react/index.d.ts"],
+      "@embedpdf/plugin-interaction-manager/react": ["../node_modules/@embedpdf/plugin-interaction-manager/dist/react/index.d.ts"],
+      "@embedpdf/plugin-render/react": ["../node_modules/@embedpdf/plugin-render/dist/react/index.d.ts"],
+      "@embedpdf/plugin-rotate/react": ["../node_modules/@embedpdf/plugin-rotate/dist/react/index.d.ts"],
+      "@embedpdf/plugin-scroll/react": ["../node_modules/@embedpdf/plugin-scroll/dist/react/index.d.ts"],
+      "@embedpdf/plugin-search/react": ["../node_modules/@embedpdf/plugin-search/dist/react/index.d.ts"],
+      "@embedpdf/plugin-selection/react": ["../node_modules/@embedpdf/plugin-selection/dist/react/index.d.ts"],
+      "@embedpdf/plugin-thumbnail/react": ["../node_modules/@embedpdf/plugin-thumbnail/dist/react/index.d.ts"],
+      "@embedpdf/plugin-tiling/react": ["../node_modules/@embedpdf/plugin-tiling/dist/react/index.d.ts"],
+      "@embedpdf/plugin-viewport/react": ["../node_modules/@embedpdf/plugin-viewport/dist/react/index.d.ts"],
+      "@embedpdf/plugin-zoom/react": ["../node_modules/@embedpdf/plugin-zoom/dist/react/index.d.ts"]
     }
   },
   "include": [

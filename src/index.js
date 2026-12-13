@@ -39,6 +39,8 @@ const Downloads = lazy(getRouteLoader('/downloads'));
 const VerifyPass = lazy(() => import('./screens/VerifyPass'));
 const StaffAttendance = lazy(() => import('./screens/StaffAttendance'));
 const StaffList = lazy(() => import('./screens/StaffList'));
+const PdfDemo = lazy(() => import('./screens/PdfDemo'));
+const NotFound = lazy(() => import('./screens/NotFound'));
 
 const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
 
@@ -174,6 +176,7 @@ function AppLayout() {
                 <Route path="/contact" element={<Contact />} />
                 <Route path="/policies" element={<Legal />} />
                 <Route path="/downloads" element={<Downloads />} />
+                <Route path="/pdf-demo" element={<div className="pt-24 pb-12"><PdfDemo /></div>} />
                 <Route path="/register" element={<Register />} />
                 <Route path="/signin" element={<Auth />} />
                 <Route path="/signup" element={<Auth />} />
@@ -185,7 +188,8 @@ function AppLayout() {
                 <Route path="/staff" element={<StaffAttendance />} />
                 <Route path="/staff/list" element={<StaffList />} />
                 <Route path="/admin" element={<Admin />} />
-                <Route path="*" element={<App />} />
+                <Route path="/404" element={<NotFound />} />
+                <Route path="*" element={<NotFound />} />
               </Routes>
             </Suspense>
           </div>

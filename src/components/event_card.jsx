@@ -291,6 +291,19 @@ function EventCard(props) {
                                 rel="noopener noreferrer"
                                 className="btn-rulebook"
                                 aria-label={`Open Event Rulebook for ${mp.title}${mp.rulebook_section ? ` — ${mp.rulebook_section}` : ""}`}
+                                onClick={(e) => {
+                                    if (
+                                        typeof props.onOpenRulebook === "function" &&
+                                        !e.metaKey &&
+                                        !e.ctrlKey &&
+                                        !e.shiftKey &&
+                                        !e.altKey &&
+                                        e.button === 0
+                                    ) {
+                                        e.preventDefault();
+                                        props.onOpenRulebook(mp);
+                                    }
+                                }}
                             >
                                 <FileText size={16} aria-hidden="true" />
                                 <span>Event Rulebook</span>
