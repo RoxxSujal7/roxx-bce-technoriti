@@ -1,18 +1,18 @@
 -- ============================================================================
--- READ-ONLY Verification Queries (Part 3.2)
+-- READ-ONLY Verification Queries (Part 3.2 + Phase 0.5/0.6)
 -- Run these SELECT queries manually in Supabase SQL Editor AFTER reviewing and
--- applying migrations 20261209000004 .. 20261209000007. Zero writes.
+-- applying migrations through 20261213000001_phase05_security_hardening.sql. Zero writes.
 -- ============================================================================
 
--- 1. Verify submit_utr_tx & submit_member_utr_tx call private.is_utr_already_used
+-- 1. Verify submit_utr_tx, submit_member_utr_tx & submit_accommodation_utr_tx call private.claim_utr_for_owner
 SELECT p.proname,
        p.prosecdef,
        p.proconfig,
-       (pg_get_functiondef(p.oid) ILIKE '%private.is_utr_already_used%') AS checks_cross_column_utr
+       (pg_get_functiondef(p.oid) ILIKE '%private.claim_utr_for_owner%') AS checks_cross_column_utr
 FROM pg_proc p
 JOIN pg_namespace n ON n.oid = p.pronamespace
 WHERE n.nspname = 'public'
-  AND p.proname IN ('submit_utr_tx', 'submit_member_utr_tx')
+  AND p.proname IN ('submit_utr_tx', 'submit_member_utr_tx', 'submit_accommodation_utr_tx')
 ORDER BY p.proname;
 
 -- 2. Verify get_coordinator_roster_page has ONLY 1 overload (4-arg with p_mask_phone DEFAULT true)
