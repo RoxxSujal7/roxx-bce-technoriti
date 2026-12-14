@@ -8,6 +8,7 @@ import { formatDateTime } from './RegistrationDetailsPanel';
 import { formatAccommodationChoiceLabel, getAccommodationStatusMeta } from '../lib/accommodation';
 import { formatStayWithDays } from '../lib/competitionSelection';
 import { getPublicSiteUrl } from '../lib/siteConfig';
+import ErrorBoundary from './ErrorBoundary';
 import './EntryPassPrintModal.scss';
 
 function maskPhone(phone) {
@@ -72,6 +73,14 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
     document.body.classList.add('printing-entry-pass');
     let active = true;
 
+    if (!passData.passCode) {
+      setQrDataUrl('');
+      return () => {
+        active = false;
+        document.body.classList.remove('printing-entry-pass');
+      };
+    }
+
     const qrPayload = `${getPublicSiteUrl()}/verify/${passData.passCode}`;
 
     QRCode.toDataURL(qrPayload, {
@@ -83,7 +92,8 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
       .then((url) => {
         if (active) setQrDataUrl(url);
       })
-      .catch(() => {
+      .catch((err) => {
+        console.warn('EntryPassPrintModal QR generation failed:', err);
         if (active) setQrDataUrl('');
       });
 
@@ -98,47 +108,6 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
   };
 
   if (!passData) return null;
-
-  const {
-    passCode,
-    roleLabel,
-    isJoined,
-    teamName,
-    teamLeaderName,
-    teamSize,
-    stayLabel,
-    delegate,
-    arenas,
-    members,
-    utrNumber,
-    verifiedAt,
-    createdAt,
-    joinedAt,
-    totalFeeInr,
-    passEntryFeeInr,
-    stayFeeInr,
-    teamEntryFeeInr,
-    additionalFeeInr,
-    accommodationPaymentMode,
-    leaderAccomLabel,
-    leaderAccomFeeInr,
-    leaderAccomStatus,
-    leaderStatus,
-  } = passData;
-
-  const feeBreakdown = buildFeeBreakdown({
-    isJoined,
-    totalFeeInr,
-    passEntryFeeInr,
-    stayFeeInr,
-    teamEntryFeeInr,
-    additionalFeeInr,
-    arenas,
-  });
-
-  const verifiedStr = formatDateTime(verifiedAt);
-  const registeredStr = formatDateTime(isJoined ? joinedAt || createdAt : createdAt);
-  const generatedStr = formatDateTime(new Date().toISOString());
 
   return (
     <Modal
@@ -155,7 +124,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
           <ShieldCheck size={18} className="text-success flex-shrink-0" aria-hidden="true" />
           <div className="min-w-0">
             <div className="fw-bold text-white small text-truncate">
-              Official Entry Pass Preview • {passCode}
+              Official Entry Pass Preview • {passData.passCode || '—'}
             </div>
             <div className="text-white-50" style={{ fontSize: '0.74rem' }}>
               Ready for A4 printing or &ldquo;Save as PDF&rdquo;
@@ -187,7 +156,66 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
       </div>
 
       <Modal.Body className="entry-pass-modal-body">
-        <article className="entry-pass-sheet" aria-label="Official TECHNORITI '27 Entry Pass">
+        <ErrorBoundary
+          resetKey={passData.passCode || 'entry-pass'}
+          onClose={onClose}
+          title="Unable to render entry pass"
+          description="Reload the page or close this preview to continue."
+        >
+          <EntryPassPrintSheet passData={passData} qrDataUrl={qrDataUrl} />
+        </ErrorBoundary>
+      </Modal.Body>
+    </Modal>
+  );
+};
+
+function EntryPassPrintSheet({ passData, qrDataUrl }) {
+  const {
+    passCode = '—',
+    roleLabel = '',
+    isJoined = false,
+    teamName,
+    teamLeaderName,
+    teamSize = 1,
+    stayLabel = '—',
+    delegate,
+    arenas,
+    members,
+    utrNumber,
+    verifiedAt,
+    createdAt,
+    joinedAt,
+    totalFeeInr = 0,
+    passEntryFeeInr = 0,
+    stayFeeInr = 0,
+    teamEntryFeeInr = 0,
+    additionalFeeInr = 0,
+    accommodationPaymentMode,
+    leaderAccomLabel,
+    leaderAccomFeeInr = 0,
+    leaderAccomStatus,
+    leaderStatus,
+  } = passData;
+
+  const safeDelegate = delegate && typeof delegate === 'object' ? delegate : {};
+  const safeArenas = Array.isArray(arenas) ? arenas : [];
+
+  const feeBreakdown = buildFeeBreakdown({
+    isJoined,
+    totalFeeInr,
+    passEntryFeeInr,
+    stayFeeInr,
+    teamEntryFeeInr,
+    additionalFeeInr,
+    arenas: safeArenas,
+  });
+
+  const verifiedStr = formatDateTime(verifiedAt);
+  const registeredStr = formatDateTime(isJoined ? joinedAt || createdAt : createdAt);
+  const generatedStr = formatDateTime(new Date().toISOString());
+
+  return (
+    <article className="entry-pass-sheet" aria-label="Official TECHNORITI '27 Entry Pass">
           {/* Top Accent Strip */}
           <div className="pass-accent-bar" />
 
@@ -229,9 +257,9 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
           <section className="pass-hero-band">
             <div className="pass-hero-info">
               <div className="pass-hero-label">PASS HOLDER</div>
-              <div className="pass-holder-name">{delegate.fullName || 'Registered Delegate'}</div>
+              <div className="pass-holder-name">{safeDelegate.fullName || 'Registered Delegate'}</div>
               <div className="pass-holder-sub">
-                {[delegate.college, delegate.branch, delegate.yearOfStudy].filter(Boolean).join(' • ') ||
+                {[safeDelegate.college, safeDelegate.branch, safeDelegate.yearOfStudy].filter(Boolean).join(' • ') ||
                   'Verified Festival Participant'}
               </div>
               <div className="pass-hero-chips">
@@ -241,7 +269,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                   </span>
                 )}
                 <span className="pass-chip">
-                  <strong>Primary Arena:</strong> {arenas?.[0]?.title || '—'}
+                  <strong>Primary Arena:</strong> {safeArenas[0]?.title || '—'}
                 </span>
                 <span className="pass-chip">
                   <strong>Stay:</strong> {stayLabel}
@@ -269,29 +297,29 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
               <dl className="pass-dl">
                 <div>
                   <dt>Full Name</dt>
-                  <dd>{delegate.fullName || '—'}</dd>
+                  <dd>{safeDelegate.fullName || '—'}</dd>
                 </div>
                 <div>
                   <dt>Roll No. / ID</dt>
-                  <dd className="font-monospace">{delegate.rollNumber || '—'}</dd>
+                  <dd className="font-monospace">{safeDelegate.rollNumber || '—'}</dd>
                 </div>
                 <div>
                   <dt>College / Institute</dt>
-                  <dd>{delegate.college || '—'}</dd>
+                  <dd>{safeDelegate.college || '—'}</dd>
                 </div>
                 <div>
                   <dt>Branch &amp; Year</dt>
                   <dd>
-                    {[delegate.branch, delegate.yearOfStudy].filter(Boolean).join(' · ') || '—'}
+                    {[safeDelegate.branch, safeDelegate.yearOfStudy].filter(Boolean).join(' · ') || '—'}
                   </dd>
                 </div>
                 <div>
                   <dt>Phone</dt>
-                  <dd className="font-monospace">{maskPhone(delegate.phone)}</dd>
+                  <dd className="font-monospace">{maskPhone(safeDelegate.phone)}</dd>
                 </div>
                 <div>
                   <dt>Email</dt>
-                  <dd className="pass-dd-break">{delegate.email || '—'}</dd>
+                  <dd className="pass-dd-break">{safeDelegate.email || '—'}</dd>
                 </div>
               </dl>
             </div>
@@ -336,7 +364,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
 
           {/* Registered Competitions Table */}
           <section className="pass-panel pass-panel-full">
-            <h3 className="pass-panel-title">Registered Competitions &amp; Schedule ({arenas.length})</h3>
+            <h3 className="pass-panel-title">Registered Competitions &amp; Schedule ({safeArenas.length})</h3>
             <div className="pass-table-scroll">
               <table className="pass-table">
                 <thead>
@@ -350,7 +378,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                   </tr>
                 </thead>
                 <tbody>
-                  {arenas.map((arena) => {
+                  {safeArenas.map((arena) => {
                     const schedule = [arena.venue, arena.eventDate, arena.eventTime].filter(Boolean).join(' • ');
                     return (
                       <tr key={arena.id}>
@@ -401,8 +429,8 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                     <tbody>
                       <tr>
                         <td className="pass-col-nowrap">1</td>
-                        <td className="fw-semibold pass-col-nowrap">{teamLeaderName || delegate.fullName || 'Team Leader'}</td>
-                        <td className="font-monospace pass-col-nowrap">{!isJoined ? delegate.rollNumber || '—' : '—'}</td>
+                        <td className="fw-semibold pass-col-nowrap">{teamLeaderName || safeDelegate.fullName || 'Team Leader'}</td>
+                        <td className="font-monospace pass-col-nowrap">{!isJoined ? safeDelegate.rollNumber || '—' : '—'}</td>
                         <td className="pass-col-nowrap">Team Leader</td>
                         <td className="pass-col-nowrap">
                           {leaderAccomLabel || stayLabel}
@@ -412,7 +440,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                             : ''}
                         </td>
                         <td className={leaderConfirmed ? 'pass-status-ok pass-col-nowrap' : 'pass-col-nowrap'}>
-                          {(leaderStatus || 'PENDING').replace(/_/g, ' ')}
+                          {String(leaderStatus || 'PENDING').replace(/_/g, ' ')}
                         </td>
                       </tr>
                       {verifiedMembers.map((m, idx) => {
@@ -436,7 +464,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
                                     : ` (₹${mFee})`)
                                 : ''}
                             </td>
-                            <td className="pass-col-nowrap">{(m.payment_status || 'VERIFIED').replace(/_/g, ' ')}</td>
+                            <td className="pass-col-nowrap">{String(m.payment_status || 'VERIFIED').replace(/_/g, ' ')}</td>
                           </tr>
                         );
                       })}
@@ -461,9 +489,7 @@ const EntryPassPrintModal = ({ passData, onClose }) => {
             </div>
           </footer>
         </article>
-      </Modal.Body>
-    </Modal>
   );
-};
+}
 
 export default EntryPassPrintModal;
