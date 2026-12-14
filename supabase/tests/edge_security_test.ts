@@ -20,8 +20,16 @@ import { makeGetCoordinatorRegistrationsHandler } from "../functions/get-coordin
 import { makeGetMyRegistrationsHandler } from "../functions/get-my-registrations/handler.ts";
 import { makeVerifyPassHandler } from "../functions/verify-pass/handler.ts";
 import { getAllowedOrigins } from "../functions/_shared/cors.ts";
+import { fetchDbRegistrationOpen, isPricingRowRegistrationOpen } from "../functions/_shared/edge.ts";
 import { makeDeviceInitHandler } from "../functions/device-init/handler.ts";
 import { makeAuthEmailGateHandler } from "../functions/auth-email-gate/handler.ts";
+import {
+  makeSendClosingRemindersHandler,
+  resolveActiveMilestone,
+  toIstDayNumber,
+  formatClosingIst,
+  type ClosingReminderTeam,
+} from "../functions/send-closing-reminders/handler.ts";
 
 const ACTORS: Record<string, AuthenticatedActor> = {
   "tok-participant": { id: "11111111-1111-4111-8111-111111111111", email: "p1@example.com", full_name: "Participant One", role: "participant", is_active: true },
@@ -4276,7 +4284,9 @@ Deno.test("Phase 0.5 verify-pass dispatches Telegram asynchronously with timeout
               full_name: "Sensitive Leader Name",
               roll_number: "24CSE999",
               college: "Private College Name",
-              team_name: "Secret Team",
+              phone: "9999999999",
+              email: "leader.pii@example.com",
+              team_name: "Team Phoenix",
               status: "VERIFIED",
               primary_arena_id: "robowar",
               primary_competition: { title: "RoboWar" },
@@ -4290,7 +4300,7 @@ Deno.test("Phase 0.5 verify-pass dispatches Telegram asynchronously with timeout
         },
         async fetchRegistrationMembers() {
           return {
-            rows: [{ id: "m1", full_name: "Sensitive Member", roll_number: "24CSE998", payment_status: "VERIFIED", accommodation_id: "none", accommodation_days: 1 }],
+            rows: [{ id: "11111111-2222-4333-8444-555555555555", full_name: "Checked Member Name", roll_number: "24CSE998", payment_status: "VERIFIED", accommodation_id: "none", accommodation_days: 1 }],
             error: false,
           };
         },
@@ -4330,13 +4340,32 @@ Deno.test("Phase 0.5 verify-pass dispatches Telegram asynchronously with timeout
     assertEquals(tgCalls.length, 1);
     assertEquals(tgCalls[0].hasSignal, true);
     assertEquals(tgCalls[0].text.includes("TR27-AABB112233"), true);
+    assertEquals(tgCalls[0].text.includes("Sensitive Leader Name"), true);
+    assertEquals(tgCalls[0].text.includes("Team Phoenix"), true);
     assertEquals(tgCalls[0].text.includes("gate"), true);
     assertEquals(tgCalls[0].text.includes("Checked In"), true);
     assertEquals(tgCalls[0].text.includes("RoboWar"), true);
-    assertEquals(tgCalls[0].text.includes("Sensitive Leader Name"), false);
     assertEquals(tgCalls[0].text.includes("24CSE999"), false);
     assertEquals(tgCalls[0].text.includes("Private College Name"), false);
-    assertEquals(tgCalls[0].text.includes("Secret Team"), false);
+    assertEquals(tgCalls[0].text.includes("9999999999"), false);
+    assertEquals(tgCalls[0].text.includes("leader.pii@example.com"), false);
+    assertEquals(tgCalls[0].text.includes("Checked Member Name"), false);
+
+    // Member check-in sends that member's full_name + team_name without roll/college/phone/email/other members
+    const memRes = await handler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+        action: "checkin",
+        pass_code: "TR27-AABB112233",
+        checkpoint: "gate",
+        member_id: "11111111-2222-4333-8444-555555555555",
+      }),
+    );
+    assertEquals(memRes.status, 200);
+    assertEquals(tgCalls.length, 2);
+    assertEquals(tgCalls[1].text.includes("Checked Member Name"), true);
+    assertEquals(tgCalls[1].text.includes("Team Phoenix"), true);
+    assertEquals(tgCalls[1].text.includes("24CSE998"), false);
+    assertEquals(tgCalls[1].text.includes("Sensitive Leader Name"), false);
   } finally {
     if (pendingTimer !== undefined) clearTimeout(pendingTimer);
     Deno.env.delete("TELEGRAM_BOT_TOKEN");
@@ -4518,6 +4547,7 @@ Deno.test("Phase 0.6 expired hold on full team records UTR for REFUND_REVIEW wit
   const subBody = await subRes.json();
   assertEquals(subBody.refund_review, true);
   assertEquals(subBody.member_payment.payment_status, "REFUND_REVIEW");
+  assertEquals(subBody.message.includes("This team is now full"), true);
   assertEquals(subBody.message.includes("refund review"), true);
   assertEquals(subBody.message.includes("no team seat was assigned"), true);
   assertEquals(sentEmails[0]?.subject.includes("Refund Review"), true);
@@ -4719,4 +4749,430 @@ Deno.test("Phase 0.6 migration contract adds REFUND_REVIEW and separate coordina
   ]) {
     assertEquals(migrationSql.includes(requiredMarker), true, `Missing Phase 0.6 migration marker: ${requiredMarker}`);
   }
+});
+
+Deno.test("No-expiry unpaid hold & closing-reminder migration removes time expiry cleanly", async () => {
+  const sql = await Deno.readTextFile("supabase/migrations/20261214000002_no_hold_expiry_and_closing_reminders.sql");
+  for (const requiredMarker of [
+    "registration_closes_at TIMESTAMPTZ",
+    "private.is_registration_open_now()",
+    "p_payment_status IN ('VERIFIED', 'PENDING_PAYMENT')",
+    "p_registration_closes_at TIMESTAMPTZ DEFAULT NULL",
+    "p_clear_registration_closes_at BOOLEAN DEFAULT false",
+    "public.submit_member_utr_tx",
+    "public.join_registration_by_code_tx",
+    "public.admin_release_utr_tx",
+    "private.guard_registration_team_size_shrink",
+    "REVOKE ALL ON FUNCTION private.guard_registration_team_size_shrink() FROM PUBLIC, anon, authenticated",
+    "public.remove_team_member_tx",
+    "idx_email_notifications_event_updated",
+  ]) {
+    assertEquals(sql.includes(requiredMarker), true, `Missing migration marker: ${requiredMarker}`);
+  }
+  assertEquals(sql.includes("INTERVAL '24 hours'"), false);
+  assertEquals(sql.includes("INTERVAL '30 minutes'"), false);
+  assertEquals(sql.includes("INTERVAL '31 minutes'"), false);
+  assertEquals(sql.includes("INTERVAL '25 hours'"), false);
+});
+
+Deno.test("Auto-close enforces registration_closes_at server-side while null behaves as today", async () => {
+  const pastIso = new Date(Date.now() - 60_000).toISOString();
+  const futureIso = new Date(Date.now() + 86_400_000).toISOString();
+
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: null }), true);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: false, registration_closes_at: futureIso }), false);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: futureIso }), true);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: pastIso }), false);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: "not-a-date" }), false);
+
+  const mockAdminForRow = (row: Record<string, unknown>) => ({
+    from(_table: string) {
+      return {
+        select(_cols: string) {
+          return {
+            eq(_c: string, _v: string) {
+              return {
+                async maybeSingle() {
+                  return { data: row, error: null };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  });
+
+  assertEquals(await fetchDbRegistrationOpen(mockAdminForRow({ registration_open: true, registration_closes_at: pastIso })), false);
+  assertEquals(await fetchDbRegistrationOpen(mockAdminForRow({ registration_open: true, registration_closes_at: null })), true);
+
+  // DB error in checkRegistrationOpen fails CLOSED even when REGISTRATION_OPEN env is "true"
+  Deno.env.set("REGISTRATION_OPEN", "true");
+  try {
+    const createFailClosed = makeCreateRegistrationHandler(
+      {
+        authLookup,
+        rateLimiter: allowLimiter,
+        checkRegistrationOpen: async () => null,
+        async createRegistrationRpc() {
+          return { data: null, error: null };
+        },
+        async sendEmail() {
+          return { sent: true, status: "SENT" };
+        },
+      },
+      ["http://localhost:3000"],
+    );
+    const dbErrRes = await createFailClosed(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      primary_arena_id: "codingquiz",
+    }));
+    assertEquals(dbErrRes.status, 403);
+    assertEquals((await dbErrRes.json()).error.code, "REGISTRATION_CLOSED");
+  } finally {
+    Deno.env.delete("REGISTRATION_OPEN");
+  }
+
+  let updatedGates: Record<string, unknown> | null = null;
+  const compHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return { competitions: [], accommodationPlans: [], error: null };
+      },
+      async updateCompetition() {
+        return { data: null, error: null };
+      },
+      async updateAccommodationPlan() {
+        return { data: null, error: null };
+      },
+      async updatePortalGates(gates) {
+        updatedGates = gates;
+        return { data: { id: "default", ...gates }, error: null, audited: true };
+      },
+      async writeAuditLog() {},
+    },
+    ["http://localhost:3000"],
+  );
+
+  const badDateRes = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+    target: "portal_gates",
+    registration_closes_at: "invalid-date",
+  }));
+  assertEquals(badDateRes.status, 400);
+
+  const setDateRes = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+    target: "portal_gates",
+    registration_closes_at: futureIso,
+  }));
+  assertEquals(setDateRes.status, 200);
+  assertEquals((updatedGates as unknown as { registration_closes_at?: string })?.registration_closes_at, futureIso);
+
+  const clearDateRes = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+    target: "portal_gates",
+    registration_closes_at: null,
+  }));
+  assertEquals(clearDateRes.status, 200);
+  assertEquals((updatedGates as unknown as { registration_closes_at?: string | null })?.registration_closes_at, null);
+});
+
+Deno.test("send-closing-reminders handles auth, solo exclusion, milestones, catch-up, retry, idempotency, cap/queue, rate-limit stop, closed skip, and dryRun", async () => {
+  const closeIso = "2026-12-21T18:29:00.000Z"; // 2026-12-21 23:59 IST
+  const day7Now = Date.parse("2026-12-14T03:30:00.000Z"); // 2026-12-14 09:00 IST (7 days left)
+  const day6Now = Date.parse("2026-12-15T03:30:00.000Z"); // 6 days left (missed 7d catch-up)
+  const day3Now = Date.parse("2026-12-18T03:30:00.000Z"); // 3 days left
+  const day1Now = Date.parse("2026-12-20T03:30:00.000Z"); // 1 day left
+  const afterCloseNow = Date.parse("2026-12-21T18:30:00.000Z"); // closed
+
+  assertEquals(toIstDayNumber(Date.parse(closeIso)) - toIstDayNumber(day7Now), 7);
+  assertEquals(resolveActiveMilestone(7), 7);
+  assertEquals(resolveActiveMilestone(6), 7);
+  assertEquals(resolveActiveMilestone(3), 3);
+  assertEquals(resolveActiveMilestone(2), 3);
+  assertEquals(resolveActiveMilestone(1), 1);
+  assertEquals(resolveActiveMilestone(0), 1);
+  assertEquals(resolveActiveMilestone(8), null);
+  assertEquals(formatClosingIst(closeIso).includes("IST"), true);
+
+  const baseTeams: ClosingReminderTeam[] = [
+    {
+      id: "reg-solo",
+      pass_code: "TR27-AA00000001",
+      team_name: "Solo Runner",
+      team_size: 1,
+      status: "PENDING_PAYMENT",
+      created_at: "2026-12-01T00:00:00Z",
+      leader_email: "solo@staging.test",
+      leader_name: "Solo Lead",
+      members: [],
+    },
+    {
+      id: "reg-complete",
+      pass_code: "TR27-AA00000002",
+      team_name: "Complete Duo",
+      team_size: 2,
+      status: "VERIFIED",
+      created_at: "2026-12-02T00:00:00Z",
+      leader_email: "complete@staging.test",
+      leader_name: "Complete Lead",
+      members: [{ full_name: "Paid Mate", payment_status: "VERIFIED", utr_number: "111122223333" }],
+    },
+    {
+      id: "reg-empty",
+      pass_code: "TR27-AA00000003",
+      team_name: "Needs Member",
+      team_size: 3,
+      status: "VERIFIED",
+      created_at: "2026-12-03T00:00:00Z",
+      leader_email: "empty@staging.test",
+      leader_name: "Empty Lead",
+      members: [{ full_name: "Paid One", payment_status: "VERIFIED", utr_number: "111122223334" }],
+    },
+    {
+      id: "reg-unpaid-mem",
+      pass_code: "TR27-AA00000004",
+      team_name: "Has Unpaid",
+      team_size: 2,
+      status: "VERIFIED",
+      created_at: "2026-12-04T00:00:00Z",
+      leader_email: "unpaid@staging.test",
+      leader_name: "Unpaid Lead",
+      members: [{ full_name: "Pending Mate", payment_status: "PENDING_PAYMENT", utr_number: null }],
+    },
+  ];
+
+  let currentNow = day7Now;
+  let currentSettings: { registration_open: boolean; registration_closes_at: string | null } = {
+    registration_open: true,
+    registration_closes_at: closeIso,
+  };
+  let teams = [...baseTeams];
+  let dailyCap = 50;
+  let sentTodayCount = 0;
+  const sentLedger = new Set<string>();
+  const delivered: Array<{ to: string; subject: string; html: string; idempotencyKey: string }> = [];
+  let failMode: "none" | "transient_once" | "rate_limit" = "none";
+
+  const handler = makeSendClosingRemindersHandler({
+    getCronSecret: () => "cron-secret-xyz",
+    now: () => currentNow,
+    getDailyCap: () => dailyCap,
+    getSendDelayMs: () => 0,
+    async getPortalSettings() {
+      return currentSettings;
+    },
+    async listTeamRegistrations() {
+      return { teams, error: null };
+    },
+    async getSentTodayCount() {
+      return { count: sentTodayCount, error: null };
+    },
+    async getSentIdempotencyKeys(keys) {
+      return { sentKeys: new Set(keys.filter((k) => sentLedger.has(k))), error: null };
+    },
+    async sendEmail(opts) {
+      if (sentLedger.has(opts.idempotencyKey)) {
+        return { sent: true, status: "DUPLICATE_SKIPPED" };
+      }
+      if (failMode === "rate_limit") {
+        return { sent: false, status: "FAILED", httpStatus: 429, rateLimited: true };
+      }
+      if (failMode === "transient_once") {
+        failMode = "none";
+        return { sent: false, status: "FAILED", httpStatus: 500, rateLimited: false };
+      }
+      sentLedger.add(opts.idempotencyKey);
+      sentTodayCount += 1;
+      delivered.push({
+        to: opts.recipientEmail,
+        subject: opts.subject,
+        html: opts.html,
+        idempotencyKey: opts.idempotencyKey,
+      });
+      return { sent: true, status: "SENT" };
+    },
+  });
+
+  const makeCronReq = (secret = "cron-secret-xyz", payload: Record<string, unknown> = {}) =>
+    new Request("http://localhost/send-closing-reminders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+
+  // 1. Auth fail-closed
+  assertEquals((await handler(makeCronReq("wrong"))).status, 401);
+  assertEquals((await handler(makeCronReq(""))).status, 401);
+
+  // 2. Dry run sends 0 emails & excludes solo/complete teams
+  const dryRes = await handler(makeCronReq("cron-secret-xyz", { dryRun: true }));
+  assertEquals(dryRes.status, 200);
+  const dryJson = await dryRes.json();
+  assertEquals(dryJson.totalIncompleteTeams, 2);
+  assertEquals(dryJson.wouldSend, 2);
+  assertEquals(dryJson.sent, 0);
+  assertEquals(delivered.length, 0);
+
+  // 3. Transient failure on first email -> 1 failed, 1 sent, 1 left; re-run retries failed & skips sent
+  failMode = "transient_once";
+  const r1 = await (await handler(makeCronReq())).json();
+  assertEquals(r1.sent, 1);
+  assertEquals(r1.failed, 1);
+  assertEquals(r1.left, 1);
+
+  // Next day catch-up (day 6 left): retries ONLY the failed team using actual "6 days" left, never resending day-7-sent team!
+  currentNow = day6Now;
+  sentTodayCount = 0;
+  const r2 = await (await handler(makeCronReq())).json();
+  assertEquals(r2.sent, 1);
+  assertEquals(r2.left, 0);
+  assertEquals(delivered.length, 2);
+  assertEquals(delivered[0].to, "unpaid@staging.test");
+  assertEquals(delivered[0].subject.includes("7 days"), true);
+  assertEquals(delivered[0].html.includes("Unpaid members"), true);
+  assertEquals(delivered[0].html.includes("IST"), true);
+  assertEquals(delivered[1].to, "empty@staging.test");
+  assertEquals(delivered[1].subject.includes("6 days"), true);
+  assertEquals(delivered[1].html.includes("Empty seats"), true);
+
+  // Same milestone re-run -> duplicate protection sends 0
+  const r2Dup = await (await handler(makeCronReq())).json();
+  assertEquals(r2Dup.sent, 0);
+  assertEquals(r2Dup.dueCount, 0);
+
+  // 4. Daily cap = 1 on day 3 queues the 2nd team to day 2, warning shortfall if exceeding remaining runs
+  currentNow = day3Now;
+  dailyCap = 1;
+  sentTodayCount = 0;
+  delivered.length = 0;
+  const r3 = await (await handler(makeCronReq())).json();
+  assertEquals(r3.sent, 1);
+  assertEquals(r3.left, 1);
+  assertEquals(r3.queuedForNextRun, 1);
+  assertEquals(delivered[0].subject.includes("3 days"), true);
+
+  // Next day (2 days left): queued team gets "2 days", 3-day-already-sent team skipped!
+  currentNow = Date.parse("2026-12-19T03:30:00.000Z");
+  sentTodayCount = 0;
+  const r3Next = await (await handler(makeCronReq())).json();
+  assertEquals(r3Next.sent, 1);
+  assertEquals(r3Next.left, 0);
+  assertEquals(delivered[1].subject.includes("2 days"), true);
+
+  // 5. Resend 429 rate limit stops immediately on day 1 and preserves left count
+  currentNow = day1Now;
+  dailyCap = 50;
+  sentTodayCount = 0;
+  delivered.length = 0;
+  failMode = "rate_limit";
+  const rRate = await (await handler(makeCronReq())).json();
+  assertEquals(rRate.sent, 0);
+  assertEquals(rRate.failed, 1);
+  assertEquals(rRate.left, 2);
+  assertEquals(rRate.stoppedReason, "resend_rate_or_daily_limit");
+
+  // 6. Shortfall warning when incomplete teams > cap * remaining days
+  dailyCap = 1;
+  failMode = "none";
+  teams = [
+    ...baseTeams,
+    {
+      id: "reg-extra-1",
+      pass_code: "TR27-AA00000005",
+      team_name: "Extra 1",
+      team_size: 3,
+      status: "VERIFIED",
+      created_at: "2026-12-05T00:00:00Z",
+      leader_email: "ex1@staging.test",
+      leader_name: "Ex 1",
+      members: [],
+    },
+    {
+      id: "reg-extra-2",
+      pass_code: "TR27-AA00000006",
+      team_name: "Extra 2",
+      team_size: 3,
+      status: "VERIFIED",
+      created_at: "2026-12-06T00:00:00Z",
+      leader_email: "ex2@staging.test",
+      leader_name: "Ex 2",
+      members: [],
+    },
+  ];
+  const rShortfall = await (await handler(makeCronReq("cron-secret-xyz", { dryRun: true }))).json();
+  assertEquals(rShortfall.dueCount, 4);
+  assertEquals(rShortfall.unreachedBeforeCloseCount > 0, true);
+
+  // 7. After registration closes, remaining queued reminders are dropped cleanly
+  currentNow = afterCloseNow;
+  const rClosed = await (await handler(makeCronReq())).json();
+  assertEquals(rClosed.skippedReason, "registration_closed");
+  assertEquals(rClosed.sent, 0);
+
+  // 8. Manual registration_open = false skips even before deadline
+  currentNow = day1Now;
+  currentSettings = { registration_open: false, registration_closes_at: closeIso };
+  const rManualClosed = await (await handler(makeCronReq())).json();
+  assertEquals(rManualClosed.skippedReason, "registration_closed");
+
+  // 9. Concurrent run lock blocks overlapping invocation with 409 RUN_IN_PROGRESS
+  currentSettings = { registration_open: true, registration_closes_at: closeIso };
+  const lockedHandler = makeSendClosingRemindersHandler({
+    getCronSecret: () => "cron-secret-xyz",
+    now: () => day1Now,
+    getDailyCap: () => 50,
+    getSendDelayMs: () => 0,
+    acquireRunLock: async () => false,
+    async getPortalSettings() {
+      return currentSettings;
+    },
+    async listTeamRegistrations() {
+      return { teams: baseTeams, error: null };
+    },
+    async getSentTodayCount() {
+      return { count: 0, error: null };
+    },
+    async getSentIdempotencyKeys() {
+      return { sentKeys: new Set(), error: null };
+    },
+    async sendEmail() {
+      return { sent: true, status: "SENT" };
+    },
+  });
+  const lockedRes = await lockedHandler(makeCronReq());
+  assertEquals(lockedRes.status, 409);
+
+  // 10. Acquired lock is released in finally even on run completion
+  let lockReleased = false;
+  const lockReleaseHandler = makeSendClosingRemindersHandler({
+    getCronSecret: () => "cron-secret-xyz",
+    now: () => day1Now,
+    getDailyCap: () => 50,
+    getSendDelayMs: () => 0,
+    acquireRunLock: async () => true,
+    releaseRunLock: async () => {
+      lockReleased = true;
+    },
+    async getPortalSettings() {
+      return currentSettings;
+    },
+    async listTeamRegistrations() {
+      return { teams: baseTeams, error: null };
+    },
+    async getSentTodayCount() {
+      return { count: 0, error: null };
+    },
+    async getSentIdempotencyKeys() {
+      return { sentKeys: new Set(), error: null };
+    },
+    async sendEmail() {
+      return { sent: true, status: "SENT" };
+    },
+  });
+  const releaseRes = await lockReleaseHandler(makeCronReq());
+  assertEquals(releaseRes.status, 200);
+  assertEquals(lockReleased, true);
 });

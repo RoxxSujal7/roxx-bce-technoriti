@@ -93,3 +93,6 @@ verify_jwt = false
 
 [functions.verify-pass]
 verify_jwt = false
+
+[functions.send-closing-reminders]
+verify_jwt = false

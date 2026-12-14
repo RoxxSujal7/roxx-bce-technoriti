@@ -1,0 +1,46 @@
+name: Closing Team Reminders
+
+permissions: {}
+
+on:
+  schedule:
+    # 09:00 AM IST daily (scheduled workflows run only on the repository default branch)
+    - cron: "30 3 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Preview eligible reminders without sending emails"
+        type: boolean
+        required: false
+        default: true
+
+jobs:
+  send-closing-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Invoke send-closing-reminders Edge Function
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          REMINDER_CRON_SECRET: ${{ secrets.REMINDER_CRON_SECRET }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$REMINDER_CRON_SECRET" ]; then
+            echo "Missing SUPABASE_URL or REMINDER_CRON_SECRET repository secret."
+            exit 1
+          fi
+          RESP=$(curl --fail-with-body --silent --show-error --max-time 180 \
+            -X POST "${SUPABASE_URL%/}/functions/v1/send-closing-reminders" \
+            -H "Authorization: Bearer ${REMINDER_CRON_SECRET}" \
+            -H "Content-Type: application/json" \
+            -d "{\"dryRun\": ${DRY_RUN}}")
+          echo "$RESP" | jq 'del(.sample)'
+          STOPPED=$(echo "$RESP" | jq -r '.stoppedReason // empty')
+          FAILED=$(echo "$RESP" | jq -r '.failed // 0')
+          if ! echo "$FAILED" | grep -qE '^[0-9]+$'; then
+            echo "Unexpected reminder response payload."
+            exit 1
+          fi
+          if [ -n "$STOPPED" ] || [ "$FAILED" -gt 0 ]; then
+            echo "Reminder run halted or had failures (stoppedReason=${STOPPED}, failed=${FAILED})."
+            exit 1
+          fi

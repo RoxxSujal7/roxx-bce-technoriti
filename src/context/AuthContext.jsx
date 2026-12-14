@@ -106,6 +106,7 @@ export function AuthProvider({ children }) {
   const [signupOpen, setSignupOpen] = useState(() => isRegistrationOpen());
   const [signinOpen, setSigninOpen] = useState(true);
   const [prizesVisible, setPrizesVisible] = useState(() => isPrizesVisible());
+  const [registrationClosesAt, setRegistrationClosesAt] = useState(null);
   const [registrationStatusLoading, setRegistrationStatusLoading] = useState(isSupabaseConfigured);
 
   const profileReqRef = useRef(0);
@@ -219,6 +220,9 @@ export function AuthProvider({ children }) {
       if (typeof res?.prizesVisible === 'boolean') {
         setPrizesVisible(res.prizesVisible);
       }
+      if (res && 'registrationClosesAt' in res) {
+        setRegistrationClosesAt(res.registrationClosesAt ?? null);
+      }
       return res;
     } catch {
       return null;
@@ -228,6 +232,30 @@ export function AuthProvider({ children }) {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!registrationClosesAt || !registrationOpen) return undefined;
+    const closesMs = Date.parse(registrationClosesAt);
+    if (Number.isNaN(closesMs)) {
+      setRegistrationOpen(false);
+      return undefined;
+    }
+    const delayMs = closesMs - Date.now();
+    if (delayMs <= 0) {
+      setRegistrationOpen(false);
+      return undefined;
+    }
+    // Cap single setTimeout delay to 24h; if further out, re-sync on next refresh
+    const boundedDelay = Math.min(delayMs, 24 * 60 * 60 * 1000);
+    const id = window.setTimeout(() => {
+      if (mountedRef.current && Date.now() >= closesMs) {
+        setRegistrationOpen(false);
+      } else if (mountedRef.current) {
+        refreshRegistrationStatus();
+      }
+    }, boundedDelay);
+    return () => window.clearTimeout(id);
+  }, [registrationClosesAt, registrationOpen, refreshRegistrationStatus]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -645,6 +673,7 @@ export function AuthProvider({ children }) {
       signupOpen,
       signinOpen,
       prizesVisible,
+      registrationClosesAt,
       registrationStatusLoading,
       clearAuthError,
       clearPasswordRecovery,
@@ -656,7 +685,7 @@ export function AuthProvider({ children }) {
       refreshMfaStatus: loadMfaStatus,
       signOut,
     }),
-    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, hasPassword, pendingOtpPasswordSetup, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationStatusLoading, clearAuthError, clearPasswordRecovery, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
+    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, hasPassword, pendingOtpPasswordSetup, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationClosesAt, registrationStatusLoading, clearAuthError, clearPasswordRecovery, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
   );
 
   return (

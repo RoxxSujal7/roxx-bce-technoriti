@@ -349,6 +349,7 @@ const Admin = () => {
       signup_open: true,
       signin_open: true,
       prizes_visible: false,
+      registration_closes_at: null,
     },
     payment_settings: null,
   });
@@ -365,6 +366,9 @@ const Admin = () => {
   const [bankError, setBankError] = useState('');
   const [regGateMsg, setRegGateMsg, regGateMsgNonce] = useTransientMessage();
   const [regGateError, setRegGateError] = useState('');
+  const [closingAtInput, setClosingAtInput] = useState('');
+  const closingAtDirtyRef = useRef(false);
+  const catalogReqSeqRef = useRef(0);
   const [tariffMsg, setTariffMsg, tariffMsgNonce] = useTransientMessage();
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
@@ -605,10 +609,11 @@ const Admin = () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
       return;
     }
+    const reqId = ++catalogReqSeqRef.current;
     setTariffError('');
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || catalogReqSeqRef.current !== reqId) return;
       const nextPricing = res.pricing_settings || {
         first_team_fee_inr: 250,
         repeat_team_fee_inr: 100,
@@ -616,6 +621,7 @@ const Admin = () => {
         signup_open: true,
         signin_open: true,
         prizes_visible: false,
+        registration_closes_at: null,
       };
       const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
@@ -633,8 +639,17 @@ const Admin = () => {
         account_number: String(nextPayment.account_number || ''),
         ifsc_code: String(nextPayment.ifsc_code || ''),
       });
+      if (!closingAtDirtyRef.current) {
+        const rawClosesAt = nextPricing.registration_closes_at;
+        const closesMs = rawClosesAt ? Date.parse(String(rawClosesAt)) : NaN;
+        setClosingAtInput(
+          !Number.isNaN(closesMs)
+            ? new Date(closesMs + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 16)
+            : '',
+        );
+      }
     } catch (err) {
-      if (mountedRef.current) {
+      if (mountedRef.current && catalogReqSeqRef.current === reqId) {
         setTariffError(err.message || 'Unable to load competition tariffs.');
       }
     }
@@ -755,7 +770,7 @@ const Admin = () => {
         return;
       }
       if (decision === 'VERIFIED' && selectedMemberPay.payment_status === 'REFUND_REVIEW') {
-        setVerifyError('Hold-expired refund-review submissions cannot be verified into a full team.');
+        setVerifyError('Full-team refund-review submissions cannot be verified into a full team.');
         return;
       }
       body = { member_id: selectedMemberPay.id, decision };
@@ -931,12 +946,15 @@ const Admin = () => {
     }
   };
 
+  const rawClosesAtSetting = catalog.pricing_settings?.registration_closes_at;
+  const closesAtSettingMs = rawClosesAtSetting ? Date.parse(String(rawClosesAtSetting)) : NaN;
+  const isClosedByDeadline = Boolean(rawClosesAtSetting) && (Number.isNaN(closesAtSettingMs) || closesAtSettingMs <= Date.now());
   const currentRegistrationOpen =
-    typeof catalog.pricing_settings?.registration_open === 'boolean'
+    (typeof catalog.pricing_settings?.registration_open === 'boolean'
       ? catalog.pricing_settings.registration_open
       : typeof ctxRegistrationOpen === 'boolean'
         ? ctxRegistrationOpen
-        : true;
+        : true) && !isClosedByDeadline;
   const currentSignupOpen =
     typeof catalog.pricing_settings?.signup_open === 'boolean'
       ? catalog.pricing_settings.signup_open
@@ -997,6 +1015,66 @@ const Admin = () => {
     } catch (err) {
       if (mountedRef.current) {
         setRegGateError(err.message || `Unable to update ${label}.`);
+      }
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleSaveClosingDate = async (clear = false) => {
+    setRegGateError('');
+    setRegGateMsg('');
+    let nextIso = null;
+    if (!clear) {
+      if (!closingAtInput) {
+        setRegGateError('Choose a closing date and time (IST) or click Clear.');
+        return;
+      }
+      const cleanLocal = String(closingAtInput).trim().slice(0, 16);
+      const ms = Date.parse(`${cleanLocal}:00+05:30`);
+      if (Number.isNaN(ms)) {
+        setRegGateError('Invalid closing date/time.');
+        return;
+      }
+      nextIso = new Date(ms).toISOString();
+    }
+    const key = 'save_closing_date';
+    startBusy(key);
+    try {
+      const res = await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'portal_gates',
+          registration_closes_at: nextIso,
+        },
+      });
+      if (!mountedRef.current) return;
+      const updatedPricing = res?.pricing_settings || {
+        ...(catalog.pricing_settings || {}),
+        registration_closes_at: nextIso,
+      };
+      setCatalog((prev) => ({
+        ...prev,
+        pricing_settings: updatedPricing,
+      }));
+      closingAtDirtyRef.current = false;
+      if (clear) setClosingAtInput('');
+      setRegGateMsg(
+        nextIso
+          ? `Registration closing time set to ${new Intl.DateTimeFormat('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(new Date(nextIso))} IST.`
+          : 'Scheduled registration closing time cleared.',
+      );
+      await Promise.all([
+        loadCatalog(),
+        typeof refreshRegistrationStatus === 'function' ? refreshRegistrationStatus() : Promise.resolve(null),
+      ]);
+    } catch (err) {
+      if (mountedRef.current) {
+        setRegGateError(err.message || 'Unable to update registration closing time.');
       }
     } finally {
       if (mountedRef.current) stopBusy(key);
@@ -3596,7 +3674,11 @@ const Admin = () => {
                       <SettingToggleRow
                         id="setting-registration-open"
                         label="Event Registration & Participation (/register & Teams)"
-                        description="Allow signed-in participants to register for competitions (/register), edit team details, join teams with a pass code, and submit UTR / payment proof."
+                        description={
+                          isClosedByDeadline
+                            ? 'Registration is currently paused by the scheduled closing deadline below — extend or clear the closing date to reopen.'
+                            : 'Allow signed-in participants to register for competitions (/register), edit team details, join teams with a pass code, and submit UTR / payment proof.'
+                        }
                         checked={currentRegistrationOpen}
                         busy={isBusy('toggle_gate_registration_open')}
                         onToggle={() =>
@@ -3621,6 +3703,69 @@ const Admin = () => {
                         badgeText={currentPrizesVisible ? 'Shown Publicly' : 'Hidden'}
                         badgeVariant={currentPrizesVisible ? 'success' : 'secondary'}
                       />
+                      <div className="rounded-lg border border-border bg-background/60 p-3.5 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-medium text-foreground">
+                              Scheduled Registration Closing (IST)
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                              Registration, team joining, and UTR submissions stop automatically at this IST timestamp. Incomplete-team reminder emails run at 7, 3, and 1 days remaining.
+                            </p>
+                          </div>
+                          <Badge
+                            variant={
+                              catalog.pricing_settings?.registration_closes_at
+                                ? Date.parse(catalog.pricing_settings.registration_closes_at) <= Date.now()
+                                  ? 'warning'
+                                  : 'success'
+                                : 'secondary'
+                            }
+                          >
+                            {catalog.pricing_settings?.registration_closes_at
+                              ? Date.parse(catalog.pricing_settings.registration_closes_at) <= Date.now()
+                                ? 'Closed by Deadline'
+                                : `${new Intl.DateTimeFormat('en-IN', {
+                                    timeZone: 'Asia/Kolkata',
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                  }).format(new Date(catalog.pricing_settings.registration_closes_at))} IST`
+                              : 'Not Scheduled'}
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            id="setting-registration-closes-at"
+                            type="datetime-local"
+                            aria-label="Registration closing date and time in IST"
+                            className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
+                            value={closingAtInput}
+                            onChange={(e) => {
+                              closingAtDirtyRef.current = true;
+                              setClosingAtInput(e.target.value);
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isBusy('save_closing_date')}
+                            onClick={() => handleSaveClosingDate(false)}
+                          >
+                            {isBusy('save_closing_date') ? 'Saving...' : 'Save Closing Date'}
+                          </Button>
+                          {catalog.pricing_settings?.registration_closes_at && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy('save_closing_date')}
+                              onClick={() => handleSaveClosingDate(true)}
+                            >
+                              Clear Date
+                            </Button>
+                          )}
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 )}
@@ -4224,7 +4369,7 @@ const Admin = () => {
                   <div className="border-t border-border pt-4 space-y-4">
                     {selectedMemberPay.payment_status === 'REFUND_REVIEW' && (
                       <AdminNotice variant="warning">
-                        Hold expired before submission and team is full. No team seat is allocated — close this record after processing a refund.
+                        Team became full before submission. No team seat is allocated — close this record after processing a refund.
                       </AdminNotice>
                     )}
                     {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
@@ -4261,7 +4406,7 @@ const Admin = () => {
                         id="admin-rejection-reason"
                         placeholder={
                           selectedMemberPay.payment_status === 'REFUND_REVIEW'
-                            ? 'e.g. Refunded to source UPI after hold expiry'
+                            ? 'e.g. Refunded to source UPI after team filled'
                             : 'e.g. UTR not found in bank statement / amount mismatch'
                         }
                         value={rejectionReason}

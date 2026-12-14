@@ -313,10 +313,10 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
         eventType: "UTR_SUBMITTED",
         recipientEmail: actor.email,
         subject: isRefundReview
-          ? `TECHNORITI '27 Team Hold Expired — UTR Recorded for Refund Review`
+          ? `TECHNORITI '27 Team Full Before Verification — UTR Recorded for Refund Review`
           : `TECHNORITI '27 Team Join UTR Received — Pending Verification`,
         html: isRefundReview
-          ? `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>Your 30-minute unpaid seat hold expired and the team became full before UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> (Rs. ${Number(data.fee_inr ?? 0)}) was submitted.</p><p>We have recorded this UTR for <strong>admin refund review</strong>. No team seat was assigned.</p>`
+          ? `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>Team slots filled before UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> (Rs. ${Number(data.fee_inr ?? 0)}) could claim a seat.</p><p>We have recorded this UTR for <strong>admin refund review</strong>. No team seat was assigned.</p>`
           : `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>We received UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> for your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong>.</p><p>Current Status: <strong>PENDING VERIFICATION</strong>. Accounts desk reconciliation will confirm your pass once matched with institutional bank records.</p>`,
         idempotencyKey: `member_utr_submitted:${String(data.id)}:${utrNumber}:${isRefundReview ? "refund_review" : "pending"}`,
       });
@@ -328,7 +328,7 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
           ...(isRefundReview
             ? {
                 message:
-                  "Your 30-minute hold expired and this team is now full. Your UTR has been recorded for admin refund review; no team seat was assigned.",
+                  "This team is now full. Your UTR has been recorded for admin refund review; no team seat was assigned.",
               }
             : {}),
           notification: emailOutcome,

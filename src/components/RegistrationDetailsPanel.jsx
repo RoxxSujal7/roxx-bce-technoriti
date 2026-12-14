@@ -212,7 +212,7 @@ export function buildPassDisplayData({
  * Renders the filled registration, arena, stay, fee, payment verification,
  * and roster details directly inside the Dashboard pass card.
  */
-const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemberId = '' }) => {
+const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemberId = '', registrationOpen = true }) => {
   if (!details) return null;
 
   const {
@@ -401,7 +401,7 @@ const RegistrationDetailsPanel = ({ details, onRemoveMember = null, removingMemb
           const isMemberLocked = ['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(memberPayStatus);
           const isAccomVerified = m.accommodation_payment_status === 'verified';
           const isAccomLocked = ['submitted', 'verified'].includes(String(m.accommodation_payment_status || ''));
-          const canRemove = Boolean(!isJoined && onRemoveMember && m.id && !isMemberLocked && !isAccomLocked);
+          const canRemove = Boolean(registrationOpen && !isJoined && onRemoveMember && m.id && !isMemberLocked && !isAccomLocked);
           const isRemoving = Boolean(removingMemberId && removingMemberId === m.id);
           const memberAccomLabel = formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, m.accommodation_id || 'none');
           const memberAccomFee = Number(m.accommodation_fee_inr ?? 0);

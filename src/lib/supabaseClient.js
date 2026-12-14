@@ -380,6 +380,7 @@ export async function fetchPublicRegistrationStatus() {
     signupOpen: envFallback,
     signinOpen: true,
     prizesVisible: envPrizesFallback,
+    registrationClosesAt: null,
     fromServer: false,
     error: null,
   };
@@ -387,38 +388,62 @@ export async function fetchPublicRegistrationStatus() {
     return fallbackPayload;
   }
 
-  const normalizeRow = (row) => ({
-    registrationOpen: typeof row.registration_open === 'boolean' ? row.registration_open : envFallback,
-    signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
-    signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
-    prizesVisible: typeof row.prizes_visible === 'boolean' ? row.prizes_visible : envPrizesFallback,
-    fromServer: true,
-    error: null,
-  });
+  const normalizeRow = (row) => {
+    const rawOpen = typeof row.registration_open === 'boolean' ? row.registration_open : envFallback;
+    const closesAt =
+      typeof row.registration_closes_at === 'string' && row.registration_closes_at.trim()
+        ? row.registration_closes_at.trim()
+        : null;
+    const closesMs = closesAt ? Date.parse(closesAt) : NaN;
+    const isPastClose = Boolean(closesAt) && (Number.isNaN(closesMs) || closesMs <= Date.now());
+    return {
+      registrationOpen: rawOpen && !isPastClose,
+      signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
+      signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
+      prizesVisible: typeof row.prizes_visible === 'boolean' ? row.prizes_visible : envPrizesFallback,
+      registrationClosesAt: closesAt,
+      fromServer: true,
+      error: null,
+    };
+  };
+
+  const isMissingColError = (err) => {
+    const code = String(err?.code || '');
+    const msg = String(err?.message || '');
+    return code === '42703' || /column .* does not exist/i.test(msg);
+  };
 
   const selectVariants = [
+    'registration_open, signup_open, signin_open, prizes_visible, registration_closes_at',
     'registration_open, signup_open, signin_open, prizes_visible',
     'registration_open, signup_open, signin_open',
   ];
 
-  for (const cols of selectVariants) {
+  for (let i = 0; i < selectVariants.length; i += 1) {
     try {
       const { data, error } = await supabase
         .from('pricing_settings')
-        .select(cols)
+        .select(selectVariants[i])
         .eq('id', 'default')
         .maybeSingle();
 
       if (!error && data && typeof data.registration_open === 'boolean') {
         return normalizeRow(data);
       }
+      if (error && !isMissingColError(error)) {
+        break;
+      }
     } catch {
-      // Fall through to next column set / anonymous REST fallback below
+      break;
     }
   }
 
   let lastError = null;
-  for (const cols of ['registration_open,signup_open,signin_open,prizes_visible', 'registration_open,signup_open,signin_open']) {
+  for (const cols of [
+    'registration_open,signup_open,signin_open,prizes_visible,registration_closes_at',
+    'registration_open,signup_open,signin_open,prizes_visible',
+    'registration_open,signup_open,signin_open',
+  ]) {
     try {
       const restUrl =
         `${supabaseUrl}/rest/v1/pricing_settings` +
@@ -433,8 +458,12 @@ export async function fetchPublicRegistrationStatus() {
       });
 
       if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
         lastError = new Error(`Failed to fetch registration status (${response.status})`);
-        continue;
+        if (response.status === 400 && /does not exist|42703/i.test(errBody)) {
+          continue;
+        }
+        break;
       }
 
       const rows = await response.json();
@@ -445,6 +474,7 @@ export async function fetchPublicRegistrationStatus() {
       return fallbackPayload;
     } catch (err) {
       lastError = err;
+      break;
     }
   }
   return { ...fallbackPayload, error: lastError };

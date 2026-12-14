@@ -3649,7 +3649,8 @@ const Dashboard = () => {
                                     <span>
                                       {m.full_name || m.roll_number || 'Member'} ({mPayStatus})
                                     </span>
-                                    {!showFilledDetails &&
+                                    {registrationOpen &&
+                                      !showFilledDetails &&
                                       m.id &&
                                       !['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(
                                         String(m.payment_status || '').toUpperCase(),
@@ -3741,6 +3742,7 @@ const Dashboard = () => {
                             <RegistrationDetailsPanel
                               details={passDetails}
                               removingMemberId={removingMemberId}
+                              registrationOpen={registrationOpen}
                               onRemoveMember={(member) => {
                                 setRemoveMemberError('');
                                 setRemoveMemberTarget({ reg, member });
@@ -3836,10 +3838,11 @@ const Dashboard = () => {
                             )}
                             {reg.status !== 'VERIFIED' &&
                               !(reg.status === 'PENDING_VERIFICATION' && (latestPay?.screenshot_url || reg.pending_screenshot_url)) && (
-                              <Button
+                                <Button
                                 size="sm"
                                 variant="outline-light"
                                 className={`rounded-pill px-3${canSubmitUtr ? ' dash-action-wide-mobile' : ''}`}
+                                disabled={!registrationOpen}
                                 onClick={() => {
                                   setStandaloneScreenshot(null);
                                   setScreenshotErrMsg('');
@@ -4191,7 +4194,7 @@ const Dashboard = () => {
                                     ? reg.member_rejection_reason ||
                                       'Refund review closed — no team seat was assigned and this refunded UTR cannot be reused.'
                                     : reg.member_rejection_reason ||
-                                      'Your 30-minute hold expired and the team filled before verification. Your UTR is recorded for admin refund review; no team seat was assigned.'}
+                                      'This team filled before your retry was verified. Your UTR is recorded for admin refund review; no team seat was assigned.'}
                                 </div>
                               )}
                               {joinPayStatus !== 'REFUND_REVIEW' && joinPayStatus !== 'REFUNDED' && reg.member_rejection_reason && (
@@ -4298,6 +4301,7 @@ const Dashboard = () => {
                                   size="sm"
                                   variant="outline-light"
                                   className={`rounded-pill px-3${showMemberStayEditBtn ? ' dash-action-wide-mobile' : ''}`}
+                                  disabled={!registrationOpen}
                                   onClick={() => {
                                     setStandaloneScreenshot(null);
                                     setScreenshotErrMsg('');

@@ -613,11 +613,15 @@ export function makeVerifyPassHandler(
     };
 
     const arenaNames = visibleArenas.map((a) => a.title || a.id).join(", ") || "-";
+    const leaderName = String(regAny.full_name || "-");
+    const teamName = String(regAny.team_name || "-");
 
     if (action === "lookup") {
       dispatchTelegramNotification([
         `TECHNORITI '27 Pass Scan`,
         `pass_code: ${String(regAny.pass_code || "-")}`,
+        `full_name: ${leaderName}`,
+        `team_name: ${teamName}`,
         `checkpoint: lookup`,
         `status: ${String(regAny.status || "-")}`,
         `events: ${arenaNames}`,
@@ -683,9 +687,14 @@ export function makeVerifyPassHandler(
       const detail = checkpoint === "competition"
         ? `competition (${visibleArenas.find((a) => a.id === rawCompId)?.title ?? rawCompId ?? ""})`
         : (rawDayLabel ? `${checkpoint} (${rawDayLabel})` : checkpoint);
+      const participantName = String(
+        (rawMemberId !== null ? targetMember?.full_name : regAny.full_name) || regAny.full_name || "-",
+      );
       dispatchTelegramNotification([
         `TECHNORITI '27 Check-In`,
         `pass_code: ${String(regAny.pass_code || "-")}`,
+        `full_name: ${participantName}`,
+        `team_name: ${teamName}`,
         `checkpoint: ${detail}`,
         `status: ${statusNote}`,
         `events: ${arenaNames}`,

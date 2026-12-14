@@ -34,7 +34,13 @@ export interface ManageCompetitionsDeps {
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   updatePortalGates?(
-    gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean; prizes_visible?: boolean },
+    gates: {
+      registration_open?: boolean;
+      signup_open?: boolean;
+      signin_open?: boolean;
+      prizes_visible?: boolean;
+      registration_closes_at?: string | null;
+    },
     actorId: string,
   ): Promise<{ data: Record<string, unknown> | null; error: string | null; audited?: boolean }>;
   updatePaymentSettings?(
@@ -144,7 +150,13 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
     }
 
     if (body.target === "registration_status" || body.target === "portal_gates") {
-      const gates: { registration_open?: boolean; signup_open?: boolean; signin_open?: boolean; prizes_visible?: boolean } = {};
+      const gates: {
+        registration_open?: boolean;
+        signup_open?: boolean;
+        signin_open?: boolean;
+        prizes_visible?: boolean;
+        registration_closes_at?: string | null;
+      } = {};
       if (body.registration_open !== undefined) {
         if (typeof body.registration_open !== "boolean") {
           return errorResponse(400, "VALIDATION_ERROR", "registration_open must be a boolean.", corsHeaders);
@@ -169,9 +181,22 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
         }
         gates.prizes_visible = body.prizes_visible;
       }
+      if (body.registration_closes_at !== undefined) {
+        if (body.registration_closes_at === null || body.registration_closes_at === "") {
+          gates.registration_closes_at = null;
+        } else if (typeof body.registration_closes_at === "string") {
+          const parsedMs = Date.parse(body.registration_closes_at.trim());
+          if (Number.isNaN(parsedMs)) {
+            return errorResponse(400, "VALIDATION_ERROR", "registration_closes_at must be a valid ISO timestamp or null.", corsHeaders);
+          }
+          gates.registration_closes_at = new Date(parsedMs).toISOString();
+        } else {
+          return errorResponse(400, "VALIDATION_ERROR", "registration_closes_at must be an ISO timestamp string or null.", corsHeaders);
+        }
+      }
 
       if (Object.keys(gates).length === 0) {
-        return errorResponse(400, "VALIDATION_ERROR", "At least one portal gate boolean is required.", corsHeaders);
+        return errorResponse(400, "VALIDATION_ERROR", "At least one portal gate field or closing date is required.", corsHeaders);
       }
 
       const res = deps.updatePortalGates
@@ -183,7 +208,9 @@ export function makeManageCompetitionsHandler(deps: ManageCompetitionsDeps, allo
       if (!res) {
         return errorResponse(500, "UNCONFIGURED", "Portal gate updater is not configured.", corsHeaders);
       }
-      if (res.error) return errorResponse(400, "UPDATE_FAILED", "Could not update portal gates.", corsHeaders);
+      if (res.error) {
+        return errorResponse(400, "UPDATE_FAILED", "Could not update portal gates.", corsHeaders);
+      }
       if (!res.audited) {
         await deps.writeAuditLog({
           actor_id: actor.id,

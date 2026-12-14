@@ -15,13 +15,13 @@ Deno.serve((req) => {
         admin.from("pricing_settings").select("*").eq("id", "default").maybeSingle(),
         admin.from("payment_settings").select("id, bank_name, account_number, ifsc_code, updated_at").eq("id", "default").maybeSingle(),
       ]);
-      if (cRes.error || aRes.error) {
+      if (cRes.error || aRes.error || pRes.error || bRes.error) {
         return {
           competitions: [],
           accommodationPlans: [],
           pricingSettings: null,
           paymentSettings: null,
-          error: cRes.error?.message ?? aRes.error?.message ?? "Failed",
+          error: cRes.error?.message ?? aRes.error?.message ?? pRes.error?.message ?? bRes.error?.message ?? "Failed",
         };
       }
       return {
@@ -35,6 +35,7 @@ Deno.serve((req) => {
           signup_open: true,
           signin_open: true,
           prizes_visible: false,
+          registration_closes_at: null,
         },
         paymentSettings: bRes.data ?? { id: "default", bank_name: "", account_number: "", ifsc_code: "" },
         error: null,
@@ -73,6 +74,13 @@ Deno.serve((req) => {
       };
       if (gates.prizes_visible !== undefined) {
         rpcParams.p_prizes_visible = gates.prizes_visible;
+      }
+      if (gates.registration_closes_at !== undefined) {
+        if (gates.registration_closes_at === null) {
+          rpcParams.p_clear_registration_closes_at = true;
+        } else {
+          rpcParams.p_registration_closes_at = gates.registration_closes_at;
+        }
       }
       const { data, error } = await admin.rpc("admin_set_portal_gates_tx", rpcParams);
       return error ? { data: null, error: error.message, audited: false } : { data, error: null, audited: true };

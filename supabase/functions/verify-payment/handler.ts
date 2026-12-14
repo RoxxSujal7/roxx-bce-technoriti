@@ -231,7 +231,7 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
             eventType: "PAYMENT_REJECTED",
             recipientEmail: memberCtx.email,
             subject: `TECHNORITI '27 Team Join Refund Closed (${memberCtx.pass_code})`,
-            html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your hold-expired UTR review for team <strong>${escapeHtml(memberCtx.pass_code)}</strong> has been closed with no team seat assigned. Note: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>This refunded UTR cannot be reused. Please join another open team if you still wish to participate.</p>`,
+            html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your refund review for team <strong>${escapeHtml(memberCtx.pass_code)}</strong> has been closed with no team seat assigned. Note: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>This refunded UTR cannot be reused. Please join another open team if you still wish to participate.</p>`,
             idempotencyKey: `member_pay_refunded:${String(data.id)}:${String(data.verified_at ?? "")}`,
           });
         } else {

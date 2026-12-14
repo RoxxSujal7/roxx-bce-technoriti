@@ -6048,11 +6048,24 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(dashboardSrc).toContain("REFUND_REVIEW: 'danger'");
     expect(dashboardSrc).toContain("REFUNDED: 'secondary'");
     expect(dashboardSrc).toContain("joinPayStatus === 'REFUNDED'");
+    expect(dashboardSrc).toContain('This team filled before your retry was verified');
     expect(dashboardSrc).toContain('no team seat was assigned');
     expect(detailsSrc).toContain("['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED']");
     expect(adminSrc).toContain("case 'REFUND_REVIEW':");
     expect(adminSrc).toContain("case 'REFUNDED':");
     expect(adminSrc).toContain("selectedMemberPay.payment_status === 'REFUND_REVIEW'");
     expect(adminSrc).toContain('Mark Refund Review Closed');
+    expect(adminSrc).toContain('setting-registration-closes-at');
+  });
+
+  test('fetchPublicRegistrationStatus and _shared/edge.ts auto-close at registration_closes_at', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const clientSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'lib', 'supabaseClient.js'), 'utf8');
+    const edgeSrc = fs.readFileSync(path.join(process.cwd(), 'supabase', 'functions', '_shared', 'edge.ts'), 'utf8');
+    expect(clientSrc).toContain('registration_closes_at');
+    expect(clientSrc).toContain('rawOpen && !isPastClose');
+    expect(edgeSrc).toContain('isPricingRowRegistrationOpen');
+    expect(edgeSrc).toContain('closesMs <= nowMs');
   });
 });
