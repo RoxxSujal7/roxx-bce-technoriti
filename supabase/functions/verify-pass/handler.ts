@@ -476,7 +476,7 @@ export function makeVerifyPassHandler(
         });
       }
 
-      if (!isCoordinator && !isGateStaff) {
+      if (!isGateStaff) {
         for (const arena of visibleArenas) {
           const compCi = findPersonCheckin(memberId, "competition", null, arena.id, cleanList);
           cpRows.push({
@@ -492,7 +492,9 @@ export function makeVerifyPassHandler(
             status: !passOk ? "not_verified" : compCi ? "already_checked_in" : "valid",
           });
         }
+      }
 
+      if (!isCoordinator && !isGateStaff) {
         if (hasMessAccess(accomId)) {
           for (let d = 1; d <= accomDays; d += 1) {
             const dl = `day${d}`;

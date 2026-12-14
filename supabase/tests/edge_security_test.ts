@@ -3123,6 +3123,10 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
     makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-1122334455" }),
   );
   assertEquals(coordInScopeLookup.status, 200);
+  const coordLookupBody = await coordInScopeLookup.json();
+  const coordCpKeys = (coordLookupBody.people?.[0]?.checkpoints ?? []).map((c: { key?: string }) => c.key);
+  assertEquals(coordCpKeys.includes("competition:hackathon"), true);
+  assertEquals(coordCpKeys.includes("gate"), false);
   const coordInScopeCi = await verifyPassHandler(
     makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
       action: "checkin",

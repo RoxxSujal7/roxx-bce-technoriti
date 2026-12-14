@@ -70,7 +70,7 @@ function goTrueErrorResponse(
 function isAllowedRedirectTo(rawRedirect: string, allowedOrigins: string[]): boolean {
   const trimmed = rawRedirect.trim();
   if (!trimmed) return false;
-  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) return true;
   try {
     const parsed = new URL(trimmed);
     const origin = parsed.origin.replace(/\/+$/, "");
