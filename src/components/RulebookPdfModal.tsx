@@ -5,11 +5,10 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ExternalLink, FileText, X } from "lucide-react";
 
 import type { PDFViewerHandle } from "@/components/ui/pdf-viewer";
+import ErrorBoundary from "@/components/ErrorBoundary";
 import { Spinner } from "@/components/ui/spinner";
 import { getEventRulebookUrl } from "@/content/events";
 import { hasRulebookChunk, loadRulebookBlobUrl } from "@/lib/rulebookLoaders";
-
-const LazyPDFViewer = React.lazy(() => import("@/components/ui/pdf-viewer"));
 
 export interface RulebookCompetition {
   id?: string;
@@ -40,52 +39,80 @@ export default function RulebookPdfModal({
   const fileName = rulebookPath.split("/").pop() || "rulebook.pdf";
 
   const [pdfSrc, setPdfSrc] = React.useState<string>("");
+  const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [retryCount, setRetryCount] = React.useState(0);
+  const [viewerEpoch, setViewerEpoch] = React.useState(0);
+
+  const LazyPDFViewer = React.useMemo(
+    () => React.lazy(() => import("@/components/ui/pdf-viewer")),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [viewerEpoch]
+  );
 
   React.useEffect(() => {
     if (!open || !rulebookPath) {
       setPdfSrc("");
+      setLoadError(null);
       return undefined;
     }
 
     if (!hasRulebookChunk(rulebookPath)) {
+      setLoadError(null);
       setPdfSrc(`${process.env.PUBLIC_URL || ""}${rulebookPath}`);
       return undefined;
     }
 
+    const controller = new AbortController();
     let cancelled = false;
     let createdBlobUrl = "";
     setPdfSrc("");
+    setLoadError(null);
 
-    loadRulebookBlobUrl(rulebookPath)
+    loadRulebookBlobUrl(rulebookPath, { signal: controller.signal })
       .then((blobUrl) => {
         if (cancelled) {
-          URL.revokeObjectURL(blobUrl);
+          if (typeof URL.revokeObjectURL === "function") {
+            URL.revokeObjectURL(blobUrl);
+          }
           return;
         }
         createdBlobUrl = blobUrl;
         setPdfSrc(createdBlobUrl);
       })
-      .catch(() => {
-        if (!cancelled) {
-          setPdfSrc(`${process.env.PUBLIC_URL || ""}${rulebookPath}`);
-        }
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        console.error("RulebookPdfModal failed to load PDF:", err);
+        setLoadError(
+          err instanceof Error && err.message
+            ? err.message
+            : "Unable to load the rulebook PDF. Please try again."
+        );
       });
 
     return () => {
       cancelled = true;
-      if (createdBlobUrl) {
+      controller.abort();
+      if (createdBlobUrl && typeof URL.revokeObjectURL === "function") {
         URL.revokeObjectURL(createdBlobUrl);
       }
     };
-  }, [open, rulebookPath]);
+  }, [open, rulebookPath, retryCount]);
 
   React.useEffect(() => {
     return () => {
       if (jumpTimerRef.current !== null) {
         window.clearTimeout(jumpTimerRef.current);
+        jumpTimerRef.current = null;
       }
     };
-  }, [competition]);
+  }, [open, competition]);
+
+  const handleRetry = React.useCallback(() => {
+    setLoadError(null);
+    setPdfSrc("");
+    setRetryCount((n) => n + 1);
+    setViewerEpoch((n) => n + 1);
+  }, []);
 
   const handleDocumentLoadSuccess = React.useCallback(
     (numPages: number) => {
@@ -94,6 +121,7 @@ export default function RulebookPdfModal({
         window.clearTimeout(jumpTimerRef.current);
       }
       jumpTimerRef.current = window.setTimeout(() => {
+        jumpTimerRef.current = null;
         viewerRef.current?.scrollToPage(targetPage);
       }, 150);
     },
@@ -147,26 +175,55 @@ export default function RulebookPdfModal({
           </div>
 
           <div className="min-h-0 flex-1 overflow-hidden">
-            {open && pdfSrc ? (
-              <React.Suspense
-                fallback={
-                  <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
-                    <Spinner className="h-5 w-5" />
-                    <span>Loading rulebook PDF...</span>
-                  </div>
-                }
+            {open && loadError ? (
+              <div
+                role="alert"
+                className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center"
               >
-                <LazyPDFViewer
-                  key={`${pdfSrc}#${targetPage}`}
-                  ref={viewerRef}
-                  src={pdfSrc}
-                  fileName={fileName}
-                  defaultZoom={defaultZoom}
-                  showUpload={false}
-                  onDocumentLoadSuccess={handleDocumentLoadSuccess}
-                  className="h-full rounded-none border-0"
-                />
-              </React.Suspense>
+                <p className="m-0 text-sm font-medium text-foreground">
+                  Unable to load the rulebook PDF.
+                </p>
+                <p className="m-0 max-w-md text-xs text-muted-foreground">
+                  {loadError}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleRetry}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-border bg-background px-4 text-xs font-medium text-foreground hover:bg-accent sm:min-h-[36px]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              </div>
+            ) : open && pdfSrc ? (
+              <ErrorBoundary
+                resetKey={`${rulebookPath}#${targetPage}#${retryCount}#${viewerEpoch}`}
+                onRetry={handleRetry}
+                onClose={() => onOpenChange(false)}
+                title="Unable to open rulebook viewer"
+                description="Try retrying or reloading the page. You can also use Open in new tab above."
+              >
+                <React.Suspense
+                  fallback={
+                    <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
+                      <Spinner className="h-5 w-5" />
+                      <span>Loading rulebook PDF...</span>
+                    </div>
+                  }
+                >
+                  <LazyPDFViewer
+                    key={`${pdfSrc}#${targetPage}#${retryCount}`}
+                    ref={viewerRef}
+                    src={pdfSrc}
+                    fileName={fileName}
+                    defaultZoom={defaultZoom}
+                    showUpload={false}
+                    onDocumentLoadSuccess={handleDocumentLoadSuccess}
+                    className="h-full rounded-none border-0"
+                  />
+                </React.Suspense>
+              </ErrorBoundary>
             ) : open ? (
               <div className="flex h-full items-center justify-center gap-2 text-sm text-muted-foreground">
                 <Spinner className="h-5 w-5" />
