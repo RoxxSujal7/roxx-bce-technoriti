@@ -1,202 +1,209 @@
-# TECHNORITI '27 — Production Release & Rollback Runbook
+# TECHNORITI '27 — `fix/security` Production Deploy & Rollback Runbook
 
-> **Security Rule:** This document lists **configuration names and read-only verification queries only** — never store or paste actual secret values, tokens, passwords, or participant PII here.
-
----
-
-## 1. Database Migration Workflow (Staging vs Production)
-
-- **Staging (`kfsqzjodrkmrgjugjxxs`) ONLY:** Keep `npx supabase@latest db push --remote=kfsqzjodrkmrgjugjxxs` for staging verification.
-- **Production (`lcrbreoqpperthyyxqvj`):** Earlier production migrations were applied via Dashboard/MCP under wall-clock timestamps rather than repo timestamps. **Do NOT run `supabase migration repair` or `supabase db push` against production.** Apply only the 3 missing `20261213+` migrations **manually in Supabase Dashboard → SQL Editor**, in exact order, after taking a backup and passing every read-only pre-check below.
+> **Security Rule:** Configuration names and read-only SQL queries only — never store or paste secret values, tokens, passwords, or participant PII here.
 
 ---
 
-## 2. Production Pre-Check Queries (Run Read-Only Before Applying SQL)
+## 1. Staging vs Production Boundary
 
-Run these read-only `SELECT` checks in **Production SQL Editor (`lcrbreoqpperthyyxqvj`)** after taking a database backup:
+- **Staging (`kfsqzjodrkmrgjugjxxs`):** Keep `npx supabase@latest db push --remote=kfsqzjodrkmrgjugjxxs` for staging only.
+- **Production (`lcrbreoqpperthyyxqvj`):** Apply the 3 pending migrations **manually in Supabase Dashboard → SQL Editor** after taking a database backup. Do **not** run `supabase db push` or `supabase migration repair` on production.
 
-### Pre-checks for `20261213000001_phase05_security_hardening.sql`
-What could fail or surprise on production data:
-- **Cross-column duplicate normalized UTRs (`23505` abort):** Lines 33–58 abort the migration if any normalized UTR appears more than once across `payments.utr_number`, `registration_members.utr_number`, `registrations.leader_accommodation_utr_number`, and `registration_members.accommodation_utr_number`.
-- **Duplicate non-rejected rows in `public.payments`:** `CREATE UNIQUE INDEX uq_payments_utr_number_active ON public.payments (utr_number) WHERE status <> 'REJECTED'` fails if two non-rejected `payments` rows share the same raw `utr_number`.
-- **Non-12-digit UTR strings / missing `profiles` rows during ledger backfill:** Only `^\d{12}$` normalized UTRs backfill into `private.utr_ledger`, and `utr_ledger.owner_user_id` references `public.profiles(id)`.
-- **Unexpected `registration_members.payment_status` values:** Adding `registration_members_payment_status_check` fails if any row has a status outside `('PENDING_PAYMENT','PENDING_VERIFICATION','VERIFIED','REJECTED','REFUND_REVIEW','REFUNDED')`.
-- **Coordinator MFA readiness:** `enforce_coordinator_mfa` defaults to `false` so staff are not locked out immediately, while `private.enable_coordinator_mfa_policy()` refuses cutover until every active coordinator has a verified MFA factor.
+---
+
+## 2. SQL Editor Safety Audit (All 3 Pending Migrations)
+
+All 3 files can be pasted directly into the Supabase Dashboard SQL Editor **as-is** (zero changes needed to the `.sql` files):
+
+| File | Size | `psql` Meta-Commands | `CREATE INDEX CONCURRENTLY` | Explicit `BEGIN`/`COMMIT` | Half-Failure / Re-Run Behavior |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `20261213000001_phase05_security_hardening.sql` | 2,542 lines (93.6 KB) | None | None | None | If a statement fails mid-script outside an implicit transaction, earlier statements stay committed; safe to fix the blocker and **re-run from the top** (`IF NOT EXISTS`, `DROP ... IF EXISTS`, `CREATE OR REPLACE`, `ON CONFLICT DO NOTHING`). |
+| `20261214000001_hold_24h.sql` | 322 lines (11.4 KB) | None | None | None | Only `CREATE OR REPLACE FUNCTION`, `REVOKE`, `GRANT` — 100% idempotent to re-run (must apply **after** `20261213000001`). |
+| `20261214000002_no_hold_expiry_and_closing_reminders.sql` | 893 lines (31.8 KB) | None | None | None | Safe to re-run (`ADD COLUMN IF NOT EXISTS`, `DROP ... IF EXISTS`, `CREATE OR REPLACE FUNCTION`, `CREATE INDEX IF NOT EXISTS`). **Ordering rule:** never re-run an earlier file after a later file succeeds without re-running the later file(s) right after. |
+
+---
+
+## 3. Production Pre-Checks & Post-Migration Verification Queries
+
+*(Pre-checks passed cleanly with 0 duplicate UTRs, 0 bad statuses, 0 pending members, `pricing_settings` `default` row `registration_open=false`, `signup_open=true`, `signin_open=true`, and all 19 earlier migrations verified present.)*
+
+### After Migration 1 — `20261213000001_phase05_security_hardening.sql`
+Run this single read-only query in SQL Editor and confirm every row reports `PASS`:
 
 ```sql
--- 1A. Duplicate normalized UTRs across all 4 columns (must return 0 rows)
-SELECT norm_utr, COUNT(*) AS occurrences, array_agg(src ORDER BY src) AS sources
+SELECT check_name, verdict, result
 FROM (
-  SELECT upper(regexp_replace(coalesce(p.utr_number, ''), '\s+', '', 'g')) AS norm_utr,
-         'payments:' || p.id::text || ':' || p.status AS src
-  FROM public.payments p WHERE p.utr_number IS NOT NULL
+  SELECT 1 AS ord, 'utr_ledger_table_and_count' AS check_name,
+    CASE WHEN to_regclass('private.utr_ledger') IS NOT NULL THEN 'PASS' ELSE 'FAIL' END AS verdict,
+    COALESCE((SELECT COUNT(*)::text FROM private.utr_ledger), 'missing') AS result
   UNION ALL
-  SELECT upper(regexp_replace(coalesce(m.utr_number, ''), '\s+', '', 'g')),
-         'member:' || m.id::text || ':' || m.payment_status
-  FROM public.registration_members m WHERE m.utr_number IS NOT NULL
+  SELECT 2, 'active_payments_partial_unique_index',
+    CASE WHEN EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'payments' AND indexname = 'uq_payments_utr_number_active')
+          AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conrelid = 'public.payments'::regclass AND conname = 'uq_payments_utr_number')
+         THEN 'PASS' ELSE 'FAIL' END,
+    'uq_payments_utr_number_active present, old constraint removed'
   UNION ALL
-  SELECT upper(regexp_replace(coalesce(r.leader_accommodation_utr_number, ''), '\s+', '', 'g')),
-         'leader_accom:' || r.id::text || ':' || coalesce(r.leader_accommodation_payment_status, '')
-  FROM public.registrations r WHERE r.leader_accommodation_utr_number IS NOT NULL
+  SELECT 3, 'member_payment_status_refund_check',
+    CASE WHEN (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.registration_members'::regclass AND conname = 'registration_members_payment_status_check') LIKE '%REFUND_REVIEW%'
+          AND (SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.registration_members'::regclass AND conname = 'registration_members_payment_status_check') LIKE '%REFUNDED%'
+         THEN 'PASS' ELSE 'FAIL' END,
+    COALESCE((SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = 'public.registration_members'::regclass AND conname = 'registration_members_payment_status_check'), 'missing')
   UNION ALL
-  SELECT upper(regexp_replace(coalesce(m.accommodation_utr_number, ''), '\s+', '', 'g')),
-         'member_accom:' || m.id::text || ':' || coalesce(m.accommodation_payment_status, '')
-  FROM public.registration_members m WHERE m.accommodation_utr_number IS NOT NULL
-) t
-WHERE NULLIF(norm_utr, '') IS NOT NULL
-GROUP BY norm_utr
-HAVING COUNT(*) > 1;
-
--- 1B. Malformed non-12-digit UTRs & invalid payment_status values
-SELECT 'payments_bad_utr' AS kind, COUNT(*)::int AS cnt
-FROM public.payments WHERE utr_number IS NOT NULL AND upper(regexp_replace(utr_number, '\s+', '', 'g')) !~ '^\d{12}$'
-UNION ALL
-SELECT 'member_bad_utr', COUNT(*)::int
-FROM public.registration_members WHERE utr_number IS NOT NULL AND upper(regexp_replace(utr_number, '\s+', '', 'g')) !~ '^\d{12}$'
-UNION ALL
-SELECT 'leader_accom_bad_utr', COUNT(*)::int
-FROM public.registrations WHERE leader_accommodation_utr_number IS NOT NULL AND upper(regexp_replace(leader_accommodation_utr_number, '\s+', '', 'g')) !~ '^\d{12}$'
-UNION ALL
-SELECT 'member_accom_bad_utr', COUNT(*)::int
-FROM public.registration_members WHERE accommodation_utr_number IS NOT NULL AND upper(regexp_replace(accommodation_utr_number, '\s+', '', 'g')) !~ '^\d{12}$'
-UNION ALL
-SELECT 'bad_member_payment_status', COUNT(*)::int
-FROM public.registration_members
-WHERE payment_status IS NULL
-   OR payment_status NOT IN ('PENDING_PAYMENT', 'PENDING_VERIFICATION', 'VERIFIED', 'REJECTED', 'REFUND_REVIEW', 'REFUNDED');
-
--- 1C. Orphan owner_user_id check & active coordinator MFA readiness
-SELECT 'orphan_payment_owners' AS kind, COUNT(*)::int AS cnt
-FROM public.payments p
-JOIN public.registrations r ON r.id = p.registration_id
-LEFT JOIN public.profiles pr ON pr.id = COALESCE(r.user_id, p.user_id)
-WHERE pr.id IS NULL
-UNION ALL
-SELECT 'unenrolled_active_coordinators', COUNT(*)::int
-FROM public.profiles p
-WHERE p.role = 'coordinator' AND p.is_active = true
-  AND NOT EXISTS (
-    SELECT 1 FROM auth.mfa_factors f
-    WHERE f.user_id = p.id AND f.status = 'verified' AND f.factor_type::text IN ('totp', 'webauthn', 'phone')
-  );
+  SELECT 4, 'enforce_coordinator_mfa_column',
+    CASE WHEN EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'private' AND table_name = 'security_settings' AND column_name = 'enforce_coordinator_mfa'
+    ) THEN 'PASS' ELSE 'FAIL' END,
+    COALESCE((SELECT enforce_coordinator_mfa::text FROM private.security_settings WHERE id = 1), 'no row')
+  UNION ALL
+  SELECT 5, 'phase05_functions_and_hooks_present',
+    CASE WHEN to_regprocedure('private.claim_utr_for_owner(text,uuid,text,uuid,text)') IS NOT NULL
+          AND to_regprocedure('public.admin_release_utr_tx(uuid,text,text)') IS NOT NULL
+          AND to_regprocedure('private.hook_before_user_created(jsonb)') IS NOT NULL
+          AND to_regprocedure('private.hook_custom_access_token(jsonb)') IS NOT NULL
+          AND to_regprocedure('public.get_mfa_policies()') IS NOT NULL
+         THEN 'PASS' ELSE 'FAIL' END,
+    'claim_utr_for_owner(5), admin_release_utr_tx, both hooks, get_mfa_policies'
+) v ORDER BY ord;
 ```
 
-### Pre-checks for `20261214000001_hold_24h.sql`
-What could fail or surprise on production data:
-- **Dependency failure:** `20261214000001` calls `private.normalize_utr` and the 5-argument `private.claim_utr_for_owner(..., 'REFUND_REVIEW')` created in `20261213000001`; running `20261214000001` before `20261213000001` fails immediately.
-- **Seat re-activation side effect:** Unpaid `PENDING_PAYMENT` joins between 30 minutes and 24 hours old resume occupying seats (immediately superseded by `20261214000002` when applied right after).
-
-### Pre-checks for `20261214000002_no_hold_expiry_and_closing_reminders.sql`
-What could fail or surprise on production data:
-- **Existing `PENDING_PAYMENT` holds (>30m / >24h) become permanent seat holds:** Any old unpaid teammate still in `PENDING_PAYMENT` now counts toward team capacity until removed by the team leader or registration closes. If another teammate previously took the slot while the hold was ignored, `(1 + active_members)` will already be `>= team_size`, pushing a late `submit_member_utr_tx` into `REFUND_REVIEW` and blocking `team_size` reductions via `trg_registrations_team_size_shrink`.
-- **Current `pricing_settings` state:** `private.is_registration_open_now()` defaults to `false` if no `pricing_settings` row with `id = 'default'` exists, or blocks registrations/joins/UTRs if `registration_open = false`.
-- **Schema prerequisites:** Requires `public.email_notifications(event_type, updated_at, status)` for `idx_email_notifications_event_updated`. Brief `ACCESS EXCLUSIVE` lock is taken on `public.pricing_settings` (`ADD COLUMN`) and `public.registrations` (`CREATE TRIGGER`).
+### After Migration 2 — `20261214000001_hold_24h.sql`
+Run and confirm `PASS`:
 
 ```sql
--- 3A. Current portal flags & registration_open status
-SELECT id, registration_open, signup_open, signin_open, prizes_visible
-FROM public.pricing_settings
-WHERE id = 'default';
-
--- 3B. Existing pending/unpaid member holds & any team exceeding team_size once PENDING_PAYMENT holds have no expiry
 SELECT
-  COUNT(*) FILTER (WHERE m.payment_status = 'PENDING_PAYMENT') AS total_pending_payment_members,
-  COUNT(*) FILTER (WHERE m.payment_status = 'PENDING_PAYMENT' AND m.joined_at <= NOW() - INTERVAL '30 minutes') AS pending_payment_over_30m,
-  COUNT(*) FILTER (WHERE m.payment_status = 'PENDING_VERIFICATION') AS pending_verification_members
-FROM public.registration_members m;
+  'hold_24h_applied' AS check_name,
+  CASE WHEN pg_get_functiondef('private.is_member_slot_active(text,text,timestamp with time zone)'::regprocedure) LIKE '%24 hours%'
+        AND pg_get_functiondef('private.is_member_slot_active(text,text,timestamp with time zone)'::regprocedure) NOT LIKE '%30 minutes%'
+        AND pg_get_functiondef('public.submit_member_utr_tx(uuid,uuid,text,text)'::regprocedure) LIKE '%24 hours%'
+       THEN 'PASS' ELSE 'FAIL' END AS verdict,
+  'is_member_slot_active + submit_member_utr_tx use 24 hours' AS result;
+```
 
-SELECT
-  r.id AS registration_id,
-  r.pass_code,
-  r.team_size,
-  COUNT(*) FILTER (
-    WHERE m.payment_status IN ('VERIFIED', 'PENDING_PAYMENT')
-       OR (m.payment_status = 'PENDING_VERIFICATION' AND NULLIF(upper(regexp_replace(coalesce(m.utr_number, ''), '\s+', '', 'g')), '') IS NOT NULL)
-  ) AS active_member_slots
-FROM public.registrations r
-JOIN public.registration_members m ON m.registration_id = r.id
-GROUP BY r.id, r.pass_code, r.team_size
-HAVING 1 + COUNT(*) FILTER (
-  WHERE m.payment_status IN ('VERIFIED', 'PENDING_PAYMENT')
-     OR (m.payment_status = 'PENDING_VERIFICATION' AND NULLIF(upper(regexp_replace(coalesce(m.utr_number, ''), '\s+', '', 'g')), '') IS NOT NULL)
-) > r.team_size;
+### After Migration 3 — `20261214000002_no_hold_expiry_and_closing_reminders.sql`
+Run and confirm every row reports `PASS`:
 
--- 3C. Confirm public.email_notifications has (event_type, updated_at, status)
-SELECT column_name, data_type
-FROM information_schema.columns
-WHERE table_schema = 'public' AND table_name = 'email_notifications'
-  AND column_name IN ('event_type', 'updated_at', 'status')
-ORDER BY column_name;
+```sql
+SELECT check_name, verdict, result
+FROM (
+  SELECT 1 AS ord, 'registration_closes_at_column' AS check_name,
+    CASE WHEN EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = 'pricing_settings' AND column_name = 'registration_closes_at'
+    ) THEN 'PASS' ELSE 'FAIL' END AS verdict,
+    COALESCE((SELECT registration_closes_at::text FROM public.pricing_settings WHERE id = 'default'), 'NULL (no auto-close set)') AS result
+  UNION ALL
+  SELECT 2, 'no_hold_expiry_slot_logic',
+    CASE WHEN pg_get_functiondef('private.is_member_slot_active(text,text,timestamp with time zone)'::regprocedure) LIKE '%PENDING_PAYMENT%'
+          AND pg_get_functiondef('private.is_member_slot_active(text,text,timestamp with time zone)'::regprocedure) NOT LIKE '%24 hours%'
+          AND pg_get_functiondef('private.is_member_slot_active(text,text,timestamp with time zone)'::regprocedure) NOT LIKE '%30 minutes%'
+         THEN 'PASS' ELSE 'FAIL' END,
+    'PENDING_PAYMENT active without time expiry'
+  UNION ALL
+  SELECT 3, 'is_registration_open_now_and_7arg_gates_tx',
+    CASE WHEN to_regprocedure('private.is_registration_open_now()') IS NOT NULL
+          AND (SELECT COUNT(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+               WHERE n.nspname = 'public' AND p.proname = 'admin_set_portal_gates_tx') = 1
+          AND to_regprocedure('public.admin_set_portal_gates_tx(uuid,boolean,boolean,boolean,boolean,timestamp with time zone,boolean)') IS NOT NULL
+         THEN 'PASS' ELSE 'FAIL' END,
+    'is_registration_open_now + single 7-arg admin_set_portal_gates_tx'
+  UNION ALL
+  SELECT 4, 'team_size_shrink_trigger_and_reminder_index',
+    CASE WHEN EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = 'public.registrations'::regclass AND tgname = 'trg_registrations_team_size_shrink')
+          AND EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'email_notifications' AND indexname = 'idx_email_notifications_event_updated')
+         THEN 'PASS' ELSE 'FAIL' END,
+    'trg_registrations_team_size_shrink + idx_email_notifications_event_updated'
+) v ORDER BY ord;
 ```
 
 ---
 
-## 3. Manual Production SQL Application Order
+## 4. Production Secrets Checklist (Verify Before Deploying Edge Functions)
 
-1. **Take a production backup** in Supabase Dashboard.
-2. Verify all pre-check queries in Section 2 pass (zero duplicate normalized UTRs, valid statuses, expected `pricing_settings` flags).
-3. Open **Supabase Dashboard → SQL Editor (`lcrbreoqpperthyyxqvj`)** and run these 3 files **manually in exact order** (confirming each succeeds before running the next):
-   1. `supabase/migrations/20261213000001_phase05_security_hardening.sql`
-   2. `supabase/migrations/20261214000001_hold_24h.sql`
-   3. `supabase/migrations/20261214000002_no_hold_expiry_and_closing_reminders.sql`
+Confirm **names only** in **Supabase Dashboard → Edge Functions → Secrets** (and **Vercel → Settings → Environment Variables** for `REACT_APP_*`):
 
----
-
-## 4. Production Secrets Checklist (Verify BEFORE Edge/Frontend Cutover)
-
-Configure in **Supabase Dashboard → Edge Functions → Secrets** (`npx supabase@latest secrets list --project-ref lcrbreoqpperthyyxqvj` to verify names only):
-
-- **Core Security (Fail-Closed in Production):**
-  - `ALLOWED_ORIGINS` (exact production origins, comma-separated, e.g. `https://technoritibce.in`)
-  - `TURNSTILE_SECRET_KEY` (Cloudflare Turnstile secret — `auth-email-gate` fails closed with HTTP `503` if unset in production; set `TURNSTILE_SECRET_KEY` alongside `REACT_APP_TURNSTILE_SITE_KEY` **before** enabling the new frontend)
-  - `DEVICE_TOKEN_SECRET` (high-entropy HMAC secret — required in non-local deployments; `ALLOW_INSECURE_LOCAL_DEV` must stay unset/`false`)
-  - `DEVICE_TOKEN_SECRET_PREVIOUS` (optional comma-separated prior secret(s) during secret rotation so existing participant device cookies/tokens recover cleanly)
-- **Access & MFA Gates:**
-  - `REGISTRATION_OPEN` (`"true"` when open, `"false"` or unset when closed)
-  - `ENFORCE_PRIVILEGED_MFA` (`"true"` for `super_admin` / `admin` only after admins have enrolled TOTP MFA)
-  - `ENFORCE_COORDINATOR_MFA` (keep `"false"` or unset until all active coordinators have enrolled TOTP MFA; `gate_staff` is exempt)
-- **Reminders, Email, Payments & Telegram:**
-  - `REMINDER_CRON_SECRET` (random shared secret for `send-closing-reminders`)
-  - `REMINDER_DAILY_CAP` (optional integer, defaults to `50` on Resend free tier)
-  - `RESEND_API_KEY` (Resend API key)
-  - `EMAIL_FROM` (verified Resend sender, e.g. `TECHNORITI '27 <noreply@technoritibce.in>`)
-  - `UPI_VPA`, `UPI_PAYEE_NAME`
-  - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (non-blocking 3s timeout; sends `pass_code`, `full_name`, `team_name`, `checkpoint`, `status`, `events` only)
+- **Cloudflare Turnstile (Real Production Keys ONLY — never `1x0000000000000000000000000000000AA` / `1x00000000000000000000AA` test keys):**
+  - Supabase Secret: `TURNSTILE_SECRET_KEY` (real secret — `auth-email-gate` fails closed `503` if missing)
+  - Vercel Env Var: `REACT_APP_TURNSTILE_SITE_KEY` (matching real site key — set before deploying frontend)
+- **Device & Origin Hardening:**
+  - `DEVICE_TOKEN_SECRET` (required non-empty HMAC secret; leave `ALLOW_INSECURE_LOCAL_DEV` unset)
+  - `DEVICE_TOKEN_SECRET_PREVIOUS` (optional comma-separated prior secret(s) if rotating `DEVICE_TOKEN_SECRET`)
+  - `ALLOWED_ORIGINS` (exact production origin(s), e.g. `https://technoritibce.in`)
+- **Portal & MFA Flags (Keep Current Values):**
+  - `REGISTRATION_OPEN` (`false` or unset while registration stays closed)
+  - `ENFORCE_PRIVILEGED_MFA` — **leave as currently configured** (do not change)
+  - `ENFORCE_COORDINATOR_MFA` — **leave as currently configured / unset** (do not change)
+- **Existing Email, UPI & Telegram:**
+  - `RESEND_API_KEY`, `EMAIL_FROM`, `UPI_VPA`, `UPI_PAYEE_NAME`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+- **DEFERRED Until Closing Date Is Set:**
+  - Do **not** set `REMINDER_CRON_SECRET` (or `REMINDER_DAILY_CAP`) yet. While unset, `send-closing-reminders` fails closed (`503 UNCONFIGURED`) and `.github/workflows/closing-reminders.yml` cannot send emails.
 
 ---
 
-## 5. Production Cutover Sequence (Edge Functions, Auth Hooks, Frontend, Cron)
+## 5. Step-by-Step Deploy Order, Student Impact (`registration_open=false`), Open Tabs & Smoke Tests
 
-1. **Secrets + Manual SQL (Sections 2–4):** Set secrets first, run pre-checks, back up production DB, and apply `20261213000001`, `20261214000001`, and `20261214000002` manually in the SQL Editor.
-2. **Deploy All 15 Supabase Edge Functions** (all functions read `supabase/config.toml` `verify_jwt = false` + custom auth/RBAC):
-   ```bash
-   npx supabase@latest functions deploy --project-ref lcrbreoqpperthyyxqvj \
-     auth-email-gate create-registration device-init get-admin-registrations \
-     get-coordinator-registrations get-my-registrations join-registration \
-     manage-admins manage-competitions manage-documents send-closing-reminders \
-     submit-utr update-registration verify-pass verify-payment
-   ```
-3. **Enable Postgres Auth Hooks** in **Supabase Dashboard → Authentication → Hooks**:
-   - **Before User Created** (`before_user_created`): Postgres function `private.hook_before_user_created`
-   - **Custom Access Token** (`custom_access_token`): Postgres function `private.hook_custom_access_token`
-   *(Test immediately after enabling: new signup when `signup_open` = true/false, staff login when `signin_open` = false, existing participant login.)*
-4. **Deploy Frontend (Vercel):**
-   - Merge approved `fix/security` into `main` only when ready to release.
-   - Verify Vercel Environment Variables: `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_TURNSTILE_SITE_KEY`, `REACT_APP_REGISTRATION_OPEN`, `REACT_APP_SITE_URL` (`https://technoritibce.in`), optional `REACT_APP_UPI_VPA`, `REACT_APP_UPI_PAYEE_NAME`.
-   - Confirm Vercel build command runs `npm run build` (`tsc --noEmit && craco build`).
-5. **GitHub Scheduled Workflow (`.github/workflows/closing-reminders.yml`):**
-   - Scheduled cron (`30 3 * * *`, 09:00 AM IST daily) **only triggers from the repository default branch (`main`)**.
-   - Configure GitHub Repository Secrets: `SUPABASE_URL`, `REMINDER_CRON_SECRET` (matching Edge secret).
-   - Run **Actions → Closing Team Reminders → Run workflow** with `dry_run = true` first to inspect `totalIncompleteTeams`, `dueCount`, `remainingDailyBudget`, and `unreachedBeforeCloseCount`.
+### Step 1 — Confirm Production Secrets & Vercel Env Vars
+- Verify all Section 4 secrets exist in Supabase Dashboard and `REACT_APP_TURNSTILE_SITE_KEY` / `REACT_APP_SITE_URL` / `REACT_APP_REGISTRATION_OPEN=false` exist in Vercel.
+- **Smoke Test:** `npx supabase@latest secrets list --project-ref lcrbreoqpperthyyxqvj` shows all required secret names (`REMINDER_CRON_SECRET` absent).
+- **Student / Open-Tab Behavior:** No user-visible change yet.
+
+### Step 2 — Backup Database & Apply 3 Migrations Manually in SQL Editor
+- Take a Supabase database backup first.
+- Apply `20261213000001` -> run Migration 1 verification query (`PASS`).
+- Apply `20261214000001` -> run Migration 2 verification query (`PASS`).
+- Apply `20261214000002` -> run Migration 3 verification query (`PASS`).
+- **Student / Open-Tab Behavior (`registration_open=false`):** Creating registrations, joining teams, submitting UTRs, updating stays/teams, and removing teammates remain blocked server-side (`REGISTRATION_OPEN` / `is_registration_open_now()`). Existing signed-in participants can still view `/dashboard` and `/verify/:code`. Note `admin_set_portal_gates_tx` keeps defaults on args 6–7 so the still-deployed `main` `manage-competitions` function stays compatible until Step 3.
+
+### Step 3 — Deploy All 15 Supabase Edge Functions
+```bash
+npx supabase@latest functions deploy --project-ref lcrbreoqpperthyyxqvj \
+  auth-email-gate create-registration device-init get-admin-registrations \
+  get-coordinator-registrations get-my-registrations join-registration \
+  manage-admins manage-competitions manage-documents send-closing-reminders \
+  submit-utr update-registration verify-pass verify-payment
+```
+- **Smoke Test:** Confirm all 15 functions show active updated deployments in Supabase Dashboard (and `send-closing-reminders` returns `503` if unconfigured).
+- **Student / Open-Tab Behavior (`registration_open=false`):** Immediately run Steps 4 and 5 right after this step! Because new `auth-email-gate` enforces real `TURNSTILE_SECRET_KEY` on `provider-check`, signup, OTP, and password recovery, **both the pre-cutover frontend and old open `/signin` / `/signup` tabs** that omit `captcha_token` will receive HTTP `403 captcha_failed` until Vercel deploys Step 5 and users refresh. Admin login (`/admin` -> `signInWithPassword`) and already signed-in Dashboard sessions keep working; old open tabs auto-refresh invalid/rotated device cookies via `X-Device-Token-Status`.
+
+### Step 4 — Enable Postgres Auth Hooks
+In **Supabase Dashboard → Authentication → Hooks**:
+- **Before User Created** (`before_user_created`): `private.hook_before_user_created`
+- **Custom Access Token** (`custom_access_token`): `private.hook_custom_access_token`
+- **Immediate Smoke Test (Run All 3 Right Here):**
+  1. **Admin login** (`/admin` email + password + TOTP MFA if enrolled).
+  2. **Existing participant login** (email/password or OTP with `signin_open=true`).
+  3. **New signup** (test email signup with `signup_open=true` -> account + profile created).
+- **Student / Open-Tab Behavior:** Already logged-in participant sessions keep their existing JWT until refresh; new logins/signups pass through the hooks (`signup_open=true`, `signin_open=true`, staff exempt if `signin_open=false` is ever toggled).
+
+### Step 5 — Deploy Vercel Frontend (`fix/security` -> `main` Only When Ready)
+- Merge approved `fix/security` into `main` so Vercel builds with `npm run build` (`tsc --noEmit && craco build`).
+- **Smoke Test:** Load live site, hard-refresh `/signin`, confirm Cloudflare Turnstile solves and email lookup succeeds (`HTTP 200` on `auth-email-gate?action=provider-check`), zero console errors.
+- **Student / Open-Tab Behavior:** Users on stale open `/signin` tabs recover immediately upon reloading the tab. New registrations/joins/UTRs stay blocked while `registration_open=false`.
 
 ---
 
-## 6. Open-Tab Behavior & Rollback Plan
+## 6. Rollback Plan (Per Step)
 
-- **New backend + old open browser tabs:** Old tabs that do not acquire a fresh Turnstile token before retrying `auth-email-gate` will fail Turnstile verification and prompt to reload/solve Turnstile; device tokens recover via `DEVICE_TOKEN_SECRET_PREVIOUS` (or automatic re-init via `device-init`).
-- **Frontend Rollback:** Promote the previous known-good deployment in **Vercel → Deployments** (or revert merge on `main`).
-- **Disable Scheduled Reminders:** Disable **Closing Team Reminders** workflow in GitHub Actions or unset `REMINDER_CRON_SECRET`.
-- **Disable Auth Hooks (Emergency Auth Recovery):** Toggle off **Before User Created** / **Custom Access Token** in **Supabase Dashboard → Authentication → Hooks** if login/signup is disrupted.
-- **Emergency Close / Staff Recovery:** Set `REGISTRATION_OPEN=false`, toggle portal gates in Admin Dashboard, or keep `ENFORCE_COORDINATOR_MFA=false` if an unenrolled coordinator is locked out.
-- **Edge Functions Rollback:** Redeploy the prior `main` commit's Edge Functions from a clean checkout of `main`.
-- **Database Rollback:** Author a forward-only revert script in SQL Editor or restore from the pre-deploy production backup taken in Section 3.
+- **Step 5 Rollback (Vercel Frontend):** In **Vercel → Deployments**, **Promote / Instant Rollback** to the prior production deployment (or revert the merge on `main`). *(Note: if rolling back the frontend to pre-Turnstile `main`, you must also roll back `auth-email-gate` in Step 3 so `provider-check` does not reject the old frontend.)*
+- **Step 4 Rollback (Auth Hooks — DO THIS FIRST IF LOGIN/SIGNUP BREAKS):** In **Supabase Dashboard → Authentication → Hooks**, immediately toggle off **Before User Created** and **Custom Access Token** (restores direct GoTrue login/signup in seconds without touching DB tables or Edge Functions).
+- **Step 3 Rollback (Edge Functions):** From a clean checkout of the previous `main` commit, run `npx supabase@latest functions deploy --project-ref lcrbreoqpperthyyxqvj <functions...>` to restore prior Edge handler code.
+- **Step 2 Rollback (SQL Migrations — Forward-Only, Cannot Automatically "Down-Migrate"):**
+  - `20261213000001`, `20261214000001`, and `20261214000002` **cannot be undone via CLI rollback**.
+  - **Option A (Full DB revert):** Restore the pre-deploy Supabase database backup taken before Step 2.
+  - **Option B (Targeted SQL revert if hooks/functions already rolled back):** Disable both Auth Hooks in Dashboard first, then apply a new forward SQL script restoring prior function definitions from `main` (and only drop new constraints/triggers if needed).
+- **Step 1 Rollback (Secrets):** Restore previous secret values (`DEVICE_TOKEN_SECRET_PREVIOUS` lets existing tokens transition cleanly) or delete newly added secrets (`TURNSTILE_SECRET_KEY` / `REMINDER_CRON_SECRET`).
+
+---
+
+## 7. Final Post-Release Smoke Test Checklist & Untested Scope
+
+### Run After Cutover Completes
+- [ ] **Admin Panel (`/admin`):** Sign in as `super_admin`/`admin`; confirm registrations table loads, portal gates show `registration_open=false`, `signup_open=true`, `signin_open=true`, and Closing Date input renders (still unset).
+- [ ] **Registration & Events While Closed:** Open `/events` and `/register` as a signed-in participant; confirm closed state is shown cleanly and new registration / join / UTR actions are rejected.
+- [ ] **Auth Flows:** Verify Admin login (`/admin`), existing participant login (`/signin` with real Turnstile), and a test participant signup (`/signin` Sign Up tab).
+- [ ] **Later, When Ready to Set a Closing Date:** Set `registration_closes_at` in Admin Dashboard, set `REMINDER_CRON_SECRET` in Supabase + GitHub repository secrets, enable `.github/workflows/closing-reminders.yml` on `main`, and run **workflow_dispatch with `dry_run = true`** first to verify `totalIncompleteTeams`, `dueCount`, and `remainingDailyBudget` before any live reminder send.
+
+### Explicitly NOT YET TESTED Anywhere (Before Live Run)
+- **Live transactional / reminder email delivery via Resend** (`send-closing-reminders` was verified with mocks and a `dryRun`; no live Resend API email has been sent).
+- **Live Google OAuth login through the new Postgres Auth Hooks** (`hook_before_user_created` / `hook_custom_access_token` were verified against GoTrue HTTP on staging, while Google OAuth click-through was `NOT RUN`).
+- **Scheduled GitHub Actions cron execution** (`.github/workflows/closing-reminders.yml` runs on schedule `30 3 * * *` only after merging to the default branch `main` and setting GitHub Secrets).
