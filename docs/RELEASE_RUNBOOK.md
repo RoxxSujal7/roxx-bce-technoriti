@@ -1,116 +1,110 @@
-# TECHNORITI '27 — Production Release Runbook
+# TECHNORITI '27 — Production Release & Rollback Runbook
 
 > **Security Rule:** This document lists **configuration names only** — never store or paste actual secret values, tokens, passwords, or keys here.
 
 ---
 
-## 1. Supabase Database Migrations (Apply in Exact Order)
+## 1. Pre-Deploy Database History Alignment & Verification (Production Only)
 
-Verify all prior migrations `001`–`018` are applied, then apply `019`–`023` in order:
+Production (`lcrbreoqpperthyyxqvj`) had earlier migrations applied via Dashboard/MCP under wall-clock timestamps (for example `20261210110233` `remove_non_pdf_events_and_sync_catalog` and `20261210111628` `guard_duplicate_event_on_verify`), whereas repository migration files use `20261125000001`–`20261212000002` (with `remove_non_pdf_events_and_sync_catalog.sql` assigned unique version `20261209000010` in the repo).
 
-1. **`20261206000019_payment_screenshots.sql` (019):** Creates private `payment-screenshots` storage bucket (2 MB cap, WebP/JPEG/PNG), adds `screenshot_path` / `pending_screenshot_path` columns, extends `submit_utr_tx` & `submit_member_utr_tx`, and adds `attach_payment_screenshot_tx`.
-2. **`20261206000020_bank_payment_settings.sql` (020):** Creates `public.payment_settings` with RLS and `admin_update_payment_settings_tx` (`super_admin`-only) for institutional bank account details.
-3. **`20261206000021_require_profile_for_team_join.sql` (021):** Updates `join_registration_by_code_tx` to require complete profile fields (Full Name, Registration Number, 10-digit Phone, Branch, College) before joining a team.
-4. **`20261206000022_require_complete_profile_to_register.sql` (022):** Updates `create_registration_tx` to enforce complete profile fields before creating a registration or team.
-5. **`20261207000023_harden_screenshot_tx_and_payment_settings_grants.sql` (023):** Hardens `attach_payment_screenshot_tx` (`ERRCODE 22023` on `VERIFIED` payments or duplicate `PENDING_VERIFICATION` screenshots when already non-NULL; `service_role`-only `EXECUTE`), and restricts `public.payment_settings` privileges (`REVOKE ALL` from `anon, authenticated`; `GRANT SELECT` to `authenticated`).
+### How `supabase db push` treats mismatches
+1. Supabase CLI matches files in `supabase/migrations/` against remote `supabase_migrations.schema_migrations.version` **strictly by numeric `<version>` prefix** (never by suffix name or SQL content).
+2. Any version in remote `schema_migrations` missing from `supabase/migrations/` causes `supabase db push` to abort immediately with `DbPushMissingLocalError: Remote migration versions not found in local migrations directory.`
+3. Any local `<version>` missing from remote `schema_migrations` is treated as pending and executed again — even if its SQL was already applied under another timestamp.
 
----
-
-## 2. Supabase Edge Functions to Deploy
-
-Deploy all 11 registration, payment, coordinator, and admin edge functions (matching `supabase/config.toml` JWT settings):
-
-1. `create-registration`
-2. `get-admin-registrations`
-3. `get-coordinator-registrations`
-4. `get-my-registrations`
-5. `join-registration`
-6. `manage-admins`
-7. `manage-competitions`
-8. `manage-documents`
-9. `submit-utr`
-10. `update-registration`
-11. `verify-payment`
-
----
-
-## 3. Supabase Edge Function Secrets (Names Only)
-
-Configure via `supabase secrets set` or **Supabase Dashboard → Edge Functions → Secrets**:
-
-- `ALLOWED_ORIGINS` (comma-separated trusted production origins)
-- `REGISTRATION_OPEN` — **Leave unset** (or `"false"`) until launch; edge functions fail closed (`403 REGISTRATION_CLOSED`) unless `REGISTRATION_OPEN === "true"`.
-- `ENFORCE_PRIVILEGED_MFA` — Set to `"true"` **only after** the `super_admin` has enrolled MFA (see Section 6 below).
-- Optional payment/email secrets (if used): `UPI_VPA`, `UPI_PAYEE_NAME`, `RESEND_API_KEY`, `EMAIL_FROM`
+### Safe Alignment Plan (Run Against Production ONLY After Owner Backup)
+1. **Back up production database** first (Supabase Dashboard backup or read-only `pg_dump`).
+2. **Inspect mismatch read-only:**
+   ```bash
+   npx supabase@latest migration list --remote=lcrbreoqpperthyyxqvj
+   ```
+   Verify that every pre-`20261213` schema object, function, and catalog row represented by local-only versions through `20261212000002` already exists in production.
+3. **Revert remote-only Dashboard/MCP version records** (metadata-only; executes no SQL):
+   ```bash
+   npx supabase@latest migration repair --status reverted <REMOTE_ONLY_VERSIONS_INCLUDING_20261210110233_20261210111628> --remote=lcrbreoqpperthyyxqvj
+   ```
+4. **Mark already-applied local versions (through `20261212000002` only)** as applied (metadata-only; **never** mark `20261213000001` or `20261214*` as applied):
+   ```bash
+   npx supabase@latest migration repair --status applied <ALREADY_APPLIED_LOCAL_VERSIONS_THROUGH_20261212000002> --remote=lcrbreoqpperthyyxqvj
+   ```
+5. **Mandatory Pre-Flight Check (`db push --dry-run` BEFORE pushing):**
+   ```bash
+   npx supabase@latest db push --dry-run --remote=lcrbreoqpperthyyxqvj
+   ```
+   **Stop if `DbPushMissingLocalError` appears OR if anything other than these exact 3 pending migrations is listed:**
+   1. `20261213000001_phase05_security_hardening.sql` (global `private.utr_ledger` + normalized retry-only-on-rejected-same-owner-same-record + `admin_release_utr_tx`, `REFUND_REVIEW`/`REFUNDED`, consistent capacity RPCs, `hook_before_user_created`, `hook_custom_access_token`)
+   2. `20261214000001_hold_24h.sql` (intermediate hold-window revision retained chronologically)
+   3. `20261214000002_no_hold_expiry_and_closing_reminders.sql` (removes hold expiry until registration closes, adds `pricing_settings.registration_closes_at`, enforces deadline server-side, creates closing-reminder logging tables/RPCs)
 
 ---
 
-## 4. Vercel Frontend Environment Variables (Names Only)
+## 2. Production Secrets Checklist (Verify BEFORE Deploy)
 
-Configure in **Vercel Project → Settings → Environment Variables** (never put `SUPABASE_SERVICE_ROLE_KEY` or server secrets in `REACT_APP_*`):
+Configure in **Supabase Dashboard → Edge Functions → Secrets** (`npx supabase@latest secrets list --project-ref lcrbreoqpperthyyxqvj` to verify names only):
 
-- `REACT_APP_SUPABASE_URL`
-- `REACT_APP_SUPABASE_ANON_KEY`
-- `REACT_APP_REGISTRATION_OPEN` (`false` until launch)
-- Optional: `REACT_APP_UPI_VPA`, `REACT_APP_UPI_PAYEE_NAME`
-
----
-
-## 5. Google OAuth & Supabase Auth Redirect URLs
-
-1. **Google Cloud Console → OAuth 2.0 Client:**
-   - Authorized JavaScript origins: production site origin (`https://<domain>`).
-   - Authorized redirect URIs: Supabase Auth callback URI (`https://<PROJECT_REF>.supabase.co/auth/v1/callback`).
-2. **Supabase Dashboard → Authentication → URL Configuration:**
-   - **Site URL:** production frontend URL (`https://<domain>`).
-   - **Redirect URLs:** allowlist the exact production origin (`https://<domain>/`).
-
----
-
-## 6. Strict Admin MFA Cutover & Institutional Bank Details Entry
-
-> **WARNING:** Enabling strict MFA (`ENFORCE_PRIVILEGED_MFA` or `supabase/scripts/enable_strict_mfa.sql`) **before** the `super_admin` (and any active `admin`/`coordinator` staff) has enrolled TOTP MFA will **lock admins out** of privileged RPCs and admin endpoints.
-
-1. Sign in as the initial `super_admin` and enroll TOTP MFA in the Admin Portal.
-2. **Only after** `super_admin` MFA enrollment is verified, run `supabase/scripts/enable_strict_mfa.sql` in the SQL Editor and set Edge Function secret `ENFORCE_PRIVILEGED_MFA="true"`.
-3. Open **Admin Dashboard → Payment Settings**.
-3. Enter **Bank Name**, **Account Number** (6–24 digits), and **IFSC Code** (11-character format) and save (`admin_update_payment_settings_tx`).
-4. Confirm the bank details render for an authenticated participant in the Dashboard payment section.
+- **Core Security (Fail-Closed in Production):**
+  - `ALLOWED_ORIGINS` (exact production origins, comma-separated, e.g. `https://technoritibce.in`)
+  - `TURNSTILE_SECRET_KEY` (Cloudflare Turnstile secret — `auth-email-gate` fails closed with HTTP `503` if unset in production; set `TURNSTILE_SECRET_KEY` alongside `REACT_APP_TURNSTILE_SITE_KEY` **before** enabling the new frontend)
+  - `DEVICE_TOKEN_SECRET` (high-entropy HMAC secret — required in non-local deployments; `ALLOW_INSECURE_LOCAL_DEV` must stay unset/`false`)
+  - `DEVICE_TOKEN_SECRET_PREVIOUS` (optional comma-separated prior secret(s) during secret rotation so existing participant device cookies/tokens recover cleanly)
+- **Access & MFA Gates:**
+  - `REGISTRATION_OPEN` (`"true"` when open, `"false"` or unset when closed)
+  - `ENFORCE_PRIVILEGED_MFA` (`"true"` for `super_admin` / `admin` only after admins have enrolled TOTP MFA)
+  - `ENFORCE_COORDINATOR_MFA` (keep `"false"` or unset until all active coordinators have enrolled TOTP MFA; `gate_staff` is exempt)
+- **Reminders, Email, Payments & Telegram:**
+  - `REMINDER_CRON_SECRET` (random shared secret for `send-closing-reminders`)
+  - `REMINDER_DAILY_CAP` (optional integer, defaults to `50` on Resend free tier)
+  - `RESEND_API_KEY` (Resend API key)
+  - `EMAIL_FROM` (verified Resend sender, e.g. `TECHNORITI '27 <noreply@technoritibce.in>`)
+  - `UPI_VPA`, `UPI_PAYEE_NAME`
+  - `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` (non-blocking 3s timeout; sends `pass_code`, `full_name`, `team_name`, `checkpoint`, `status`, `events` only)
 
 ---
 
-## 7. Brevo SMTP Configuration
+## 3. Recommended Zero-Downtime Deploy Order
 
-Configure in **Supabase Dashboard → Authentication → SMTP Settings** (for Auth confirmation / password reset emails):
-
-- Enable Custom SMTP.
-- Set SMTP Host, Port, Username, Password / API Key, and Sender Email/Name from your Brevo SMTP credentials (store values in Supabase Dashboard only; never commit them).
-- Send a test signup/reset email to verify SPF/DKIM delivery.
+1. **Secrets & Duplicate-UTR Audit:**
+   - Run read-only duplicate-UTR query before `20261213000001_phase05_security_hardening.sql` (if duplicates exist, decide which row keeps the UTR or release before unique index creation).
+   - Set all required Supabase secrets above (`TURNSTILE_SECRET_KEY`, `DEVICE_TOKEN_SECRET`, `REMINDER_CRON_SECRET`, `ALLOWED_ORIGINS`, etc.).
+2. **Pre-Flight Check & Database Push:**
+   - Complete Section 1 alignment, run `npx supabase@latest db push --dry-run --remote=lcrbreoqpperthyyxqvj`, verify ONLY the 3 pending migrations (`20261213000001`, `20261214000001`, `20261214000002`) appear, then apply `npx supabase@latest db push --remote=lcrbreoqpperthyyxqvj`.
+3. **Deploy All 15 Supabase Edge Functions** (all functions read `supabase/config.toml` `verify_jwt = false` + custom auth/RBAC):
+   ```bash
+   npx supabase@latest functions deploy --project-ref lcrbreoqpperthyyxqvj \
+     auth-email-gate create-registration device-init get-admin-registrations \
+     get-coordinator-registrations get-my-registrations join-registration \
+     manage-admins manage-competitions manage-documents send-closing-reminders \
+     submit-utr update-registration verify-pass verify-payment
+   ```
+   *(Critical security updates are inside `_shared/*`, `auth-email-gate`, `device-init`, `get-admin-registrations`, `join-registration`, `manage-competitions`, `send-closing-reminders`, `submit-utr`, `verify-pass`, `verify-payment`, plus existing functions redeployed so shared modules match.)*
+4. **Enable Postgres Auth Hooks** in **Supabase Dashboard → Authentication → Hooks**:
+   - **Before User Created** (`before_user_created`): Postgres function `private.hook_before_user_created`
+   - **Custom Access Token** (`custom_access_token`): Postgres function `private.hook_custom_access_token`
+   *(Test immediately after enabling: new Google/email signup when `signup_open` = true/false, existing staff login when `signin_open` = false, existing participant login.)*
+5. **Deploy Frontend (Vercel):**
+   - Merge approved `fix/security` into `main` only when ready to release.
+   - Verify Vercel Environment Variables: `REACT_APP_SUPABASE_URL`, `REACT_APP_SUPABASE_ANON_KEY`, `REACT_APP_TURNSTILE_SITE_KEY`, `REACT_APP_REGISTRATION_OPEN`, `REACT_APP_SITE_URL` (`https://technoritibce.in`), optional `REACT_APP_UPI_VPA`, `REACT_APP_UPI_PAYEE_NAME`.
+   - Confirm Vercel build command runs `npm run build` (which executes `tsc --noEmit && craco build`).
+6. **GitHub Scheduled Workflow (`.github/workflows/closing-reminders.yml`):**
+   - Scheduled cron (`30 3 * * *`, 09:00 AM IST daily) **only triggers from the repository default branch (`main`)**.
+   - Configure GitHub Repository Secrets: `SUPABASE_URL`, `REMINDER_CRON_SECRET` (matching Edge secret).
+   - Run **Actions → Closing Team Reminders → Run workflow** with `dry_run = true` first to inspect `totalIncompleteTeams`, `dueCount`, `remainingDailyBudget`, and `unreachedBeforeCloseCount` before live sends.
 
 ---
 
-## 8. One Full Test-Payment Checklist (Staging / Pre-Launch Verification)
+## 4. Open-Tab & Old/New Skew Behavior
 
-- [ ] Sign in with a fresh participant account; verify incomplete profile auto-prompts and locks registration/join until all 5 required fields are saved.
-- [ ] Complete and save Account Profile; verify `role="status"` `"Profile saved."` confirmation appears and sidebar unlocks.
-- [ ] Create a team registration; verify `TR27-...` pass code is generated and computed fee matches pricing settings.
-- [ ] Prepare and upload a payment screenshot (`< 2 MB`, WebP/JPEG/PNG) and submit a 12-digit UTR; verify status transitions to `PENDING_VERIFICATION`.
-- [ ] Attempt to overwrite the screenshot while `PENDING_VERIFICATION` and screenshot is already present; verify `400` (`ERRCODE 22023`) is returned.
-- [ ] Sign in as `super_admin`, inspect the signed screenshot URL, and verify the payment via `verify-payment`.
-- [ ] Confirm participant Dashboard shows `VERIFIED`, `has_paid_first_pass` updates, and subsequent screenshot modification is blocked (`400` / `22023`).
+- **New backend + old open browser tabs:** Old tabs that do not acquire a fresh Turnstile token before retry on `auth-email-gate` will fail Turnstile verification with a prompt to reload/solve Turnstile; device tokens recover via `DEVICE_TOKEN_SECRET_PREVIOUS` (or automatic re-init via `device-init`).
+- **MFA Lockout Prevention:** Keep `ENFORCE_COORDINATOR_MFA` off until coordinators enroll TOTP; `private.hook_custom_access_token` fails open for staff on lookup errors so admins/staff are never locked out by transient `profiles` issues.
 
 ---
 
-## 9. How to Open Registration
+## 5. Rollback Plan
 
-1. Set Supabase Edge Function secret `REGISTRATION_OPEN=true`.
-2. Set Vercel `REACT_APP_REGISTRATION_OPEN=true` and trigger a fresh production build/redeploy from `main`.
-3. Smoke-test `/#/register` and `/#/dashboard` immediately after deploy.
-
----
-
-## 10. Rollback Notes
-
-- **Emergency Close (fastest):** Set `REGISTRATION_OPEN=false` (or unset it) in Supabase Edge Function secrets to immediately block `create-registration`, `join-registration`, `submit-utr`, and `update-registration` with `403 REGISTRATION_CLOSED`; set `REACT_APP_REGISTRATION_OPEN=false` in Vercel and redeploy.
-- **Frontend Rollback:** Promote the previous known-good deployment in **Vercel → Deployments**.
-- **Database Rollback:** Migrations are forward-only; never edit applied migrations (`019`–`023`). If a schema/RPC change must be reverted, author a new forward migration (`024+`) restoring the prior function/policy definition.
+- **Frontend Rollback:** Promote the previous known-good deployment in **Vercel → Deployments** (or revert merge on `main`).
+- **Disable Scheduled Reminders:** Disable **Closing Team Reminders** workflow in GitHub Actions or unset `REMINDER_CRON_SECRET`.
+- **Disable Auth Hooks (Emergency Auth Recovery):** Toggle off **Before User Created** / **Custom Access Token** in **Supabase Dashboard → Authentication → Hooks** if login/signup is disrupted.
+- **Emergency Close Registration / Staff Lockdown Recovery:** Set `REGISTRATION_OPEN=false` or toggle `registration_open` / `signup_open` / `signin_open` in Admin Dashboard, or toggle `ENFORCE_COORDINATOR_MFA=false` if an unenrolled coordinator is locked out.
+- **Edge Functions Rollback:** Redeploy the prior `main` commit's Edge Functions from a clean checkout of `main`.
+- **Database Rollback:** Migrations are forward-only (`20261213000001`–`20261214000002`); never edit already-applied migrations or force-push history. Author a new forward migration (`20261214000003+`) or restore from the pre-deploy backup if schema/RPC changes must be undone.
