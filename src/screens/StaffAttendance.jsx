@@ -533,7 +533,7 @@ const StaffAttendance = () => {
                                 {isChecking
                                   ? 'Checking in...'
                                   : row.status === 'already_checked_in'
-                                    ? 'Already Checked In'
+                                    ? 'Checked In'
                                     : row.status === 'valid'
                                       ? `Check in · ${row.label}`
                                       : 'Not Verified / Not Allowed'}
