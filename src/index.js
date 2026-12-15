@@ -38,10 +38,11 @@ const Admin = lazy(getRouteLoader('/admin'));
 const AdminLogin = lazy(getRouteLoader('/admin-login'));
 const Legal = lazy(getRouteLoader('/policies'));
 const Downloads = lazy(getRouteLoader('/downloads'));
+const IS_DEVELOPMENT = process.env.NODE_ENV === 'development';
 const VerifyPass = lazy(() => import('./screens/VerifyPass'));
 const StaffAttendance = lazy(() => import('./screens/StaffAttendance'));
 const StaffList = lazy(() => import('./screens/StaffList'));
-const PdfDemo = lazy(() => import('./screens/PdfDemo'));
+const PdfDemo = IS_DEVELOPMENT ? lazy(() => import('./screens/PdfDemo')) : null;
 const NotFound = lazy(() => import('./screens/NotFound'));
 
 const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
@@ -64,7 +65,7 @@ function RouteFallback() {
   );
 }
 
-function AppLayout() {
+export function AppLayout({ pdfDemoElement = PdfDemo ? <PdfDemo /> : null } = {}) {
   const location = useLocation();
   const { configured, loading, session, profile } = useAuth();
 
@@ -186,7 +187,9 @@ function AppLayout() {
                   <Route path="/contact" element={<Contact />} />
                   <Route path="/policies" element={<Legal />} />
                   <Route path="/downloads" element={<Downloads />} />
-                  <Route path="/pdf-demo" element={<div className="pt-24 pb-12"><PdfDemo /></div>} />
+                  {pdfDemoElement && (
+                    <Route path="/pdf-demo" element={pdfDemoElement} />
+                  )}
                   <Route path="/register" element={<Register />} />
                   <Route path="/signin" element={<Auth />} />
                   <Route path="/signup" element={<Auth />} />
@@ -232,24 +235,27 @@ function normalizeLegacyHashRoute() {
 
 normalizeLegacyHashRoute();
 
-const root = ReactDOM.createRoot(document.getElementById('root'));
-root.render(
-  <React.StrictMode>
-    <ErrorBoundary
-      title="Something went wrong"
-      description="Please reload the page to continue."
-    >
-      <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <ThemeProvider>
-          <AuthProvider>
-            <AppLayout />
-            <Analytics />
-            <SpeedInsights />
-          </AuthProvider>
-        </ThemeProvider>
-      </BrowserRouter>
-    </ErrorBoundary>
-  </React.StrictMode>
-);
+const rootElement = typeof document !== 'undefined' ? document.getElementById('root') : null;
+if (rootElement) {
+  const root = ReactDOM.createRoot(rootElement);
+  root.render(
+    <React.StrictMode>
+      <ErrorBoundary
+        title="Something went wrong"
+        description="Please reload the page to continue."
+      >
+        <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <ThemeProvider>
+            <AuthProvider>
+              <AppLayout />
+              <Analytics />
+              <SpeedInsights />
+            </AuthProvider>
+          </ThemeProvider>
+        </BrowserRouter>
+      </ErrorBoundary>
+    </React.StrictMode>
+  );
 
-reportWebVitals();
+  reportWebVitals();
+}
