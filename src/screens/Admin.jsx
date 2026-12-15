@@ -11,6 +11,7 @@ import {
   Lock,
   Pin,
   Plus,
+  RefreshCw,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -310,6 +311,14 @@ const Admin = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Dedicated Pending Verification queue state (status=PENDING_VERIFICATION with pagination)
+  const [pendingRegs, setPendingRegs] = useState([]);
+  const [pendingPagination, setPendingPagination] = useState({ page: 1, limit: 20, total: 0, total_pages: 1 });
+  const [pendingFilters, setPendingFilters] = useState({ competition_id: '', q: '', page: 1 });
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingError, setPendingError] = useState('');
+  const pendingSeqRef = useRef(0);
+
   // Admin Users Directory state
   const [adminUsers, setAdminUsers] = useState([]);
   const [usersPagination, setUsersPagination] = useState({ page: 1, limit: 25, total: 0, total_pages: 1 });
@@ -385,6 +394,7 @@ const Admin = () => {
     is_pinned: false,
   });
   const [docFile, setDocFile] = useState(null);
+  const [uploadedDocMeta, setUploadedDocMeta] = useState(null);
   const [docFileKey, setDocFileKey] = useState(0);
   const [docMsg, setDocMsg, docMsgNonce] = useTransientMessage();
   const [docError, setDocError] = useState('');
@@ -446,6 +456,7 @@ const Admin = () => {
     const trimmed = searchInput.trim();
     const timer = setTimeout(() => {
       setFilters((f) => (f.q === trimmed ? f : { ...f, q: trimmed, page: 1 }));
+      setPendingFilters((f) => (f.q === trimmed ? f : { ...f, q: trimmed, page: 1 }));
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
@@ -467,6 +478,30 @@ const Admin = () => {
       setSelectedMfaFactorId('');
     }
   }, [mfaFactors]);
+
+  const resolveLeaderAccomFallback = useCallback(async (res, statusFilter, isCurrentSeq) => {
+    if (Array.isArray(res?.leader_accommodation_payments)) {
+      return res.leader_accommodation_payments;
+    }
+    if (!statusFilter) {
+      return [];
+    }
+    const collected = [];
+    let pageNum = 1;
+    let totalPages = 1;
+    do {
+      const fallbackRes = await callEdgeFunction('get-admin-registrations', {
+        method: 'GET',
+        query: { page: pageNum, limit: 50, status: '' },
+      });
+      if (!mountedRef.current || !isCurrentSeq()) return null;
+      const pageRows = Array.isArray(fallbackRes?.registrations) ? fallbackRes.registrations : [];
+      collected.push(...pageRows);
+      totalPages = Math.max(1, Number(fallbackRes?.pagination?.total_pages || 1));
+      pageNum += 1;
+    } while (pageNum <= totalPages);
+    return collected;
+  }, []);
 
   const loadAdminRegs = useCallback(async () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
@@ -491,18 +526,9 @@ const Admin = () => {
       if (!mountedRef.current || seq !== adminSeqRef.current) return;
       setAdminRegs(res.registrations || []);
       setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
-      if (Array.isArray(res.leader_accommodation_payments)) {
-        setLeaderAccomPayments(res.leader_accommodation_payments);
-      } else if (filters.status) {
-        const fallbackRes = await callEdgeFunction('get-admin-registrations', {
-          method: 'GET',
-          query: { page: 1, limit: 50, status: '' },
-        }).catch(() => null);
-        if (!mountedRef.current || seq !== adminSeqRef.current) return;
-        setLeaderAccomPayments(Array.isArray(fallbackRes?.registrations) ? fallbackRes.registrations : []);
-      } else {
-        setLeaderAccomPayments([]);
-      }
+      const leaderAccom = await resolveLeaderAccomFallback(res, filters.status, () => seq === adminSeqRef.current);
+      if (leaderAccom === null || !mountedRef.current || seq !== adminSeqRef.current) return;
+      setLeaderAccomPayments(leaderAccom);
       setPagination(res.pagination || { page: 1, limit: 20, total: 0, total_pages: 1 });
       setSummary(res.summary || {});
       setAdminAnalytics(res.analytics || null);
@@ -527,7 +553,43 @@ const Admin = () => {
         setLoading(false);
       }
     }
-  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, filters, auditPage, auditActionFilter]);
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, filters, auditPage, auditActionFilter, resolveLeaderAccomFallback]);
+
+  const loadPendingRegs = useCallback(async () => {
+    if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
+      return;
+    }
+    const seq = ++pendingSeqRef.current;
+    setPendingLoading(true);
+    setPendingError('');
+    try {
+      const res = await callEdgeFunction('get-admin-registrations', {
+        method: 'GET',
+        query: {
+          page: pendingFilters.page,
+          limit: 20,
+          status: 'PENDING_VERIFICATION',
+          competition_id: pendingFilters.competition_id,
+          q: pendingFilters.q,
+        },
+      });
+      if (!mountedRef.current || seq !== pendingSeqRef.current) return;
+      setPendingRegs(res.registrations || []);
+      setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
+      const leaderAccom = await resolveLeaderAccomFallback(res, 'PENDING_VERIFICATION', () => seq === pendingSeqRef.current);
+      if (leaderAccom === null || !mountedRef.current || seq !== pendingSeqRef.current) return;
+      setLeaderAccomPayments(leaderAccom);
+      setPendingPagination(res.pagination || { page: pendingFilters.page, limit: 20, total: 0, total_pages: 1 });
+      if (res.summary) setSummary(res.summary);
+    } catch (err) {
+      if (!mountedRef.current || seq !== pendingSeqRef.current) return;
+      setPendingError(err.message || 'Unable to load pending payment verifications.');
+    } finally {
+      if (mountedRef.current && seq === pendingSeqRef.current) {
+        setPendingLoading(false);
+      }
+    }
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, pendingFilters, resolveLeaderAccomFallback]);
 
   const loadCoordinatorRegs = useCallback(async () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || role !== 'coordinator') return;
@@ -678,9 +740,13 @@ const Admin = () => {
     if (role === 'coordinator') {
       loadCoordinatorRegs();
     } else if (role === 'admin' || role === 'super_admin') {
-      loadAdminRegs();
+      if (activeSection === 'pending-verification') {
+        loadPendingRegs();
+      } else {
+        loadAdminRegs();
+      }
     }
-  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, loadAdminRegs, loadCoordinatorRegs]);
+  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, activeSection, loadAdminRegs, loadPendingRegs, loadCoordinatorRegs]);
 
   useEffect(() => {
     if (!isActiveStaff || needsMfaChallenge || mfaLoadError || profileLoadError) return;
@@ -805,7 +871,10 @@ const Admin = () => {
       await callEdgeFunction('verify-payment', { method: 'POST', body });
       if (!mountedRef.current) return;
       openVerifySheet();
-      await loadAdminRegs();
+      await Promise.all([
+        loadAdminRegs(),
+        ...(activeSection === 'pending-verification' ? [loadPendingRegs()] : []),
+      ]);
     } catch (err) {
       if (mountedRef.current) {
         setVerifyError(err.message || 'Verification action failed.');
@@ -926,7 +995,7 @@ const Admin = () => {
     const key = `toggle_cat_${catId}`;
     startBusy(key);
     try {
-      await Promise.all(
+      const results = await Promise.allSettled(
         toUpdate.map((c) =>
           callEdgeFunction('manage-competitions', {
             method: 'PATCH',
@@ -935,10 +1004,34 @@ const Admin = () => {
         ),
       );
       if (!mountedRef.current) return;
-      setTariffMsg(
-        `${targetActive ? 'Enabled' : 'Paused'} ${toUpdate.length} event${toUpdate.length === 1 ? '' : 's'} in ${catLabel}.`,
-      );
-      await Promise.all([loadCatalog(), loadAdminRegs()]);
+      const failed = [];
+      let succeededCount = 0;
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          succeededCount += 1;
+        } else {
+          failed.push({
+            title: toUpdate[idx]?.title || toUpdate[idx]?.id || 'Event',
+            reason: r.reason?.message || 'Update failed',
+          });
+        }
+      });
+      await Promise.allSettled([loadCatalog(), loadAdminRegs()]);
+      if (!mountedRef.current) return;
+      const actionVerb = targetActive ? 'Enabled' : 'Paused';
+      if (failed.length === 0) {
+        setTariffMsg(
+          `${actionVerb} ${succeededCount} event${succeededCount === 1 ? '' : 's'} in ${catLabel}.`,
+        );
+      } else {
+        const failedNames = failed.map((f) => f.title).join(', ');
+        if (succeededCount > 0) {
+          setTariffMsg(`${actionVerb} ${succeededCount}/${toUpdate.length} events in ${catLabel}.`);
+          setTariffError(`Partially updated ${catLabel} (${succeededCount}/${toUpdate.length} succeeded). Failed for: ${failedNames}.`);
+        } else {
+          setTariffError(`Unable to update events in ${catLabel}. Failed for: ${failedNames}: ${failed[0].reason}`);
+        }
+      }
     } catch (err) {
       if (mountedRef.current) setTariffError(err.message || `Unable to update events in ${catLabel}.`);
     } finally {
@@ -1412,7 +1505,7 @@ const Admin = () => {
   };
 
   const handlePublishDocument = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     if (isBusy('publish_doc')) return;
     setDocError('');
     setDocMsg('');
@@ -1429,42 +1522,52 @@ const Admin = () => {
     }
 
     startBusy('publish_doc');
+    let justUploadedMeta = null;
     try {
       let storageMeta = {};
       if (docFile) {
-        if (!supabase?.storage) {
-          throw new Error('Supabase Storage client is unavailable.');
-        }
         const mime = docFile.type || 'application/pdf';
-        const prep = await callEdgeFunction('manage-documents', {
-          method: 'POST',
-          body: {
-            action: 'prepare_upload',
+        const fileSignature = `${docFile.name}:${docFile.size}:${docFile.lastModified ?? 0}:${mime}`;
+        if (uploadedDocMeta?.signature === fileSignature && uploadedDocMeta.storageMeta) {
+          storageMeta = uploadedDocMeta.storageMeta;
+        } else {
+          if (!supabase?.storage) {
+            throw new Error('Supabase Storage client is unavailable.');
+          }
+          const prep = await callEdgeFunction('manage-documents', {
+            method: 'POST',
+            body: {
+              action: 'prepare_upload',
+              file_name: docFile.name,
+              mime_type: mime,
+              size_bytes: docFile.size,
+            },
+          });
+          if (!prep?.path || !prep?.token) {
+            throw new Error('Could not initialize storage upload URL.');
+          }
+
+          const { error: uploadErr } = await supabase.storage
+            .from('official-documents')
+            .uploadToSignedUrl(prep.path, prep.token, docFile, {
+              contentType: mime,
+              upsert: false,
+            });
+          if (uploadErr) {
+            throw new Error(uploadErr.message || 'Failed to upload file to Supabase Storage.');
+          }
+
+          storageMeta = {
+            storage_path: prep.path,
             file_name: docFile.name,
             mime_type: mime,
             size_bytes: docFile.size,
-          },
-        });
-        if (!prep?.path || !prep?.token) {
-          throw new Error('Could not initialize storage upload URL.');
+          };
+          justUploadedMeta = { signature: fileSignature, storageMeta };
+          if (mountedRef.current) {
+            setUploadedDocMeta(justUploadedMeta);
+          }
         }
-
-        const { error: uploadErr } = await supabase.storage
-          .from('official-documents')
-          .uploadToSignedUrl(prep.path, prep.token, docFile, {
-            contentType: mime,
-            upsert: false,
-          });
-        if (uploadErr) {
-          throw new Error(uploadErr.message || 'Failed to upload file to Supabase Storage.');
-        }
-
-        storageMeta = {
-          storage_path: prep.path,
-          file_name: docFile.name,
-          mime_type: mime,
-          size_bytes: docFile.size,
-        };
       }
 
       await callEdgeFunction('manage-documents', {
@@ -1484,10 +1587,15 @@ const Admin = () => {
       if (!mountedRef.current) return;
       setDocForm({ title: '', category: 'Notice', description: '', is_pinned: false });
       setDocFile(null);
+      setUploadedDocMeta(null);
       setDocFileKey((k) => k + 1);
       setDocMsg(`Published "${cleanTitle}" cleanly to the Downloads & Notices Center.`);
     } catch (err) {
-      if (mountedRef.current) setDocError(err.message || 'Failed to publish notice/document.');
+      if (mountedRef.current) {
+        const uploadedReady = Boolean(justUploadedMeta || uploadedDocMeta);
+        const suffix = uploadedReady ? ' Uploaded file was kept — click Retry Publish without re-uploading.' : '';
+        setDocError(`${err.message || 'Failed to publish notice/document.'}${suffix}`);
+      }
     } finally {
       if (mountedRef.current) stopBusy('publish_doc');
     }
@@ -1672,16 +1780,8 @@ const Admin = () => {
         return;
       }
       setActiveSection(nextSection);
-      if (nextSection === 'pending-verification') {
-        setFilters((f) => ({ ...f, status: 'PENDING_VERIFICATION', page: 1 }));
-      } else if (
-        (nextSection === 'registrations' || nextSection === 'overview') &&
-        filters.status === 'PENDING_VERIFICATION'
-      ) {
-        setFilters((f) => ({ ...f, status: '', page: 1 }));
-      }
     },
-    [role, filters.status],
+    [role],
   );
 
   const handleHeaderSearchSubmit = useCallback((nextQuery) => {
@@ -2094,19 +2194,27 @@ const Admin = () => {
                 </AdminNotice>
               )}
 
-            {(activeSection === 'overview' ||
-              activeSection === 'registrations' ||
-              activeSection === 'pending-verification') && (
+            {(activeSection === 'overview' || activeSection === 'registrations') && (
                 <Card className="min-w-0">
                   <CardHeader>
-                    <CardTitle className="text-lg">
-                      {activeSection === 'pending-verification'
-                        ? 'Payment UTR Verification Queue'
-                        : 'Registrations & UTR Verification'}
-                    </CardTitle>
-                    <CardDescription>
-                      Filter delegates, export sanitized CSV rosters, and reconcile 12-digit UTR submissions against bank statements.
-                    </CardDescription>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-lg">Registrations &amp; UTR Verification</CardTitle>
+                        <CardDescription>
+                          Filter delegates, export sanitized CSV rosters, and reconcile 12-digit UTR submissions against bank statements.
+                        </CardDescription>
+                      </div>
+                      {Number(summary?.pending_verification || 0) > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleSelectSection('pending-verification')}
+                        >
+                          Pending Verification Queue ({summary.pending_verification}) →
+                        </Button>
+                      )}
+                    </div>
                   </CardHeader>
 
                   <CardContent className="space-y-4">
@@ -2266,9 +2374,178 @@ const Admin = () => {
                 </Card>
               )}
 
+            {activeSection === 'pending-verification' && (
+              <Card className="min-w-0">
+                <CardHeader>
+                  <CardTitle className="text-lg">Payment UTR Verification Queue</CardTitle>
+                  <CardDescription>
+                    Dedicated pending queue filtered server-side by PENDING_VERIFICATION with independent pagination so pending payments are never hidden behind newer records.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 md:grid-cols-12">
+                    <div className="md:col-span-4">
+                      <select
+                        aria-label="Filter pending by competition"
+                        className="admin-select"
+                        value={pendingFilters.competition_id}
+                        onChange={(e) => setPendingFilters((f) => ({ ...f, competition_id: e.target.value, page: 1 }))}
+                      >
+                        <option value="">All Competitions</option>
+                        {competitionsList.map((c) => (
+                          <option key={c.id} value={c.id}>{c.title}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="md:col-span-6">
+                      <Input
+                        aria-label="Search pending payments"
+                        placeholder="Search name, team name, pass code, phone, college..."
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                      />
+                    </div>
+                    <div className="md:col-span-2 flex">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full gap-1.5"
+                        disabled={pendingLoading}
+                        onClick={() => void loadPendingRegs()}
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${pendingLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                        <span>{pendingLoading ? 'Loading...' : 'Refresh'}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {pendingError && (
+                    <AdminNotice variant="error" onDismiss={() => setPendingError('')}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{pendingError}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pendingLoading}
+                          onClick={() => void loadPendingRegs()}
+                        >
+                          Retry
+                        </Button>
+                      </div>
+                    </AdminNotice>
+                  )}
+
+                  {pendingLoading ? (
+                    <TableLoadingSkeleton />
+                  ) : (
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Pending payment UTR verification queue">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Pass Code</th>
+                            <th scope="col" className={TH_CLASS}>Delegate</th>
+                            <th scope="col" className={TH_CLASS}>Arena</th>
+                            <th scope="col" className={TH_CLASS}>Total</th>
+                            <th scope="col" className={TH_CLASS}>UTR</th>
+                            <th scope="col" className={TH_CLASS}>Status</th>
+                            <th scope="col" className={TH_CLASS}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          {pendingRegs.map((reg) => {
+                            const payments = sortPaymentsNewestFirst(reg.payments);
+                            const latestPay = payments[0] || null;
+                            return (
+                              <tr key={reg.id} className={ROW_HOVER_CLASS}>
+                                <td className={`${TD_CLASS} font-mono text-xs font-medium`}>{reg.pass_code}</td>
+                                <td className={TD_CLASS}>
+                                  <div className="font-semibold text-foreground">{reg.full_name}</div>
+                                  {reg.team_name && (
+                                    <div className="text-xs font-medium text-primary">Team: {reg.team_name}</div>
+                                  )}
+                                  <div className="text-xs text-muted-foreground">
+                                    {reg.phone} • {reg.college}
+                                    {reg.year_of_study || reg.profile?.year_of_study
+                                      ? ` • ${reg.year_of_study || reg.profile?.year_of_study}`
+                                      : ''}
+                                  </div>
+                                </td>
+                                <td className={TD_CLASS}>{reg.primary_competition?.title || reg.primary_arena_id}</td>
+                                <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                                  ₹{reg.computed_total_inr}
+                                </td>
+                                <td className={`${TD_CLASS} font-mono text-xs`}>
+                                  {latestPay?.utr_number || '—'}
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Badge variant={getStatusBadgeVariant(reg.status)}>{reg.status}</Badge>
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    aria-label={`Inspect pending ${reg.pass_code}`}
+                                    onClick={() =>
+                                      openVerifySheet({
+                                        reg: { ...reg, payments },
+                                        amount: reg.computed_total_inr ?? '',
+                                      })
+                                    }
+                                  >
+                                    Inspect
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {pendingRegs.length === 0 && (
+                            <tr>
+                              <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                No pending payment verifications in this queue.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="tabular-nums">
+                      Page {pendingPagination.page} of {pendingPagination.total_pages} ({pendingPagination.total} total)
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={pendingLoading || pendingPagination.page <= 1}
+                        onClick={() => setPendingFilters((f) => ({ ...f, page: Math.max(1, f.page - 1) }))}
+                      >
+                        Prev
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={pendingLoading || pendingPagination.page >= pendingPagination.total_pages}
+                        onClick={() => setPendingFilters((f) => ({ ...f, page: f.page + 1 }))}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {(activeSection === 'registrations' || activeSection === 'pending-verification') && (() => {
               const leaderAccomById = new Map();
-              for (const r of [...leaderAccomPayments, ...adminRegs]) {
+              for (const r of [
+                ...leaderAccomPayments,
+                ...(activeSection === 'pending-verification' ? pendingRegs : adminRegs),
+              ]) {
                 if (r?.id && !leaderAccomById.has(r.id)) {
                   leaderAccomById.set(r.id, r);
                 }
@@ -2878,7 +3155,24 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                    {docError && (
+                      <AdminNotice variant="error" onDismiss={() => setDocError('')}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>{docError}</span>
+                          {uploadedDocMeta && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy('publish_doc')}
+                              onClick={() => void handlePublishDocument()}
+                            >
+                              Retry Publish
+                            </Button>
+                          )}
+                        </div>
+                      </AdminNotice>
+                    )}
                     {docMsg && (
                       <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
                         {docMsg}
@@ -2939,7 +3233,10 @@ const Admin = () => {
                             id="doc-file-input"
                             type="file"
                             accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
-                            onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                            onChange={(e) => {
+                              setDocFile(e.target.files?.[0] || null);
+                              setUploadedDocMeta(null);
+                            }}
                           />
                           {docFile && (
                             <div className="text-xs text-muted-foreground">
@@ -3609,7 +3906,24 @@ const Admin = () => {
                           {tariffMsg}
                         </AdminNotice>
                       )}
-                      {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                      {docError && (
+                      <AdminNotice variant="error" onDismiss={() => setDocError('')}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>{docError}</span>
+                          {uploadedDocMeta && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy('publish_doc')}
+                              onClick={() => void handlePublishDocument()}
+                            >
+                              Retry Publish
+                            </Button>
+                          )}
+                        </div>
+                      </AdminNotice>
+                    )}
                       {docMsg && (
                         <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
                           {docMsg}
