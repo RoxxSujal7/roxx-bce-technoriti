@@ -135,3 +135,22 @@ html.site-theme-light .dev-switcher-bar {
     box-shadow: 0 0 0 1px rgba(8, 145, 178, 0.22);
   }
 }
+
+@media (max-width: 767px), (pointer: coarse) {
+  .dev-switcher-bar .dev-switcher-hub-link,
+  .dev-switcher-bar .dev-switcher-tab {
+    position: relative;
+
+    &::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      min-width: 44px;
+      min-height: 44px;
+      transform: translate(-50%, -50%);
+    }
+  }
+}
