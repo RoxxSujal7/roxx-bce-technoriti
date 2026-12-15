@@ -3,11 +3,62 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 
-const IMG = "https://smartduke.studio/demo/drift/img/astronaut.webp";
+export const ASTRONAUT_IMAGE_PATH = "/images/astronaut.webp";
+const IMG = `${process.env.PUBLIC_URL || ""}${ASTRONAUT_IMAGE_PATH}`;
 const IW = 1406;
 const IH = 1502;
 const ATTACH = [0.0427, 0.3822] as const;
 const TETHER_M = 15;
+
+function createFallbackAstronautCanvas(): HTMLCanvasElement | null {
+  if (typeof document === "undefined") return null;
+  const c = document.createElement("canvas");
+  c.width = 281;
+  c.height = 300;
+  const g = c.getContext("2d");
+  if (!g) return null;
+
+  const w = c.width;
+  const h = c.height;
+  g.clearRect(0, 0, w, h);
+
+  // Backpack aligned with ATTACH [0.0427, 0.3822]
+  g.fillStyle = "#cfd8e3";
+  g.fillRect(w * 0.035, h * 0.23, w * 0.19, h * 0.32);
+  g.fillStyle = "#94a3b8";
+  g.fillRect(w * 0.045, h * 0.25, w * 0.06, h * 0.28);
+
+  // Torso & limbs
+  g.fillStyle = "#e8edf4";
+  g.beginPath();
+  g.ellipse(w * 0.42, h * 0.44, w * 0.2, h * 0.24, -0.1, 0, Math.PI * 2);
+  g.fill();
+  g.lineWidth = w * 0.11;
+  g.lineCap = "round";
+  g.strokeStyle = "#e2e8f0";
+  g.beginPath();
+  g.moveTo(w * 0.3, h * 0.36);
+  g.lineTo(w * 0.16, h * 0.56);
+  g.moveTo(w * 0.54, h * 0.36);
+  g.lineTo(w * 0.72, h * 0.52);
+  g.moveTo(w * 0.35, h * 0.62);
+  g.lineTo(w * 0.3, h * 0.88);
+  g.moveTo(w * 0.49, h * 0.62);
+  g.lineTo(w * 0.58, h * 0.87);
+  g.stroke();
+
+  // Helmet & dark visor aligned with shader glint region (~[0.255, 0.088])
+  g.fillStyle = "#f8fafc";
+  g.beginPath();
+  g.ellipse(w * 0.3, h * 0.13, w * 0.14, h * 0.12, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = "#18223d";
+  g.beginPath();
+  g.ellipse(w * 0.26, h * 0.11, w * 0.095, h * 0.068, -0.08, 0, Math.PI * 2);
+  g.fill();
+
+  return c;
+}
 
 const INTRO = 2.7;
 const BODY: ReadonlyArray<readonly [number, number, number]> = [
@@ -142,7 +193,9 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
     const MW = 141;
     const MH = 150;
     const img = new Image();
-    img.crossOrigin = "anonymous";
+    if (/^https?:\/\//i.test(IMG)) {
+      img.crossOrigin = "anonymous";
+    }
     img.src = IMG;
 
     let W = 1;
@@ -677,7 +730,27 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
     };
 
     img.onerror = () => {
-      hasImage = false;
+      const fallbackCanvas = createFallbackAstronautCanvas();
+      if (fallbackCanvas) {
+        tex.image = fallbackCanvas;
+        tex.needsUpdate = true;
+        const mc = document.createElement("canvas");
+        mc.width = MW;
+        mc.height = MH;
+        const mx = mc.getContext("2d");
+        if (mx) {
+          mx.drawImage(fallbackCanvas, 0, 0, MW, MH);
+          try {
+            mask = mx.getImageData(0, 0, MW, MH).data;
+          } catch {
+            mask = null;
+          }
+        }
+        hasImage = true;
+        el.dataset.fallback = "astronaut";
+      } else {
+        hasImage = false;
+      }
       ready = true;
       el.dataset.ready = "1";
       ro?.observe(el);
@@ -805,7 +878,7 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
         ))}
       </h1>
 
-      {!webglFailed && (
+      {!webglFailed ? (
         <canvas
           ref={glRef}
           data-testid="space-404-canvas"
@@ -813,6 +886,29 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
           style={{ touchAction: "pan-y" }}
           aria-label="An astronaut floating on a 3D tether. Drag him and let go."
         />
+      ) : (
+        <svg
+          data-testid="space-404-fallback"
+          aria-hidden="true"
+          viewBox="0 0 800 500"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-85"
+          preserveAspectRatio="xMidYMid slice"
+        >
+          <path
+            d="M 0 320 Q 250 400 495 255"
+            fill="none"
+            stroke="#EBE7DF"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            opacity="0.7"
+          />
+          <g transform="translate(510 215) rotate(-8)">
+            <rect x="-18" y="8" width="22" height="44" rx="8" fill="#CBD5E1" />
+            <ellipse cx="14" cy="30" rx="22" ry="28" fill="#E8EDF4" />
+            <circle cx="8" cy="-14" r="20" fill="#F8FAFC" />
+            <ellipse cx="4" cy="-16" rx="13" ry="9" fill="#18223D" />
+          </g>
+        </svg>
       )}
       <canvas ref={fgRef} className="pointer-events-none absolute inset-0 h-full w-full" aria-hidden="true" />
 
