@@ -367,8 +367,11 @@ const Dashboard = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
   const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
+  const [editPrimaryNameRetryNonce, setEditPrimaryNameRetryNonce] = useState(0);
+  const [editAdditionalNameRetryNonce, setEditAdditionalNameRetryNonce] = useState(0);
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
+  const [joinPreviewRetryNonce, setJoinPreviewRetryNonce] = useState(0);
   const [joinStayConfig, setJoinStayConfig] = useState({ accommodation_id: 'none', accommodation_days: 1 });
   const [pendingJoinCode, setPendingJoinCode] = useState('');
   const [pendingRegisterRedirect, setPendingRegisterRedirect] = useState(false);
@@ -440,9 +443,13 @@ const Dashboard = () => {
             setEditTeamNameCheck({ status: 'available', conflicts: [] });
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!cancelled) {
-            setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+            setEditTeamNameCheck({
+              status: 'error',
+              conflicts: [],
+              error: err?.message || 'Unable to verify team name right now.',
+            });
           }
         });
     }, 300);
@@ -451,7 +458,7 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id]);
+  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id, editPrimaryNameRetryNonce]);
 
   const editAdditionalCheckKey = useMemo(
     () =>
@@ -495,8 +502,8 @@ const Dashboard = () => {
           try {
             const res = await checkTeamNameAvailability(entry.teamName, [entry.id], editingReg.id);
             return [entry.id, { status: res?.available === false ? 'taken' : 'available' }];
-          } catch {
-            return [entry.id, { status: 'idle' }];
+          } catch (err) {
+            return [entry.id, { status: 'error', error: err?.message || 'Unable to verify team name right now.' }];
           }
         }),
       ).then((results) => {
@@ -515,7 +522,7 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editingReg?.id, editAdditionalCheckKey]);
+  }, [editingReg?.id, editAdditionalCheckKey, editAdditionalNameRetryNonce]);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
@@ -754,11 +761,21 @@ const Dashboard = () => {
             code: cleaned,
           });
         } else {
-          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+          setJoinPreview({
+            status: 'error',
+            matches: [],
+            code: cleaned,
+            error: 'Unable to verify team code right now. Please retry.',
+          });
         }
-      } catch {
+      } catch (err) {
         if (!cancelled && mountedRef.current) {
-          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+          setJoinPreview({
+            status: 'error',
+            matches: [],
+            code: cleaned,
+            error: err?.message || 'Unable to verify team code right now.',
+          });
         }
       }
     }, 220);
@@ -767,7 +784,7 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [joinCodeInput, registrationOpen, configured, userId, authLoading, profileLoadError, isProfileActive]);
+  }, [joinCodeInput, registrationOpen, configured, userId, authLoading, profileLoadError, isProfileActive, joinPreviewRetryNonce]);
 
   const executeJoinByCode = async (code, previewHint = null) => {
     setJoinError('');
@@ -1629,8 +1646,8 @@ const Dashboard = () => {
       setEditError('This Team Name is Not Available for your selected primary competition.');
       return;
     }
-    if (editTeamNameCheck.status === 'checking') {
-      setEditError('Checking team name availability for your primary competition. Please wait a moment.');
+    if (editTeamNameCheck.status === 'checking' || editTeamNameCheck.status === 'error') {
+      setEditError('Could not verify team name availability for your primary competition. Please wait or retry.');
       return;
     }
     const editSelectedArenas = [editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean);
@@ -1654,9 +1671,9 @@ const Dashboard = () => {
         setEditError(`The chosen Team Name is already taken in ${compTitle}.`);
         return;
       }
-      if (addCheckStatus === 'checking') {
+      if (addCheckStatus === 'checking' || addCheckStatus === 'error') {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
-        setEditError(`Checking team name availability in ${compTitle}. Please wait a moment.`);
+        setEditError(`Could not verify team name availability in ${compTitle}. Please wait or retry.`);
         return;
       }
     }
@@ -1889,6 +1906,32 @@ const Dashboard = () => {
               {loadingData && !editTargetReg ? (
                 <Card className="registration-card p-3 p-sm-4 rounded-4">
                   <DashboardLoadingState label="Loading registration details..." cards={1} />
+                </Card>
+              ) : !editTargetReg && dataError ? (
+                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                  <h4 className="text-white fw-bold mb-2">Unable to Load Registration</h4>
+                  <p role="alert" className="text-danger small mb-4">
+                    {dataError}
+                  </p>
+                  <div className="d-flex flex-wrap justify-content-center gap-2">
+                    <Button
+                      type="button"
+                      variant="purple"
+                      className="rounded-pill px-4"
+                      disabled={loadingData}
+                      onClick={() => void loadDashboard()}
+                    >
+                      {loadingData ? 'Retrying...' : 'Retry'}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline-light"
+                      className="rounded-pill px-4"
+                      onClick={() => navigate('/dashboard')}
+                    >
+                      Return to Dashboard
+                    </Button>
+                  </div>
                 </Card>
               ) : !editTargetReg ? (
                 <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
@@ -2143,6 +2186,18 @@ const Dashboard = () => {
                                     .join(', ') || 'your selected event'}.
                                 </span>
                               )}
+                              {editTeamNameCheck.status === 'error' && (
+                                <span className="text-danger fw-semibold d-inline-flex align-items-center flex-wrap gap-2" role="alert">
+                                  <span>✕ {editTeamNameCheck.error || 'Unable to verify team name right now.'}</span>
+                                  <button
+                                    type="button"
+                                    className="register-inline-action-pill"
+                                    onClick={() => setEditPrimaryNameRetryNonce((n) => n + 1)}
+                                  >
+                                    Retry
+                                  </button>
+                                </span>
+                              )}
                             </div>
                           </Form.Group>
                         </Col>
@@ -2293,6 +2348,18 @@ const Dashboard = () => {
                                             {checkState.status === 'taken' && (
                                               <span className="text-danger fw-semibold" role="alert">
                                                 ✕ Not Available — already taken in {comp?.title || aId}.
+                                              </span>
+                                            )}
+                                            {checkState.status === 'error' && (
+                                              <span className="text-danger fw-semibold d-inline-flex align-items-center flex-wrap gap-2" role="alert">
+                                                <span>✕ {checkState.error || `Unable to verify team name in ${comp?.title || aId}.`}</span>
+                                                <button
+                                                  type="button"
+                                                  className="register-inline-action-pill"
+                                                  onClick={() => setEditAdditionalNameRetryNonce((n) => n + 1)}
+                                                >
+                                                  Retry
+                                                </button>
                                               </span>
                                             )}
                                           </div>
@@ -2528,8 +2595,9 @@ const Dashboard = () => {
                             savingEdit ||
                             editTeamNameCheck.status === 'taken' ||
                             editTeamNameCheck.status === 'checking' ||
+                            editTeamNameCheck.status === 'error' ||
                             Object.values(editAdditionalNameChecks).some(
-                              (c) => c?.status === 'taken' || c?.status === 'checking',
+                              (c) => c?.status === 'taken' || c?.status === 'checking' || c?.status === 'error',
                             )
                           }
                         >
@@ -3286,7 +3354,19 @@ const Dashboard = () => {
                     )}
                   </div>
                 )}
-                {dataError && <div className="alert alert-danger small">{dataError}</div>}
+                {dataError && (
+                  <div role="alert" className="alert alert-danger small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span>{dataError}</span>
+                    <button
+                      type="button"
+                      className="btn btn-outline-light btn-sm"
+                      onClick={() => void loadDashboard()}
+                      disabled={loadingData}
+                    >
+                      {loadingData ? 'Retrying...' : 'Retry'}
+                    </button>
+                  </div>
+                )}
                 {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
 
                 {/* Join Team by Code / Invite Link */}
@@ -3353,9 +3433,7 @@ const Dashboard = () => {
                     const previewEventFee = Number(
                       joinableMatch?.your_event_fee_inr ?? joinableMatch?.your_fee_inr ?? fallbackBaseEventFee,
                     );
-                    const showJoinStaySelector = Boolean(
-                      joinableMatch || (joinPreview.status === 'fallback' && joinPreview.code.length >= 6),
-                    );
+                    const showJoinStaySelector = Boolean(joinableMatch);
 
                     return (
                     <div className="mt-3 pt-3 border-top border-secondary" aria-live="polite">
@@ -3452,34 +3530,27 @@ const Dashboard = () => {
                           No team found matching <code className="text-white-75">{joinPreview.code}</code>. Verify the TR27- code with your team leader.
                         </div>
                       )}
-                      {joinPreview.status === 'fallback' && joinPreview.code.length >= 6 && (
+                      {joinPreview.status === 'error' && (
                         <div
+                          role="alert"
                           className="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
                           style={{
-                            background: 'rgba(255, 255, 255, 0.04)',
-                            border: '1px solid rgba(255, 255, 255, 0.14)',
+                            background: 'rgba(239, 68, 68, 0.12)',
+                            border: '1px solid rgba(239, 68, 68, 0.35)',
                           }}
                         >
-                          <div className="text-white-75">
-                            Code ready: <code className="text-purple fw-bold">{joinPreview.code}</code> • Final bill:{' '}
-                            <strong className="text-white">
-                              ₹{fallbackBaseEventFee + selectedStayFee}
-                            </strong>
-                            {selectedStayFee > 0 && (
-                              <span className="text-white-50">
-                                {' '}(Event ₹{fallbackBaseEventFee} + Stay ₹{selectedStayFee})
-                              </span>
-                            )}
-                          </div>
+                          <span className="text-danger">
+                            {joinPreview.error || 'Unable to verify team code right now.'}
+                          </span>
                           <Button
                             type="button"
                             size="sm"
-                            variant="purple"
+                            variant="outline-light"
                             className="rounded-pill px-3"
                             disabled={joiningTeam}
-                            onClick={() => runJoinForCode(joinPreview.code)}
+                            onClick={() => setJoinPreviewRetryNonce((n) => n + 1)}
                           >
-                            {joiningTeam ? 'Joining...' : `Join & Pay ₹${fallbackBaseEventFee + selectedStayFee} →`}
+                            Retry
                           </Button>
                         </div>
                       )}
@@ -3508,6 +3579,24 @@ const Dashboard = () => {
 
                 {loadingData ? (
                   <DashboardLoadingState label="Loading your registrations..." cards={2} />
+                ) : ((activeSection === 'registrations' && registrations.length === 0) ||
+                  (activeSection === 'joined' && joinedRegistrations.length === 0) ||
+                  (registrations.length === 0 && joinedRegistrations.length === 0)) && dataError ? (
+                  <div className="text-center py-4 py-sm-5 px-3 dashboard-reg-card">
+                    <p className="text-danger small mb-3">
+                      Unable to load your registrations right now.
+                    </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="purple"
+                      className="rounded-pill px-4"
+                      disabled={loadingData}
+                      onClick={() => void loadDashboard()}
+                    >
+                      {loadingData ? 'Retrying...' : 'Retry'}
+                    </Button>
+                  </div>
                 ) : (activeSection === 'registrations' && registrations.length === 0) ||
                   (activeSection === 'joined' && joinedRegistrations.length === 0) ||
                   (registrations.length === 0 && joinedRegistrations.length === 0) ? (
@@ -4568,9 +4657,9 @@ const Dashboard = () => {
               variant="purple"
               className="w-100 rounded-pill"
               aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
-              disabled={submittingUtr || !paymentDetails.configured}
+              disabled={submittingUtr || utrCompressing || !paymentDetails.configured}
             >
-              {submittingUtr ? 'Submitting...' : 'Submit UTR'}
+              {utrCompressing ? 'Compressing Screenshot...' : submittingUtr ? 'Submitting...' : 'Submit UTR'}
             </Button>
           </Form>
         </Modal.Body>
