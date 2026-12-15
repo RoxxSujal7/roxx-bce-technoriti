@@ -1106,7 +1106,6 @@ const Dashboard = () => {
     if (submittingUtr || utrCompressing) return;
     setUtrError('');
     if (!registrationOpen) {
-      setUtrError('Registrations open soon.');
       setUtrError(registrationStatusError || 'Registrations open soon.');
       return;
     }
@@ -1327,7 +1326,6 @@ const Dashboard = () => {
   const runJoinForCode = async (targetCode, previewHint = null) => {
     if (joiningTeam) return;
     if (!registrationOpen) {
-      setJoinError('Registrations open soon.');
       setJoinError(registrationStatusError || 'Registrations open soon.');
       return;
     }
@@ -1604,10 +1602,8 @@ const Dashboard = () => {
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    if (!editingReg?.id) return;
     if (savingEdit || !editingReg?.id) return;
     if (!registrationOpen) {
-      setEditError('Registrations open soon.');
       setEditError(registrationStatusError || 'Registrations open soon.');
       return;
     }
@@ -3622,11 +3618,9 @@ const Dashboard = () => {
                                   >
                                     Register Now
                                   </Button>
-                                ) : (
-                                ): !registrationStatusError && !ctxRegLoading ? (
-                                <p className="text-white-50 small mb-0">Registrations open soon.</p>
-                    )}
-                    ) : null}
+                                ) : !registrationStatusError && !ctxRegLoading ? (
+                                  <p className="text-white-50 small mb-0">Registrations open soon.</p>
+                                ) : null}
                               </div>
                             ) : (
                               <div className="d-flex flex-column gap-3">

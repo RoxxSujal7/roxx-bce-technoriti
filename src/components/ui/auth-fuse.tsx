@@ -647,21 +647,6 @@ export function SignInForm({
           </p>
         </div>
       )}
-      {registrationStatusError && (
-        <div role="status" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
-          <span>{registrationStatusError}</span>
-          {refreshRegistrationStatus && (
-            <button
-              type="button"
-              disabled={Boolean(ctxRegLoading)}
-              onClick={() => void refreshRegistrationStatus()}
-              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer disabled:opacity-60"
-            >
-              {ctxRegLoading ? "Retrying..." : "Retry"}
-            </button>
-          )}
-        </div>
-      )}
       {showSigninPausedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Participant sign-in is currently paused. Staff members can still sign in via Admin Login.
@@ -1827,7 +1812,7 @@ export function EmailOtpForm({
   const executeSendOtp = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setSubmitting(true);
     try {
-      const allowCreateUser = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : true;
+      const allowCreateUser = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : false;
       const { error } = await supabase!.auth.signInWithOtp({
         email: cleanEmail,
         options: {

@@ -37,11 +37,14 @@ const StaffAttendance = () => {
   const mountedRef = useRef(true);
   const lookupSeqRef = useRef(0);
   const checkinSeqRef = useRef(0);
+  const activePassCodeRef = useRef('');
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      lookupSeqRef.current += 1;
+      checkinSeqRef.current += 1;
     };
   }, []);
 
@@ -96,27 +99,38 @@ const StaffAttendance = () => {
   const runLookup = useCallback(async (code) => {
     const clean = String(code || '').trim().toUpperCase();
     const seq = ++lookupSeqRef.current;
+    checkinSeqRef.current += 1;
+    setCheckingKey(null);
+    setCheckinError(null);
     if (!PASS_CODE_EXACT_RE.test(clean)) {
+      activePassCodeRef.current = '';
       setPassInfo(null);
       setFailedLookupCode('');
-      setCheckinError(null);
       setErrorMsg('Enter a valid Pass ID (TR27- followed by 10 hex characters).');
       return;
     }
+    activePassCodeRef.current = clean;
     setLookupLoading(true);
     setErrorMsg('');
     setFailedLookupCode('');
-    setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: { pass_code: clean, action: 'lookup' },
       });
       if (!mountedRef.current || seq !== lookupSeqRef.current) return;
+      activePassCodeRef.current = res?.pass_code || clean;
       setPassInfo(res);
     } catch (err) {
       if (!mountedRef.current || seq !== lookupSeqRef.current) return;
-      setPassInfo((prev) => (prev?.pass_code === clean ? prev : null));
+      setPassInfo((prev) => {
+        if (prev?.pass_code === clean) {
+          activePassCodeRef.current = clean;
+          return prev;
+        }
+        activePassCodeRef.current = '';
+        return null;
+      });
       setFailedLookupCode(clean);
       setErrorMsg(`Could not look up ${clean}: ${err?.message || 'Pass not found or unavailable.'}`);
     } finally {
@@ -209,6 +223,7 @@ const StaffAttendance = () => {
 
   const handleCheckIn = async (person, row) => {
     if (!passInfo?.pass_code || checkingKey !== null) return;
+    const targetCode = passInfo.pass_code;
     const key = `${person.member_id || 'leader'}::${row.key}`;
     const seq = ++checkinSeqRef.current;
     setCheckingKey(key);
@@ -218,7 +233,7 @@ const StaffAttendance = () => {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: {
-          pass_code: passInfo.pass_code,
+          pass_code: targetCode,
           action: 'checkin',
           member_id: person.member_id ?? null,
           checkpoint: row.checkpoint,
@@ -226,8 +241,10 @@ const StaffAttendance = () => {
           competition_id: row.competition_id ?? null,
         },
       });
-      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
-      if (res?.pass_code) {
+      if (!mountedRef.current || seq !== checkinSeqRef.current || activePassCodeRef.current !== targetCode) {
+        return;
+      }
+      if (res?.pass_code && res.pass_code === targetCode) {
         setPassInfo(res);
       }
       if (res?.ok === false || res?.checked_in === false) {
@@ -236,7 +253,9 @@ const StaffAttendance = () => {
         setCheckinError({ key, person, row, message: failMsg });
       }
     } catch (err) {
-      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
+      if (!mountedRef.current || seq !== checkinSeqRef.current || activePassCodeRef.current !== targetCode) {
+        return;
+      }
       const failMsg = err?.message || 'Check-in failed.';
       setErrorMsg(failMsg);
       setCheckinError({ key, person, row, message: failMsg });

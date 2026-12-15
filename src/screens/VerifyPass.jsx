@@ -34,6 +34,7 @@ const VerifyPass = () => {
   const mountedRef = useRef(true);
   const lookupSeqRef = useRef(0);
   const checkinSeqRef = useRef(0);
+  const activePassCodeRef = useRef('');
 
   useEffect(() => {
     mountedRef.current = true;
@@ -57,35 +58,46 @@ const VerifyPass = () => {
 
   const runLookup = useCallback(async (targetCode) => {
     const clean = String(targetCode || '').trim().toUpperCase();
+    checkinSeqRef.current += 1;
+    setCheckingInKey(null);
+    setCheckinError(null);
     if (!clean) {
+      activePassCodeRef.current = '';
       setPassInfo(null);
       setFailedLookupCode('');
-      setCheckinError(null);
       setErrorMsg('');
       return;
     }
     if (!PASS_CODE_RE.test(clean)) {
+      activePassCodeRef.current = '';
       setPassInfo(null);
       setFailedLookupCode('');
-      setCheckinError(null);
       setErrorMsg('Invalid Pass ID format. Expected TR27- followed by 10 hex characters.');
       return;
     }
+    activePassCodeRef.current = clean;
     const seq = ++lookupSeqRef.current;
     setLookupLoading(true);
     setErrorMsg('');
     setFailedLookupCode('');
-    setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: { pass_code: clean, action: 'lookup' },
       });
       if (!mountedRef.current || lookupSeqRef.current !== seq) return;
+      activePassCodeRef.current = res?.pass_code || clean;
       setPassInfo(res);
     } catch (err) {
       if (!mountedRef.current || lookupSeqRef.current !== seq) return;
-      setPassInfo((prev) => (prev?.pass_code === clean ? prev : null));
+      setPassInfo((prev) => {
+        if (prev?.pass_code === clean) {
+          activePassCodeRef.current = clean;
+          return prev;
+        }
+        activePassCodeRef.current = '';
+        return null;
+      });
       setFailedLookupCode(clean);
       setErrorMsg(err?.message || `Unable to verify pass ${clean}.`);
     } finally {
@@ -96,7 +108,7 @@ const VerifyPass = () => {
   }, []);
 
   useEffect(() => {
-    if (!authLoading && canVerifyHere && normalizedCode) {
+    if (!authLoading && canVerifyHere) {
       void runLookup(normalizedCode);
     }
   }, [authLoading, canVerifyHere, normalizedCode, runLookup]);
@@ -126,7 +138,9 @@ const VerifyPass = () => {
           member_id: memberId ?? null,
         },
       });
-      if (!mountedRef.current || checkinSeqRef.current !== seq) return;
+      if (!mountedRef.current || checkinSeqRef.current !== seq || activePassCodeRef.current !== targetCode) {
+        return;
+      }
       if (res?.pass_code && res.pass_code === targetCode) {
         setPassInfo(res);
       }
@@ -136,7 +150,9 @@ const VerifyPass = () => {
         setCheckinError({ key, memberId, message: failMsg });
       }
     } catch (err) {
-      if (!mountedRef.current || checkinSeqRef.current !== seq) return;
+      if (!mountedRef.current || checkinSeqRef.current !== seq || activePassCodeRef.current !== targetCode) {
+        return;
+      }
       const failMsg = err?.message || 'Check-in failed.';
       setErrorMsg(failMsg);
       setCheckinError({ key, memberId, message: failMsg });
