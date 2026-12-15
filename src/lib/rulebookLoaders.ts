@@ -121,7 +121,13 @@ export function hasRulebookChunk(rulebookPath: string): boolean {
 export function dataUrlToPdfBlobUrl(dataUrl: string): string {
   const commaIdx = dataUrl.indexOf(",");
   const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  if (!base64) {
+    throw new Error("Empty PDF data payload.");
+  }
   const binary = window.atob(base64);
+  if (binary.length === 0) {
+    throw new Error("Empty PDF binary payload.");
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
@@ -129,20 +135,68 @@ export function dataUrlToPdfBlobUrl(dataUrl: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
 }
 
-export async function loadRulebookBlobUrl(rulebookPath: string): Promise<string> {
+export interface LoadRulebookOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+const DEFAULT_RULEBOOK_TIMEOUT_MS = 20_000;
+
+export async function loadRulebookBlobUrl(
+  rulebookPath: string,
+  options: LoadRulebookOptions = {},
+): Promise<string> {
   const chunkLoader = RULEBOOK_CHUNK_LOADERS[rulebookPath];
   if (!chunkLoader) {
     throw new Error(`No chunk loader registered for ${rulebookPath}`);
   }
-  const mod = await chunkLoader();
-  if (typeof mod.default === "string" && mod.default.startsWith("data:")) {
-    return dataUrlToPdfBlobUrl(mod.default);
+
+  const { signal, timeoutMs = DEFAULT_RULEBOOK_TIMEOUT_MS } = options;
+  if (signal?.aborted) {
+    throw new Error("Rulebook loading was cancelled.");
   }
-  const targetUrl = typeof mod.default === "string" && mod.default ? mod.default : rulebookPath;
-  const response = await fetch(targetUrl);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+
+  let timeoutId: number | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      controller.abort();
+      reject(new Error("Timed out while loading the rulebook PDF."));
+    }, timeoutMs);
+  });
+
+  try {
+    const mod = await Promise.race([chunkLoader(), timeoutPromise]);
+    if (signal?.aborted) {
+      throw new Error("Rulebook loading was cancelled.");
+    }
+    if (typeof mod.default === "string" && mod.default.startsWith("data:")) {
+      return dataUrlToPdfBlobUrl(mod.default);
+    }
+    const targetUrl = typeof mod.default === "string" && mod.default ? mod.default : rulebookPath;
+    const response = await Promise.race([
+      fetch(targetUrl, { signal: controller.signal }),
+      timeoutPromise,
+    ]);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const contentType = response.headers?.get?.("content-type")?.toLowerCase() ?? "";
+    if (contentType.includes("text/html")) {
+      throw new Error("Rulebook file was not found (received HTML fallback).");
+    }
+    const blob = await Promise.race([response.blob(), timeoutPromise]);
+    if (blob.size === 0) {
+      throw new Error("Downloaded rulebook PDF is empty.");
+    }
+    return URL.createObjectURL(blob);
+  } finally {
+    if (timeoutId !== undefined) {
+      window.clearTimeout(timeoutId);
+    }
+    signal?.removeEventListener("abort", onAbort);
   }
-  const blob = await response.blob();
-  return URL.createObjectURL(blob);
 }
