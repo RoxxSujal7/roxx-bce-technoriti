@@ -164,7 +164,13 @@ const Register = () => {
   const [isProfileOtherCollege, setIsProfileOtherCollege] = useState(false);
   const [savingProfileSetup, setSavingProfileSetup] = useState(false);
   const [profileSetupError, setProfileSetupError] = useState('');
+  const [profileRefreshFailed, setProfileRefreshFailed] = useState(false);
   const [profileMissingKeys, setProfileMissingKeys] = useState([]);
+  const [existingRegsLoading, setExistingRegsLoading] = useState(false);
+  const [existingRegsError, setExistingRegsError] = useState('');
+  const [primaryNameRetryNonce, setPrimaryNameRetryNonce] = useState(0);
+  const [additionalNameRetryNonce, setAdditionalNameRetryNonce] = useState(0);
+  const existingRegsSeqRef = useRef(0);
   const copyTimeoutRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
 
@@ -240,6 +246,7 @@ const Register = () => {
 
     setSavingProfileSetup(true);
     setProfileSetupError('');
+    setProfileRefreshFailed(false);
     try {
       const { error } = await supabase
         .from('profiles')
@@ -249,7 +256,12 @@ const Register = () => {
         setProfileSetupError(error.message || 'Could not save your profile.');
         return;
       }
-      await refreshProfile();
+      const refreshed = await refreshProfile();
+      if (!refreshed) {
+        setProfileRefreshFailed(true);
+        setProfileSetupError('Profile saved, but could not reload your latest details. Please click Retry.');
+        return;
+      }
       setFormData((prev) => ({
         ...prev,
         fullName: normalized.full_name,
@@ -262,6 +274,25 @@ const Register = () => {
       setIsOtherCollege(Boolean(normalized.college) && !biharEngineeringColleges.includes(normalized.college));
     } catch (err) {
       setProfileSetupError(err?.message || 'Unable to save Account Profile right now.');
+    } finally {
+      setSavingProfileSetup(false);
+    }
+  };
+
+  const handleRetryProfileRefresh = async () => {
+    setSavingProfileSetup(true);
+    setProfileSetupError('');
+    try {
+      const refreshed = await refreshProfile();
+      if (!refreshed) {
+        setProfileRefreshFailed(true);
+        setProfileSetupError('Unable to reload your profile right now. Please try again.');
+        return;
+      }
+      setProfileRefreshFailed(false);
+    } catch (err) {
+      setProfileRefreshFailed(true);
+      setProfileSetupError(err?.message || 'Unable to reload your profile right now.');
     } finally {
       setSavingProfileSetup(false);
     }
@@ -344,28 +375,41 @@ const Register = () => {
     };
   }, [session?.user?.id, profile?.has_paid_first_pass]);
 
-  useEffect(() => {
+  const loadExistingRegistrations = useCallback(async () => {
     if (!configured || !session?.user?.id) {
       setExistingRegs({ registrations: [], joinedRegistrations: [] });
       setExistingPaymentDetails(null);
+      setExistingRegsError('');
+      setExistingRegsLoading(false);
       return;
     }
-    let active = true;
-    callEdgeFunction('get-my-registrations', { method: 'GET' })
-      .then((res) => {
-        if (!active || !res) return;
-        setExistingRegs({
-          registrations: Array.isArray(res.registrations) ? res.registrations : [],
-          joinedRegistrations: Array.isArray(res.joined_registrations) ? res.joined_registrations : [],
-        });
-        setExistingPaymentDetails(res.payment_details || null);
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
+    const seq = ++existingRegsSeqRef.current;
+    setExistingRegsLoading(true);
+    setExistingRegsError('');
+    try {
+      const res = await callEdgeFunction('get-my-registrations', { method: 'GET' });
+      if (existingRegsSeqRef.current !== seq || !res) return;
+      setExistingRegs({
+        registrations: Array.isArray(res.registrations) ? res.registrations : [],
+        joinedRegistrations: Array.isArray(res.joined_registrations) ? res.joined_registrations : [],
+      });
+      setExistingPaymentDetails(res.payment_details || null);
+    } catch (err) {
+      if (existingRegsSeqRef.current !== seq) return;
+      setExistingRegsError(err?.message || 'Unable to load your existing passes and registrations.');
+    } finally {
+      if (existingRegsSeqRef.current === seq) {
+        setExistingRegsLoading(false);
+      }
+    }
   }, [configured, session?.user?.id]);
+
+  useEffect(() => {
+    void loadExistingRegistrations();
+    return () => {
+      existingRegsSeqRef.current += 1;
+    };
+  }, [loadExistingRegistrations]);
 
   const isEditableDraft = Boolean(
     serverRegistration?.id &&
@@ -620,7 +664,8 @@ const Register = () => {
           parsedTeamSize >= teamRange.min &&
           formData.teamName.trim().length >= 2 &&
           teamNameCheck.status !== 'taken' &&
-          teamNameCheck.status !== 'checking';
+          teamNameCheck.status !== 'checking' &&
+          teamNameCheck.status !== 'error';
         if (!primaryValid) return false;
         return formData.additionalArenas.every((aId) => {
           if (alreadyParticipatingMap.has(aId)) return false;
@@ -629,7 +674,8 @@ const Register = () => {
           return (
             normalizeTeamName(teamName).length >= 2 &&
             checkStatus !== 'taken' &&
-            checkStatus !== 'checking'
+            checkStatus !== 'checking' &&
+            checkStatus !== 'error'
           );
         });
       }
@@ -744,9 +790,13 @@ const Register = () => {
             setTeamNameCheck({ status: 'available', conflicts: [] });
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!cancelled) {
-            setTeamNameCheck({ status: 'error', conflicts: [] });
+            setTeamNameCheck({
+              status: 'error',
+              conflicts: [],
+              error: err?.message || 'Unable to verify team name right now.',
+            });
           }
         });
     }, 260);
@@ -755,7 +805,7 @@ const Register = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [formData.teamName, formData.primaryArena, activeDraftId]);
+  }, [formData.teamName, formData.primaryArena, activeDraftId, primaryNameRetryNonce]);
 
   // Live per-competition team name check for each added Additional Competition
   const additionalCheckInputsKey = useMemo(
@@ -800,8 +850,8 @@ const Register = () => {
               ? await checkTeamNameAvailability(entry.teamName, [entry.id], activeDraftId)
               : await checkTeamNameAvailability(entry.teamName, [entry.id]);
             return [entry.id, { status: res?.available === false ? 'taken' : 'available' }];
-          } catch {
-            return [entry.id, { status: 'error' }];
+          } catch (err) {
+            return [entry.id, { status: 'error', error: err?.message || 'Unable to verify team name right now.' }];
           }
         }),
       ).then((results) => {
@@ -820,7 +870,7 @@ const Register = () => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [additionalCheckInputsKey, activeDraftId]);
+  }, [additionalCheckInputsKey, activeDraftId, additionalNameRetryNonce]);
 
   const structuredAdditionalArenas = useMemo(
     () =>
@@ -1023,15 +1073,25 @@ const Register = () => {
       setFormError('This team name is not available for your primary competition. Please choose another name.');
       return;
     }
+    if (teamNameCheck.status === 'checking' || teamNameCheck.status === 'error') {
+      setFormError('Unable to verify your primary team name availability right now. Please retry the check before submitting.');
+      return;
+    }
     for (const addEntry of structuredAdditionalArenas) {
       if (addEntry.team_name.length < 2) {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
         setFormError(`Please enter a Team / Entry Name (at least 2 characters) for ${compTitle}.`);
         return;
       }
-      if (additionalNameChecks[addEntry.competition_id]?.status === 'taken') {
+      const addCheckStatus = additionalNameChecks[addEntry.competition_id]?.status;
+      if (addCheckStatus === 'taken') {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
         setFormError(`The chosen team name is already taken in ${compTitle}. Please pick another name.`);
+        return;
+      }
+      if (addCheckStatus === 'checking' || addCheckStatus === 'error') {
+        const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
+        setFormError(`Could not verify the team name for ${compTitle}. Please retry the availability check.`);
         return;
       }
     }
@@ -1382,6 +1442,20 @@ const Register = () => {
                 </div>
               )}
 
+              {existingRegsError && (
+                <div role="alert" className="alert alert-danger mb-4 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span>{existingRegsError}</span>
+                  <button
+                    type="button"
+                    className="btn btn-outline-light btn-sm"
+                    onClick={() => void loadExistingRegistrations()}
+                    disabled={existingRegsLoading}
+                  >
+                    {existingRegsLoading ? 'Retrying...' : 'Retry'}
+                  </button>
+                </div>
+              )}
+
               {isEditableDraft && !requiresProfileSetup && (
                 <div
                   role="status"
@@ -1456,8 +1530,18 @@ const Register = () => {
                     <strong>Complete Your Account Profile First:</strong> Before creating a new team or event registration, please save your student details (Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, Your T-Shirt Size, and College).
                   </div>
                   {profileSetupError && (
-                    <div role="alert" className="alert alert-danger small mb-3">
-                      {profileSetupError}
+                    <div role="alert" className="alert alert-danger small mb-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                      <span>{profileSetupError}</span>
+                      {profileRefreshFailed && (
+                        <button
+                          type="button"
+                          className="btn btn-outline-light btn-sm"
+                          onClick={() => void handleRetryProfileRefresh()}
+                          disabled={savingProfileSetup}
+                        >
+                          {savingProfileSetup ? 'Retrying...' : 'Retry'}
+                        </button>
+                      )}
                     </div>
                   )}
                   <Form onSubmit={handleSaveProfileSetup}>
@@ -1977,6 +2061,17 @@ const Register = () => {
                                       </span>
                                     );
                                   })()
+                                ) : teamNameCheck.status === 'error' ? (
+                                  <span role="alert" className="text-danger fw-semibold d-inline-flex align-items-center flex-wrap gap-2">
+                                    <span>✕ {teamNameCheck.error || 'Unable to verify team name right now.'}</span>
+                                    <button
+                                      type="button"
+                                      className="register-inline-action-pill"
+                                      onClick={() => setPrimaryNameRetryNonce((n) => n + 1)}
+                                    >
+                                      Retry
+                                    </button>
+                                  </span>
                                 ) : (
                                   <span className="text-white-50">
                                     {parsedTeamSize === 1
@@ -2170,6 +2265,18 @@ const Register = () => {
                                                     </span>
                                                   );
                                                 })()}
+                                              {checkState.status === 'error' && (
+                                                <span role="alert" className="text-danger fw-semibold d-inline-flex align-items-center flex-wrap gap-2">
+                                                  <span>✕ {checkState.error || `Unable to verify team name for ${comp?.title || aId}.`}</span>
+                                                  <button
+                                                    type="button"
+                                                    className="register-inline-action-pill"
+                                                    onClick={() => setAdditionalNameRetryNonce((n) => n + 1)}
+                                                  >
+                                                    Retry
+                                                  </button>
+                                                </span>
+                                              )}
                                               {checkState.status === 'idle' && (
                                                 <span className="text-white-50">
                                                   Enter at least 2 characters to verify name in {comp?.title || aId}.
@@ -2756,11 +2863,11 @@ const Register = () => {
                   <Button
                     variant="purple"
                     type="submit"
-                    disabled={submittingUtr || !isBankConfigured || registrationLocked}
+                    disabled={submittingUtr || utrCompressing || !isBankConfigured || registrationLocked}
                     aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
                     className="flex-fill rounded-pill"
                   >
-                    {submittingUtr ? 'Submitting...' : 'Submit UTR'}
+                    {utrCompressing ? 'Compressing Screenshot...' : submittingUtr ? 'Submitting...' : 'Submit UTR'}
                   </Button>
                 </div>
               </Form>
