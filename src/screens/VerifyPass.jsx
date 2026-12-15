@@ -58,6 +58,7 @@ const VerifyPass = () => {
 
   const runLookup = useCallback(async (targetCode) => {
     const clean = String(targetCode || '').trim().toUpperCase();
+    const seq = ++lookupSeqRef.current;
     checkinSeqRef.current += 1;
     setCheckingInKey(null);
     setCheckinError(null);
@@ -66,6 +67,7 @@ const VerifyPass = () => {
       setPassInfo(null);
       setFailedLookupCode('');
       setErrorMsg('');
+      setLookupLoading(false);
       return;
     }
     if (!PASS_CODE_RE.test(clean)) {
@@ -73,10 +75,13 @@ const VerifyPass = () => {
       setPassInfo(null);
       setFailedLookupCode('');
       setErrorMsg('Invalid Pass ID format. Expected TR27- followed by 10 hex characters.');
+      setLookupLoading(false);
       return;
     }
-    activePassCodeRef.current = clean;
-    const seq = ++lookupSeqRef.current;
+    const previousCode = activePassCodeRef.current;
+    if (previousCode !== clean) {
+      activePassCodeRef.current = '';
+    }
     setLookupLoading(true);
     setErrorMsg('');
     setFailedLookupCode('');
@@ -90,14 +95,10 @@ const VerifyPass = () => {
       setPassInfo(res);
     } catch (err) {
       if (!mountedRef.current || lookupSeqRef.current !== seq) return;
-      setPassInfo((prev) => {
-        if (prev?.pass_code === clean) {
-          activePassCodeRef.current = clean;
-          return prev;
-        }
+      if (activePassCodeRef.current !== clean) {
         activePassCodeRef.current = '';
-        return null;
-      });
+        setPassInfo(null);
+      }
       setFailedLookupCode(clean);
       setErrorMsg(err?.message || `Unable to verify pass ${clean}.`);
     } finally {
@@ -128,6 +129,7 @@ const VerifyPass = () => {
     const key = memberId || 'leader';
     setCheckingInKey(key);
     setErrorMsg('');
+    setFailedLookupCode('');
     setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {

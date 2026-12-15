@@ -107,9 +107,12 @@ const StaffAttendance = () => {
       setPassInfo(null);
       setFailedLookupCode('');
       setErrorMsg('Enter a valid Pass ID (TR27- followed by 10 hex characters).');
+      setLookupLoading(false);
       return;
     }
-    activePassCodeRef.current = clean;
+    if (activePassCodeRef.current !== clean) {
+      activePassCodeRef.current = '';
+    }
     setLookupLoading(true);
     setErrorMsg('');
     setFailedLookupCode('');
@@ -123,14 +126,10 @@ const StaffAttendance = () => {
       setPassInfo(res);
     } catch (err) {
       if (!mountedRef.current || seq !== lookupSeqRef.current) return;
-      setPassInfo((prev) => {
-        if (prev?.pass_code === clean) {
-          activePassCodeRef.current = clean;
-          return prev;
-        }
+      if (activePassCodeRef.current !== clean) {
         activePassCodeRef.current = '';
-        return null;
-      });
+        setPassInfo(null);
+      }
       setFailedLookupCode(clean);
       setErrorMsg(`Could not look up ${clean}: ${err?.message || 'Pass not found or unavailable.'}`);
     } finally {
@@ -228,6 +227,7 @@ const StaffAttendance = () => {
     const seq = ++checkinSeqRef.current;
     setCheckingKey(key);
     setErrorMsg('');
+    setFailedLookupCode('');
     setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {
