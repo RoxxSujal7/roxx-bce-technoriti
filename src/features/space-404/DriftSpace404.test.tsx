@@ -3,6 +3,7 @@ import path from "path";
 import "@testing-library/jest-dom";
 import React from "react";
 import { render, screen } from "@testing-library/react";
+import DriftSpace404, { ASTRONAUT_IMAGE_PATH } from "@/features/space-404/DriftSpace404";
 
 let mockWebGLRendererThrows = true;
 
@@ -74,8 +75,6 @@ jest.mock("three", () => ({
     dispose = jest.fn();
   },
 }));
-
-import DriftSpace404, { ASTRONAUT_IMAGE_PATH } from "@/features/space-404/DriftSpace404";
 
 describe("DriftSpace404 self-hosted asset & fallback", () => {
   beforeEach(() => {
@@ -155,7 +154,7 @@ describe("DriftSpace404 self-hosted asset & fallback", () => {
       expect(lastImageInstance?.src).toBe("/images/astronaut.webp");
       lastImageInstance?.onerror?.();
 
-      const root = view.container.querySelector('[data-testid="not-found-page"]');
+      const root = screen.getByTestId("not-found-page");
       expect(root).toHaveAttribute("data-ready", "1");
       expect(root).toHaveAttribute("data-fallback", "astronaut");
       view.unmount();

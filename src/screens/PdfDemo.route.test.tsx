@@ -67,6 +67,6 @@ describe("/pdf-demo route environment gating", () => {
 
     const demoEl = await screen.findByTestId("pdf-demo-route");
     expect(demoEl).toBeInTheDocument();
-    expect(demoEl.parentElement).not.toHaveClass("pt-24", "pb-12");
+    expect(screen.getByRole("main").outerHTML).not.toContain("pt-24 pb-12");
   });
 });

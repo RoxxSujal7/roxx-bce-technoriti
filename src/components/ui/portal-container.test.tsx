@@ -225,7 +225,7 @@ describe("PublicPortalProvider scope", () => {
     const menuItem = await screen.findByText("Download PDF");
     const popoverBody = await screen.findByText("Public Popover Body");
     const selectOption = await screen.findByText("100%");
-    const dialog = await screen.findByLabelText("Code Chaos");
+    const dialog = await screen.findByRole("dialog", { name: "Code Chaos" });
     const modalSearchInput = await screen.findByLabelText("Search text inside modal");
 
     expect(shell.contains(menuItem)).toBe(true);
@@ -233,7 +233,7 @@ describe("PublicPortalProvider scope", () => {
     expect(shell.contains(selectOption)).toBe(true);
     expect(shell.contains(dialog)).toBe(true);
     expect(shell.contains(modalSearchInput)).toBe(true);
-    expect(dialog.closest('[role="dialog"]')?.contains(modalSearchInput)).toBe(true);
+    expect(dialog.contains(modalSearchInput)).toBe(true);
   });
 
   test("keeps Admin portal behavior on document.body when provider container is null", async () => {
