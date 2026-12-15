@@ -8,6 +8,7 @@ import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import RulebookPdfModal from '../components/RulebookPdfModal';
 import { useTheme } from '../context/ThemeContext';
 import { hasRulebookChunk, loadRulebookBlobUrl } from '../lib/rulebookLoaders';
+import { fetchWithTimeout } from '../lib/fetchWithTimeout';
 import { fetchPublicOfficialDocuments, getWebsiteDocumentUrl, isSupabaseConfigured } from '../lib/supabaseClient';
 import './Downloads.scss';
 
@@ -408,7 +409,7 @@ const Downloads = () => {
       if (hasRulebookChunk(item.href)) {
         objectUrl = await loadRulebookBlobUrl(item.href);
       } else {
-        const response = await fetch(item.href);
+        const response = await fetchWithTimeout(fetch, item.href, {}, 20000);
         const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
         const isHtmlFallback =
           contentType.includes('text/html') && !String(item.filename || '').toLowerCase().endsWith('.html');
@@ -429,9 +430,13 @@ const Downloads = () => {
       window.setTimeout(() => {
         setDownloadedId((current) => (current === item.id ? null : current));
       }, 2200);
-    } catch {
+    } catch (err) {
       setFailedDownloadItem(item);
-      setDownloadError(`Could not download "${item.title || 'document'}". Please try again or open it directly.`);
+      setDownloadError(
+        err?.code === 'TIMEOUT'
+          ? `Download timed out for "${item.title || 'document'}". Please retry or open it directly.`
+          : `Could not download "${item.title || 'document'}". Please try again or open it directly.`,
+      );
     }
   };
 

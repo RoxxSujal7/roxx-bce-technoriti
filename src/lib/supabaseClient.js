@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import { ensureDeviceHeaders, getCachedDeviceHeaders, invalidateCachedDeviceToken } from './deviceIdentity';
+import { DEFAULT_FETCH_TIMEOUT_MS, fetchWithTimeout } from './fetchWithTimeout';
+
+export { fetchWithTimeout };
 
 const supabaseUrl = (process.env.REACT_APP_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
@@ -41,10 +44,11 @@ export async function guardedSupabaseFetch(input, init = {}) {
       : fetch(...args);
   const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input?.url;
   const method = String(init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const timeoutMs = String(rawUrl || '').includes('/storage/v1/') ? 60000 : DEFAULT_FETCH_TIMEOUT_MS;
   const gateUrl = method === 'POST' ? resolveGuardedAuthGateUrl(rawUrl, supabaseUrl) : null;
 
   if (!gateUrl) {
-    return await doFetch(input, init);
+    return await fetchWithTimeout(doFetch, input, init, timeoutMs);
   }
 
   const deviceHeaders = await ensureDeviceHeaders({
@@ -68,12 +72,17 @@ export async function guardedSupabaseFetch(input, init = {}) {
     body = await input.clone().text();
   }
 
-  const response = await doFetch(gateUrl, {
-    ...init,
-    method: 'POST',
-    headers: mergedHeaders,
-    body,
-  });
+  const response = await fetchWithTimeout(
+    doFetch,
+    gateUrl,
+    {
+      ...init,
+      method: 'POST',
+      headers: mergedHeaders,
+      body,
+    },
+    timeoutMs,
+  );
   const tokenStatus = response?.headers?.get?.('X-Device-Token-Status');
   if (tokenStatus === 'invalid' || tokenStatus === 'refresh_recommended') {
     invalidateCachedDeviceToken();
@@ -292,13 +301,18 @@ export async function fetchPublicOfficialDocuments() {
     `?select=${encodeURIComponent(PUBLIC_DOCS_SELECT)}` +
     `&is_active=eq.true&order=is_pinned.desc,created_at.desc`;
 
-  const response = await fetch(restUrl, {
-    method: 'GET',
-    headers: {
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${supabaseAnonKey}`,
+  const response = await fetchWithTimeout(
+    fetch,
+    restUrl,
+    {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
     },
-  });
+    12000,
+  );
 
   if (!response.ok) {
     return {
@@ -345,13 +359,18 @@ export async function fetchPublicCompetitionsCatalog() {
     `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
     `&is_visible=eq.true&order=num_id.asc`;
 
-  const response = await fetch(restUrl, {
-    method: 'GET',
-    headers: {
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${supabaseAnonKey}`,
+  const response = await fetchWithTimeout(
+    fetch,
+    restUrl,
+    {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
     },
-  });
+    12000,
+  );
 
   if (!response.ok) {
     return {
@@ -468,13 +487,18 @@ export async function fetchPublicRegistrationStatus() {
         `${effectiveUrl}/rest/v1/pricing_settings` +
         `?select=${cols}&id=eq.default`;
 
-      const response = await fetch(restUrl, {
-        method: 'GET',
-        headers: {
-          apikey: effectiveKey,
-          Authorization: `Bearer ${effectiveKey}`,
+      const response = await fetchWithTimeout(
+        fetch,
+        restUrl,
+        {
+          method: 'GET',
+          headers: {
+            apikey: effectiveKey,
+            Authorization: `Bearer ${effectiveKey}`,
+          },
         },
-      });
+        10000,
+      );
 
       if (!response.ok) {
         const errBody = await response.text().catch(() => '');
@@ -537,15 +561,20 @@ export async function checkTeamNameAvailability(
     // Fall through to anonymous REST RPC fallback below
   }
 
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/check_team_name_availability`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${supabaseAnonKey}`,
+  const response = await fetchWithTimeout(
+    fetch,
+    `${supabaseUrl}/rest/v1/rpc/check_team_name_availability`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    10000,
+  );
 
   if (!response.ok) {
     throw new Error(`Could not verify team name availability (${response.status})`);

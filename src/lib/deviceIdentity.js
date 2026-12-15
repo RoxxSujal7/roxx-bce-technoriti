@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from './fetchWithTimeout';
+
 const DEVICE_ID_KEY = 'technoriti_device_id_v1';
 const DEVICE_TOKEN_KEY = 'technoriti_device_token_v1';
 const AUTH_COOLDOWN_KEY = 'technoriti_auth_cooldowns_v1';
@@ -239,15 +241,20 @@ export async function ensureDeviceHeaders({
 
   inFlightDeviceInit = (async () => {
     try {
-      const res = await doFetch(`${supabaseUrl.replace(/\/+$/, '')}/functions/v1/device-init`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          apikey: supabaseAnonKey,
-          'X-Device-Id': deviceId,
+      const res = await fetchWithTimeout(
+        doFetch,
+        `${supabaseUrl.replace(/\/+$/, '')}/functions/v1/device-init`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: supabaseAnonKey,
+            'X-Device-Id': deviceId,
+          },
+          body: JSON.stringify({ device_id: deviceId }),
         },
-        body: JSON.stringify({ device_id: deviceId }),
-      });
+        8000,
+      );
 
       if (!res || !res.ok) {
         return { 'X-Device-Id': deviceId };
