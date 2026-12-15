@@ -44,7 +44,8 @@ export async function guardedSupabaseFetch(input, init = {}) {
       : fetch(...args);
   const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input?.url;
   const method = String(init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const timeoutMs = String(rawUrl || '').includes('/storage/v1/') ? 60000 : DEFAULT_FETCH_TIMEOUT_MS;
+  const isStorageUrl = String(rawUrl || '').includes('/storage/v1/');
+  const timeoutMs = isStorageUrl ? 60000 : DEFAULT_FETCH_TIMEOUT_MS;
   const gateUrl = method === 'POST' ? resolveGuardedAuthGateUrl(rawUrl, supabaseUrl) : null;
 
   if (!gateUrl) {
@@ -296,36 +297,47 @@ export async function fetchPublicOfficialDocuments() {
     // Fall through to anonymous REST fallback below
   }
 
-  const restUrl =
-    `${supabaseUrl}/rest/v1/official_documents` +
-    `?select=${encodeURIComponent(PUBLIC_DOCS_SELECT)}` +
-    `&is_active=eq.true&order=is_pinned.desc,created_at.desc`;
+  try {
+    const restUrl =
+      `${supabaseUrl}/rest/v1/official_documents` +
+      `?select=${encodeURIComponent(PUBLIC_DOCS_SELECT)}` +
+      `&is_active=eq.true&order=is_pinned.desc,created_at.desc`;
 
-  const response = await fetchWithTimeout(
-    fetch,
-    restUrl,
-    {
-      method: 'GET',
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
+    const boundFetch =
+      typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch.bind(window)
+        : fetch;
+    const response = await fetchWithTimeout(
+      boundFetch,
+      restUrl,
+      {
+        method: 'GET',
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
       },
-    },
-    12000,
-  );
+      12000,
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return {
+        data: [],
+        error: new Error(`Failed to fetch public documents (${response.status})`),
+      };
+    }
+
+    const rows = await response.json();
+    return {
+      data: Array.isArray(rows) ? rows : [],
+      error: null,
+    };
+  } catch (err) {
     return {
       data: [],
-      error: new Error(`Failed to fetch public documents (${response.status})`),
+      error: err instanceof Error ? err : new Error('Failed to fetch public documents.'),
     };
   }
-
-  const rows = await response.json();
-  return {
-    data: Array.isArray(rows) ? rows : [],
-    error: null,
-  };
 }
 
 const PUBLIC_COMPETITIONS_SELECT =
@@ -354,36 +366,47 @@ export async function fetchPublicCompetitionsCatalog() {
     // Fall through to anonymous REST fallback below
   }
 
-  const restUrl =
-    `${supabaseUrl}/rest/v1/competitions` +
-    `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
-    `&is_visible=eq.true&order=num_id.asc`;
+  try {
+    const restUrl =
+      `${supabaseUrl}/rest/v1/competitions` +
+      `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
+      `&is_visible=eq.true&order=num_id.asc`;
 
-  const response = await fetchWithTimeout(
-    fetch,
-    restUrl,
-    {
-      method: 'GET',
-      headers: {
-        apikey: supabaseAnonKey,
-        Authorization: `Bearer ${supabaseAnonKey}`,
+    const boundFetch =
+      typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch.bind(window)
+        : fetch;
+    const response = await fetchWithTimeout(
+      boundFetch,
+      restUrl,
+      {
+        method: 'GET',
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
       },
-    },
-    12000,
-  );
+      12000,
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return {
+        data: [],
+        error: new Error(`Failed to fetch public competitions (${response.status})`),
+      };
+    }
+
+    const rows = await response.json();
+    return {
+      data: Array.isArray(rows) ? rows : [],
+      error: null,
+    };
+  } catch (err) {
     return {
       data: [],
-      error: new Error(`Failed to fetch public competitions (${response.status})`),
+      error: err instanceof Error ? err : new Error('Failed to fetch public competitions.'),
     };
   }
-
-  const rows = await response.json();
-  return {
-    data: Array.isArray(rows) ? rows : [],
-    error: null,
-  };
 }
 
 /**
@@ -465,6 +488,7 @@ export async function fetchPublicRegistrationStatus() {
         }
         if (!error && !data) {
           lastError = new Error('Registration status row missing.');
+          break;
         }
         if (error && !isMissingColError(error)) {
           lastError = error;
@@ -477,6 +501,18 @@ export async function fetchPublicRegistrationStatus() {
     }
   }
 
+  if (lastError?.code === 'TIMEOUT') {
+    return {
+      ...failClosedPayload,
+      error: lastError,
+    };
+  }
+
+  const boundFetch =
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : fetch;
+
   for (const cols of [
     'registration_open,signup_open,signin_open,prizes_visible,registration_closes_at',
     'registration_open,signup_open,signin_open,prizes_visible',
@@ -488,7 +524,7 @@ export async function fetchPublicRegistrationStatus() {
         `?select=${cols}&id=eq.default`;
 
       const response = await fetchWithTimeout(
-        fetch,
+        boundFetch,
         restUrl,
         {
           method: 'GET',
@@ -561,8 +597,12 @@ export async function checkTeamNameAvailability(
     // Fall through to anonymous REST RPC fallback below
   }
 
+  const boundFetch =
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : fetch;
   const response = await fetchWithTimeout(
-    fetch,
+    boundFetch,
     `${supabaseUrl}/rest/v1/rpc/check_team_name_availability`,
     {
       method: 'POST',

@@ -297,15 +297,20 @@ const Downloads = () => {
   const [docsError, setDocsError] = useState('');
   const [downloadError, setDownloadError] = useState('');
   const [failedDownloadItem, setFailedDownloadItem] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
   const [folderWidth, setFolderWidth] = useState(getFolderWidth);
   const indexRef = useRef(null);
   const docsSeqRef = useRef(0);
+  const timersRef = useRef([]);
   const mountedRef = useRef(true);
 
   useEffect(() => {
     mountedRef.current = true;
+    const activeTimers = timersRef.current;
     return () => {
       mountedRef.current = false;
+      activeTimers.forEach((id) => window.clearTimeout(id));
+      activeTimers.length = 0;
     };
   }, []);
 
@@ -401,15 +406,20 @@ const Downloads = () => {
   };
 
   const handleDownload = async (item) => {
-    if (!item.href) return;
+    if (!item?.href || downloadingId) return;
+    setDownloadingId(item.id || 'active');
     setDownloadError('');
     setFailedDownloadItem(null);
+    const boundFetch =
+      typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch.bind(window)
+        : fetch;
     try {
       let objectUrl = '';
       if (hasRulebookChunk(item.href)) {
         objectUrl = await loadRulebookBlobUrl(item.href);
       } else {
-        const response = await fetchWithTimeout(fetch, item.href, {}, 20000);
+        const response = await fetchWithTimeout(boundFetch, item.href, {}, 20000);
         const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
         const isHtmlFallback =
           contentType.includes('text/html') && !String(item.filename || '').toLowerCase().endsWith('.html');
@@ -419,24 +429,36 @@ const Downloads = () => {
         const blob = await response.blob();
         objectUrl = URL.createObjectURL(blob);
       }
+      if (!mountedRef.current) {
+        URL.revokeObjectURL(objectUrl);
+        return;
+      }
       const link = document.createElement('a');
       link.href = objectUrl;
       link.download = item.filename || 'document';
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      const revokeTimer = window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      timersRef.current.push(revokeTimer);
       setDownloadedId(item.id);
-      window.setTimeout(() => {
+      const doneTimer = window.setTimeout(() => {
+        if (!mountedRef.current) return;
         setDownloadedId((current) => (current === item.id ? null : current));
       }, 2200);
+      timersRef.current.push(doneTimer);
     } catch (err) {
+      if (!mountedRef.current) return;
       setFailedDownloadItem(item);
       setDownloadError(
         err?.code === 'TIMEOUT'
           ? `Download timed out for "${item.title || 'document'}". Please retry or open it directly.`
           : `Could not download "${item.title || 'document'}". Please try again or open it directly.`,
       );
+    } finally {
+      if (mountedRef.current) {
+        setDownloadingId(null);
+      }
     }
   };
 
@@ -664,9 +686,10 @@ const Downloads = () => {
                     <button
                       type="button"
                       className="btn btn-sm btn-outline-light rounded-pill px-3"
+                      disabled={Boolean(downloadingId)}
                       onClick={() => void handleDownload(failedDownloadItem)}
                     >
-                      Retry
+                      {downloadingId ? 'Retrying...' : 'Retry'}
                     </button>
                   )}
                 </div>
@@ -842,6 +865,7 @@ const Downloads = () => {
                               <div className="d-flex align-items-center gap-2">
                                 <button
                                   type="button"
+                                  disabled={downloadingId === item.id}
                                   onClick={() => handleDownload(item)}
                                   className={`downloads-action-btn flex-grow-1${isDone ? ' downloaded' : ''}`}
                                 >

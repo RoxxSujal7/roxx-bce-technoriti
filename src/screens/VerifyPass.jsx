@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { CheckCircle2, Search, ShieldCheck, Users, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -31,6 +31,18 @@ const VerifyPass = () => {
   const [failedLookupCode, setFailedLookupCode] = useState('');
   const [checkinError, setCheckinError] = useState(null);
   const [passInfo, setPassInfo] = useState(null);
+  const mountedRef = useRef(true);
+  const lookupSeqRef = useRef(0);
+  const checkinSeqRef = useRef(0);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      lookupSeqRef.current += 1;
+      checkinSeqRef.current += 1;
+    };
+  }, []);
 
   const role = String(profile?.role || '').toLowerCase();
   const isActiveAccount = Boolean(session && profile?.is_active !== false);
@@ -59,6 +71,7 @@ const VerifyPass = () => {
       setErrorMsg('Invalid Pass ID format. Expected TR27- followed by 10 hex characters.');
       return;
     }
+    const seq = ++lookupSeqRef.current;
     setLookupLoading(true);
     setErrorMsg('');
     setFailedLookupCode('');
@@ -68,13 +81,17 @@ const VerifyPass = () => {
         method: 'POST',
         body: { pass_code: clean, action: 'lookup' },
       });
+      if (!mountedRef.current || lookupSeqRef.current !== seq) return;
       setPassInfo(res);
     } catch (err) {
+      if (!mountedRef.current || lookupSeqRef.current !== seq) return;
       setPassInfo((prev) => (prev?.pass_code === clean ? prev : null));
       setFailedLookupCode(clean);
       setErrorMsg(err?.message || `Unable to verify pass ${clean}.`);
     } finally {
-      setLookupLoading(false);
+      if (mountedRef.current && lookupSeqRef.current === seq) {
+        setLookupLoading(false);
+      }
     }
   }, []);
 
@@ -86,6 +103,7 @@ const VerifyPass = () => {
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
+    if (lookupLoading) return;
     const clean = String(searchInput || '').trim().toUpperCase();
     if (!clean) return;
     navigate(`/verify/${encodeURIComponent(clean)}`);
@@ -93,6 +111,8 @@ const VerifyPass = () => {
 
   const handleCheckIn = async (memberId) => {
     if (!passInfo?.pass_code || checkingInKey !== null) return;
+    const targetCode = passInfo.pass_code;
+    const seq = ++checkinSeqRef.current;
     const key = memberId || 'leader';
     setCheckingInKey(key);
     setErrorMsg('');
@@ -101,12 +121,13 @@ const VerifyPass = () => {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: {
-          pass_code: passInfo.pass_code,
+          pass_code: targetCode,
           action: 'checkin',
           member_id: memberId ?? null,
         },
       });
-      if (res?.pass_code) {
+      if (!mountedRef.current || checkinSeqRef.current !== seq) return;
+      if (res?.pass_code && res.pass_code === targetCode) {
         setPassInfo(res);
       }
       if (res?.ok === false || res?.checked_in === false) {
@@ -115,11 +136,14 @@ const VerifyPass = () => {
         setCheckinError({ key, memberId, message: failMsg });
       }
     } catch (err) {
+      if (!mountedRef.current || checkinSeqRef.current !== seq) return;
       const failMsg = err?.message || 'Check-in failed.';
       setErrorMsg(failMsg);
       setCheckinError({ key, memberId, message: failMsg });
     } finally {
-      setCheckingInKey(null);
+      if (mountedRef.current && checkinSeqRef.current === seq) {
+        setCheckingInKey(null);
+      }
     }
   };
 
@@ -192,9 +216,10 @@ const VerifyPass = () => {
               type="submit"
               className="btn btn-primary px-4 d-inline-flex align-items-center gap-2 flex-shrink-0 fw-semibold"
               style={{ minHeight: 48 }}
+              disabled={lookupLoading}
             >
               <Search size={18} aria-hidden="true" />
-              <span>Lookup</span>
+              <span>{lookupLoading ? 'Looking up...' : 'Lookup'}</span>
             </button>
           </div>
         </form>

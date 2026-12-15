@@ -136,17 +136,17 @@ describe('Phase 2(e): Staff Scanner & Downloads error correctness', () => {
     // Re-lookup SAME pass code fails transiently -> retain passInfo while showing error + Retry
     fireEvent.click(screen.getByRole('button', { name: /Lookup/i }));
     await waitFor(() => {
-      expect(screen.getAllByText('Riya Sharma').length).toBeGreaterThan(0);
       expect(screen.getAllByRole('alert').some((el) => /Network timeout/i.test(el.textContent || ''))).toBe(true);
     });
+    expect(screen.getAllByText('Riya Sharma').length).toBeGreaterThan(0);
 
     // Lookup DIFFERENT pass code fails -> clear passInfo so previous student card isn't mistaken for new code
     fireEvent.change(screen.getByLabelText(/Manual Pass ID/i), { target: { value: 'TR27-1122334455' } });
     fireEvent.click(screen.getByRole('button', { name: /Lookup/i }));
     await waitFor(() => {
-      expect(screen.queryByText('Riya Sharma')).not.toBeInTheDocument();
       expect(screen.getAllByRole('alert').some((el) => /Offline/i.test(el.textContent || ''))).toBe(true);
     });
+    expect(screen.queryByText('Riya Sharma')).not.toBeInTheDocument();
 
     expect(callSpy).toHaveBeenCalledTimes(4);
     useAuthSpy.mockRestore();
@@ -216,10 +216,9 @@ describe('Phase 2(e): Staff Scanner & Downloads error correctness', () => {
     const btn = await screen.findByRole('button', { name: /^Check in$/i });
     fireEvent.click(btn);
     await waitFor(() => {
-      const alerts = screen.getAllByRole('alert');
-      expect(alerts.length).toBeGreaterThanOrEqual(1);
-      expect(alerts.some((el) => /not verified|failed|not recorded/i.test(el.textContent || ''))).toBe(true);
+      expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(1);
     });
+    expect(screen.getAllByRole('alert').some((el) => /not verified|failed|not recorded/i.test(el.textContent || ''))).toBe(true);
     expect(screen.getByRole('button', { name: /Not verified/i })).not.toHaveClass('btn-success');
     useAuthSpy.mockRestore();
   });

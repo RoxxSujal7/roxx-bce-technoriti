@@ -173,10 +173,14 @@ const Register = () => {
   const existingRegsSeqRef = useRef(0);
   const copyTimeoutRef = useRef(null);
   const idempotencyKeyRef = useRef(null);
+  const mountedRef = useRef(true);
 
   useEffect(() => {
+    mountedRef.current = true;
+    const copyTimeout = copyTimeoutRef;
     return () => {
-      if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+      mountedRef.current = false;
+      if (copyTimeout.current) clearTimeout(copyTimeout.current);
     };
   }, []);
 
@@ -226,7 +230,7 @@ const Register = () => {
 
   const handleSaveProfileSetup = async (e) => {
     e.preventDefault();
-    if (!supabase || !session?.user?.id) return;
+    if (savingProfileSetup || !supabase || !session?.user?.id) return;
     const cleanPhone = profileSetupForm.phone.replace(/\D/g, '').slice(0, 10);
     const normalized = {
       full_name: profileSetupForm.full_name.trim(),
@@ -253,10 +257,11 @@ const Register = () => {
         .update(normalized)
         .eq('id', session.user.id);
       if (error) {
-        setProfileSetupError(error.message || 'Could not save your profile.');
+        if (mountedRef.current) setProfileSetupError(error.message || 'Could not save your profile.');
         return;
       }
       const refreshed = await refreshProfile();
+      if (!mountedRef.current) return;
       if (!refreshed) {
         setProfileRefreshFailed(true);
         setProfileSetupError('Profile saved, but could not reload your latest details. Please click Retry.');
@@ -273,28 +278,44 @@ const Register = () => {
       }));
       setIsOtherCollege(Boolean(normalized.college) && !biharEngineeringColleges.includes(normalized.college));
     } catch (err) {
-      setProfileSetupError(err?.message || 'Unable to save Account Profile right now.');
+      if (mountedRef.current) setProfileSetupError(err?.message || 'Unable to save Account Profile right now.');
     } finally {
-      setSavingProfileSetup(false);
+      if (mountedRef.current) setSavingProfileSetup(false);
     }
   };
 
   const handleRetryProfileRefresh = async () => {
+    if (savingProfileSetup) return;
     setSavingProfileSetup(true);
     setProfileSetupError('');
     try {
       const refreshed = await refreshProfile();
+      if (!mountedRef.current) return;
       if (!refreshed) {
         setProfileRefreshFailed(true);
         setProfileSetupError('Unable to reload your profile right now. Please try again.');
         return;
       }
       setProfileRefreshFailed(false);
+      setFormData((prev) => ({
+        ...prev,
+        fullName: refreshed.full_name || prev.fullName,
+        rollNumber: refreshed.roll_number || prev.rollNumber,
+        phone: refreshed.phone || prev.phone,
+        college: refreshed.college || prev.college,
+        branch: refreshed.branch || prev.branch,
+        yearOfStudy: refreshed.year_of_study || prev.yearOfStudy,
+      }));
+      if (refreshed.college) {
+        setIsOtherCollege(!biharEngineeringColleges.includes(refreshed.college));
+      }
     } catch (err) {
-      setProfileRefreshFailed(true);
-      setProfileSetupError(err?.message || 'Unable to reload your profile right now.');
+      if (mountedRef.current) {
+        setProfileRefreshFailed(true);
+        setProfileSetupError(err?.message || 'Unable to reload your profile right now.');
+      }
     } finally {
-      setSavingProfileSetup(false);
+      if (mountedRef.current) setSavingProfileSetup(false);
     }
   };
 
@@ -1097,7 +1118,11 @@ const Register = () => {
     }
 
     if (registrationLocked) {
-      setFormError(ctxRegLoading ? 'Checking registration status...' : 'Registrations open soon.');
+      setFormError(
+        ctxRegLoading
+          ? 'Checking registration status...'
+          : registrationStatusError || 'Registrations open soon.',
+      );
       return;
     }
 
@@ -1238,9 +1263,14 @@ const Register = () => {
 
   const handleFinalVerify = async (e) => {
     e.preventDefault();
+    if (submittingUtr || utrCompressing) return;
     setModalError('');
     if (registrationLocked) {
-      setModalError(ctxRegLoading ? 'Checking registration status...' : 'Registrations open soon.');
+      setModalError(
+        ctxRegLoading
+          ? 'Checking registration status...'
+          : registrationStatusError || 'Registrations open soon.',
+      );
       return;
     }
     const cleanUtr = utrNumber.trim();
@@ -2864,7 +2894,13 @@ const Register = () => {
                     variant="purple"
                     type="submit"
                     disabled={submittingUtr || utrCompressing || !isBankConfigured || registrationLocked}
-                    aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
+                    aria-label={
+                      utrCompressing
+                        ? 'Compressing Screenshot'
+                        : submittingUtr
+                          ? 'Submitting UTR'
+                          : 'Submit UTR for Verification'
+                    }
                     className="flex-fill rounded-pill"
                   >
                     {utrCompressing ? 'Compressing Screenshot...' : submittingUtr ? 'Submitting...' : 'Submit UTR'}

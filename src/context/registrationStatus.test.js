@@ -148,16 +148,16 @@ describe('Registration status fail-closed behavior', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('reg-open')).toHaveTextContent('false');
       expect(screen.getByTestId('reg-err')).not.toHaveTextContent(/^$/);
     });
+    expect(screen.getByTestId('reg-open')).toHaveTextContent('false');
 
     fireEvent.click(screen.getByRole('button', { name: /Retry Status/i }));
 
     await waitFor(() => {
       expect(screen.getByTestId('reg-open')).toHaveTextContent('true');
-      expect(screen.getByTestId('reg-err')).toHaveTextContent(/^$/);
     });
+    expect(screen.getByTestId('reg-err')).toHaveTextContent(/^$/);
     expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 

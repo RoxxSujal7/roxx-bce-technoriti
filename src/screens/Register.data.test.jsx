@@ -163,9 +163,9 @@ describe('Phase 2(c): Register data correctness & error recovery', () => {
     fireEvent.click(retryBtn);
 
     await waitFor(() => {
-      expect(callSpy).toHaveBeenCalledTimes(2);
       expect(screen.queryByText(/Could not load existing passes/i)).not.toBeInTheDocument();
     });
+    expect(callSpy).toHaveBeenCalledTimes(2);
   });
 
   test('profile refresh failure after save surfaces error + Retry without clearing setup step', async () => {
@@ -282,9 +282,9 @@ describe('Phase 2(c): Register data correctness & error recovery', () => {
     fireEvent.change(teamInput, { target: { value: 'Byte Squad' } });
 
     await waitFor(() => {
-      expect(nameCheckSpy).toHaveBeenCalledTimes(1);
       expect(screen.getByRole('alert')).toHaveTextContent(/Unable to verify|Name check|Retry/i);
     });
+    expect(nameCheckSpy).toHaveBeenCalledTimes(1);
 
     const nextBtnStep1 = screen.getByRole('button', { name: /Next/i });
     expect(nextBtnStep1).toBeDisabled();
@@ -292,8 +292,8 @@ describe('Phase 2(c): Register data correctness & error recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
     await waitFor(() => {
       expect(screen.getByText(/Available in/i)).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /Next/i })).toBeEnabled();
     });
+    expect(screen.getByRole('button', { name: /Next/i })).toBeEnabled();
 
     // Advance Step 1 -> Step 2 (Stay) -> Step 3 (Review) -> Payment Modal
     fireEvent.click(screen.getByRole('button', { name: /Next/i }));
@@ -304,7 +304,7 @@ describe('Phase 2(c): Register data correctness & error recovery', () => {
     expect(submitUtrBtn).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Start Compress/i }));
-    expect(screen.getByRole('button', { name: /Submit UTR for Verification/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Compressing Screenshot|Submit UTR for Verification/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /End Compress/i }));
     expect(screen.getByRole('button', { name: /Submit UTR for Verification/i })).toBeEnabled();

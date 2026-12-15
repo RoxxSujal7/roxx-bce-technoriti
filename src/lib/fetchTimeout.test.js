@@ -42,18 +42,28 @@ jest.mock('../components/ui/glass-folder-cards', () => ({
 
 describe('Phase 2(f): Fetch timeouts across network callers', () => {
   const origFetch = global.fetch;
+  const origCreateObjectURL = global.URL.createObjectURL;
+  const origRevokeObjectURL = global.URL.revokeObjectURL;
 
   afterEach(() => {
     global.fetch = origFetch;
+    global.URL.createObjectURL = origCreateObjectURL;
+    global.URL.revokeObjectURL = origRevokeObjectURL;
     jest.useRealTimers();
     jest.restoreAllMocks();
   });
 
-  test('fetchWithTimeout aborts hanging fetch and sets TIMEOUT code, and propagates caller abort', async () => {
+  test('fetchWithTimeout aborts hanging fetch and sets TIMEOUT code, handles timeoutMs<=0 and caller abort', async () => {
     jest.useFakeTimers();
     const hangingFetch = jest.fn(
       (_input, init) =>
         new Promise((_, reject) => {
+          if (init?.signal?.aborted) {
+            const err = new Error('aborted');
+            err.name = 'AbortError';
+            reject(err);
+            return;
+          }
           init?.signal?.addEventListener('abort', () => {
             const err = new Error('aborted');
             err.name = 'AbortError';
@@ -71,17 +81,35 @@ describe('Phase 2(f): Fetch timeouts across network callers', () => {
     jest.advanceTimersByTime(2500);
     await expect(promise).rejects.toMatchObject({ name: 'AbortError', code: 'TIMEOUT' });
 
+    // Caller abort must NOT be mislabelled with code: 'TIMEOUT'
     const externalCtrl = new AbortController();
     const abortPromise = fetchWithTimeout(hangingFetch, 'https://example.com/cancel', { signal: externalCtrl.signal }, 5000);
     externalCtrl.abort();
-    await expect(abortPromise).rejects.toMatchObject({ name: 'AbortError' });
+    const callerErr = await abortPromise.catch((e) => e);
+    expect(callerErr).toMatchObject({ name: 'AbortError' });
+    expect(callerErr.code).toBeUndefined();
+
+    // Pre-aborted caller signal short-circuits without marking TIMEOUT
+    const preCtrl = new AbortController();
+    preCtrl.abort();
+    const preErr = await fetchWithTimeout(hangingFetch, 'https://example.com/pre', { signal: preCtrl.signal }, 1000).catch((e) => e);
+    expect(preErr).toMatchObject({ name: 'AbortError' });
+    expect(preErr.code).toBeUndefined();
+
+    // Non-positive timeoutMs bypasses AbortController wrapping cleanly
+    const immediateFetch = jest.fn().mockResolvedValue({ ok: true });
+    await expect(fetchWithTimeout(immediateFetch, 'https://example.com/ok', {}, 0)).resolves.toEqual({ ok: true });
   });
 
   test('guardedSupabaseFetch and ensureDeviceHeaders attach an AbortSignal to fetch calls', async () => {
     const fetchMock = jest.fn().mockResolvedValue({
       ok: true,
       headers: { get: () => null },
-      json: async () => ({ device_id: '11111111-1111-4111-8111-111111111111', device_token: 'tok', expires_at: Date.now() + 60000 }),
+      json: async () => ({
+        device_id: '11111111-1111-4111-8111-111111111111',
+        device_token: 'tok',
+        expires_at: Math.floor(Date.now() / 1000) + 60,
+      }),
     });
     global.fetch = fetchMock;
 
@@ -142,24 +170,25 @@ describe('Phase 2(f): Fetch timeouts across network callers', () => {
       </MemoryRouter>,
     );
 
-    const heading = await screen.findByRole('heading', { name: 'Schedule PDF' });
-    const card = heading.closest('.downloads-item-card') || heading.parentElement;
-    const downloadBtn = Array.from(card.querySelectorAll('button')).find((b) => /Download/i.test(b.textContent || ''));
-    expect(downloadBtn).toBeTruthy();
+    await screen.findByRole('heading', { name: 'Schedule PDF' });
+    fireEvent.change(screen.getByRole('searchbox', { name: /Search downloadable resources/i }), {
+      target: { value: 'Schedule PDF' },
+    });
+    const downloadBtn = await screen.findByRole('button', { name: /^Download/i });
     fireEvent.click(downloadBtn);
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        'https://cdn.example.com/schedule.pdf',
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      );
       expect(screen.getByRole('alert')).toHaveTextContent(/timed out/i);
     });
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://cdn.example.com/schedule.pdf',
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2);
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });

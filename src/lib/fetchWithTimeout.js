@@ -1,26 +1,36 @@
 export const DEFAULT_FETCH_TIMEOUT_MS = 15000;
 
 /**
- * Executes fetchFn with an AbortController timeout, preserving any caller signal
+ * Executes fetchFn with an AbortController timeout, preserving any caller or Request signal
  * and tagging timed-out aborts with err.code = 'TIMEOUT'.
  */
 export async function fetchWithTimeout(fetchFn, input, init = {}, timeoutMs = DEFAULT_FETCH_TIMEOUT_MS) {
+  if (typeof fetchFn !== 'function') {
+    throw new TypeError('fetchFn must be a function.');
+  }
+
+  const safeInit = init && typeof init === 'object' ? init : {};
+  const callerSignal =
+    safeInit.signal ||
+    (typeof Request !== 'undefined' && input instanceof Request ? input.signal : undefined);
+
+  if (callerSignal?.aborted) {
+    const controller = new AbortController();
+    controller.abort(callerSignal.reason);
+    return await fetchFn(input, { ...safeInit, signal: controller.signal });
+  }
+
   const canAbort =
     typeof AbortController === 'function' &&
     Number.isFinite(timeoutMs) &&
     timeoutMs > 0;
 
   if (!canAbort) {
-    return await fetchFn(input, init);
+    return await fetchFn(input, safeInit);
   }
 
   const controller = new AbortController();
   let timedOut = false;
-  const callerSignal = init?.signal;
-
-  if (callerSignal?.aborted) {
-    controller.abort(callerSignal.reason);
-  }
 
   const onCallerAbort = () => controller.abort(callerSignal?.reason);
   if (callerSignal && typeof callerSignal.addEventListener === 'function') {
@@ -28,12 +38,13 @@ export async function fetchWithTimeout(fetchFn, input, init = {}, timeoutMs = DE
   }
 
   const timerId = setTimeout(() => {
+    if (controller.signal.aborted) return;
     timedOut = true;
     controller.abort();
   }, timeoutMs);
 
   try {
-    return await fetchFn(input, { ...init, signal: controller.signal });
+    return await fetchFn(input, { ...safeInit, signal: controller.signal });
   } catch (err) {
     if (timedOut) {
       const timeoutErr = new Error('Request timed out. Please try again.');

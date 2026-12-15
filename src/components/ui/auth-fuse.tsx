@@ -513,7 +513,7 @@ export function SignInForm({
   const signupOpen = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : isRegistrationOpen();
   const showSigninPausedNotice = !hideHeader && !ctxRegLoading && !signinOpen;
   const showRegClosedNotice = !hideHeader && !ctxRegLoading && !registrationStatusError && signinOpen && !registrationOpen;
-  const showRegStatusErrorNotice = !hideHeader && !ctxRegLoading && Boolean(registrationStatusError);
+  const showRegStatusErrorNotice = !hideHeader && Boolean(registrationStatusError);
   const signinLocked = !hideHeader && (Boolean(ctxRegLoading) || !signinOpen);
   const emailId = useId();
   const mountedRef = useRef(true);
@@ -647,6 +647,21 @@ export function SignInForm({
           </p>
         </div>
       )}
+      {registrationStatusError && (
+        <div role="status" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+          <span>{registrationStatusError}</span>
+          {refreshRegistrationStatus && (
+            <button
+              type="button"
+              disabled={Boolean(ctxRegLoading)}
+              onClick={() => void refreshRegistrationStatus()}
+              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer disabled:opacity-60"
+            >
+              {ctxRegLoading ? "Retrying..." : "Retry"}
+            </button>
+          )}
+        </div>
+      )}
       {showSigninPausedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Participant sign-in is currently paused. Staff members can still sign in via Admin Login.
@@ -658,10 +673,11 @@ export function SignInForm({
           {refreshRegistrationStatus && (
             <button
               type="button"
+              disabled={Boolean(ctxRegLoading)}
               onClick={() => void refreshRegistrationStatus()}
-              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer"
+              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer disabled:opacity-60"
             >
-              Retry
+              {ctxRegLoading ? "Retrying..." : "Retry"}
             </button>
           )}
         </div>
@@ -1030,547 +1046,550 @@ function SignUpForm({
     setInfoMsg(null);
     setExistingAccountHint(false);
     clearAuthError?.();
-    if (!signupOpen || ctxRegLoading) {
-      setErrorMsg(
-        ctxRegLoading
-          ? "Checking sign-up status..."
-          : registrationOpen
-            ? "New account sign-ups are currently paused."
-            : "Registrations open soon.",
+      if (!signupOpen || ctxRegLoading || registrationStatusError) {
+        setErrorMsg(
+          ctxRegLoading
+            ? "Checking sign-up status..."
+          : registrationStatusError ||
+    (registrationOpen
+      ? "New account sign-ups are currently paused."
+      : "Registrations open soon."),
       );
-      return;
-    }
-    const cleanEmail = email.trim().toLowerCase();
-    if (step === "email") {
-      if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
-        setErrorMsg("Enter a valid email address.");
-        return;
-      }
-      setEmail(cleanEmail);
-      if (!canCheckAuthSignInMode()) {
-        setExistingAuth(null);
-        updateStep("details");
-        return;
-      }
-      emailCheckTurnstile.ensureVerifiedOrQueue(
-        (resolvedToken) => void executeSignUpEmailCheck(cleanEmail, resolvedToken),
-        (msg) => setErrorMsg(msg),
-      );
-      return;
-    }
-    const pwErr = validateStrongPassword(password);
-    if (pwErr) {
-      setErrorMsg(pwErr);
-      return;
-    }
-    if (password !== confirmPassword) {
-      setErrorMsg("Passwords do not match.");
-      return;
-    }
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
-      return;
-    }
-    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
-    if (persistedCooldown > 0) {
-      setCooldown(persistedCooldown);
-      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another verification email.`);
-      return;
-    }
-    signupTurnstile.ensureVerifiedOrQueue(
-      (resolvedToken) => void executeSignUp(cleanEmail, resolvedToken),
-      (msg) => setErrorMsg(msg),
-    );
+  return;
+}
+const cleanEmail = email.trim().toLowerCase();
+if (step === "email") {
+  if (!AUTH_EMAIL_PATTERN.test(cleanEmail)) {
+    setErrorMsg("Enter a valid email address.");
+    return;
+  }
+  setEmail(cleanEmail);
+  if (!canCheckAuthSignInMode()) {
+    setExistingAuth(null);
+    updateStep("details");
+    return;
+  }
+  emailCheckTurnstile.ensureVerifiedOrQueue(
+    (resolvedToken) => void executeSignUpEmailCheck(cleanEmail, resolvedToken),
+    (msg) => setErrorMsg(msg),
+  );
+  return;
+}
+const pwErr = validateStrongPassword(password);
+if (pwErr) {
+  setErrorMsg(pwErr);
+  return;
+}
+if (password !== confirmPassword) {
+  setErrorMsg("Passwords do not match.");
+  return;
+}
+if (!configured || !supabase) {
+  setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+  return;
+}
+const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
+if (persistedCooldown > 0) {
+  setCooldown(persistedCooldown);
+  setErrorMsg(`Please wait ${persistedCooldown}s before requesting another verification email.`);
+  return;
+}
+signupTurnstile.ensureVerifiedOrQueue(
+  (resolvedToken) => void executeSignUp(cleanEmail, resolvedToken),
+  (msg) => setErrorMsg(msg),
+);
   };
 
-  const handleVerifySignupCode = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (submitting) return;
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setExistingAccountHint(false);
-    clearAuthError?.();
-    if (!signupOpen || ctxRegLoading) {
+const handleVerifySignupCode = async (event: React.FormEvent<HTMLFormElement>) => {
+  event.preventDefault();
+  if (submitting) return;
+  setErrorMsg(null);
+  setInfoMsg(null);
+  setExistingAccountHint(false);
+  clearAuthError?.();
+    if (!signupOpen || ctxRegLoading || registrationStatusError) {
       setErrorMsg(
         ctxRegLoading
           ? "Checking sign-up status..."
-          : registrationOpen
-            ? "New account sign-ups are currently paused."
-            : "Registrations open soon.",
+          : registrationStatusError ||
+  (registrationOpen
+    ? "New account sign-ups are currently paused."
+    : "Registrations open soon."),
       );
-      return;
+return;
     }
-    if (failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+if (failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
+  setErrorMsg("Too many incorrect code attempts. Request a new code to continue.");
+  return;
+}
+if (!configured || !supabase) {
+  setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+  return;
+}
+const cleanCode = code.replace(/\s+/g, "").trim();
+if (!OTP_CODE_PATTERN.test(cleanCode)) {
+  setErrorMsg("Enter the 6 to 10-digit code from your email.");
+  return;
+}
+setSubmitting(true);
+try {
+  const { error } = await supabase.auth.verifyOtp({
+    email: email.trim().toLowerCase(),
+    token: cleanCode,
+    type: "signup",
+  });
+  if (!mountedRef.current) return;
+  if (error) {
+    const nextAttempts = failedAttempts + 1;
+    setFailedAttempts(nextAttempts);
+    setCode("");
+    if (nextAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
       setErrorMsg("Too many incorrect code attempts. Request a new code to continue.");
-      return;
+    } else {
+      setErrorMsg(getSafeAuthErrorMessage(error, "Verification failed. Check your code and try again."));
     }
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
-      return;
-    }
-    const cleanCode = code.replace(/\s+/g, "").trim();
-    if (!OTP_CODE_PATTERN.test(cleanCode)) {
-      setErrorMsg("Enter the 6 to 10-digit code from your email.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: email.trim().toLowerCase(),
-        token: cleanCode,
-        type: "signup",
-      });
-      if (!mountedRef.current) return;
-      if (error) {
-        const nextAttempts = failedAttempts + 1;
-        setFailedAttempts(nextAttempts);
-        setCode("");
-        if (nextAttempts >= MAX_OTP_VERIFY_ATTEMPTS) {
-          setErrorMsg("Too many incorrect code attempts. Request a new code to continue.");
-        } else {
-          setErrorMsg(getSafeAuthErrorMessage(error, "Verification failed. Check your code and try again."));
-        }
-        codeInputRef.current?.focus();
-        return;
-      }
-      onSuccess?.();
-    } catch {
-      if (mountedRef.current) {
-        setCode("");
-        setErrorMsg("Verification failed. Please try again.");
-      }
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false);
-      }
-    }
+    codeInputRef.current?.focus();
+    return;
+  }
+  onSuccess?.();
+} catch {
+  if (mountedRef.current) {
+    setCode("");
+    setErrorMsg("Verification failed. Please try again.");
+  }
+} finally {
+  if (mountedRef.current) {
+    setSubmitting(false);
+  }
+}
   };
 
-  const executeResendSignupCode = async (cleanEmail: string, resolvedCaptchaToken: string) => {
-    setSubmitting(true);
-    try {
-      const { error } = await supabase!.auth.resend({
-        type: "signup",
-        email: cleanEmail,
-        ...(resolvedCaptchaToken ? { options: { captchaToken: resolvedCaptchaToken } } : {}),
-      });
-      if (!mountedRef.current) return;
-      if (error) {
-        if (error.status === 429 || String(error.message || "").toLowerCase().includes("rate limit")) {
-          const waitSecs = parseRetryAfterSeconds(error, OTP_RESEND_COOLDOWN_SECONDS);
-          setAuthRateCooldown(`signup:${cleanEmail}`, waitSecs);
-          setCooldown(waitSecs);
-        }
-        setErrorMsg(getSafeAuthErrorMessage(error, "Unable to resend verification code. Please try again."));
-        return;
+const executeResendSignupCode = async (cleanEmail: string, resolvedCaptchaToken: string) => {
+  setSubmitting(true);
+  try {
+    const { error } = await supabase!.auth.resend({
+      type: "signup",
+      email: cleanEmail,
+      ...(resolvedCaptchaToken ? { options: { captchaToken: resolvedCaptchaToken } } : {}),
+    });
+    if (!mountedRef.current) return;
+    if (error) {
+      if (error.status === 429 || String(error.message || "").toLowerCase().includes("rate limit")) {
+        const waitSecs = parseRetryAfterSeconds(error, OTP_RESEND_COOLDOWN_SECONDS);
+        setAuthRateCooldown(`signup:${cleanEmail}`, waitSecs);
+        setCooldown(waitSecs);
       }
-      setCode("");
-      setFailedAttempts(0);
-      setAuthRateCooldown(`signup:${cleanEmail}`, OTP_RESEND_COOLDOWN_SECONDS);
-      setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
-      setInfoMsg("A new verification code has been sent to your email.");
-    } catch {
-      if (mountedRef.current) {
-        setErrorMsg("Unable to resend verification code. Please try again.");
-      }
-    } finally {
-      if (mountedRef.current) {
-        setSubmitting(false);
-        resendTurnstile.reset();
-      }
-    }
-  };
-
-  const handleResendSignupCode = async () => {
-    if (submitting || resendTurnstile.waitingForVerification || cooldown > 0 || signupLocked) return;
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setExistingAccountHint(false);
-    clearAuthError?.();
-    if (!configured || !supabase) {
-      setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+      setErrorMsg(getSafeAuthErrorMessage(error, "Unable to resend verification code. Please try again."));
       return;
     }
-    const cleanEmail = email.trim().toLowerCase();
-    const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
-    if (persistedCooldown > 0) {
-      setCooldown(persistedCooldown);
-      setErrorMsg(`Please wait ${persistedCooldown}s before requesting another code.`);
-      return;
-    }
-    resendTurnstile.ensureVerifiedOrQueue(
-      (resolvedToken) => void executeResendSignupCode(cleanEmail, resolvedToken),
-      (msg) => setErrorMsg(msg),
-    );
-  };
-
-  const handleUseDifferentEmail = () => {
-    setErrorMsg(null);
-    setInfoMsg(null);
-    setExistingAccountHint(false);
     setCode("");
     setFailedAttempts(0);
-    setCooldown(0);
-    updateStep("email");
-  };
+    setAuthRateCooldown(`signup:${cleanEmail}`, OTP_RESEND_COOLDOWN_SECONDS);
+    setCooldown(OTP_RESEND_COOLDOWN_SECONDS);
+    setInfoMsg("A new verification code has been sent to your email.");
+  } catch {
+    if (mountedRef.current) {
+      setErrorMsg("Unable to resend verification code. Please try again.");
+    }
+  } finally {
+    if (mountedRef.current) {
+      setSubmitting(false);
+      resendTurnstile.reset();
+    }
+  }
+};
 
-  const isLockedOut = failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS;
+const handleResendSignupCode = async () => {
+  if (submitting || resendTurnstile.waitingForVerification || cooldown > 0 || signupLocked) return;
+  setErrorMsg(null);
+  setInfoMsg(null);
+  setExistingAccountHint(false);
+  clearAuthError?.();
+  if (!configured || !supabase) {
+    setErrorMsg("Authentication service is currently unavailable. Please try again later.");
+    return;
+  }
+  const cleanEmail = email.trim().toLowerCase();
+  const persistedCooldown = getAuthRateCooldownSeconds(`signup:${cleanEmail}`);
+  if (persistedCooldown > 0) {
+    setCooldown(persistedCooldown);
+    setErrorMsg(`Please wait ${persistedCooldown}s before requesting another code.`);
+    return;
+  }
+  resendTurnstile.ensureVerifiedOrQueue(
+    (resolvedToken) => void executeResendSignupCode(cleanEmail, resolvedToken),
+    (msg) => setErrorMsg(msg),
+  );
+};
 
-  return (
-    <form onSubmit={step === "code" ? handleVerifySignupCode : handleSignUp} autoComplete="on" className="flex flex-col gap-3.5">
-      <div className="flex flex-col items-center gap-1 text-center">
-        <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">
-          {step === "code"
-            ? "Verify your email"
-            : step === "existing"
-              ? "Account already exists"
-              : "Create an account"}
-        </h1>
-        <p className="text-balance text-xs sm:text-sm text-white/75">
-          {step === "email"
-            ? "Use email or Google to continue"
-            : step === "existing"
-              ? existingAuth?.mode === "google_only"
-                ? "Continue with Google to access your account"
-                : "Sign in to your existing Technoriti account"
-              : step === "details"
-                ? "Complete your profile and password to finish"
-                : "Enter the verification code sent to your inbox"}
-        </p>
-      </div>
-      {registrationStatusError && !ctxRegLoading && (
+const handleUseDifferentEmail = () => {
+  setErrorMsg(null);
+  setInfoMsg(null);
+  setExistingAccountHint(false);
+  setCode("");
+  setFailedAttempts(0);
+  setCooldown(0);
+  updateStep("email");
+};
+
+const isLockedOut = failedAttempts >= MAX_OTP_VERIFY_ATTEMPTS;
+
+return (
+  <form onSubmit={step === "code" ? handleVerifySignupCode : handleSignUp} autoComplete="on" className="flex flex-col gap-3.5">
+    <div className="flex flex-col items-center gap-1 text-center">
+      <h1 className="text-[1.35rem] sm:text-2xl font-bold tracking-tight text-white">
+        {step === "code"
+          ? "Verify your email"
+          : step === "existing"
+            ? "Account already exists"
+            : "Create an account"}
+      </h1>
+      <p className="text-balance text-xs sm:text-sm text-white/75">
+        {step === "email"
+          ? "Use email or Google to continue"
+          : step === "existing"
+            ? existingAuth?.mode === "google_only"
+              ? "Continue with Google to access your account"
+              : "Sign in to your existing Technoriti account"
+            : step === "details"
+              ? "Complete your profile and password to finish"
+              : "Enter the verification code sent to your inbox"}
+      </p>
+    </div>
+      { registrationStatusError && (
         <div role="status" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
           <span>{registrationStatusError}</span>
           {refreshRegistrationStatus && (
             <button
               type="button"
+              disabled={Boolean(ctxRegLoading)}
               onClick={() => void refreshRegistrationStatus()}
-              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer"
+              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer disabled:opacity-60"
             >
-              Retry
+              {ctxRegLoading ? "Retrying..." : "Retry"}
             </button>
           )}
         </div>
       )}
-      {showClosedNotice && (
-        <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
-          {registrationOpen
-            ? "New account sign-ups are currently paused. Please check back soon."
-            : "Registrations open soon. Account sign-up will unlock when registration opens."}
-        </div>
-      )}
-      {displayError && (
-        <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
-          <p className="m-0">{displayError}</p>
-          {existingAccountHint && onUseEmailOtp && (
-            <button
-              type="button"
-              onClick={() => onUseEmailOtp(email.trim().toLowerCase())}
-              className="mt-2 inline-block bg-transparent border-0 p-0 text-xs font-semibold text-[#93a6ff] hover:text-[#c7d2fe] underline underline-offset-2 cursor-pointer"
-            >
-              Sign in / Set password with email code →
-            </button>
-          )}
-        </div>
-      )}
-      {infoMsg && (
-        <div role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200">
-          {infoMsg}
-        </div>
-      )}
-      <div className="grid gap-3.5">
-        <AuthSlideTransition
-          motionKey={step}
-          direction={step === "details" || step === "existing" ? 1 : -1}
-        >
-          <div className="grid gap-3.5">
-            {step === "email" ? (
-              <EmailStepField
-                emailId={emailId}
-                email={email}
-                onEmailChange={setEmail}
-                disabled={signupLocked || checkingAccount || emailCheckTurnstile.waitingForVerification}
-                submitLabel={
-                  emailCheckTurnstile.waitingForVerification
-                    ? "Verifying security..."
-                    : checkingAccount
-                      ? "Checking..."
-                      : "Continue"
-                }
-                middleSlot={
-                  <TurnstileWidget
-                    action="provider_check"
-                    resetKey={emailCheckTurnstile.resetKey}
-                    onToken={emailCheckTurnstile.setToken}
-                    onStatusChange={emailCheckTurnstile.setStatus}
-                    onRetry={() => setErrorMsg(null)}
-                    className="flex justify-center"
-                  />
-                }
-              />
-            ) : step === "existing" ? (
-              <>
-                <SelectedEmailBar
-                  email={email}
-                  onChangeEmail={() => {
-                    setErrorMsg(null);
-                    setInfoMsg(null);
-                    setExistingAuth(null);
-                    updateStep("email");
-                  }}
+    {showClosedNotice && (
+      <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
+        {registrationOpen
+          ? "New account sign-ups are currently paused. Please check back soon."
+          : "Registrations open soon. Account sign-up will unlock when registration opens."}
+      </div>
+    )}
+    {displayError && (
+      <div role="alert" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200">
+        <p className="m-0">{displayError}</p>
+        {existingAccountHint && onUseEmailOtp && (
+          <button
+            type="button"
+            onClick={() => onUseEmailOtp(email.trim().toLowerCase())}
+            className="mt-2 inline-block bg-transparent border-0 p-0 text-xs font-semibold text-[#93a6ff] hover:text-[#c7d2fe] underline underline-offset-2 cursor-pointer"
+          >
+            Sign in / Set password with email code →
+          </button>
+        )}
+      </div>
+    )}
+    {infoMsg && (
+      <div role="status" className="rounded-lg border border-emerald-500/40 bg-emerald-950/50 px-3 py-2 text-xs text-emerald-200">
+        {infoMsg}
+      </div>
+    )}
+    <div className="grid gap-3.5">
+      <AuthSlideTransition
+        motionKey={step}
+        direction={step === "details" || step === "existing" ? 1 : -1}
+      >
+        <div className="grid gap-3.5">
+          {step === "email" ? (
+            <EmailStepField
+              emailId={emailId}
+              email={email}
+              onEmailChange={setEmail}
+              disabled={signupLocked || checkingAccount || emailCheckTurnstile.waitingForVerification}
+              submitLabel={
+                emailCheckTurnstile.waitingForVerification
+                  ? "Verifying security..."
+                  : checkingAccount
+                    ? "Checking..."
+                    : "Continue"
+              }
+              middleSlot={
+                <TurnstileWidget
+                  action="provider_check"
+                  resetKey={emailCheckTurnstile.resetKey}
+                  onToken={emailCheckTurnstile.setToken}
+                  onStatusChange={emailCheckTurnstile.setStatus}
+                  onRetry={() => setErrorMsg(null)}
+                  className="flex justify-center"
                 />
-                {existingAuth?.mode === "google_only" ? (
-                  <div className="grid gap-3">
-                    <AuthAccountNoticeCard
-                      icon={<GoogleMarkIcon className="h-3.5 w-3.5" />}
-                      title="Already registered with Google"
-                      message="This email is already linked to a Google account and does not have a password set yet."
-                    />
-                    {onGoogleSignIn && (
-                      <Button
-                        variant="outline"
-                        type="button"
-                        disabled={googleLoading}
-                        onClick={onGoogleSignIn}
-                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
-                      >
-                        <GoogleMarkIcon className="h-4 w-4 shrink-0" />
-                        <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
-                      </Button>
-                    )}
+              }
+            />
+          ) : step === "existing" ? (
+            <>
+              <SelectedEmailBar
+                email={email}
+                onChangeEmail={() => {
+                  setErrorMsg(null);
+                  setInfoMsg(null);
+                  setExistingAuth(null);
+                  updateStep("email");
+                }}
+              />
+              {existingAuth?.mode === "google_only" ? (
+                <div className="grid gap-3">
+                  <AuthAccountNoticeCard
+                    icon={<GoogleMarkIcon className="h-3.5 w-3.5" />}
+                    title="Already registered with Google"
+                    message="This email is already linked to a Google account and does not have a password set yet."
+                  />
+                  {onGoogleSignIn && (
+                    <Button
+                      variant="outline"
+                      type="button"
+                      disabled={googleLoading}
+                      onClick={onGoogleSignIn}
+                      className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                    >
+                      <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                      <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                    </Button>
+                  )}
+                  {onUseEmailOtp && (
+                    <button
+                      type="button"
+                      onClick={() => onUseEmailOtp(email)}
+                      className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
+                    >
+                      Or sign in &amp; set a password via email code
+                    </button>
+                  )}
+                </div>
+              ) : existingAuth?.mode === "otp_only" ? (
+                <div className="grid gap-3">
+                  <AuthAccountNoticeCard
+                    icon={<Mail className="h-3.5 w-3.5" aria-hidden="true" />}
+                    title="Account already registered"
+                    message="This email is already registered without a password. Verify via email code to sign in and set a password."
+                  />
+                  {onUseEmailOtp && (
+                    <ButtonWithIcon type="button" onClick={() => onUseEmailOtp(email)} className="w-full justify-between">
+                      Sign in / Set password with email code
+                    </ButtonWithIcon>
+                  )}
+                </div>
+              ) : (
+                <div className="grid gap-3">
+                  <AuthAccountNoticeCard
+                    icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
+                    title="Account already registered"
+                    message={
+                      existingAuth?.hasGoogle
+                        ? "This email already has a Technoriti account (Password & Google). Sign in to continue."
+                        : "An account with this email already exists. Please sign in with your password instead."
+                    }
+                  />
+                  {onSwitchToSignIn && (
+                    <ButtonWithIcon
+                      type="button"
+                      onClick={() =>
+                        onSwitchToSignIn(
+                          email,
+                          existingAuth || {
+                            exists: true,
+                            mode: "password",
+                            hasGoogle: false,
+                            hasPassword: true,
+                            checked: true,
+                          },
+                        )
+                      }
+                      className="w-full justify-between"
+                    >
+                      Sign in with password
+                    </ButtonWithIcon>
+                  )}
+                  {existingAuth?.hasGoogle && onGoogleSignIn && (
+                    <Button
+                      variant="outline"
+                      type="button"
+                      disabled={googleLoading}
+                      onClick={onGoogleSignIn}
+                      className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
+                    >
+                      <GoogleMarkIcon className="h-4 w-4 shrink-0" />
+                      <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
+                    </Button>
+                  )}
+                  <div className="flex items-center justify-center gap-4 text-xs">
                     {onUseEmailOtp && (
                       <button
                         type="button"
                         onClick={() => onUseEmailOtp(email)}
-                        className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer text-center"
+                        className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
                       >
-                        Or sign in &amp; set a password via email code
+                        Use email code
+                      </button>
+                    )}
+                    {onForgotPassword && (
+                      <button
+                        type="button"
+                        onClick={() => onForgotPassword(email)}
+                        className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                      >
+                        Forgot password?
                       </button>
                     )}
                   </div>
-                ) : existingAuth?.mode === "otp_only" ? (
-                  <div className="grid gap-3">
-                    <AuthAccountNoticeCard
-                      icon={<Mail className="h-3.5 w-3.5" aria-hidden="true" />}
-                      title="Account already registered"
-                      message="This email is already registered without a password. Verify via email code to sign in and set a password."
-                    />
-                    {onUseEmailOtp && (
-                      <ButtonWithIcon type="button" onClick={() => onUseEmailOtp(email)} className="w-full justify-between">
-                        Sign in / Set password with email code
-                      </ButtonWithIcon>
-                    )}
-                  </div>
-                ) : (
-                  <div className="grid gap-3">
-                    <AuthAccountNoticeCard
-                      icon={<ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-                      title="Account already registered"
-                      message={
-                        existingAuth?.hasGoogle
-                          ? "This email already has a Technoriti account (Password & Google). Sign in to continue."
-                          : "An account with this email already exists. Please sign in with your password instead."
-                      }
-                    />
-                    {onSwitchToSignIn && (
-                      <ButtonWithIcon
-                        type="button"
-                        onClick={() =>
-                          onSwitchToSignIn(
-                            email,
-                            existingAuth || {
-                              exists: true,
-                              mode: "password",
-                              hasGoogle: false,
-                              hasPassword: true,
-                              checked: true,
-                            },
-                          )
-                        }
-                        className="w-full justify-between"
-                      >
-                        Sign in with password
-                      </ButtonWithIcon>
-                    )}
-                    {existingAuth?.hasGoogle && onGoogleSignIn && (
-                      <Button
-                        variant="outline"
-                        type="button"
-                        disabled={googleLoading}
-                        onClick={onGoogleSignIn}
-                        className="h-10 w-full rounded-lg bg-[#111114] border-white/25 hover:border-[#93a6ff]/60 hover:bg-white/5 text-white font-medium flex items-center justify-center gap-2.5 transition-all cursor-pointer"
-                      >
-                        <GoogleMarkIcon className="h-4 w-4 shrink-0" />
-                        <span>{googleLoading ? "Redirecting to Google..." : "Continue with Google"}</span>
-                      </Button>
-                    )}
-                    <div className="flex items-center justify-center gap-4 text-xs">
-                      {onUseEmailOtp && (
-                        <button
-                          type="button"
-                          onClick={() => onUseEmailOtp(email)}
-                          className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
-                        >
-                          Use email code
-                        </button>
-                      )}
-                      {onForgotPassword && (
-                        <button
-                          type="button"
-                          onClick={() => onForgotPassword(email)}
-                          className="bg-transparent border-0 p-0 text-xs text-[#93a6ff] hover:text-[#c7d2fe] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
-                        >
-                          Forgot password?
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </>
-            ) : step === "details" ? (
-              <>
-                <SelectedEmailBar
-                  email={email}
-                  onChangeEmail={() => {
-                    signupTurnstile.reset();
-                    setErrorMsg(null);
-                    setInfoMsg(null);
-                    updateStep("email");
-                  }}
-                />
-                <div className="grid gap-1">
-                  <Label htmlFor={fullNameId} className="text-white">Full Name</Label>
-                  <Input
-                    id={fullNameId}
-                    name="name"
-                    type="text"
-                    value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="John Doe"
-                    required
-                    autoFocus
-                    autoComplete="name"
-                  />
                 </div>
-                <PasswordInput
-                  name="password"
-                  label="Password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+              )}
+            </>
+          ) : step === "details" ? (
+            <>
+              <SelectedEmailBar
+                email={email}
+                onChangeEmail={() => {
+                  signupTurnstile.reset();
+                  setErrorMsg(null);
+                  setInfoMsg(null);
+                  updateStep("email");
+                }}
+              />
+              <div className="grid gap-1">
+                <Label htmlFor={fullNameId} className="text-white">Full Name</Label>
+                <Input
+                  id={fullNameId}
+                  name="name"
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder="John Doe"
                   required
-                  minLength={12}
-                  autoComplete="new-password"
-                  placeholder="Minimum 12 characters"
+                  autoFocus
+                  autoComplete="name"
                 />
-                <PasswordInput
-                  name="confirm-password"
-                  label="Confirm Password"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  required
-                  minLength={12}
-                  autoComplete="new-password"
-                  placeholder="Re-enter your password"
-                />
-                <p className="m-0 text-[11px] text-white/75">
-                  Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
-                </p>
-                <TurnstileWidget
-                  action="signup"
-                  resetKey={signupTurnstile.resetKey}
-                  onToken={signupTurnstile.setToken}
-                  onStatusChange={signupTurnstile.setStatus}
-                  onRetry={() => setErrorMsg(null)}
-                  className="flex justify-center"
-                />
-                <div className="mt-1 flex justify-center">
-                  <ButtonWithIcon
-                    type="submit"
-                    disabled={submitting || signupTurnstile.waitingForVerification || signupLocked}
-                    className="w-full justify-between"
-                  >
-                    {signupTurnstile.waitingForVerification
-                      ? "Verifying security..."
-                      : submitting
-                        ? "Creating Account..."
-                        : "Sign Up"}
-                  </ButtonWithIcon>
-                </div>
-              </>
-            ) : (
-              <>
-                <SelectedEmailBar
-                  email={email.trim().toLowerCase()}
-                  onChangeEmail={handleUseDifferentEmail}
-                  disabled={submitting}
-                />
-                <div className="grid gap-1.5">
-                  <Label htmlFor={codeId} className="text-white">Verification code</Label>
-                    <Input
-                    ref={codeInputRef}
-                    id={codeId}
-                    name="signup-otp-code"
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="one-time-code"
-                    autoFocus
-                    maxLength={14}
-                    value={code}
-                    onChange={(e) => setCode(e.target.value)}
-                    placeholder="Enter 6 to 10-digit code"
-                    required
-                    disabled={submitting || isLockedOut || signupLocked}
-                  />
-                  <p className="m-0 text-[11px] text-white/70">
-                    Enter the 6 to 10-digit code from your email.
-                    {failedAttempts > 0 && !isLockedOut
-                      ? ` ${MAX_OTP_VERIFY_ATTEMPTS - failedAttempts} attempts remaining.`
-                      : ""}
-                  </p>
-                </div>
-                <ButtonWithIcon type="submit" disabled={submitting || isLockedOut || signupLocked} className="w-full justify-between">
-                  {submitting ? "Verifying..." : "Verify code"}
+              </div>
+              <PasswordInput
+                name="password"
+                label="Password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                minLength={12}
+                autoComplete="new-password"
+                placeholder="Minimum 12 characters"
+              />
+              <PasswordInput
+                name="confirm-password"
+                label="Confirm Password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                required
+                minLength={12}
+                autoComplete="new-password"
+                placeholder="Re-enter your password"
+              />
+              <p className="m-0 text-[11px] text-white/75">
+                Use at least 12 characters including 3 of: uppercase, lowercase, number, or symbol.
+              </p>
+              <TurnstileWidget
+                action="signup"
+                resetKey={signupTurnstile.resetKey}
+                onToken={signupTurnstile.setToken}
+                onStatusChange={signupTurnstile.setStatus}
+                onRetry={() => setErrorMsg(null)}
+                className="flex justify-center"
+              />
+              <div className="mt-1 flex justify-center">
+                <ButtonWithIcon
+                  type="submit"
+                  disabled={submitting || signupTurnstile.waitingForVerification || signupLocked}
+                  className="w-full justify-between"
+                >
+                  {signupTurnstile.waitingForVerification
+                    ? "Verifying security..."
+                    : submitting
+                      ? "Creating Account..."
+                      : "Sign Up"}
                 </ButtonWithIcon>
-                <TurnstileWidget
-                  action="resend_signup"
-                  resetKey={resendTurnstile.resetKey}
-                  onToken={resendTurnstile.setToken}
-                  onStatusChange={resendTurnstile.setStatus}
-                  onRetry={() => setErrorMsg(null)}
-                  className="flex justify-center"
+              </div>
+            </>
+          ) : (
+            <>
+              <SelectedEmailBar
+                email={email.trim().toLowerCase()}
+                onChangeEmail={handleUseDifferentEmail}
+                disabled={submitting}
+              />
+              <div className="grid gap-1.5">
+                <Label htmlFor={codeId} className="text-white">Verification code</Label>
+                <Input
+                  ref={codeInputRef}
+                  id={codeId}
+                  name="signup-otp-code"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={14}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value)}
+                  placeholder="Enter 6 to 10-digit code"
+                  required
+                  disabled={submitting || isLockedOut || signupLocked}
                 />
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => void handleResendSignupCode()}
-                    disabled={submitting || resendTurnstile.waitingForVerification || cooldown > 0 || signupLocked}
-                    className={cn(
-                      "bg-transparent border-0 p-0 text-xs font-medium text-[#93a6ff] hover:text-[#c7d2fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer",
-                      isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
-                    )}
-                  >
-                    {resendTurnstile.waitingForVerification
-                      ? "Verifying security..."
-                      : cooldown > 0
-                        ? `Resend code in ${cooldown}s`
-                        : "Resend code"}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleUseDifferentEmail}
-                    disabled={submitting}
-                    className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
-                  >
-                    Use a different email
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </AuthSlideTransition>
-      </div>
-    </form>
-  );
+                <p className="m-0 text-[11px] text-white/70">
+                  Enter the 6 to 10-digit code from your email.
+                  {failedAttempts > 0 && !isLockedOut
+                    ? ` ${MAX_OTP_VERIFY_ATTEMPTS - failedAttempts} attempts remaining.`
+                    : ""}
+                </p>
+              </div>
+              <ButtonWithIcon type="submit" disabled={submitting || isLockedOut || signupLocked} className="w-full justify-between">
+                {submitting ? "Verifying..." : "Verify code"}
+              </ButtonWithIcon>
+              <TurnstileWidget
+                action="resend_signup"
+                resetKey={resendTurnstile.resetKey}
+                onToken={resendTurnstile.setToken}
+                onStatusChange={resendTurnstile.setStatus}
+                onRetry={() => setErrorMsg(null)}
+                className="flex justify-center"
+              />
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => void handleResendSignupCode()}
+                  disabled={submitting || resendTurnstile.waitingForVerification || cooldown > 0 || signupLocked}
+                  className={cn(
+                    "bg-transparent border-0 p-0 text-xs font-medium text-[#93a6ff] hover:text-[#c7d2fe] disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer",
+                    isLight ? "disabled:text-[#14111a]/45" : "disabled:text-white/40",
+                  )}
+                >
+                  {resendTurnstile.waitingForVerification
+                    ? "Verifying security..."
+                    : cooldown > 0
+                      ? `Resend code in ${cooldown}s`
+                      : "Resend code"}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleUseDifferentEmail}
+                  disabled={submitting}
+                  className="bg-transparent border-0 p-0 text-xs text-white/70 hover:text-white disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#93a6ff] rounded cursor-pointer"
+                >
+                  Use a different email
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </AuthSlideTransition>
+    </div>
+  </form>
+);
 }
 
 export function RecoveryRequestForm({
@@ -1757,6 +1776,8 @@ export function EmailOtpForm({
     signinOpen: ctxSigninOpen,
     signupOpen: ctxSignupOpen,
     registrationStatusLoading: ctxRegLoading,
+    registrationStatusError,
+    refreshRegistrationStatus,
     beginOtpPasswordSetup,
     completeOtpPasswordSetup,
     refreshPasswordStatus,
@@ -2054,6 +2075,21 @@ export function EmailOtpForm({
               : "Set a password so you can also sign in with email & password next time"}
         </p>
       </div>
+      {registrationStatusError && (
+        <div role="status" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+          <span>{registrationStatusError}</span>
+          {refreshRegistrationStatus && (
+            <button
+              type="button"
+              disabled={Boolean(ctxRegLoading)}
+              onClick={() => void refreshRegistrationStatus()}
+              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer disabled:opacity-60"
+            >
+              {ctxRegLoading ? "Retrying..." : "Retry"}
+            </button>
+          )}
+        </div>
+      )}
       {showSigninPausedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Participant sign-in is currently paused. Staff members can still sign in via Admin Login.

@@ -313,6 +313,8 @@ const Admin = () => {
 
   // Dedicated Pending Verification queue state (status=PENDING_VERIFICATION with pagination)
   const [pendingRegs, setPendingRegs] = useState([]);
+  const [pendingMemberPayments, setPendingMemberPayments] = useState([]);
+  const [pendingLeaderAccomPayments, setPendingLeaderAccomPayments] = useState([]);
   const [pendingPagination, setPendingPagination] = useState({ page: 1, limit: 20, total: 0, total_pages: 1 });
   const [pendingFilters, setPendingFilters] = useState({ competition_id: '', q: '', page: 1 });
   const [pendingLoading, setPendingLoading] = useState(false);
@@ -497,7 +499,8 @@ const Admin = () => {
       if (!mountedRef.current || !isCurrentSeq()) return null;
       const pageRows = Array.isArray(fallbackRes?.registrations) ? fallbackRes.registrations : [];
       collected.push(...pageRows);
-      totalPages = Math.max(1, Number(fallbackRes?.pagination?.total_pages || 1));
+      const rawTotal = Number(fallbackRes?.pagination?.total_pages);
+      totalPages = Number.isFinite(rawTotal) && rawTotal >= 1 ? Math.min(100, Math.floor(rawTotal)) : 1;
       pageNum += 1;
     } while (pageNum <= totalPages);
     return collected;
@@ -524,10 +527,10 @@ const Admin = () => {
         },
       });
       if (!mountedRef.current || seq !== adminSeqRef.current) return;
-      setAdminRegs(res.registrations || []);
-      setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
       const leaderAccom = await resolveLeaderAccomFallback(res, filters.status, () => seq === adminSeqRef.current);
       if (leaderAccom === null || !mountedRef.current || seq !== adminSeqRef.current) return;
+      setAdminRegs(res.registrations || []);
+      setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
       setLeaderAccomPayments(leaderAccom);
       setPagination(res.pagination || { page: 1, limit: 20, total: 0, total_pages: 1 });
       setSummary(res.summary || {});
@@ -574,12 +577,22 @@ const Admin = () => {
         },
       });
       if (!mountedRef.current || seq !== pendingSeqRef.current) return;
-      setPendingRegs(res.registrations || []);
-      setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
       const leaderAccom = await resolveLeaderAccomFallback(res, 'PENDING_VERIFICATION', () => seq === pendingSeqRef.current);
       if (leaderAccom === null || !mountedRef.current || seq !== pendingSeqRef.current) return;
-      setLeaderAccomPayments(leaderAccom);
-      setPendingPagination(res.pagination || { page: pendingFilters.page, limit: 20, total: 0, total_pages: 1 });
+      setPendingRegs(res.registrations || []);
+      setPendingMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
+      setPendingLeaderAccomPayments(leaderAccom);
+      const rawPag = res.pagination || {};
+      const parsedPage = Number(rawPag.page);
+      const parsedLimit = Number(rawPag.limit);
+      const parsedTotal = Number(rawPag.total);
+      const parsedTotalPages = Number(rawPag.total_pages);
+      setPendingPagination({
+        page: Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : pendingFilters.page,
+        limit: Number.isFinite(parsedLimit) && parsedLimit >= 1 ? parsedLimit : 20,
+        total: Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0,
+        total_pages: Number.isFinite(parsedTotalPages) && parsedTotalPages >= 1 ? parsedTotalPages : 1,
+      });
       if (res.summary) setSummary(res.summary);
     } catch (err) {
       if (!mountedRef.current || seq !== pendingSeqRef.current) return;
@@ -871,10 +884,11 @@ const Admin = () => {
       await callEdgeFunction('verify-payment', { method: 'POST', body });
       if (!mountedRef.current) return;
       openVerifySheet();
-      await Promise.all([
-        loadAdminRegs(),
-        ...(activeSection === 'pending-verification' ? [loadPendingRegs()] : []),
-      ]);
+      if (activeSection === 'pending-verification') {
+        await loadPendingRegs();
+      } else {
+        await loadAdminRegs();
+      }
     } catch (err) {
       if (mountedRef.current) {
         setVerifyError(err.message || 'Verification action failed.');
@@ -1787,6 +1801,7 @@ const Admin = () => {
   const handleHeaderSearchSubmit = useCallback((nextQuery) => {
     setSearchInput(nextQuery);
     setFilters((f) => ({ ...f, q: nextQuery, page: 1 }));
+    setPendingFilters((f) => ({ ...f, q: nextQuery, page: 1 }));
   }, []);
 
   const handleSignOut = useCallback(async () => {
@@ -2541,9 +2556,13 @@ const Admin = () => {
             )}
 
             {(activeSection === 'registrations' || activeSection === 'pending-verification') && (() => {
+              const activeLeaderAccomList =
+                activeSection === 'pending-verification' ? pendingLeaderAccomPayments : leaderAccomPayments;
+              const activeMemberPayList =
+                activeSection === 'pending-verification' ? pendingMemberPayments : memberPayments;
               const leaderAccomById = new Map();
               for (const r of [
-                ...leaderAccomPayments,
+                ...activeLeaderAccomList,
                 ...(activeSection === 'pending-verification' ? pendingRegs : adminRegs),
               ]) {
                 if (r?.id && !leaderAccomById.has(r.id)) {
@@ -2573,7 +2592,7 @@ const Admin = () => {
                     rejection_reason: r.leader_accommodation_rejection_reason || '',
                     screenshot_url: r.leader_accommodation_screenshot_url || '',
                   })),
-                ...memberPayments
+                ...activeMemberPayList
                   .filter((m) => m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required')
                   .map((m) => ({
                     key: `member:${m.id}`,
@@ -2660,7 +2679,7 @@ const Admin = () => {
             })()}
 
             {(activeSection === 'registrations' || activeSection === 'pending-verification') &&
-              memberPayments.length > 0 && (
+              (activeSection === 'pending-verification' ? pendingMemberPayments : memberPayments).length > 0 && (
                 <Card className="min-w-0">
                   <CardHeader>
                     <CardTitle className="text-lg">Team Join Pass Payments</CardTitle>
@@ -2683,7 +2702,7 @@ const Admin = () => {
                           </tr>
                         </thead>
                         <tbody className={TBODY_CLASS}>
-                          {memberPayments
+                          {(activeSection === 'pending-verification' ? pendingMemberPayments : memberPayments)
                             .filter((m) =>
                               activeSection === 'pending-verification'
                                 ? m.payment_status === 'PENDING_VERIFICATION' || m.payment_status === 'REFUND_REVIEW'
@@ -3906,24 +3925,7 @@ const Admin = () => {
                           {tariffMsg}
                         </AdminNotice>
                       )}
-                      {docError && (
-                      <AdminNotice variant="error" onDismiss={() => setDocError('')}>
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span>{docError}</span>
-                          {uploadedDocMeta && (
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              disabled={isBusy('publish_doc')}
-                              onClick={() => void handlePublishDocument()}
-                            >
-                              Retry Publish
-                            </Button>
-                          )}
-                        </div>
-                      </AdminNotice>
-                    )}
+                      {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
                       {docMsg && (
                         <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
                           {docMsg}

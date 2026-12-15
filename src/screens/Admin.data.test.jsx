@@ -302,8 +302,8 @@ describe('Phase 2(b): Admin pending pagination, legacy fallback, orphan upload r
 
     await waitFor(() => {
       expect(screen.getByText(/Failed for: Event Failing/i)).toBeInTheDocument();
-      expect(screen.getByText(/Partially updated/i)).toBeInTheDocument();
     });
+    expect(screen.getByText(/Partially updated/i)).toBeInTheDocument();
     // Must refresh catalog + registrations even on partial failure!
     const getCatalogCount = callSpy.mock.calls.filter(([f, o]) => f === 'manage-competitions' && o?.method === 'GET').length;
     expect(getCatalogCount).toBeGreaterThanOrEqual(2);

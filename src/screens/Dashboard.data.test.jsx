@@ -157,9 +157,9 @@ describe('Phase 2(d): Dashboard offline vs empty & edit/join error recovery', ()
     fireEvent.click(retryButtons[0]);
 
     await waitFor(() => {
-      expect(callSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText(/You have not registered for any arenas yet/i)).toBeInTheDocument();
     });
+    expect(callSpy).toHaveBeenCalledTimes(2);
   });
 
   test('isEditPage separates load error (with Retry) from true Registration Not Found', async () => {
@@ -187,9 +187,9 @@ describe('Phase 2(d): Dashboard offline vs empty & edit/join error recovery', ()
 
     fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
     await waitFor(() => {
-      expect(callSpy).toHaveBeenCalledTimes(2);
       expect(screen.getByText(/Registration Not Found/i)).toBeInTheDocument();
     });
+    expect(callSpy).toHaveBeenCalledTimes(2);
   });
 
   test('joinPreview error never renders misleading fallback "Code ready" CTA and supports Retry', async () => {
@@ -309,7 +309,7 @@ describe('Phase 2(d): Dashboard offline vs empty & edit/join error recovery', ()
     expect(submitUtrBtn).toBeEnabled();
 
     fireEvent.click(screen.getByRole('button', { name: /Start Dash Compress/i }));
-    expect(screen.getByRole('button', { name: /Submit UTR for Verification/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Compressing Screenshot|Submit UTR for Verification/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole('button', { name: /End Dash Compress/i }));
     expect(screen.getByRole('button', { name: /Submit UTR for Verification/i })).toBeEnabled();
