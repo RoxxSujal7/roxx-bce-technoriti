@@ -28,6 +28,8 @@ const VerifyPass = () => {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [checkingInKey, setCheckingInKey] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [failedLookupCode, setFailedLookupCode] = useState('');
+  const [checkinError, setCheckinError] = useState(null);
   const [passInfo, setPassInfo] = useState(null);
 
   const role = String(profile?.role || '').toLowerCase();
@@ -45,16 +47,22 @@ const VerifyPass = () => {
     const clean = String(targetCode || '').trim().toUpperCase();
     if (!clean) {
       setPassInfo(null);
+      setFailedLookupCode('');
+      setCheckinError(null);
       setErrorMsg('');
       return;
     }
     if (!PASS_CODE_RE.test(clean)) {
       setPassInfo(null);
+      setFailedLookupCode('');
+      setCheckinError(null);
       setErrorMsg('Invalid Pass ID format. Expected TR27- followed by 10 hex characters.');
       return;
     }
     setLookupLoading(true);
     setErrorMsg('');
+    setFailedLookupCode('');
+    setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
@@ -62,8 +70,9 @@ const VerifyPass = () => {
       });
       setPassInfo(res);
     } catch (err) {
-      setPassInfo(null);
-      setErrorMsg(err?.message || 'Unable to verify pass.');
+      setPassInfo((prev) => (prev?.pass_code === clean ? prev : null));
+      setFailedLookupCode(clean);
+      setErrorMsg(err?.message || `Unable to verify pass ${clean}.`);
     } finally {
       setLookupLoading(false);
     }
@@ -87,6 +96,7 @@ const VerifyPass = () => {
     const key = memberId || 'leader';
     setCheckingInKey(key);
     setErrorMsg('');
+    setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
@@ -96,9 +106,18 @@ const VerifyPass = () => {
           member_id: memberId ?? null,
         },
       });
-      setPassInfo(res);
+      if (res?.pass_code) {
+        setPassInfo(res);
+      }
+      if (res?.ok === false || res?.checked_in === false) {
+        const failMsg = res?.status ? `Check-in failed (${res.status}).` : 'Check-in was not recorded.';
+        setErrorMsg(failMsg);
+        setCheckinError({ key, memberId, message: failMsg });
+      }
     } catch (err) {
-      setErrorMsg(err?.message || 'Check-in failed.');
+      const failMsg = err?.message || 'Check-in failed.';
+      setErrorMsg(failMsg);
+      setCheckinError({ key, memberId, message: failMsg });
     } finally {
       setCheckingInKey(null);
     }
@@ -181,8 +200,18 @@ const VerifyPass = () => {
         </form>
 
         {errorMsg && (
-          <div role="alert" className="alert alert-danger rounded-4">
-            {errorMsg}
+          <div role="alert" className="alert alert-danger rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span>{errorMsg}</span>
+            {failedLookupCode && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-light rounded-pill px-3"
+                disabled={lookupLoading}
+                onClick={() => void runLookup(failedLookupCode)}
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 
@@ -296,7 +325,13 @@ const VerifyPass = () => {
                         type="button"
                         onClick={() => void handleCheckIn(person.member_id)}
                         disabled={!personVerified || person.already_checked_in || checkingInKey !== null}
-                        className="btn btn-success w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2"
+                        className={`btn ${
+                          !personVerified
+                            ? 'btn-outline-danger'
+                            : person.already_checked_in
+                              ? 'btn-outline-warning'
+                              : 'btn-success'
+                        } w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2`}
                         style={{ minHeight: 48 }}
                       >
                         <CheckCircle2 size={18} aria-hidden="true" />
@@ -304,12 +339,27 @@ const VerifyPass = () => {
                           {isChecking
                             ? 'Checking in...'
                             : person.already_checked_in
-                              ? 'Checked In'
+                              ? 'Already Checked In'
                               : !personVerified
                                 ? 'Not verified'
                                 : 'Check in'}
                         </span>
                       </button>
+                      {checkinError && checkinError.key === key && (
+                        <div role="alert" className="alert alert-danger py-2 px-3 mt-2 mb-0 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                          <span>{checkinError.message}</span>
+                          {personVerified && !person.already_checked_in && (
+                            <button
+                              type="button"
+                              className="btn btn-sm btn-outline-light rounded-pill px-3"
+                              disabled={checkingInKey !== null}
+                              onClick={() => void handleCheckIn(person.member_id)}
+                            >
+                              Retry
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

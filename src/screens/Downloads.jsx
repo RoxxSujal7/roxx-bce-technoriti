@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card } from 'react-bootstrap';
 import { Bell, BookOpen, Check, Download, ExternalLink, FileText, FolderOpen, Pin, Search, X } from 'lucide-react';
 import TitleJumbotron from '../components/Title_Jumbotron';
@@ -295,8 +295,18 @@ const Downloads = () => {
   const [loadingDocs, setLoadingDocs] = useState(Boolean(isSupabaseConfigured));
   const [docsError, setDocsError] = useState('');
   const [downloadError, setDownloadError] = useState('');
+  const [failedDownloadItem, setFailedDownloadItem] = useState(null);
   const [folderWidth, setFolderWidth] = useState(getFolderWidth);
   const indexRef = useRef(null);
+  const docsSeqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
 
   useEffect(() => {
     const onResize = () => setFolderWidth(getFolderWidth());
@@ -304,51 +314,54 @@ const Downloads = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  useEffect(() => {
+  const loadRemoteDocs = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setDocsError('');
       setLoadingDocs(false);
       return;
     }
-    let mounted = true;
-    fetchPublicOfficialDocuments()
-      .then(({ data, error }) => {
-        if (!mounted) return;
-        if (error) {
-          setDocsError('Unable to load official documents right now. Please try again shortly.');
-          return;
-        }
-        if (Array.isArray(data)) {
-          setDocsError('');
-          setRemoteDocs(
-            data.map((doc) => ({
-              id: doc.id,
-              title: doc.title,
-              description: doc.description || '',
-              category: doc.category || 'Notice',
-              href: getWebsiteDocumentUrl(doc),
-              filename: doc.file_name || doc.title,
-              format: doc.format_label || (doc.file_url ? 'FILE' : 'NOTICE'),
-              sizeLabel: formatFileSize(doc.size_bytes),
-              isPinned: Boolean(doc.is_pinned),
-              publishedAt: formatDocDate(doc.created_at),
-              uploaderName: doc.uploader_name || '',
-            })),
-          );
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setDocsError('Unable to load official documents right now. Please try again shortly.');
-        }
-      })
-      .finally(() => {
-        if (mounted) setLoadingDocs(false);
-      });
-    return () => {
-      mounted = false;
-    };
+    const seq = ++docsSeqRef.current;
+    setLoadingDocs(true);
+    setDocsError('');
+    try {
+      const { data, error } = await fetchPublicOfficialDocuments();
+      if (!mountedRef.current || seq !== docsSeqRef.current) return;
+      if (error) {
+        setDocsError('Unable to load official documents right now. Please try again shortly.');
+        return;
+      }
+      if (Array.isArray(data)) {
+        setDocsError('');
+        setRemoteDocs(
+          data.map((doc) => ({
+            id: doc.id,
+            title: doc.title,
+            description: doc.description || '',
+            category: doc.category || 'Notice',
+            href: getWebsiteDocumentUrl(doc),
+            filename: doc.file_name || doc.title,
+            format: doc.format_label || (doc.file_url ? 'FILE' : 'NOTICE'),
+            sizeLabel: formatFileSize(doc.size_bytes),
+            isPinned: Boolean(doc.is_pinned),
+            publishedAt: formatDocDate(doc.created_at),
+            uploaderName: doc.uploader_name || '',
+          })),
+        );
+      }
+    } catch {
+      if (mountedRef.current && seq === docsSeqRef.current) {
+        setDocsError('Unable to load official documents right now. Please try again shortly.');
+      }
+    } finally {
+      if (mountedRef.current && seq === docsSeqRef.current) {
+        setLoadingDocs(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    void loadRemoteDocs();
+  }, [loadRemoteDocs]);
 
   const allItems = useMemo(() => [...remoteDocs, ...DOWNLOAD_ITEMS], [remoteDocs]);
 
@@ -389,6 +402,7 @@ const Downloads = () => {
   const handleDownload = async (item) => {
     if (!item.href) return;
     setDownloadError('');
+    setFailedDownloadItem(null);
     try {
       let objectUrl = '';
       if (hasRulebookChunk(item.href)) {
@@ -416,6 +430,7 @@ const Downloads = () => {
         setDownloadedId((current) => (current === item.id ? null : current));
       }, 2200);
     } catch {
+      setFailedDownloadItem(item);
       setDownloadError(`Could not download "${item.title || 'document'}". Please try again or open it directly.`);
     }
   };
@@ -428,6 +443,10 @@ const Downloads = () => {
 
   const handleFolderFileSelect = (folderItems, file) => {
     const matched = folderItems.find((item) => item?.href === file.href || item?.title?.startsWith(file.name));
+    if (matched?.id === 'notice-error') {
+      void loadRemoteDocs();
+      return;
+    }
     if (matched) openItemPreview(matched);
   };
 
@@ -436,11 +455,15 @@ const Downloads = () => {
       ? remoteDocs
       : [
           {
-            id: 'notice-placeholder',
-            title: loadingDocs ? 'Syncing official circulars…' : 'Official Desk Circulars',
+            id: docsError && !loadingDocs ? 'notice-error' : 'notice-placeholder',
+            title: loadingDocs
+              ? 'Syncing official circulars…'
+              : docsError
+                ? 'Notices unavailable — tap to retry'
+                : 'Official Desk Circulars',
             category: 'Notice',
-            format: 'DESK',
-            sizeLabel: loadingDocs ? 'Live' : 'BCE',
+            format: docsError && !loadingDocs ? 'RETRY' : 'DESK',
+            sizeLabel: loadingDocs ? 'Live' : docsError ? 'Error' : 'BCE',
           },
         ];
 
@@ -562,7 +585,7 @@ const Downloads = () => {
         appearDelay: 350,
       },
     ];
-  }, [remoteDocs, loadingDocs]);
+  }, [remoteDocs, loadingDocs, docsError]);
 
   const folderTone = isLight ? 'light' : 'dark';
 
@@ -587,6 +610,14 @@ const Downloads = () => {
                 {docsError}
               </p>
               <div className="d-flex justify-content-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  className="downloads-action-btn"
+                  disabled={loadingDocs}
+                  onClick={() => void loadRemoteDocs()}
+                >
+                  Retry
+                </button>
                 <ButtonWithIcon to="/contact">Contact Official Desk</ButtonWithIcon>
               </div>
             </div>
@@ -609,13 +640,30 @@ const Downloads = () => {
           ) : (
             <>
               {docsError && (
-                <div role="alert" className="alert alert-warning mb-4 small">
-                  {docsError}
+                <div role="alert" className="alert alert-warning mb-4 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span>{docsError}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-dark rounded-pill px-3"
+                    disabled={loadingDocs}
+                    onClick={() => void loadRemoteDocs()}
+                  >
+                    Retry
+                  </button>
                 </div>
               )}
               {downloadError && (
-                <div role="alert" className="alert alert-danger mb-4 small">
-                  {downloadError}
+                <div role="alert" className="alert alert-danger mb-4 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span>{downloadError}</span>
+                  {failedDownloadItem && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-light rounded-pill px-3"
+                      onClick={() => void handleDownload(failedDownloadItem)}
+                    >
+                      Retry
+                    </button>
+                  )}
                 </div>
               )}
 
