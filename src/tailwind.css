@@ -466,6 +466,11 @@ html.site-theme-light .site-public-shell {
   --border: 262 14% 85%;
   --input: 262 14% 82%;
   --ring: 243 58% 51%;
+  --bs-border-color: hsl(var(--border));
+}
+
+.site-public-shell {
+  --bs-border-color: hsl(var(--border));
 }
 
 html.site-theme-light .site-public-shell .text-white:not(.on-media-dark):not(.keep-white):not(.btn-purple):not(.bg-purple-glow),

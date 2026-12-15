@@ -7,6 +7,10 @@ import { ExternalLink, FileText, X } from "lucide-react";
 import type { PDFViewerHandle } from "@/components/ui/pdf-viewer";
 import ErrorBoundary from "@/components/ErrorBoundary";
 import { Spinner } from "@/components/ui/spinner";
+import {
+  PublicPortalProvider,
+  usePublicPortalContainer,
+} from "@/components/ui/portal-container";
 import { getEventRulebookUrl } from "@/content/events";
 import { hasRulebookChunk, loadRulebookBlobUrl } from "@/lib/rulebookLoaders";
 
@@ -42,6 +46,9 @@ export default function RulebookPdfModal({
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [retryCount, setRetryCount] = React.useState(0);
   const [viewerEpoch, setViewerEpoch] = React.useState(0);
+  const publicPortalContainer = usePublicPortalContainer();
+  const [dialogPortalContainer, setDialogPortalContainer] =
+    React.useState<HTMLDivElement | null>(null);
 
   const LazyPDFViewer = React.useMemo(
     () => React.lazy(() => import("@/components/ui/pdf-viewer")),
@@ -130,12 +137,15 @@ export default function RulebookPdfModal({
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DialogPrimitive.Portal>
+      <DialogPrimitive.Portal container={publicPortalContainer}>
         <DialogPrimitive.Overlay className="fixed inset-0 z-[1100] bg-black/80 backdrop-blur-sm" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
           className="fixed left-1/2 top-1/2 z-[1100] flex h-[94dvh] w-[calc(100vw-0.75rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background pb-[env(safe-area-inset-bottom,0px)] text-foreground shadow-2xl outline-none sm:h-[90vh] sm:w-[96vw] sm:rounded-xl sm:pb-0"
         >
+          <PublicPortalProvider
+            container={dialogPortalContainer ?? publicPortalContainer ?? null}
+          >
           <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2 sm:px-4 sm:py-3">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
               <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
@@ -231,6 +241,8 @@ export default function RulebookPdfModal({
               </div>
             ) : null}
           </div>
+          <div ref={setDialogPortalContainer} data-modal-portal-root="" />
+          </PublicPortalProvider>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>

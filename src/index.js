@@ -12,6 +12,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { MotionProvider } from './context/MotionContext';
 import ErrorBoundary from './components/ErrorBoundary';
+import { PublicPortalProvider } from './components/ui/portal-container';
 
 import "bootstrap/dist/css/bootstrap.min.css";
 import './tailwind.css';
@@ -129,6 +130,8 @@ function AppLayout() {
     configured &&
     !loading &&
     Boolean(session && profile?.is_active && ADMIN_STAFF_ROLES.has(profile?.role));
+  const isPublicPortalScope = !isStaffPortal && location.pathname !== '/admin';
+  const [publicPortalContainer, setPublicPortalContainer] = React.useState(null);
   const isStaffScannerRoute =
     location.pathname === '/staff' || location.pathname === '/staff/list';
   const isSujalDevPage = location.pathname === '/developers/sujal';
@@ -144,6 +147,7 @@ function AppLayout() {
   return (
     <MotionProvider initialIntroStage={disableIntro ? 'done' : 'playing'}>
       <div className={!isStaffPortal ? 'site-public-shell' : undefined}>
+        <PublicPortalProvider container={isPublicPortalScope ? publicPortalContainer : null}>
         <IntroOverlay disabled={disableIntro} />
         <a
           href="#main-content"
@@ -202,6 +206,8 @@ function AppLayout() {
           </div>
         </main>
         {!isAuthPage && !isStaffPortal && !isStaffScannerRoute && <Footer />}
+        {isPublicPortalScope && <div ref={setPublicPortalContainer} data-public-portal-root="" />}
+        </PublicPortalProvider>
       </div>
     </MotionProvider>
   );
