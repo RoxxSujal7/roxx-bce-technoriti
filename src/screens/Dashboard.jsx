@@ -263,6 +263,8 @@ const Dashboard = () => {
     mfaLoadError,
     hasPassword,
     registrationOpen: ctxRegOpen,
+    registrationStatusLoading: ctxRegLoading,
+    registrationStatusError,
     refreshPasswordStatus,
     refreshProfile,
     refreshRegistrationStatus,
@@ -3264,9 +3266,24 @@ const Dashboard = () => {
                   </div>
                 ) : (
                 <>
-                {isEditPage && !registrationOpen && (
+                {isEditPage && !registrationOpen && !registrationStatusError && !ctxRegLoading && (
                   <div role="alert" className="alert alert-warning text-dark small">
                     <strong>Registration Editing Unavailable:</strong> Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
+                  </div>
+                )}
+                {registrationStatusError && (
+                  <div role="alert" className="alert alert-danger small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                    <span>{registrationStatusError}</span>
+                    {refreshRegistrationStatus && (
+                      <button
+                        type="button"
+                        className="btn btn-outline-light btn-sm"
+                        onClick={() => void refreshRegistrationStatus()}
+                        disabled={ctxRegLoading}
+                      >
+                        {ctxRegLoading ? 'Retrying...' : 'Retry'}
+                      </button>
+                    )}
                   </div>
                 )}
                 {dataError && <div className="alert alert-danger small">{dataError}</div>}
@@ -3290,7 +3307,7 @@ const Dashboard = () => {
                           </span>
                         )}
                       </div>
-                      {!registrationOpen && (
+                      {!registrationOpen && !registrationStatusError && !ctxRegLoading && (
                         <div className="text-white-50 mt-1" style={{ fontSize: '0.76rem' }}>
                           Registrations open soon. Team join and payment are currently paused.
                         </div>

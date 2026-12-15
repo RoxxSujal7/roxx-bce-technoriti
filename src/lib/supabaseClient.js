@@ -384,7 +384,19 @@ export async function fetchPublicRegistrationStatus() {
     fromServer: false,
     error: null,
   };
-  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
+  const failClosedPayload = {
+    registrationOpen: false,
+    signupOpen: false,
+    signinOpen: true,
+    prizesVisible: envPrizesFallback,
+    registrationClosesAt: null,
+    fromServer: false,
+    error: null,
+  };
+  const effectiveUrl = supabaseUrl || (process.env.REACT_APP_SUPABASE_URL || '').trim();
+  const effectiveKey = supabaseAnonKey || (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
+  const effectiveConfigured = Boolean(effectiveUrl && effectiveKey);
+  if (!effectiveConfigured) {
     return fallbackPayload;
   }
 
@@ -419,26 +431,33 @@ export async function fetchPublicRegistrationStatus() {
     'registration_open, signup_open, signin_open',
   ];
 
-  for (let i = 0; i < selectVariants.length; i += 1) {
-    try {
-      const { data, error } = await supabase
-        .from('pricing_settings')
-        .select(selectVariants[i])
-        .eq('id', 'default')
-        .maybeSingle();
+  let lastError = null;
+  if (isSupabaseConfigured && supabase) {
+    for (let i = 0; i < selectVariants.length; i += 1) {
+      try {
+        const { data, error } = await supabase
+          .from('pricing_settings')
+          .select(selectVariants[i])
+          .eq('id', 'default')
+          .maybeSingle();
 
-      if (!error && data && typeof data.registration_open === 'boolean') {
-        return normalizeRow(data);
-      }
-      if (error && !isMissingColError(error)) {
+        if (!error && data && typeof data.registration_open === 'boolean') {
+          return normalizeRow(data);
+        }
+        if (!error && !data) {
+          lastError = new Error('Registration status row missing.');
+        }
+        if (error && !isMissingColError(error)) {
+          lastError = error;
+          break;
+        }
+      } catch (err) {
+        lastError = err;
         break;
       }
-    } catch {
-      break;
     }
   }
 
-  let lastError = null;
   for (const cols of [
     'registration_open,signup_open,signin_open,prizes_visible,registration_closes_at',
     'registration_open,signup_open,signin_open,prizes_visible',
@@ -446,14 +465,14 @@ export async function fetchPublicRegistrationStatus() {
   ]) {
     try {
       const restUrl =
-        `${supabaseUrl}/rest/v1/pricing_settings` +
+        `${effectiveUrl}/rest/v1/pricing_settings` +
         `?select=${cols}&id=eq.default`;
 
       const response = await fetch(restUrl, {
         method: 'GET',
         headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
+          apikey: effectiveKey,
+          Authorization: `Bearer ${effectiveKey}`,
         },
       });
 
@@ -471,13 +490,19 @@ export async function fetchPublicRegistrationStatus() {
       if (row && typeof row.registration_open === 'boolean') {
         return normalizeRow(row);
       }
-      return fallbackPayload;
+      return {
+        ...failClosedPayload,
+        error: lastError || new Error('Registration status row missing or invalid.'),
+      };
     } catch (err) {
       lastError = err;
       break;
     }
   }
-  return { ...fallbackPayload, error: lastError };
+  return {
+    ...failClosedPayload,
+    error: lastError || new Error('Unable to confirm registration status right now.'),
+  };
 }
 
 /**

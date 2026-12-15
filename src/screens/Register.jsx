@@ -82,12 +82,14 @@ const Register = () => {
     signupOpen: ctxSignupOpen,
     signinOpen: ctxSigninOpen,
     registrationStatusLoading: ctxRegLoading,
+    registrationStatusError,
+    refreshRegistrationStatus,
   } = useAuth();
   const registrationOpen = typeof ctxRegOpen === 'boolean' ? ctxRegOpen : isRegistrationOpen();
   const signupOpen = typeof ctxSignupOpen === 'boolean' ? ctxSignupOpen : isRegistrationOpen();
   const signinOpen = typeof ctxSigninOpen === 'boolean' ? ctxSigninOpen : true;
-  const showClosedNotice = !ctxRegLoading && !registrationOpen;
-  const registrationLocked = Boolean(ctxRegLoading) || !registrationOpen;
+  const showClosedNotice = !ctxRegLoading && !registrationStatusError && !registrationOpen;
+  const registrationLocked = Boolean(ctxRegLoading || registrationStatusError) || !registrationOpen;
 
   const [catalog, setCatalog] = useState(competitionsList);
   const [accomRates, setAccomRates] = useState({ none: 0, lodging: 50, mess: 125, both: 175 });
@@ -1306,9 +1308,11 @@ const Register = () => {
                   <span>
                     {ctxRegLoading
                       ? 'Checking registration status...'
-                      : registrationOpen
-                        ? 'Registrations Open · Jan 2027'
-                        : 'Registrations open soon'}
+                      : registrationStatusError
+                        ? 'Registration status unavailable'
+                        : registrationOpen
+                          ? 'Registrations Open · Jan 2027'
+                          : 'Registrations open soon'}
                   </span>
                 </span>
                 <h2 className="register-form-title text-white fw-bold mt-3 mb-1">
@@ -1324,6 +1328,22 @@ const Register = () => {
                   </Link>
                 </p>
               </div>
+
+              {registrationStatusError && (
+                <div role="alert" className="alert alert-danger mb-4 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span>{registrationStatusError}</span>
+                  {refreshRegistrationStatus && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-light btn-sm"
+                      onClick={() => void refreshRegistrationStatus()}
+                      disabled={ctxRegLoading}
+                    >
+                      {ctxRegLoading ? 'Retrying...' : 'Retry'}
+                    </button>
+                  )}
+                </div>
+              )}
 
               {showClosedNotice && (
                 <div role="status" className="alert alert-warning mb-4 small">

@@ -505,12 +505,15 @@ export function SignInForm({
     signinOpen: ctxSigninOpen,
     signupOpen: ctxSignupOpen,
     registrationStatusLoading: ctxRegLoading,
+    registrationStatusError,
+    refreshRegistrationStatus,
   } = useAuth();
   const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
   const signinOpen = typeof ctxSigninOpen === "boolean" ? ctxSigninOpen : true;
   const signupOpen = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : isRegistrationOpen();
   const showSigninPausedNotice = !hideHeader && !ctxRegLoading && !signinOpen;
-  const showRegClosedNotice = !hideHeader && !ctxRegLoading && signinOpen && !registrationOpen;
+  const showRegClosedNotice = !hideHeader && !ctxRegLoading && !registrationStatusError && signinOpen && !registrationOpen;
+  const showRegStatusErrorNotice = !hideHeader && !ctxRegLoading && Boolean(registrationStatusError);
   const signinLocked = !hideHeader && (Boolean(ctxRegLoading) || !signinOpen);
   const emailId = useId();
   const mountedRef = useRef(true);
@@ -647,6 +650,20 @@ export function SignInForm({
       {showSigninPausedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           Participant sign-in is currently paused. Staff members can still sign in via Admin Login.
+        </div>
+      )}
+      {showRegStatusErrorNotice && (
+        <div role="status" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+          <span>{registrationStatusError}</span>
+          {refreshRegistrationStatus && (
+            <button
+              type="button"
+              onClick={() => void refreshRegistrationStatus()}
+              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
         </div>
       )}
       {showRegClosedNotice && (
@@ -871,6 +888,8 @@ function SignUpForm({
     registrationOpen: ctxRegOpen,
     signupOpen: ctxSignupOpen,
     registrationStatusLoading: ctxRegLoading,
+    registrationStatusError,
+    refreshRegistrationStatus,
   } = useAuth();
   const { isLight } = useTheme();
   const fullNameId = useId();
@@ -923,8 +942,8 @@ function SignUpForm({
 
   const registrationOpen = typeof ctxRegOpen === "boolean" ? ctxRegOpen : isRegistrationOpen();
   const signupOpen = typeof ctxSignupOpen === "boolean" ? ctxSignupOpen : isRegistrationOpen();
-  const showClosedNotice = !ctxRegLoading && !signupOpen;
-  const signupLocked = Boolean(ctxRegLoading) || !signupOpen;
+  const showClosedNotice = !ctxRegLoading && !registrationStatusError && !signupOpen;
+  const signupLocked = Boolean(ctxRegLoading || registrationStatusError) || !signupOpen;
 
   const executeSignUp = async (cleanEmail: string, resolvedCaptchaToken: string) => {
     setSubmitting(true);
@@ -1219,6 +1238,20 @@ function SignUpForm({
                 : "Enter the verification code sent to your inbox"}
         </p>
       </div>
+      {registrationStatusError && !ctxRegLoading && (
+        <div role="status" className="rounded-lg border border-red-500/40 bg-red-950/50 px-3 py-2 text-xs text-red-200 flex items-center justify-between gap-2">
+          <span>{registrationStatusError}</span>
+          {refreshRegistrationStatus && (
+            <button
+              type="button"
+              onClick={() => void refreshRegistrationStatus()}
+              className="shrink-0 rounded border border-red-400/40 px-2 py-1 text-[11px] font-medium text-red-100 hover:bg-red-900/50 cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
       {showClosedNotice && (
         <div role="status" className="auth-closed-notice rounded-lg border border-amber-400/40 bg-amber-950/50 px-3 py-2 text-xs text-amber-100 text-center">
           {registrationOpen
