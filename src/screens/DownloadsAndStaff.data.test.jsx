@@ -4,10 +4,11 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as AuthContext from '../context/AuthContext';
 import * as supabaseClientModule from '../lib/supabaseClient';
+import * as rulebookLoaders from '../lib/rulebookLoaders';
 import StaffAttendance from './StaffAttendance';
 import VerifyPass from './VerifyPass';
 import StaffList from './StaffList';
-import Downloads from './Downloads';
+import Downloads, { DOWNLOAD_ITEMS } from './Downloads';
 
 jest.mock('../lib/supabaseClient', () => {
   const actual = jest.requireActual('../lib/supabaseClient');
@@ -47,7 +48,20 @@ jest.mock('../components/ui/themed-gravity-stars', () => ({
 }));
 
 jest.mock('../components/Title_Jumbotron', () => () => <div />);
-jest.mock('../components/RulebookPdfModal', () => () => null);
+jest.mock('../components/RulebookPdfModal', () => {
+  return function MockRulebookPdfModal({ competition }) {
+    if (!competition) return null;
+    return (
+      <div
+        data-testid="mock-rulebook-modal"
+        data-id={competition.id || ''}
+        data-pdf={competition.rulebook_pdf || ''}
+        data-filename={competition.filename || ''}
+        data-title={competition.title || ''}
+      />
+    );
+  };
+});
 jest.mock('../components/ui/glass-folder-cards', () => {
   return function MockGlassFolder({ label, files = [], onFileSelect }) {
     return (
@@ -262,5 +276,117 @@ describe('Phase 2(e): Staff Scanner & Downloads error correctness', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Retry$/i }));
     await screen.findByRole('heading', { name: 'Live Circular' });
     expect(docsSpy).toHaveBeenCalledTimes(2);
+  });
+
+  test('Downloads renders single Download & Read button on PDF cards, opens Official Notices in modal without window.open, and preserves non-PDF Download', async () => {
+    supabaseClientModule.__setMockSupabase({ auth: {} });
+    jest
+      .spyOn(supabaseClientModule, 'fetchPublicOfficialDocuments')
+      .mockResolvedValue({
+        data: [
+          {
+            id: 'notice-pdf-1',
+            title: 'Exam Schedule Notice',
+            category: 'Notice',
+            file_name: 'Exam_Schedule.pdf?dl=1',
+            file_url: 'https://example.com/notices/Exam_Schedule.pdf?dl=1',
+          },
+          {
+            id: 'notice-docx-1',
+            title: 'Consent Form DOCX',
+            category: 'Notice',
+            file_name: 'Consent_Form.docx',
+            file_url: 'https://example.com/notices/Consent_Form.docx',
+          },
+        ],
+        error: null,
+      });
+
+    const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+    const fetchBlobSpy = jest
+      .spyOn(rulebookLoaders, 'fetchRemoteDocumentBlobUrl')
+      .mockResolvedValue('blob:docx-download');
+    const triggerSpy = jest
+      .spyOn(rulebookLoaders, 'triggerBlobDownload')
+      .mockImplementation(() => {});
+    const revokeSpy = jest.fn();
+    const origRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = revokeSpy;
+
+    try {
+      render(
+        <MemoryRouter>
+          <Downloads />
+        </MemoryRouter>,
+      );
+
+      await screen.findByRole('heading', { name: 'Exam Schedule Notice' });
+
+      // Single Download & Read button with exact aria-label on PDF notice card (and no Open in new tab / Download PDF card buttons)
+      const pdfNoticeBtn = screen.getByRole('button', {
+        name: 'Download & Read Exam Schedule Notice',
+      });
+      expect(pdfNoticeBtn).toHaveTextContent('Download & Read');
+      expect(
+        screen.queryByRole('button', { name: /Read .* in browser/i }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('link', { name: /Open .* in new tab/i }),
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getAllByRole('button', { name: /^Download & Read /i }),
+      ).toHaveLength(DOWNLOAD_ITEMS.length + 1);
+
+      // Single Download & Read button on event rulebook cards
+      const hackathonBtn = screen.getByRole('button', {
+        name: 'Download & Read The Limited-AI Hackathon — Rulebook',
+      });
+      expect(hackathonBtn).toHaveTextContent('Download & Read');
+
+      // Clicking PDF card opens RulebookPdfModal with non-colliding notice-* ID and never calls window.open
+      fireEvent.click(pdfNoticeBtn);
+      const modalEl = screen.getByTestId('mock-rulebook-modal');
+      expect(modalEl).toHaveAttribute('data-id', 'notice-notice-pdf-1');
+      expect(modalEl).toHaveAttribute(
+        'data-pdf',
+        'https://example.com/notices/Exam_Schedule.pdf?dl=1',
+      );
+      expect(openSpy).not.toHaveBeenCalled();
+
+      // Official Notices folder opens PDF item in modal with notice-* ID and no window.open
+      const folderNoticeBtn = screen.getByRole('button', {
+        name: 'Exam Schedule Notice',
+      });
+      fireEvent.click(folderNoticeBtn);
+      expect(screen.getByTestId('mock-rulebook-modal')).toHaveAttribute(
+        'data-id',
+        'notice-notice-pdf-1',
+      );
+      expect(openSpy).not.toHaveBeenCalled();
+
+      // Non-PDF card keeps single "Download" button and uses legacy blob download flow without modal
+      const docxBtn = screen.getByRole('button', {
+        name: 'Download Consent Form DOCX',
+      });
+      expect(docxBtn).toHaveTextContent('Download');
+      expect(
+        screen.getAllByRole('button', { name: /^Download (?!&)/i }),
+      ).toHaveLength(1);
+      fireEvent.click(docxBtn);
+
+      await waitFor(() => {
+        expect(triggerSpy).toHaveBeenCalledWith('blob:docx-download', 'Consent_Form.docx');
+      });
+      expect(fetchBlobSpy).toHaveBeenCalledWith(
+        'https://example.com/notices/Consent_Form.docx',
+        'Consent_Form.docx',
+      );
+      await waitFor(() => {
+        expect(docxBtn).toHaveTextContent('Downloaded');
+      });
+      expect(openSpy).not.toHaveBeenCalled();
+    } finally {
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

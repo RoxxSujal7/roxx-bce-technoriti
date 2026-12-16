@@ -140,12 +140,12 @@ describe('Phase 2(f): Fetch timeouts across network callers', () => {
       data: [
         {
           id: 'doc-timeout-1',
-          title: 'Schedule PDF',
+          title: 'Schedule DOCX',
           category: 'Notice',
           description: 'Important circular',
-          file_url: 'https://cdn.example.com/schedule.pdf',
-          file_name: 'schedule.pdf',
-          mime_type: 'application/pdf',
+          file_url: 'https://cdn.example.com/schedule.docx',
+          file_name: 'schedule.docx',
+          format_label: 'DOCX',
           created_at: new Date().toISOString(),
         },
       ],
@@ -157,8 +157,8 @@ describe('Phase 2(f): Fetch timeouts across network callers', () => {
       .mockRejectedValueOnce(timeoutErr)
       .mockResolvedValueOnce({
         ok: true,
-        headers: { get: () => 'application/pdf' },
-        blob: async () => new Blob(['pdf'], { type: 'application/pdf' }),
+        headers: { get: () => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+        blob: async () => new Blob(['docx'], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }),
       });
     global.fetch = fetchMock;
     global.URL.createObjectURL = jest.fn(() => 'blob:mock-url');
@@ -170,18 +170,18 @@ describe('Phase 2(f): Fetch timeouts across network callers', () => {
       </MemoryRouter>,
     );
 
-    await screen.findByRole('heading', { name: 'Schedule PDF' });
+    await screen.findByRole('heading', { name: 'Schedule DOCX' });
     fireEvent.change(screen.getByRole('searchbox', { name: /Search downloadable resources/i }), {
-      target: { value: 'Schedule PDF' },
+      target: { value: 'Schedule DOCX' },
     });
-    const downloadBtn = await screen.findByRole('button', { name: /^Download/i });
+    const downloadBtn = await screen.findByRole('button', { name: /^Download Schedule DOCX$/i });
     fireEvent.click(downloadBtn);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/timed out/i);
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://cdn.example.com/schedule.pdf',
+      'https://cdn.example.com/schedule.docx',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
 

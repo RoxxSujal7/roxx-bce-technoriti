@@ -478,4 +478,119 @@ describe("PDFViewer stability", () => {
     unmount();
     expect(mockCloseDocument).toHaveBeenCalledWith("doc-single-2");
   });
+
+  test("keeps document open across StrictMode callback identity changes and fires onErrorStateChange only on failure", async () => {
+    mockCreatePdfiumEngine.mockImplementation(() => ({
+      destroy: mockDestroy,
+    }));
+    mockOpenDocumentUrl.mockClear();
+    mockCloseDocument.mockClear();
+
+    const pendingDocs: Array<{
+      documentId: string;
+      resolveOpen: (pageCount: number) => void;
+      rejectOpen: (err: unknown) => void;
+    }> = [];
+    let nextId = 1;
+    mockOpenDocumentUrl.mockImplementation(() => {
+      const documentId = `doc-errcb-${nextId++}`;
+      let resolveDoc: ((doc: { pageCount: number }) => void) | null = null;
+      let rejectDoc: ((err: unknown) => void) | null = null;
+      pendingDocs.push({
+        documentId,
+        resolveOpen: (pageCount: number) => resolveDoc?.({ pageCount }),
+        rejectOpen: (err: unknown) => rejectDoc?.(err),
+      });
+      return {
+        wait: (
+          onOk: (res: {
+            documentId: string;
+            task: {
+              wait: (
+                ok: (doc: { pageCount: number }) => void,
+                err: (e: unknown) => void,
+              ) => void;
+            };
+          }) => void,
+        ) => {
+          onOk({
+            documentId,
+            task: {
+              wait: (ok, err) => {
+                resolveDoc = ok;
+                rejectDoc = err;
+              },
+            },
+          });
+        },
+      };
+    });
+
+    const onErrorCb1 = jest.fn();
+    const onErrorCb2 = jest.fn();
+    const { rerender, unmount } = render(
+      <React.StrictMode>
+        <PDFViewer
+          src="blob:rulebook-errcb-1"
+          showUpload={false}
+          onErrorStateChange={onErrorCb1}
+        />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(pendingDocs.length).toBeGreaterThanOrEqual(2);
+    });
+
+    await act(async () => {
+      pendingDocs[0].resolveOpen(2);
+      pendingDocs[1].resolveOpen(2);
+    });
+
+    expect(mockCloseDocument).toHaveBeenCalledWith("doc-errcb-1");
+    expect(mockCloseDocument).not.toHaveBeenCalledWith("doc-errcb-2");
+    expect(onErrorCb1).not.toHaveBeenCalled();
+
+    const openCallsBeforeCallbackSwap = mockOpenDocumentUrl.mock.calls.length;
+    rerender(
+      <React.StrictMode>
+        <PDFViewer
+          src="blob:rulebook-errcb-1"
+          showUpload={false}
+          onErrorStateChange={onErrorCb2}
+        />
+      </React.StrictMode>,
+    );
+
+    expect(mockOpenDocumentUrl).toHaveBeenCalledTimes(openCallsBeforeCallbackSwap);
+    expect(mockCloseDocument).not.toHaveBeenCalledWith("doc-errcb-2");
+    expect(onErrorCb1).not.toHaveBeenCalled();
+    expect(onErrorCb2).not.toHaveBeenCalled();
+
+    // Switching to a failing document triggers onErrorStateChange(true) on the latest ref
+    rerender(
+      <React.StrictMode>
+        <PDFViewer
+          src="blob:rulebook-errcb-fail"
+          showUpload={false}
+          onErrorStateChange={onErrorCb2}
+        />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(pendingDocs.length).toBeGreaterThan(openCallsBeforeCallbackSwap);
+    });
+
+    await act(async () => {
+      pendingDocs[pendingDocs.length - 1].rejectOpen(new Error("Corrupt PDF payload"));
+    });
+
+    await waitFor(() => {
+      expect(onErrorCb2).toHaveBeenCalledWith(true);
+    });
+    expect(onErrorCb1).not.toHaveBeenCalled();
+
+    unmount();
+  });
 });

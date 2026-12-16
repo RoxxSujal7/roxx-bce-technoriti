@@ -5,10 +5,18 @@ import RulebookPdfModal from "./RulebookPdfModal";
 import * as rulebookLoaders from "@/lib/rulebookLoaders";
 
 let mockShouldThrowViewer = false;
+let mockTriggerViewerError: ((hasError: boolean) => void) | null = null;
 
 jest.mock("@/components/ui/pdf-viewer", () => ({
   __esModule: true,
-  default: function MockPDFViewer({ src }: { src: string }) {
+  default: function MockPDFViewer({
+    src,
+    onErrorStateChange,
+  }: {
+    src: string;
+    onErrorStateChange?: (hasError: boolean) => void;
+  }) {
+    mockTriggerViewerError = onErrorStateChange ?? null;
     if (mockShouldThrowViewer) {
       throw new Error("Chunk load failed");
     }
@@ -34,6 +42,7 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
 
   beforeEach(() => {
     mockShouldThrowViewer = false;
+    mockTriggerViewerError = null;
     consoleErrorSpy = jest.spyOn(console, "error").mockImplementation(() => {});
     origCreateObjectUrl = URL.createObjectURL;
     origRevokeObjectUrl = URL.revokeObjectURL;
@@ -80,13 +89,12 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    await waitFor(() => {
-      expect(loadSpy).toHaveBeenCalledTimes(2);
-      expect(screen.getByTestId("mock-pdf-viewer")).toHaveAttribute(
-        "data-src",
-        "blob:rulebook-recovered",
-      );
-    });
+    expect(await screen.findByTestId("mock-pdf-viewer")).toHaveAttribute(
+      "data-src",
+      "blob:rulebook-recovered",
+    );
+    expect(loadSpy).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("link", { name: /Open rulebook in new tab/i })).not.toBeInTheDocument();
   });
 
   test("catches PDFViewer render/lazy errors inside modal ErrorBoundary and recovers on Retry", async () => {
@@ -111,6 +119,7 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(/Unable to open rulebook viewer/i);
     expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Open rulebook in new tab/i })).toBeInTheDocument();
 
     mockShouldThrowViewer = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
@@ -121,6 +130,72 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
         "blob:rulebook-ok",
       );
     });
+    expect(screen.queryByRole("link", { name: /Open rulebook in new tab/i })).not.toBeInTheDocument();
+  });
+
+  test("hides Open in new tab on healthy viewer, downloads with sanitised filename, and reveals fallback on onErrorStateChange", async () => {
+    jest.spyOn(rulebookLoaders, "hasRulebookChunk").mockReturnValue(false);
+    const triggerSpy = jest
+      .spyOn(rulebookLoaders, "triggerBlobDownload")
+      .mockImplementation(() => {});
+    const fetchBlobSpy = jest
+      .spyOn(rulebookLoaders, "fetchRemoteDocumentBlobUrl")
+      .mockResolvedValueOnce("blob:notice-downloaded")
+      .mockRejectedValueOnce(new Error("HTTP 503"));
+
+    render(
+      <RulebookPdfModal
+        competition={{
+          id: "notice-1",
+          title: "Official Schedule",
+          rulebook_pdf: "https://example.com/files/notices/Schedule.pdf?v=9",
+          filename: "../../dirty/Official_Notice.pdf?token=secret#top",
+        }}
+        onOpenChange={jest.fn()}
+      />,
+    );
+
+    await screen.findByTestId("mock-pdf-viewer");
+    expect(screen.queryByRole("link", { name: /Open rulebook in new tab/i })).not.toBeInTheDocument();
+
+    const downloadBtn = screen.getByRole("button", { name: "Download Official_Notice.pdf" });
+    fireEvent.click(downloadBtn);
+
+    await waitFor(() => {
+      expect(triggerSpy).toHaveBeenCalledWith(
+        "blob:notice-downloaded",
+        "Official_Notice.pdf",
+      );
+    });
+    expect(fetchBlobSpy).toHaveBeenCalledWith(
+      "https://example.com/files/notices/Schedule.pdf?v=9",
+      "Official_Notice.pdf",
+    );
+    expect(await screen.findByRole("status")).toHaveTextContent(/Downloaded Official_Notice\.pdf/i);
+
+    // Download failure shows visible error alert
+    fireEvent.click(screen.getByRole("button", { name: "Downloaded Official_Notice.pdf" }));
+    const dlError = await screen.findByRole("alert");
+    expect(dlError).toHaveTextContent(/Could not download Official_Notice\.pdf/i);
+
+    // PDFViewer failure signal reveals fallback link
+    const { act } = await import("@testing-library/react");
+    act(() => {
+      mockTriggerViewerError?.(true);
+    });
+    expect(screen.getByRole("link", { name: /Open rulebook in new tab/i })).toBeInTheDocument();
+  });
+
+  test("sanitizeDownloadFilename strips paths, queries, illegal chars and falls back to document.pdf", () => {
+    expect(
+      rulebookLoaders.sanitizeDownloadFilename("../folder/Notice 2027.pdf?dl=1#page=3"),
+    ).toBe("Notice 2027.pdf");
+    expect(
+      rulebookLoaders.sanitizeDownloadFilename("   ", "https://cdn.test/docs/Schedule.pdf?x=1"),
+    ).toBe("Schedule.pdf");
+    expect(
+      rulebookLoaders.sanitizeDownloadFilename("", "blob:http://localhost:3000/abc-123"),
+    ).toBe("document.pdf");
   });
 
   test("dataUrlToPdfBlobUrl preserves blob URL creation and rejects empty payload", () => {

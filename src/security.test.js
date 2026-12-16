@@ -2181,11 +2181,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       data: [
         {
           id: 'doc-1',
-          title: 'Official Rulebook',
-          category: 'Rulebook',
-          storage_path: 'rulebook.pdf',
-          file_name: 'rulebook.pdf',
-          format_label: 'PDF',
+          title: 'Official Circular',
+          category: 'Notice',
+          storage_path: 'circular.docx',
+          file_name: 'circular.docx',
+          format_label: 'DOCX',
         },
       ],
       error: null,
@@ -2198,8 +2198,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           <Downloads />
         </MemoryRouter>,
       );
-      await screen.findByRole('heading', { name: 'Official Rulebook' });
-      const dlButtons = screen.getAllByRole('button', { name: /Download PDF/i });
+      await screen.findByRole('heading', { name: 'Official Circular' });
+      const dlButtons = screen.getAllByRole('button', { name: /^Download Official Circular$/i });
       fireEvent.click(dlButtons[0]);
       expect(await screen.findByRole('alert')).toHaveTextContent(/Could not download/i);
       expect(screen.queryByText(/^Downloaded$/i)).not.toBeInTheDocument();
