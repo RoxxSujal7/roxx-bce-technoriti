@@ -11,6 +11,7 @@ import {
   fetchRemoteDocumentBlobUrl,
   hasRulebookChunk,
   loadRulebookBlobUrl,
+  resolveSafeDocumentUrl,
   sanitizeDownloadFilename,
   triggerBlobDownload,
 } from '../lib/rulebookLoaders';
@@ -421,7 +422,9 @@ const Downloads = () => {
       });
       return;
     }
-    window.open(item.href, '_blank', 'noopener,noreferrer');
+    const safeUrl = resolveSafeDocumentUrl(item.href);
+    if (!safeUrl) return;
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleDownload = async (item) => {

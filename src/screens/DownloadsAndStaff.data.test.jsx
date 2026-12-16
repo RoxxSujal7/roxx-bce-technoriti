@@ -388,4 +388,52 @@ describe('Phase 2(e): Staff Scanner & Downloads error correctness', () => {
       URL.revokeObjectURL = origRevoke;
     }
   });
+
+  test('Downloads openItemPreview validates non-PDF item.href through resolveSafeDocumentUrl before window.open', async () => {
+    supabaseClientModule.__setMockSupabase({ auth: {} });
+    jest
+      .spyOn(supabaseClientModule, 'fetchPublicOfficialDocuments')
+      .mockResolvedValue({
+        data: [
+          {
+            id: 'notice-unsafe-docx',
+            title: 'Unsafe Notice Link',
+            category: 'Notice',
+            format_label: 'DOCX',
+            file_name: 'Unsafe.docx',
+            file_url: '/\\evil.example/Unsafe.docx',
+          },
+          {
+            id: 'notice-safe-docx',
+            title: 'Safe Circular DOCX',
+            category: 'Notice',
+            format_label: 'DOCX',
+            file_name: 'Safe_Circular.docx',
+            file_url: 'https://example.com/notices/Safe_Circular.docx',
+          },
+        ],
+        error: null,
+      });
+
+    const openSpy = jest.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(
+      <MemoryRouter>
+        <Downloads />
+      </MemoryRouter>,
+    );
+
+    const unsafeFolderBtn = await screen.findByRole('button', { name: 'Unsafe Notice Link' });
+    fireEvent.click(unsafeFolderBtn);
+    expect(openSpy).not.toHaveBeenCalled();
+
+    const safeFolderBtn = screen.getByRole('button', { name: 'Safe Circular DOCX' });
+    fireEvent.click(safeFolderBtn);
+    expect(openSpy).toHaveBeenCalledTimes(1);
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://example.com/notices/Safe_Circular.docx',
+      '_blank',
+      'noopener,noreferrer',
+    );
+  });
 });
