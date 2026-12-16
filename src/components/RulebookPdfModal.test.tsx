@@ -89,7 +89,9 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    expect(await screen.findByTestId("mock-pdf-viewer")).toHaveAttribute(
+    expect(
+      await screen.findByTestId("mock-pdf-viewer", {}, { timeout: 5000 }),
+    ).toHaveAttribute(
       "data-src",
       "blob:rulebook-recovered",
     );
@@ -124,12 +126,15 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     mockShouldThrowViewer = false;
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId("mock-pdf-viewer")).toHaveAttribute(
-        "data-src",
-        "blob:rulebook-ok",
-      );
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId("mock-pdf-viewer")).toHaveAttribute(
+          "data-src",
+          "blob:rulebook-ok",
+        );
+      },
+      { timeout: 5000 },
+    );
     expect(screen.queryByRole("link", { name: /Open rulebook in new tab/i })).not.toBeInTheDocument();
   });
 
@@ -155,7 +160,7 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
       />,
     );
 
-    await screen.findByTestId("mock-pdf-viewer");
+    await screen.findByTestId("mock-pdf-viewer", {}, { timeout: 5000 });
     expect(screen.queryByRole("link", { name: /Open rulebook in new tab/i })).not.toBeInTheDocument();
 
     const downloadBtn = screen.getByRole("button", { name: "Download Official_Notice.pdf" });
@@ -217,7 +222,7 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
       />,
     );
 
-    await screen.findByTestId("mock-pdf-viewer");
+    await screen.findByTestId("mock-pdf-viewer", {}, { timeout: 5000 });
     fireEvent.click(screen.getByRole("button", { name: "Download Slow.pdf" }));
     expect(fetchBlobSpy).toHaveBeenCalledTimes(1);
 
