@@ -273,10 +273,12 @@ export function resolveSafeDocumentUrl(
 
   let safeBase = trimmed;
   if (isHttp) {
-    if (!/^https?:\/\/[^/?#\s]/i.test(trimmed)) return "";
+    const authorityMatch = trimmed.match(/^https?:\/\/([^/?#\s]+)/i);
+    if (!authorityMatch || authorityMatch[1].includes("@")) return "";
     try {
       const parsed = new URL(trimmed);
       if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      if (parsed.username || parsed.password) return "";
       if (!parsed.hostname) return "";
     } catch {
       return "";

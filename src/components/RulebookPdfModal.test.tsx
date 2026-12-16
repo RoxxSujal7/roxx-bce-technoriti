@@ -260,6 +260,9 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     expect(rulebookLoaders.resolveSafeDocumentUrl("/files/bad\u0000char.pdf")).toBe("");
     expect(rulebookLoaders.resolveSafeDocumentUrl("https://bad host/x.pdf")).toBe("");
     expect(rulebookLoaders.resolveSafeDocumentUrl("https:///missing-host.pdf")).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("https://good.com@evil.com/x.pdf")).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("https://user:pass@evil.com/x.pdf")).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("https://@evil.com/x.pdf")).toBe("");
     expect(
       rulebookLoaders.resolveSafeDocumentUrl("/files/notices/Exam_Circular.pdf"),
     ).toBe("/files/notices/Exam_Circular.pdf");
