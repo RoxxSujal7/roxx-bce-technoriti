@@ -7,8 +7,13 @@ import GlassFolder from '../components/ui/glass-folder-cards';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import RulebookPdfModal from '../components/RulebookPdfModal';
 import { useTheme } from '../context/ThemeContext';
-import { hasRulebookChunk, loadRulebookBlobUrl } from '../lib/rulebookLoaders';
-import { fetchWithTimeout } from '../lib/fetchWithTimeout';
+import {
+  fetchRemoteDocumentBlobUrl,
+  hasRulebookChunk,
+  loadRulebookBlobUrl,
+  sanitizeDownloadFilename,
+  triggerBlobDownload,
+} from '../lib/rulebookLoaders';
 import { fetchPublicOfficialDocuments, getWebsiteDocumentUrl, isSupabaseConfigured } from '../lib/supabaseClient';
 import './Downloads.scss';
 
@@ -424,35 +429,16 @@ const Downloads = () => {
     setDownloadingId(item.id || 'active');
     setDownloadError('');
     setFailedDownloadItem(null);
-    const boundFetch =
-      typeof window !== 'undefined' && typeof window.fetch === 'function'
-        ? window.fetch.bind(window)
-        : fetch;
+    const safeFilename = sanitizeDownloadFilename(item.filename, item.href);
     try {
-      let objectUrl = '';
-      if (hasRulebookChunk(item.href)) {
-        objectUrl = await loadRulebookBlobUrl(item.href);
-      } else {
-        const response = await fetchWithTimeout(boundFetch, item.href, {}, 20000);
-        const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
-        const isHtmlFallback =
-          contentType.includes('text/html') && !String(item.filename || '').toLowerCase().endsWith('.html');
-        if (!response.ok || isHtmlFallback) {
-          throw new Error(`HTTP ${response.status || 'ERROR'}`);
-        }
-        const blob = await response.blob();
-        objectUrl = URL.createObjectURL(blob);
-      }
+      const objectUrl = hasRulebookChunk(item.href)
+        ? await loadRulebookBlobUrl(item.href)
+        : await fetchRemoteDocumentBlobUrl(item.href, safeFilename);
       if (!mountedRef.current) {
         URL.revokeObjectURL(objectUrl);
         return;
       }
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = item.filename || 'document';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      triggerBlobDownload(objectUrl, safeFilename);
       const revokeTimer = window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
       timersRef.current.push(revokeTimer);
       setDownloadedId(item.id);

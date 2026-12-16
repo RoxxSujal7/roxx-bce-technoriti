@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { ExternalLink, FileText, X } from "lucide-react";
+import { Check, Download, ExternalLink, FileText, X } from "lucide-react";
 
 import type { PDFViewerHandle } from "@/components/ui/pdf-viewer";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -12,7 +12,13 @@ import {
   usePublicPortalContainer,
 } from "@/components/ui/portal-container";
 import { getEventRulebookUrl } from "@/content/events";
-import { hasRulebookChunk, loadRulebookBlobUrl } from "@/lib/rulebookLoaders";
+import {
+  fetchRemoteDocumentBlobUrl,
+  hasRulebookChunk,
+  loadRulebookBlobUrl,
+  sanitizeDownloadFilename,
+  triggerBlobDownload,
+} from "@/lib/rulebookLoaders";
 
 export interface RulebookCompetition {
   id?: string;
@@ -20,6 +26,7 @@ export interface RulebookCompetition {
   rulebook_pdf?: string;
   rulebook_page?: number;
   rulebook_section?: string;
+  filename?: string;
 }
 
 export interface RulebookPdfModalProps {
@@ -40,15 +47,32 @@ export default function RulebookPdfModal({
   const rulebookPath = competition?.rulebook_pdf || "";
   const targetPage = Math.max(1, Number(competition?.rulebook_page) || 1);
   const directUrl = getEventRulebookUrl(competition);
-  const fileName = rulebookPath.split("/").pop() || "rulebook.pdf";
+  const fileName = sanitizeDownloadFilename(competition?.filename, rulebookPath);
 
   const [pdfSrc, setPdfSrc] = React.useState<string>("");
   const [loadError, setLoadError] = React.useState<string | null>(null);
   const [retryCount, setRetryCount] = React.useState(0);
   const [viewerEpoch, setViewerEpoch] = React.useState(0);
+  const [isDownloading, setIsDownloading] = React.useState(false);
+  const [downloadFeedback, setDownloadFeedback] = React.useState<{
+    status: "success" | "error";
+    message: string;
+  } | null>(null);
+  const timersRef = React.useRef<number[]>([]);
+  const mountedRef = React.useRef(true);
   const publicPortalContainer = usePublicPortalContainer();
   const [dialogPortalContainer, setDialogPortalContainer] =
     React.useState<HTMLDivElement | null>(null);
+
+  React.useEffect(() => {
+    mountedRef.current = true;
+    const activeTimers = timersRef.current;
+    return () => {
+      mountedRef.current = false;
+      activeTimers.forEach((id) => window.clearTimeout(id));
+      activeTimers.length = 0;
+    };
+  }, []);
 
   const LazyPDFViewer = React.useMemo(
     () => React.lazy(() => import("@/components/ui/pdf-viewer")),
@@ -58,6 +82,9 @@ export default function RulebookPdfModal({
   );
 
   React.useEffect(() => {
+    setDownloadFeedback(null);
+    setIsDownloading(false);
+
     if (!open || !rulebookPath) {
       setPdfSrc("");
       setLoadError(null);
@@ -66,7 +93,11 @@ export default function RulebookPdfModal({
 
     if (!hasRulebookChunk(rulebookPath)) {
       setLoadError(null);
-      setPdfSrc(`${process.env.PUBLIC_URL || ""}${rulebookPath}`);
+      setPdfSrc(
+        /^https?:\/\//i.test(rulebookPath)
+          ? rulebookPath
+          : `${process.env.PUBLIC_URL || ""}${rulebookPath}`
+      );
       return undefined;
     }
 
@@ -118,9 +149,73 @@ export default function RulebookPdfModal({
   const handleRetry = React.useCallback(() => {
     setLoadError(null);
     setPdfSrc("");
+    setDownloadFeedback(null);
     setRetryCount((n) => n + 1);
     setViewerEpoch((n) => n + 1);
   }, []);
+
+  const handleDownload = React.useCallback(async () => {
+    const sourceUrl = pdfSrc || directUrl || rulebookPath;
+    if (!sourceUrl || isDownloading) return;
+
+    setIsDownloading(true);
+    setDownloadFeedback(null);
+    try {
+      let objectUrl = "";
+      let shouldRevoke = false;
+      if (pdfSrc && pdfSrc.startsWith("blob:")) {
+        objectUrl = pdfSrc;
+      } else if (hasRulebookChunk(rulebookPath)) {
+        objectUrl = await loadRulebookBlobUrl(rulebookPath);
+        shouldRevoke = true;
+      } else {
+        objectUrl = await fetchRemoteDocumentBlobUrl(sourceUrl, fileName);
+        shouldRevoke = true;
+      }
+
+      if (!mountedRef.current) {
+        if (shouldRevoke && typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(objectUrl);
+        }
+        return;
+      }
+
+      triggerBlobDownload(objectUrl, fileName);
+      if (shouldRevoke && typeof URL.revokeObjectURL === "function") {
+        const revokeTimer = window.setTimeout(
+          () => URL.revokeObjectURL(objectUrl),
+          1500
+        );
+        timersRef.current.push(revokeTimer);
+      }
+
+      setDownloadFeedback({
+        status: "success",
+        message: `Downloaded ${fileName}`,
+      });
+      const clearTimer = window.setTimeout(() => {
+        if (!mountedRef.current) return;
+        setDownloadFeedback((prev) =>
+          prev?.status === "success" ? null : prev
+        );
+      }, 3000);
+      timersRef.current.push(clearTimer);
+    } catch (err: unknown) {
+      if (!mountedRef.current) return;
+      const reason =
+        err instanceof Error && err.message
+          ? err.message
+          : "Please try again.";
+      setDownloadFeedback({
+        status: "error",
+        message: `Could not download ${fileName} (${reason}).`,
+      });
+    } finally {
+      if (mountedRef.current) {
+        setIsDownloading(false);
+      }
+    }
+  }, [directUrl, fileName, isDownloading, pdfSrc, rulebookPath]);
 
   const handleDocumentLoadSuccess = React.useCallback(
     (numPages: number) => {
@@ -164,6 +259,32 @@ export default function RulebookPdfModal({
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              {directUrl || pdfSrc ? (
+                <button
+                  type="button"
+                  onClick={() => void handleDownload()}
+                  disabled={isDownloading}
+                  aria-label={
+                    downloadFeedback?.status === "success"
+                      ? `Downloaded ${fileName}`
+                      : `Download ${fileName}`
+                  }
+                  className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-60 sm:h-8 sm:px-2.5 sm:py-1.5"
+                >
+                  {downloadFeedback?.status === "success" ? (
+                    <Check className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  ) : (
+                    <Download className="h-4 w-4 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                  )}
+                  <span>
+                    {isDownloading
+                      ? "Saving..."
+                      : downloadFeedback?.status === "success"
+                        ? "Downloaded"
+                        : "Download"}
+                  </span>
+                </button>
+              ) : null}
               {directUrl ? (
                 <a
                   href={directUrl}
@@ -184,6 +305,19 @@ export default function RulebookPdfModal({
               </DialogPrimitive.Close>
             </div>
           </div>
+
+          {downloadFeedback ? (
+            <div
+              role={downloadFeedback.status === "error" ? "alert" : "status"}
+              className={
+                downloadFeedback.status === "error"
+                  ? "border-b border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive sm:px-4"
+                  : "border-b border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 sm:px-4"
+              }
+            >
+              {downloadFeedback.message}
+            </div>
+          ) : null}
 
           <div className="min-h-0 flex-1 overflow-hidden rounded-b-lg sm:rounded-b-xl">
             {open && loadError ? (

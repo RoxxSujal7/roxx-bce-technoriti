@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./fetchWithTimeout";
+
 // Load rulebooks via webpack JS chunks and convert to in-memory blob: URLs so
 // browser download managers (e.g. IDM) do not intercept .pdf HTTP requests.
 export const RULEBOOK_CHUNK_LOADERS: Record<
@@ -199,4 +201,71 @@ export async function loadRulebookBlobUrl(
     }
     signal?.removeEventListener("abort", onAbort);
   }
+}
+
+const DEFAULT_DOCUMENT_FILENAME = "document.pdf";
+
+function extractCleanBasename(raw?: string): string {
+  if (typeof raw !== "string") return "";
+  const withoutQuery = raw.split(/[?#]/)[0].trim();
+  if (!withoutQuery) return "";
+  const segments = withoutQuery.split(/[\\/]+/).filter(Boolean);
+  const candidate = segments.length > 0 ? segments[segments.length - 1] : "";
+  const cleaned = Array.from(
+    candidate.replace(/[<>:"/\\|?*]/g, ""),
+    (ch) => (ch.charCodeAt(0) < 32 ? "" : ch),
+  )
+    .join("")
+    .replace(/^\.+/, "")
+    .trim();
+  if (!cleaned || cleaned === "." || cleaned === "..") return "";
+  return cleaned;
+}
+
+export function sanitizeDownloadFilename(
+  rawName?: string,
+  fallbackUrl?: string,
+): string {
+  const fromName = extractCleanBasename(rawName);
+  if (fromName) return fromName;
+
+  if (typeof fallbackUrl === "string") {
+    const trimmedUrl = fallbackUrl.trim();
+    if (trimmedUrl && !/^(blob|data):/i.test(trimmedUrl)) {
+      const fromUrl = extractCleanBasename(trimmedUrl);
+      if (fromUrl) return fromUrl;
+    }
+  }
+
+  return DEFAULT_DOCUMENT_FILENAME;
+}
+
+export function triggerBlobDownload(objectUrl: string, fileName: string): void {
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = sanitizeDownloadFilename(fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+export async function fetchRemoteDocumentBlobUrl(
+  url: string,
+  expectedFileName: string,
+  timeoutMs = DEFAULT_RULEBOOK_TIMEOUT_MS,
+): Promise<string> {
+  const boundFetch =
+    typeof window !== "undefined" && typeof window.fetch === "function"
+      ? window.fetch.bind(window)
+      : fetch;
+  const response = await fetchWithTimeout(boundFetch, url, {}, timeoutMs);
+  const contentType = (response.headers?.get?.("content-type") || "").toLowerCase();
+  const isHtmlFallback =
+    contentType.includes("text/html") &&
+    !expectedFileName.toLowerCase().endsWith(".html");
+  if (!response.ok || isHtmlFallback) {
+    throw new Error(`HTTP ${response.status || "ERROR"}`);
+  }
+  const blob = await response.blob();
+  return URL.createObjectURL(blob);
 }
