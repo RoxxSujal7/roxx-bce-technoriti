@@ -158,6 +158,8 @@ describe("DriftSpace404 self-hosted asset & fallback", () => {
       expect(root).toHaveAttribute("data-ready", "1");
       expect(root).toHaveAttribute("data-fallback", "astronaut");
       view.unmount();
+      expect(lastImageInstance?.onerror).toBeNull();
+      expect(lastImageInstance?.src).toBe("");
     } finally {
       glCtxMock.mockRestore();
       (global as unknown as { Image: typeof origImage }).Image = origImage;

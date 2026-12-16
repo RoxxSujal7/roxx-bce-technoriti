@@ -52,6 +52,7 @@ export default function RulebookPdfModal({
 
   const LazyPDFViewer = React.useMemo(
     () => React.lazy(() => import("@/components/ui/pdf-viewer")),
+    // viewerEpoch intentionally forces a fresh React.lazy retry after chunk load errors.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewerEpoch]
   );
@@ -141,12 +142,12 @@ export default function RulebookPdfModal({
         <DialogPrimitive.Overlay className="fixed inset-0 z-[1100] bg-black/80 backdrop-blur-sm" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed left-1/2 top-1/2 z-[1100] flex h-[94dvh] w-[calc(100vw-0.75rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-background pb-[env(safe-area-inset-bottom,0px)] text-foreground shadow-2xl outline-none sm:h-[90vh] sm:w-[96vw] sm:rounded-xl sm:pb-0"
+          className="fixed left-1/2 top-1/2 z-[1100] flex h-[94dvh] w-[calc(100vw-0.75rem)] max-w-5xl -translate-x-1/2 -translate-y-1/2 flex-col rounded-lg border border-border bg-background pb-[env(safe-area-inset-bottom,0px)] text-foreground shadow-2xl outline-none sm:h-[90vh] sm:w-[96vw] sm:rounded-xl sm:pb-0"
         >
           <PublicPortalProvider
             container={dialogPortalContainer ?? publicPortalContainer ?? null}
           >
-          <div className="flex items-center justify-between gap-2 border-b border-border bg-muted/40 px-3 py-2 sm:px-4 sm:py-3">
+          <div className="flex items-center justify-between gap-2 rounded-t-lg border-b border-border bg-muted/40 px-3 py-2 sm:rounded-t-xl sm:px-4 sm:py-3">
             <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
               <FileText className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               <div className="min-w-0">
@@ -184,7 +185,7 @@ export default function RulebookPdfModal({
             </div>
           </div>
 
-          <div className="min-h-0 flex-1 overflow-hidden">
+          <div className="min-h-0 flex-1 overflow-hidden rounded-b-lg sm:rounded-b-xl">
             {open && loadError ? (
               <div
                 role="alert"

@@ -709,6 +709,7 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
     layout(true);
 
     img.onload = () => {
+      if (!alive) return;
       tex.image = img;
       tex.needsUpdate = true;
       const mc = document.createElement("canvas");
@@ -730,6 +731,7 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
     };
 
     img.onerror = () => {
+      if (!alive) return;
       const fallbackCanvas = createFallbackAstronautCanvas();
       if (fallbackCanvas) {
         tex.image = fallbackCanvas;
@@ -750,11 +752,19 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
         el.dataset.fallback = "astronaut";
       } else {
         hasImage = false;
+        setWebglFailed(true);
       }
       ready = true;
       el.dataset.ready = "1";
       ro?.observe(el);
     };
+
+    const handleContextLost = (e: Event) => {
+      e.preventDefault();
+      if (!alive) return;
+      setWebglFailed(true);
+    };
+    gc.addEventListener("webglcontextlost", handleContextLost);
 
     let hudAt = 0;
     let measured = false;
@@ -828,6 +838,10 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
       alive = false;
       cancelAnimationFrame(raf);
       ro?.disconnect();
+      img.onload = null;
+      img.onerror = null;
+      img.src = "";
+      gc.removeEventListener("webglcontextlost", handleContextLost);
       gc.removeEventListener("pointerdown", down);
       gc.removeEventListener("pointermove", move);
       gc.removeEventListener("pointerup", up);

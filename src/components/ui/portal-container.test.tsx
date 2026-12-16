@@ -20,7 +20,40 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import RulebookPdfModal from "@/components/RulebookPdfModal";
+
+jest.mock("@radix-ui/react-tooltip", () => {
+  const React = require("react");
+  const ReactDOM = require("react-dom");
+  return {
+    Provider: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Root: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Trigger: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+    Portal: ({
+      children,
+      container,
+    }: {
+      children: React.ReactNode;
+      container?: HTMLElement;
+    }) => ReactDOM.createPortal(children, container || globalThis.document.body),
+    Content: React.forwardRef(
+      (
+        { children, className }: { children: React.ReactNode; className?: string },
+        ref: React.Ref<HTMLDivElement>
+      ) => (
+        <div ref={ref} role="tooltip" className={className}>
+          {children}
+        </div>
+      )
+    ),
+  };
+});
 
 jest.mock("@radix-ui/react-dropdown-menu", () => {
   const React = require("react");
@@ -202,6 +235,22 @@ function PublicHarness() {
           </SelectContent>
         </Select>
 
+        <TooltipProvider>
+          <Tooltip defaultOpen>
+            <TooltipTrigger asChild>
+              <button type="button">Tip trigger</button>
+            </TooltipTrigger>
+            <TooltipContent>Public Tooltip</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+
+        <Popover defaultOpen>
+          <PopoverTrigger asChild>
+            <button type="button">Opt-out Popover</button>
+          </PopoverTrigger>
+          <PopoverContent container={null}>Body Opt-out Popover</PopoverContent>
+        </Popover>
+
         <RulebookPdfModal
           competition={{
             id: "comp-1",
@@ -225,12 +274,17 @@ describe("PublicPortalProvider scope", () => {
     const menuItem = await screen.findByText("Download PDF");
     const popoverBody = await screen.findByText("Public Popover Body");
     const selectOption = await screen.findByText("100%");
+    const tooltipBody = await screen.findByText("Public Tooltip");
+    const optOutPopoverBody = await screen.findByText("Body Opt-out Popover");
     const dialog = await screen.findByRole("dialog", { name: "Code Chaos" });
     const modalSearchInput = await screen.findByLabelText("Search text inside modal");
 
     expect(shell.contains(menuItem)).toBe(true);
     expect(shell.contains(popoverBody)).toBe(true);
     expect(shell.contains(selectOption)).toBe(true);
+    expect(shell.contains(tooltipBody)).toBe(true);
+    expect(shell.contains(optOutPopoverBody)).toBe(false);
+    expect(document.body.contains(optOutPopoverBody)).toBe(true);
     expect(shell.contains(dialog)).toBe(true);
     expect(shell.contains(modalSearchInput)).toBe(true);
     expect(dialog.contains(modalSearchInput)).toBe(true);

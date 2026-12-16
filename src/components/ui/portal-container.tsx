@@ -24,8 +24,8 @@ export function usePublicPortalContainer(
   explicitContainer?: HTMLElement | null
 ): HTMLElement | undefined {
   const contextContainer = React.useContext(PublicPortalContainerContext);
-  if (explicitContainer) {
-    return explicitContainer;
+  if (explicitContainer !== undefined) {
+    return explicitContainer ?? undefined;
   }
   return contextContainer ?? undefined;
 }
