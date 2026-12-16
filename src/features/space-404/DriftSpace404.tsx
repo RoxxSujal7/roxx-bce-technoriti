@@ -708,22 +708,25 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
         : null;
     layout(true);
 
-    img.onload = () => {
-      if (!alive) return;
-      tex.image = img;
-      tex.needsUpdate = true;
+    const extractAlphaMask = (source: CanvasImageSource): Uint8ClampedArray | null => {
       const mc = document.createElement("canvas");
       mc.width = MW;
       mc.height = MH;
       const mx = mc.getContext("2d");
-      if (mx) {
-        mx.drawImage(img, 0, 0, MW, MH);
-        try {
-          mask = mx.getImageData(0, 0, MW, MH).data;
-        } catch {
-          mask = null;
-        }
+      if (!mx) return null;
+      mx.drawImage(source, 0, 0, MW, MH);
+      try {
+        return mx.getImageData(0, 0, MW, MH).data;
+      } catch {
+        return null;
       }
+    };
+
+    img.onload = () => {
+      if (!alive) return;
+      tex.image = img;
+      tex.needsUpdate = true;
+      mask = extractAlphaMask(img);
       hasImage = true;
       ready = true;
       el.dataset.ready = "1";
@@ -736,18 +739,7 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
       if (fallbackCanvas) {
         tex.image = fallbackCanvas;
         tex.needsUpdate = true;
-        const mc = document.createElement("canvas");
-        mc.width = MW;
-        mc.height = MH;
-        const mx = mc.getContext("2d");
-        if (mx) {
-          mx.drawImage(fallbackCanvas, 0, 0, MW, MH);
-          try {
-            mask = mx.getImageData(0, 0, MW, MH).data;
-          } catch {
-            mask = null;
-          }
-        }
+        mask = extractAlphaMask(fallbackCanvas);
         hasImage = true;
         el.dataset.fallback = "astronaut";
       } else {
@@ -762,6 +754,8 @@ export default function DriftSpace404({ onGoHome, onGoBack }: DriftSpace404Props
     const handleContextLost = (e: Event) => {
       e.preventDefault();
       if (!alive) return;
+      alive = false;
+      cancelAnimationFrame(raf);
       setWebglFailed(true);
     };
     gc.addEventListener("webglcontextlost", handleContextLost);

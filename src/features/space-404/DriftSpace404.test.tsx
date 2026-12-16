@@ -107,7 +107,7 @@ describe("DriftSpace404 self-hosted asset & fallback", () => {
   test("applies canvas astronaut fallback if /images/astronaut.webp fails to load", () => {
     mockWebGLRendererThrows = false;
     const origImage = global.Image;
-    let lastImageInstance: { onerror?: (() => void) | null; src?: string } | null = null;
+    const createdImages: MockImage[] = [];
 
     class MockImage {
       src = "";
@@ -115,7 +115,7 @@ describe("DriftSpace404 self-hosted asset & fallback", () => {
       onload: (() => void) | null = null;
       onerror: (() => void) | null = null;
       constructor() {
-        lastImageInstance = this;
+        createdImages.push(this);
       }
     }
 
@@ -151,15 +151,16 @@ describe("DriftSpace404 self-hosted asset & fallback", () => {
     try {
       const view = render(<DriftSpace404 onGoHome={jest.fn()} onGoBack={jest.fn()} />);
 
-      expect(lastImageInstance?.src).toBe("/images/astronaut.webp");
-      lastImageInstance?.onerror?.();
+      const lastImage = createdImages[createdImages.length - 1];
+      expect(lastImage?.src).toBe("/images/astronaut.webp");
+      lastImage?.onerror?.();
 
       const root = screen.getByTestId("not-found-page");
       expect(root).toHaveAttribute("data-ready", "1");
       expect(root).toHaveAttribute("data-fallback", "astronaut");
       view.unmount();
-      expect(lastImageInstance?.onerror).toBeNull();
-      expect(lastImageInstance?.src).toBe("");
+      expect(lastImage?.onerror).toBeNull();
+      expect(lastImage?.src).toBe("");
     } finally {
       glCtxMock.mockRestore();
       (global as unknown as { Image: typeof origImage }).Image = origImage;
