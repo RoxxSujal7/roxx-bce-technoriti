@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card } from 'react-bootstrap';
-import { Bell, BookOpen, Check, Download, ExternalLink, FileText, FolderOpen, Pin, Search, X } from 'lucide-react';
+import { Bell, BookOpen, Check, Download, FileText, FolderOpen, Pin, Search, X } from 'lucide-react';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import ButtonWithIcon from '../components/ui/ButtonWithIcon';
 import GlassFolder from '../components/ui/glass-folder-cards';
@@ -264,6 +264,19 @@ const toFolderFile = (item, artPreset) => ({
   ...(artPreset ? { art: artPreset } : {}),
 });
 
+const isPdfItem = (item) => {
+  if (!item?.href) return false;
+  if (String(item.format || '').trim().toUpperCase() === 'PDF') return true;
+  const hrefPath = String(item.href).split(/[?#]/)[0].trim().toLowerCase();
+  const filePath = String(item.filename || '').split(/[?#]/)[0].trim().toLowerCase();
+  return hrefPath.endsWith('.pdf') || filePath.endsWith('.pdf');
+};
+
+const getModalCompetitionId = (item) => {
+  if (item?.href && hasRulebookChunk(item.href)) return item.id;
+  return `notice-${String(item?.id || item?.href || 'doc')}`;
+};
+
 const formatFileSize = (bytes) => {
   const num = Number(bytes);
   if (!Number.isFinite(num) || num <= 0) return '';
@@ -392,13 +405,14 @@ const Downloads = () => {
 
   const openItemPreview = (item) => {
     if (!item?.href) return;
-    if (hasRulebookChunk(item.href)) {
+    if (hasRulebookChunk(item.href) || isPdfItem(item)) {
       setActiveRulebook({
-        id: item.id,
+        id: getModalCompetitionId(item),
         title: item.title,
         rulebook_pdf: item.href,
         rulebook_page: 1,
         rulebook_section: item.category || 'Official Document',
+        filename: item.filename,
       });
       return;
     }
@@ -825,7 +839,7 @@ const Downloads = () => {
                   <Row className="gy-3 gy-md-4">
                     {filteredItems.map((item) => {
                       const isDone = downloadedId === item.id;
-                      const isBundledRulebook = Boolean(item.href && hasRulebookChunk(item.href));
+                      const isPdf = isPdfItem(item);
                       return (
                         <Col lg={4} md={6} key={item.id}>
                           <Card className="download-resource-card h-100 p-3 p-sm-4 rounded-4">
@@ -862,12 +876,23 @@ const Downloads = () => {
                             </p>
 
                             {item.href ? (
-                              <div className="d-flex align-items-center gap-2">
+                              isPdf ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openItemPreview(item)}
+                                  aria-label={`Download & Read ${item.title}`}
+                                  className="downloads-action-btn w-100"
+                                >
+                                  <BookOpen size={16} aria-hidden="true" />
+                                  <span>Download &amp; Read</span>
+                                </button>
+                              ) : (
                                 <button
                                   type="button"
                                   disabled={downloadingId === item.id}
                                   onClick={() => handleDownload(item)}
-                                  className={`downloads-action-btn flex-grow-1${isDone ? ' downloaded' : ''}`}
+                                  aria-label={`Download ${item.title}`}
+                                  className={`downloads-action-btn w-100${isDone ? ' downloaded' : ''}`}
                                 >
                                   {isDone ? (
                                     <>
@@ -877,42 +902,11 @@ const Downloads = () => {
                                   ) : (
                                     <>
                                       <Download size={16} aria-hidden="true" />
-                                      <span>Download{item.format ? ` ${item.format}` : ''}</span>
+                                      <span>Download</span>
                                     </>
                                   )}
                                 </button>
-                                <a
-                                  href={item.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={
-                                    isBundledRulebook
-                                      ? `Read ${item.title} in browser`
-                                      : `Open ${item.title} in new tab`
-                                  }
-                                  title={isBundledRulebook ? 'Read in browser' : 'Open in new tab'}
-                                  className="downloads-secondary-btn"
-                                  onClick={(e) => {
-                                    if (
-                                      isBundledRulebook &&
-                                      !e.metaKey &&
-                                      !e.ctrlKey &&
-                                      !e.shiftKey &&
-                                      !e.altKey &&
-                                      e.button === 0
-                                    ) {
-                                      e.preventDefault();
-                                      openItemPreview(item);
-                                    }
-                                  }}
-                                >
-                                  {isBundledRulebook ? (
-                                    <BookOpen size={16} aria-hidden="true" />
-                                  ) : (
-                                    <ExternalLink size={16} aria-hidden="true" />
-                                  )}
-                                </a>
-                              </div>
+                              )
                             ) : (
                               <div className="downloads-notice-footer small text-white-50 pt-2 border-top border-secondary">
                                 Official Notice Board Announcement
