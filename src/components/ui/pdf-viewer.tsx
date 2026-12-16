@@ -2637,7 +2637,10 @@ function PDFViewerDocumentLoader({
     const timeoutId = window.setTimeout(() => {
       if (cancelled || settled) return
       settled = true
-      if (openedDocumentId) closeQuietly(openedDocumentId)
+      if (openedDocumentId) {
+        closeQuietly(openedDocumentId)
+        openedDocumentId = null
+      }
       setShouldResetEngineOnRetry(true)
       setErrorMessage("Timed out while loading the PDF preview.")
       setLoadError(true)
@@ -2647,7 +2650,10 @@ function PDFViewerDocumentLoader({
       window.clearTimeout(timeoutId)
       if (cancelled || settled) return
       settled = true
-      if (openedDocumentId) closeQuietly(openedDocumentId)
+      if (openedDocumentId) {
+        closeQuietly(openedDocumentId)
+        openedDocumentId = null
+      }
       console.error("PDFViewer failed to open document:", reason)
       setShouldResetEngineOnRetry(true)
       setErrorMessage("Unable to load the PDF preview.")
@@ -2673,13 +2679,20 @@ function PDFViewerDocumentLoader({
         }
         settled = true
         onDocumentLoadSuccessRef.current?.(openedDocument.pageCount)
-        previousDocumentIds.forEach(closeQuietly)
+        previousDocumentIds
+          .filter((docId) => docId !== response.documentId)
+          .forEach(closeQuietly)
       }, handleOpenError)
     }, handleOpenError)
 
     return () => {
       cancelled = true
+      openedRef.current = null
       window.clearTimeout(timeoutId)
+      if (openedDocumentId) {
+        closeQuietly(openedDocumentId)
+        openedDocumentId = null
+      }
     }
   }, [attempt, documentManager, pdfFile])
 

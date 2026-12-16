@@ -199,9 +199,9 @@ describe("PDFViewer stability", () => {
     fireEvent.click(retryBtn);
 
     await waitFor(() => {
-      expect(mockCreatePdfiumEngine).toHaveBeenCalledTimes(2);
       expect(screen.getByTestId("embedpdf-root")).toBeInTheDocument();
     });
+    expect(mockCreatePdfiumEngine).toHaveBeenCalledTimes(2);
   });
 
   test("times out a hung engine load, resets sharedEnginePromise, and recovers on Retry", async () => {
@@ -230,9 +230,9 @@ describe("PDFViewer stability", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
 
     await waitFor(() => {
-      expect(mockCreatePdfiumEngine).toHaveBeenCalledTimes(2);
       expect(screen.getByTestId("embedpdf-root")).toBeInTheDocument();
     });
+    expect(mockCreatePdfiumEngine).toHaveBeenCalledTimes(2);
   });
 
   test("shows Retry on document/WASM open error and timeout, closing failed doc and resetting engine", async () => {
@@ -323,5 +323,159 @@ describe("PDFViewer stability", () => {
 
     expect(mockCreatePdfiumEngine).toHaveBeenCalledTimes(3);
     expect(onLoadSuccess).toHaveBeenCalledWith(4);
+  });
+
+  test("keeps opened document open across React.StrictMode double-mount and closes only on source change or unmount", async () => {
+    mockCreatePdfiumEngine.mockImplementation(() => ({
+      destroy: mockDestroy,
+    }));
+    mockOpenDocumentUrl.mockClear();
+    mockCloseDocument.mockClear();
+
+    const pendingDocs: Array<{
+      documentId: string;
+      resolveOpen: (pageCount: number) => void;
+    }> = [];
+    let nextId = 1;
+    mockOpenDocumentUrl.mockImplementation(() => {
+      const documentId = `doc-strict-${nextId++}`;
+      let resolveDoc: ((doc: { pageCount: number }) => void) | null = null;
+      pendingDocs.push({
+        documentId,
+        resolveOpen: (pageCount: number) => resolveDoc?.({ pageCount }),
+      });
+      return {
+        wait: (
+          onOk: (res: {
+            documentId: string;
+            task: { wait: (ok: (doc: { pageCount: number }) => void) => void };
+          }) => void,
+        ) => {
+          onOk({
+            documentId,
+            task: {
+              wait: (ok) => {
+                resolveDoc = ok;
+              },
+            },
+          });
+        },
+      };
+    });
+
+    const onLoadSuccess = jest.fn();
+    const { rerender, unmount } = render(
+      <React.StrictMode>
+        <PDFViewer
+          src="blob:rulebook-strict-1"
+          showUpload={false}
+          onDocumentLoadSuccess={onLoadSuccess}
+        />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(pendingDocs.length).toBeGreaterThanOrEqual(2);
+    });
+
+    // Resolve the cancelled StrictMode mount-1 open and the active mount-2 open
+    await act(async () => {
+      pendingDocs[0].resolveOpen(2);
+      pendingDocs[1].resolveOpen(2);
+    });
+
+    expect(mockCloseDocument).toHaveBeenCalledWith("doc-strict-1");
+    expect(mockCloseDocument).not.toHaveBeenCalledWith("doc-strict-2");
+    expect(onLoadSuccess).toHaveBeenCalledTimes(1);
+    expect(onLoadSuccess).toHaveBeenCalledWith(2);
+
+    // Changing src closes the previous active document and keeps the new one open
+    mockCloseDocument.mockClear();
+    rerender(
+      <React.StrictMode>
+        <PDFViewer
+          src="blob:rulebook-strict-2"
+          showUpload={false}
+          onDocumentLoadSuccess={onLoadSuccess}
+        />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(pendingDocs).toHaveLength(3);
+    });
+
+    const latestDoc = pendingDocs[2];
+    await act(async () => {
+      latestDoc.resolveOpen(3);
+    });
+
+    expect(mockCloseDocument).toHaveBeenCalledWith("doc-strict-2");
+    expect(mockCloseDocument).not.toHaveBeenCalledWith(latestDoc.documentId);
+
+    // Unmount closes the final active document
+    mockCloseDocument.mockClear();
+    unmount();
+    expect(mockCloseDocument).toHaveBeenCalledWith(latestDoc.documentId);
+  });
+
+  test("keeps opened document open after render and closes only on source change or unmount", async () => {
+    mockCreatePdfiumEngine.mockImplementation(() => ({
+      destroy: mockDestroy,
+    }));
+    mockOpenDocumentUrl.mockClear();
+    mockCloseDocument.mockClear();
+
+    let nextId = 1;
+    mockOpenDocumentUrl.mockImplementation(() => {
+      const documentId = `doc-single-${nextId++}`;
+      return {
+        wait: (
+          onOk: (res: {
+            documentId: string;
+            task: { wait: (ok: (doc: { pageCount: number }) => void) => void };
+          }) => void,
+        ) => {
+          onOk({
+            documentId,
+            task: {
+              wait: (ok) => ok({ pageCount: 2 }),
+            },
+          });
+        },
+      };
+    });
+
+    const onLoadSuccess = jest.fn();
+    const { rerender, unmount } = render(
+      <PDFViewer
+        src="blob:rulebook-a"
+        showUpload={false}
+        onDocumentLoadSuccess={onLoadSuccess}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onLoadSuccess).toHaveBeenCalledWith(2);
+    });
+    expect(mockCloseDocument).not.toHaveBeenCalled();
+
+    rerender(
+      <PDFViewer
+        src="blob:rulebook-b"
+        showUpload={false}
+        onDocumentLoadSuccess={onLoadSuccess}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onLoadSuccess).toHaveBeenCalledTimes(2);
+    });
+    expect(mockCloseDocument).toHaveBeenCalledWith("doc-single-1");
+    expect(mockCloseDocument).not.toHaveBeenCalledWith("doc-single-2");
+
+    mockCloseDocument.mockClear();
+    unmount();
+    expect(mockCloseDocument).toHaveBeenCalledWith("doc-single-2");
   });
 });
