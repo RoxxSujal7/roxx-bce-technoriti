@@ -82,3 +82,35 @@ WHERE n.nspname IN ('public', 'private')
   AND p.prosecdef = true
 GROUP BY n.nspname, p.proname, p.oid, p.proconfig
 ORDER BY n.nspname, p.proname;
+
+-- 6. Verify remove_team_member_tx and admin_release_utr_tx consistency:
+--    - remove_team_member_tx includes private in search_path, guards non-REJECTED utr_ledger rows,
+--      preserves REJECTED ledger rows (no DELETE FROM private.utr_ledger), and audits TEAM_MEMBER_REMOVED
+--    - admin_release_utr_tx handles missing registration_members rows via orphaned_source without P0002,
+--      records orphaned_source in ADMIN_UTR_RELEASED audit logs, and blocks VERIFIED/REFUNDED members
+SELECT p.proname,
+       p.prosecdef,
+       p.proconfig,
+       (
+         CASE p.proname
+           WHEN 'remove_team_member_tx' THEN
+             (pg_get_functiondef(p.oid) ILIKE '%private.utr_ledger%'
+              AND pg_get_functiondef(p.oid) ILIKE '%REJECTED%'
+              AND pg_get_functiondef(p.oid) NOT ILIKE '%DELETE FROM private.utr_ledger%'
+              AND pg_get_functiondef(p.oid) ILIKE '%TEAM_MEMBER_REMOVED%'
+              AND COALESCE(array_to_string(p.proconfig, ','), '') ILIKE '%private%')
+           WHEN 'admin_release_utr_tx' THEN
+             (pg_get_functiondef(p.oid) ~* 'v_orphaned_source\s*:=\s*true'
+              AND pg_get_functiondef(p.oid) ILIKE '%''orphaned_source''%'
+              AND pg_get_functiondef(p.oid) ILIKE '%ADMIN_UTR_RELEASED%'
+              AND pg_get_functiondef(p.oid) ILIKE '%VERIFIED%'
+              AND pg_get_functiondef(p.oid) ILIKE '%REFUNDED%'
+              AND pg_get_functiondef(p.oid) ILIKE '%DELETE FROM private.utr_ledger%')
+           ELSE false
+         END
+       ) AS assertion_passed
+FROM pg_proc p
+JOIN pg_namespace n ON n.oid = p.pronamespace
+WHERE n.nspname = 'public'
+  AND p.proname IN ('remove_team_member_tx', 'admin_release_utr_tx')
+ORDER BY p.proname;

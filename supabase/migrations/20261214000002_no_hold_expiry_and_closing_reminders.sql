@@ -484,6 +484,7 @@ DECLARE
   v_target_reg public.registrations%ROWTYPE;
   v_active_other INTEGER := 0;
   v_next_member_status TEXT := 'PENDING_PAYMENT';
+  v_orphaned_source BOOLEAN := false;
 BEGIN
   IF p_admin_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -543,43 +544,49 @@ BEGIN
     SELECT * INTO v_target_member
     FROM public.registration_members
     WHERE id = v_ledger.source_id
-      AND private.normalize_utr(utr_number) = v_norm
-      AND payment_status NOT IN ('VERIFIED', 'REFUNDED')
     FOR UPDATE;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Member payment row for UTR % was not found in releasable state', v_norm USING ERRCODE = 'P0002';
-    END IF;
-
-    SELECT * INTO v_target_reg
-    FROM public.registrations
-    WHERE id = v_target_member.registration_id
-    FOR UPDATE;
-    IF NOT FOUND THEN
-      RAISE EXCEPTION 'Parent registration record missing for released UTR' USING ERRCODE = 'P0002';
-    END IF;
-
-    v_next_member_status := 'PENDING_PAYMENT';
-    IF v_target_member.payment_status IN ('REJECTED', 'REFUND_REVIEW') THEN
-      SELECT COUNT(*)::INTEGER INTO v_active_other
-      FROM public.registration_members m
-      WHERE m.registration_id = v_target_reg.id
-        AND m.id <> v_target_member.id
-        AND private.is_member_slot_active(m.payment_status, m.utr_number, m.joined_at);
-      IF (1 + v_active_other) >= v_target_reg.team_size THEN
-        -- Team filled while member was REJECTED/REFUND_REVIEW; release the UTR claim
-        -- without restoring an over-capacity seat.
-        v_next_member_status := 'REJECTED';
+      v_orphaned_source := true;
+    ELSE
+      IF v_target_member.payment_status IN ('VERIFIED', 'REFUNDED') THEN
+        RAISE EXCEPTION 'Cannot release a % UTR (%).', v_target_member.payment_status, v_norm USING ERRCODE = '22023';
       END IF;
-    END IF;
 
-    UPDATE public.registration_members
-    SET utr_number = NULL,
-        payment_status = v_next_member_status,
-        rejection_reason = v_audit_note,
-        submitted_at = NULL,
-        verified_by = NULL,
-        verified_at = NULL
-    WHERE id = v_target_member.id;
+      IF private.normalize_utr(v_target_member.utr_number) IS DISTINCT FROM v_norm THEN
+        RAISE EXCEPTION 'Member payment row for UTR % was not found in releasable state', v_norm USING ERRCODE = 'P0002';
+      END IF;
+
+      SELECT * INTO v_target_reg
+      FROM public.registrations
+      WHERE id = v_target_member.registration_id
+      FOR UPDATE;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Parent registration record missing for released UTR' USING ERRCODE = 'P0002';
+      END IF;
+
+      v_next_member_status := 'PENDING_PAYMENT';
+      IF v_target_member.payment_status IN ('REJECTED', 'REFUND_REVIEW') THEN
+        SELECT COUNT(*)::INTEGER INTO v_active_other
+        FROM public.registration_members m
+        WHERE m.registration_id = v_target_reg.id
+          AND m.id <> v_target_member.id
+          AND private.is_member_slot_active(m.payment_status, m.utr_number, m.joined_at);
+        IF (1 + v_active_other) >= v_target_reg.team_size THEN
+          -- Team filled while member was REJECTED/REFUND_REVIEW; release the UTR claim
+          -- without restoring an over-capacity seat.
+          v_next_member_status := 'REJECTED';
+        END IF;
+      END IF;
+
+      UPDATE public.registration_members
+      SET utr_number = NULL,
+          payment_status = v_next_member_status,
+          rejection_reason = v_audit_note,
+          submitted_at = NULL,
+          verified_by = NULL,
+          verified_at = NULL
+      WHERE id = v_target_member.id;
+    END IF;
   ELSIF v_ledger.source_kind = 'leader_accom' THEN
     UPDATE public.registrations
     SET leader_accommodation_utr_number = NULL,
@@ -596,18 +603,30 @@ BEGIN
       RAISE EXCEPTION 'Leader accommodation row for UTR % was not found in releasable state', v_norm USING ERRCODE = 'P0002';
     END IF;
   ELSIF v_ledger.source_kind = 'member_accom' THEN
-    UPDATE public.registration_members
-    SET accommodation_utr_number = NULL,
-        accommodation_payment_status = 'pending',
-        accommodation_rejection_reason = v_audit_note,
-        accommodation_submitted_at = NULL,
-        accommodation_verified_by = NULL,
-        accommodation_verified_at = NULL
+    SELECT * INTO v_target_member
+    FROM public.registration_members
     WHERE id = v_ledger.source_id
-      AND private.normalize_utr(accommodation_utr_number) = v_norm
-      AND accommodation_payment_status <> 'verified';
+    FOR UPDATE;
     IF NOT FOUND THEN
-      RAISE EXCEPTION 'Member accommodation row for UTR % was not found in releasable state', v_norm USING ERRCODE = 'P0002';
+      v_orphaned_source := true;
+    ELSE
+      IF v_target_member.accommodation_payment_status = 'verified' THEN
+        RAISE EXCEPTION 'Cannot release a verified accommodation UTR (%).', v_norm USING ERRCODE = '22023';
+      END IF;
+
+      UPDATE public.registration_members
+      SET accommodation_utr_number = NULL,
+          accommodation_payment_status = 'pending',
+          accommodation_rejection_reason = v_audit_note,
+          accommodation_submitted_at = NULL,
+          accommodation_verified_by = NULL,
+          accommodation_verified_at = NULL
+      WHERE id = v_target_member.id
+        AND private.normalize_utr(accommodation_utr_number) = v_norm
+        AND accommodation_payment_status <> 'verified';
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'Member accommodation row for UTR % was not found in releasable state', v_norm USING ERRCODE = 'P0002';
+      END IF;
     END IF;
   END IF;
 
@@ -626,6 +645,7 @@ BEGIN
       'source_id', v_ledger.source_id,
       'previous_owner_id', v_ledger.owner_user_id,
       'previous_status', v_ledger.status,
+      'orphaned_source', v_orphaned_source,
       'reason', v_clean_reason
     )
   );
@@ -635,7 +655,8 @@ BEGIN
     'utr_last4', right(v_norm, 4),
     'source_kind', v_ledger.source_kind,
     'source_id', v_ledger.source_id,
-    'previous_status', v_ledger.status
+    'previous_status', v_ledger.status,
+    'orphaned_source', v_orphaned_source
   );
 END;
 $$;
@@ -836,7 +857,14 @@ BEGIN
   END IF;
 
   IF v_member.payment_status IN ('VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED')
-     OR v_member.accommodation_payment_status IN ('submitted', 'verified') THEN
+     OR v_member.accommodation_payment_status IN ('submitted', 'verified')
+     OR EXISTS (
+       SELECT 1
+       FROM private.utr_ledger l
+       WHERE l.source_kind IN ('member_payment', 'member_accom')
+         AND l.source_id = v_member.id
+         AND l.status <> 'REJECTED'
+     ) THEN
     RAISE EXCEPTION 'Members with submitted, verified, or refund-review payments cannot be removed by the team leader.'
       USING ERRCODE = '22023';
   END IF;

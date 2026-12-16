@@ -1186,6 +1186,8 @@ DECLARE
   v_norm TEXT := private.normalize_utr(p_utr_number);
   v_clean_reason TEXT := NULLIF(trim(COALESCE(p_reason, '')), '');
   v_audit_note TEXT;
+  v_target_member public.registration_members%ROWTYPE;
+  v_orphaned_source BOOLEAN := false;
 BEGIN
   IF p_admin_id IS NULL THEN
     RAISE EXCEPTION 'Authentication required' USING ERRCODE = '42501';
@@ -1239,17 +1241,30 @@ BEGIN
           AND p.status IN ('PENDING_VERIFICATION', 'VERIFIED')
       );
   ELSIF v_ledger.source_kind = 'member_payment' THEN
-    UPDATE public.registration_members
-    SET utr_number = NULL,
-        payment_status = 'PENDING_PAYMENT',
-        rejection_reason = v_audit_note,
-        submitted_at = NULL,
-        verified_by = NULL,
-        verified_at = NULL,
-        joined_at = LEAST(joined_at, NOW() - INTERVAL '31 minutes')
+    SELECT * INTO v_target_member
+    FROM public.registration_members
     WHERE id = v_ledger.source_id
-      AND private.normalize_utr(utr_number) = v_norm
-      AND payment_status NOT IN ('VERIFIED', 'REFUNDED');
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      v_orphaned_source := true;
+    ELSE
+      IF v_target_member.payment_status IN ('VERIFIED', 'REFUNDED') THEN
+        RAISE EXCEPTION 'Cannot release a % UTR (%).', v_target_member.payment_status, v_norm USING ERRCODE = '22023';
+      END IF;
+
+      UPDATE public.registration_members
+      SET utr_number = NULL,
+          payment_status = 'PENDING_PAYMENT',
+          rejection_reason = v_audit_note,
+          submitted_at = NULL,
+          verified_by = NULL,
+          verified_at = NULL,
+          joined_at = LEAST(joined_at, NOW() - INTERVAL '31 minutes')
+      WHERE id = v_target_member.id
+        AND private.normalize_utr(utr_number) = v_norm
+        AND payment_status NOT IN ('VERIFIED', 'REFUNDED');
+    END IF;
   ELSIF v_ledger.source_kind = 'leader_accom' THEN
     UPDATE public.registrations
     SET leader_accommodation_utr_number = NULL,
@@ -1263,16 +1278,29 @@ BEGIN
       AND private.normalize_utr(leader_accommodation_utr_number) = v_norm
       AND leader_accommodation_payment_status <> 'verified';
   ELSIF v_ledger.source_kind = 'member_accom' THEN
-    UPDATE public.registration_members
-    SET accommodation_utr_number = NULL,
-        accommodation_payment_status = 'pending',
-        accommodation_rejection_reason = v_audit_note,
-        accommodation_submitted_at = NULL,
-        accommodation_verified_by = NULL,
-        accommodation_verified_at = NULL
+    SELECT * INTO v_target_member
+    FROM public.registration_members
     WHERE id = v_ledger.source_id
-      AND private.normalize_utr(accommodation_utr_number) = v_norm
-      AND accommodation_payment_status <> 'verified';
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      v_orphaned_source := true;
+    ELSE
+      IF v_target_member.accommodation_payment_status = 'verified' THEN
+        RAISE EXCEPTION 'Cannot release a verified accommodation UTR (%).', v_norm USING ERRCODE = '22023';
+      END IF;
+
+      UPDATE public.registration_members
+      SET accommodation_utr_number = NULL,
+          accommodation_payment_status = 'pending',
+          accommodation_rejection_reason = v_audit_note,
+          accommodation_submitted_at = NULL,
+          accommodation_verified_by = NULL,
+          accommodation_verified_at = NULL
+      WHERE id = v_target_member.id
+        AND private.normalize_utr(accommodation_utr_number) = v_norm
+        AND accommodation_payment_status <> 'verified';
+    END IF;
   END IF;
 
   DELETE FROM private.utr_ledger WHERE utr_number = v_norm;
@@ -1290,6 +1318,7 @@ BEGIN
       'source_id', v_ledger.source_id,
       'previous_owner_id', v_ledger.owner_user_id,
       'previous_status', v_ledger.status,
+      'orphaned_source', v_orphaned_source,
       'reason', v_clean_reason
     )
   );
@@ -1299,7 +1328,8 @@ BEGIN
     'utr_last4', right(v_norm, 4),
     'source_kind', v_ledger.source_kind,
     'source_id', v_ledger.source_id,
-    'previous_status', v_ledger.status
+    'previous_status', v_ledger.status,
+    'orphaned_source', v_orphaned_source
   );
 END;
 $$;
@@ -1932,7 +1962,7 @@ CREATE OR REPLACE FUNCTION public.remove_team_member_tx(
 RETURNS JSONB
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, private, pg_temp
 AS $$
 DECLARE
   v_profile public.profiles%ROWTYPE;
@@ -1978,7 +2008,14 @@ BEGIN
   END IF;
 
   IF v_member.payment_status IN ('VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED')
-     OR v_member.accommodation_payment_status IN ('submitted', 'verified') THEN
+     OR v_member.accommodation_payment_status IN ('submitted', 'verified')
+     OR EXISTS (
+       SELECT 1
+       FROM private.utr_ledger l
+       WHERE l.source_kind IN ('member_payment', 'member_accom')
+         AND l.source_id = v_member.id
+         AND l.status <> 'REJECTED'
+     ) THEN
     RAISE EXCEPTION 'Members with submitted, verified, or refund-review payments cannot be removed by the team leader.'
       USING ERRCODE = '22023';
   END IF;
