@@ -248,8 +248,24 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     ).toBe("document.pdf");
     const scriptUrl = ["javascript", "alert(1)"].join(":");
     expect(rulebookLoaders.resolveSafeDocumentUrl(scriptUrl)).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("vbscript:msgbox(1)")).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("file:///etc/passwd")).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("blob:http://localhost:3000/id")).toBe("");
     expect(rulebookLoaders.resolveSafeDocumentUrl("data:text/html,<h1>x</h1>")).toBe("");
     expect(rulebookLoaders.resolveSafeDocumentUrl("//evil.example/x.pdf")).toBe("");
+    expect(
+      rulebookLoaders.resolveSafeDocumentUrl("/files/notices/Exam_Circular.pdf"),
+    ).toBe("/files/notices/Exam_Circular.pdf");
+    expect(
+      rulebookLoaders.resolveSafeDocumentUrl("http://localhost:3000/files/circular.pdf"),
+    ).toBe("http://localhost:3000/files/circular.pdf");
+    expect(
+      rulebookLoaders.resolveSafeDocumentUrl(
+        "https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/circular.pdf",
+      ),
+    ).toBe(
+      "https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/circular.pdf",
+    );
     expect(
       rulebookLoaders.resolveSafeDocumentUrl("https://cdn.test/notice.pdf", 2),
     ).toBe("https://cdn.test/notice.pdf#page=2&view=FitH");
