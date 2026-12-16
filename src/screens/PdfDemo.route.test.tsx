@@ -2,6 +2,9 @@ import fs from "fs";
 import path from "path";
 import "@testing-library/jest-dom";
 import React from "react";
+import * as ReactDOMModule from "react-dom";
+import * as ReactDOMClientModule from "react-dom/client";
+import * as ReactRouterDomModule from "react-router-dom";
 import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
@@ -31,6 +34,10 @@ jest.mock("../screens/NotFound", () => ({
   __esModule: true,
   default: () => <div data-testid="not-found-route">Not Found 404</div>,
 }));
+jest.mock("../screens/PdfDemo", () => ({
+  __esModule: true,
+  default: () => <div data-testid="pdf-demo-route">PDF Demo Screen</div>,
+}));
 
 const { AppLayout } = require("../index");
 
@@ -58,15 +65,36 @@ describe("/pdf-demo route environment gating", () => {
     expect(screen.queryByTestId("pdf-demo-route")).toBeNull();
   });
 
-  test("renders PdfDemo directly without outer pt-24 pb-12 wrapper when enabled", async () => {
-    render(
-      <MemoryRouter initialEntries={["/pdf-demo"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
-        <AppLayout pdfDemoElement={<div data-testid="pdf-demo-route">PDF Demo Screen</div>} />
-      </MemoryRouter>
-    );
+  test("renders PdfDemo directly without outer pt-24 pb-12 wrapper in development", async () => {
+    const mutableEnv = process.env as Record<string, string | undefined>;
+    const prevEnv = mutableEnv.NODE_ENV;
+    let DevAppLayout: React.ComponentType | null = null;
 
-    const demoEl = await screen.findByTestId("pdf-demo-route");
-    expect(demoEl).toBeInTheDocument();
-    expect(screen.getByRole("main").outerHTML).not.toContain("pt-24 pb-12");
+    mutableEnv.NODE_ENV = "development";
+    try {
+      jest.isolateModules(() => {
+        jest.doMock("react", () => React);
+        jest.doMock("react-dom", () => ReactDOMModule);
+        jest.doMock("react-dom/client", () => ReactDOMClientModule);
+        jest.doMock("react-router-dom", () => ReactRouterDomModule);
+        DevAppLayout = require("../index").AppLayout;
+      });
+
+      if (!DevAppLayout) {
+        throw new Error("Failed to load AppLayout in development mode");
+      }
+
+      render(
+        <MemoryRouter initialEntries={["/pdf-demo"]} future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+          <DevAppLayout />
+        </MemoryRouter>
+      );
+
+      const demoEl = await screen.findByTestId("pdf-demo-route");
+      expect(demoEl).toBeInTheDocument();
+      expect(screen.getByRole("main").outerHTML).not.toContain("pt-24 pb-12");
+    } finally {
+      mutableEnv.NODE_ENV = prevEnv;
+    }
   });
 });

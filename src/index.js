@@ -38,11 +38,11 @@ const Admin = lazy(getRouteLoader('/admin'));
 const AdminLogin = lazy(getRouteLoader('/admin-login'));
 const Legal = lazy(getRouteLoader('/policies'));
 const Downloads = lazy(getRouteLoader('/downloads'));
-const IS_DEVELOPMENT = process.env.NODE_ENV === 'development';
+const PdfDemo =
+  process.env.NODE_ENV === 'development' ? lazy(() => import('./screens/PdfDemo')) : null;
 const VerifyPass = lazy(() => import('./screens/VerifyPass'));
 const StaffAttendance = lazy(() => import('./screens/StaffAttendance'));
 const StaffList = lazy(() => import('./screens/StaffList'));
-const PdfDemo = IS_DEVELOPMENT ? lazy(() => import('./screens/PdfDemo')) : null;
 const NotFound = lazy(() => import('./screens/NotFound'));
 
 const ADMIN_STAFF_ROLES = new Set(['super_admin', 'admin', 'coordinator']);
@@ -65,7 +65,7 @@ function RouteFallback() {
   );
 }
 
-export function AppLayout({ pdfDemoElement = PdfDemo ? <PdfDemo /> : null } = {}) {
+export function AppLayout() {
   const location = useLocation();
   const { configured, loading, session, profile } = useAuth();
 
@@ -187,8 +187,8 @@ export function AppLayout({ pdfDemoElement = PdfDemo ? <PdfDemo /> : null } = {}
                   <Route path="/contact" element={<Contact />} />
                   <Route path="/policies" element={<Legal />} />
                   <Route path="/downloads" element={<Downloads />} />
-                  {pdfDemoElement && (
-                    <Route path="/pdf-demo" element={pdfDemoElement} />
+                  {process.env.NODE_ENV === 'development' && PdfDemo && (
+                    <Route path="/pdf-demo" element={<PdfDemo />} />
                   )}
                   <Route path="/register" element={<Register />} />
                   <Route path="/signin" element={<Auth />} />
