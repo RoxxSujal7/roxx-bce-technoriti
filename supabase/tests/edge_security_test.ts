@@ -5180,3 +5180,78 @@ Deno.test("send-closing-reminders handles auth, solo exclusion, milestones, catc
   assertEquals(releaseRes.status, 200);
   assertEquals(lockReleased, true);
 });
+
+Deno.test("auth-email-gate fails closed with 503 auth_gate_unavailable when checkAuthGates returns null or throws", async () => {
+  const deviceSecret = "device-hmac-secret-at-least-32-chars-ok";
+  let gateMode: "null" | "throw" | "open" = "null";
+  let forwardCalls = 0;
+
+  const handler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: makeInMemoryLimiter(),
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async checkAuthGates() {
+        if (gateMode === "null") return null;
+        if (gateMode === "throw") throw new Error("pricing_settings unavailable");
+        return { signup_open: true, signin_open: true };
+      },
+      async forwardAuthRequest() {
+        forwardCalls += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Turnstile still rejects missing/invalid captcha before gate lookup
+  const badCaptcha = await handler(
+    new Request("http://localhost/auth-email-gate?action=signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.77" },
+      body: JSON.stringify({ email: "fail@bce.ac.in" }),
+    }),
+  );
+  assertEquals(badCaptcha.status, 403);
+  assertEquals(forwardCalls, 0);
+
+  for (const mode of ["null", "throw"] as const) {
+    gateMode = mode;
+    for (const action of ["signup", "otp", "recover", "resend"] as const) {
+      const res = await handler(
+        new Request(`http://localhost/auth-email-gate?action=${action}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: "http://localhost:3000",
+            "CF-Connecting-IP": mode === "null" ? "198.51.100.78" : "198.51.100.79",
+          },
+          body: JSON.stringify({
+            email: `${mode}-${action}@bce.ac.in`,
+            gotrue_meta_security: { captcha_token: "valid-captcha" },
+          }),
+        }),
+      );
+      assertEquals(res.status, 503);
+      const body = await res.json();
+      assertEquals(body.error_code, "auth_gate_unavailable");
+    }
+  }
+  assertEquals(forwardCalls, 0);
+
+  gateMode = "open";
+  const recoveredRes = await handler(
+    new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.80" },
+      body: JSON.stringify({ email: "ok-after@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(recoveredRes.status, 200);
+  assertEquals(forwardCalls, 1);
+});

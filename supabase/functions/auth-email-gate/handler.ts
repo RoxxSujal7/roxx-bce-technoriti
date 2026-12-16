@@ -264,15 +264,44 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
     // Enforce participant signup_open / staff-exempt signin_open server-side before hitting GoTrue
     if (deps.checkAuthGates) {
       let gates: AuthGatesState | null = null;
+      let gateCheckFailed = false;
       try {
         gates = await deps.checkAuthGates();
       } catch {
         gates = null;
+        gateCheckFailed = true;
       }
 
-      if (gates) {
-        if (action === "signup" && gates.signup_open === false) {
-          logSecurityEvent("auth_gate_signup_closed", { action });
+      if (gateCheckFailed || !gates) {
+        logSecurityEvent("auth_gate_check_failed", { action });
+        return goTrueErrorResponse(
+          503,
+          "auth_gate_unavailable",
+          "Authentication settings could not be verified. Please try again shortly.",
+          respHeaders,
+        );
+      }
+
+      if (action === "signup" && gates.signup_open === false) {
+        logSecurityEvent("auth_gate_signup_closed", { action });
+        return goTrueErrorResponse(
+          403,
+          "signup_closed",
+          "New account sign-ups are currently closed.",
+          respHeaders,
+        );
+      }
+
+      if (action === "otp" && body.create_user !== false && gates.signup_open === false && deps.lookupEmailProviders) {
+        let accountExists = true;
+        try {
+          const pInfo = await deps.lookupEmailProviders(rawEmail);
+          accountExists = Boolean(pInfo.found);
+        } catch {
+          accountExists = true;
+        }
+        if (!accountExists) {
+          logSecurityEvent("auth_gate_otp_signup_closed", { action });
           return goTrueErrorResponse(
             403,
             "signup_closed",
@@ -280,45 +309,26 @@ export function makeAuthEmailGateHandler(deps: AuthEmailGateDeps, allowedOrigins
             respHeaders,
           );
         }
+      }
 
-        if (action === "otp" && body.create_user !== false && gates.signup_open === false && deps.lookupEmailProviders) {
-          let accountExists = true;
+      if ((action === "otp" || action === "recover" || action === "resend") && gates.signin_open === false) {
+        let resolvedRole: string | null = null;
+        if (deps.lookupUserRoleByEmail) {
           try {
-            const pInfo = await deps.lookupEmailProviders(rawEmail);
-            accountExists = Boolean(pInfo.found);
+            resolvedRole = await deps.lookupUserRoleByEmail(rawEmail);
           } catch {
-            accountExists = true;
-          }
-          if (!accountExists) {
-            logSecurityEvent("auth_gate_otp_signup_closed", { action });
-            return goTrueErrorResponse(
-              403,
-              "signup_closed",
-              "New account sign-ups are currently closed.",
-              respHeaders,
-            );
+            resolvedRole = null;
           }
         }
-
-        if ((action === "otp" || action === "recover" || action === "resend") && gates.signin_open === false) {
-          let resolvedRole: string | null = null;
-          if (deps.lookupUserRoleByEmail) {
-            try {
-              resolvedRole = await deps.lookupUserRoleByEmail(rawEmail);
-            } catch {
-              resolvedRole = null;
-            }
-          }
-          // Fail open on lookup errors or non-participant/staff roles so staff are never locked out
-          if (resolvedRole && !STAFF_ROLES.has(resolvedRole.toLowerCase())) {
-            logSecurityEvent("auth_gate_signin_paused", { action });
-            return goTrueErrorResponse(
-              403,
-              "signin_paused",
-              "Participant sign-in is currently paused. Staff members can sign in via Admin Login.",
-              respHeaders,
-            );
-          }
+        // Fail open on lookup errors or non-participant/staff roles so staff are never locked out
+        if (resolvedRole && !STAFF_ROLES.has(resolvedRole.toLowerCase())) {
+          logSecurityEvent("auth_gate_signin_paused", { action });
+          return goTrueErrorResponse(
+            403,
+            "signin_paused",
+            "Participant sign-in is currently paused. Staff members can sign in via Admin Login.",
+            respHeaders,
+          );
         }
       }
     }
