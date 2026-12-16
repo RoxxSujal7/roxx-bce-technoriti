@@ -9,6 +9,7 @@ export interface ErrorBoundaryProps {
   onRetry?: () => void;
   onClose?: () => void;
   onReload?: () => void;
+  onError?: (error: Error, info: React.ErrorInfo) => void;
   className?: string;
 }
 
@@ -32,6 +33,7 @@ export class ErrorBoundary extends React.Component<
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
     console.error("ErrorBoundary caught an error:", error, info);
+    this.props.onError?.(error, info);
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps) {

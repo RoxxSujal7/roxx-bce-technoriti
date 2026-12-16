@@ -51,6 +51,7 @@ export default function RulebookPdfModal({
 
   const [pdfSrc, setPdfSrc] = React.useState<string>("");
   const [loadError, setLoadError] = React.useState<string | null>(null);
+  const [viewerFailed, setViewerFailed] = React.useState(false);
   const [retryCount, setRetryCount] = React.useState(0);
   const [viewerEpoch, setViewerEpoch] = React.useState(0);
   const [isDownloading, setIsDownloading] = React.useState(false);
@@ -84,6 +85,7 @@ export default function RulebookPdfModal({
   React.useEffect(() => {
     setDownloadFeedback(null);
     setIsDownloading(false);
+    setViewerFailed(false);
 
     if (!open || !rulebookPath) {
       setPdfSrc("");
@@ -148,6 +150,7 @@ export default function RulebookPdfModal({
 
   const handleRetry = React.useCallback(() => {
     setLoadError(null);
+    setViewerFailed(false);
     setPdfSrc("");
     setDownloadFeedback(null);
     setRetryCount((n) => n + 1);
@@ -285,7 +288,7 @@ export default function RulebookPdfModal({
                   </span>
                 </button>
               ) : null}
-              {directUrl ? (
+              {directUrl && (loadError || viewerFailed) ? (
                 <a
                   href={directUrl}
                   target="_blank"
@@ -346,6 +349,7 @@ export default function RulebookPdfModal({
                 resetKey={`${rulebookPath}#${targetPage}#${retryCount}#${viewerEpoch}`}
                 onRetry={handleRetry}
                 onClose={() => onOpenChange(false)}
+                onError={() => setViewerFailed(true)}
                 title="Unable to open rulebook viewer"
                 description="Try retrying or reloading the page. You can also use Open in new tab above."
               >
@@ -365,6 +369,7 @@ export default function RulebookPdfModal({
                     defaultZoom={defaultZoom}
                     showUpload={false}
                     onDocumentLoadSuccess={handleDocumentLoadSuccess}
+                    onErrorStateChange={setViewerFailed}
                     className="h-full rounded-none border-0"
                   />
                 </React.Suspense>

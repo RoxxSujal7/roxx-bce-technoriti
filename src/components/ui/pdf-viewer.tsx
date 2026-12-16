@@ -203,6 +203,7 @@ export type PDFViewerProps = {
   renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode
   onActivePageChange?: (pageNumber: number) => void
   onDocumentLoadSuccess?: (numPages: number) => void
+  onErrorStateChange?: (hasError: boolean) => void
   onPdfUpload?: (file: File) => void
   onPagePointerDown?: (
     event: React.PointerEvent<HTMLDivElement>,
@@ -2563,11 +2564,13 @@ function PDFViewerInner({
 function PDFViewerDocumentLoader({
   pdfFile,
   onDocumentLoadSuccess,
+  onErrorStateChange,
   onRetryEngine,
   ...innerProps
 }: {
   pdfFile: string
   onDocumentLoadSuccess?: (numPages: number) => void
+  onErrorStateChange?: (hasError: boolean) => void
   onRetryEngine?: () => void
 } & Omit<PDFViewerInnerProps, "pdfFile" | "documentId" | "document">) {
   const { provides: documentManager } = useDocumentManagerCapability()
@@ -2583,9 +2586,12 @@ function PDFViewerDocumentLoader({
     attempt: number
   } | null>(null)
   const onDocumentLoadSuccessRef = React.useRef(onDocumentLoadSuccess)
+  const onErrorStateChangeRef = React.useRef(onErrorStateChange)
+  const hadDocumentErrorRef = React.useRef(false)
 
   React.useEffect(() => {
     onDocumentLoadSuccessRef.current = onDocumentLoadSuccess
+    onErrorStateChangeRef.current = onErrorStateChange
   })
 
   React.useEffect(() => {
@@ -2712,6 +2718,17 @@ function PDFViewerDocumentLoader({
     activeDocument?.status === "loaded" ? activeDocument.document : null
   const documentFailed = loadError || activeDocument?.status === "error"
 
+  React.useEffect(() => {
+    const hasError = Boolean(documentFailed)
+    if (hasError) {
+      hadDocumentErrorRef.current = true
+      onErrorStateChangeRef.current?.(true)
+    } else if (hadDocumentErrorRef.current) {
+      hadDocumentErrorRef.current = false
+      onErrorStateChangeRef.current?.(false)
+    }
+  }, [documentFailed])
+
   if (!activeDocumentId || documentFailed || !pdfFile) {
     return (
       <PDFViewerFallbackShell
@@ -2757,6 +2774,7 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
       renderPageOverlay,
       onActivePageChange,
       onDocumentLoadSuccess,
+      onErrorStateChange,
       onPdfUpload,
       onPagePointerDown,
       onPagePointerMove,
@@ -2766,6 +2784,23 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
     ref
   ) {
     const { engine, error: engineError, retry: retryEngine } = useSharedPdfEngine()
+    const onErrorStateChangeRef = React.useRef(onErrorStateChange)
+    const hadEngineErrorRef = React.useRef(false)
+
+    React.useEffect(() => {
+      onErrorStateChangeRef.current = onErrorStateChange
+    })
+
+    React.useEffect(() => {
+      const hasError = Boolean(engineError)
+      if (hasError) {
+        hadEngineErrorRef.current = true
+        onErrorStateChangeRef.current?.(true)
+      } else if (hadEngineErrorRef.current) {
+        hadEngineErrorRef.current = false
+        onErrorStateChangeRef.current?.(false)
+      }
+    }, [engineError])
     const [uploadedPdfFile, setUploadedPdfFile] = React.useState<{
       src: string | undefined
       url: string | null
@@ -2892,6 +2927,7 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
           renderPageOverlay={renderPageOverlay}
           onActivePageChange={onActivePageChange}
           onDocumentLoadSuccess={onDocumentLoadSuccess}
+          onErrorStateChange={onErrorStateChange}
           onRetryEngine={retryEngine}
           onPdfUpload={onPdfUpload}
           onPagePointerDown={onPagePointerDown}
