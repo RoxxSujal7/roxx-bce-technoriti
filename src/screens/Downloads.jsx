@@ -263,12 +263,15 @@ export const DOWNLOAD_ITEMS = [
 
 const byId = Object.fromEntries(DOWNLOAD_ITEMS.map((item) => [item.id, item]));
 
-const toFolderFile = (item, artPreset) => ({
-  name: item.title.replace(/\s*—\s*Rulebook$/i, ''),
-  meta: [item.format, item.sizeLabel].filter(Boolean).join(' · ') || item.category || 'Official',
-  href: item.href || undefined,
-  ...(artPreset ? { art: artPreset } : {}),
-});
+export const toFolderFile = (item, artPreset) => {
+  const safeHref = resolveSafeDocumentUrl(item?.href);
+  return {
+    name: String(item?.title || '').replace(/\s*—\s*Rulebook$/i, ''),
+    meta: [item?.format, item?.sizeLabel].filter(Boolean).join(' · ') || item?.category || 'Official',
+    href: safeHref || undefined,
+    ...(artPreset ? { art: artPreset } : {}),
+  };
+};
 
 const isPdfItem = (item) => {
   if (!item?.href) return false;

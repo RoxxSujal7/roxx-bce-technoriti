@@ -8,7 +8,7 @@ import * as rulebookLoaders from '../lib/rulebookLoaders';
 import StaffAttendance from './StaffAttendance';
 import VerifyPass from './VerifyPass';
 import StaffList from './StaffList';
-import Downloads, { DOWNLOAD_ITEMS } from './Downloads';
+import Downloads, { DOWNLOAD_ITEMS, toFolderFile } from './Downloads';
 
 jest.mock('../lib/supabaseClient', () => {
   const actual = jest.requireActual('../lib/supabaseClient');
@@ -67,7 +67,12 @@ jest.mock('../components/ui/glass-folder-cards', () => {
     return (
       <div data-testid={`folder-${label}`}>
         {files.map((f, idx) => (
-          <button key={idx} type="button" onClick={() => onFileSelect?.(f, idx)}>
+          <button
+            key={idx}
+            type="button"
+            data-folder-href={f.href || ''}
+            onClick={() => onFileSelect?.(f, idx)}
+          >
             {f.name}
           </button>
         ))}
@@ -424,16 +429,44 @@ describe('Phase 2(e): Staff Scanner & Downloads error correctness', () => {
     );
 
     const unsafeFolderBtn = await screen.findByRole('button', { name: 'Unsafe Notice Link' });
+    expect(unsafeFolderBtn).toHaveAttribute('data-folder-href', '');
     fireEvent.click(unsafeFolderBtn);
     expect(openSpy).not.toHaveBeenCalled();
 
     const safeFolderBtn = screen.getByRole('button', { name: 'Safe Circular DOCX' });
+    expect(safeFolderBtn).toHaveAttribute(
+      'data-folder-href',
+      'https://example.com/notices/Safe_Circular.docx',
+    );
     fireEvent.click(safeFolderBtn);
     expect(openSpy).toHaveBeenCalledTimes(1);
     expect(openSpy).toHaveBeenCalledWith(
       'https://example.com/notices/Safe_Circular.docx',
       '_blank',
       'noopener,noreferrer',
+    );
+  });
+
+  test('toFolderFile strips unsafe hrefs before passing items to GlassFolder while keeping safe links', () => {
+    const scriptUrl = ['javascript', 'alert(1)'].join(':');
+    expect(
+      toFolderFile({ id: 'n1', title: 'Bad Scheme', format: 'PDF', href: scriptUrl }).href,
+    ).toBeUndefined();
+    expect(
+      toFolderFile({ id: 'n2', title: 'Backslash', format: 'DOCX', href: '/\\evil.example/a.docx' }).href,
+    ).toBeUndefined();
+    expect(
+      toFolderFile({ id: 'n3', title: 'Safe Rulebook — Rulebook', format: 'PDF', href: '/files/r.pdf' }).href,
+    ).toBe('/files/r.pdf');
+    expect(
+      toFolderFile({
+        id: 'n4',
+        title: 'Supabase Notice',
+        format: 'PDF',
+        href: 'https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/a.pdf',
+      }).href,
+    ).toBe(
+      'https://lcrbreoqpperthyyxqvj.supabase.co/storage/v1/object/public/official-documents/a.pdf',
     );
   });
 });
