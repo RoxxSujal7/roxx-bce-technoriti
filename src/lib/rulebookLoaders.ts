@@ -249,16 +249,58 @@ export function triggerBlobDownload(objectUrl: string, fileName: string): void {
   document.body.removeChild(link);
 }
 
+export function resolveSafeDocumentUrl(
+  rawUrl?: string,
+  pageNumber?: number,
+): string {
+  if (typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return "";
+
+  const isHttp = /^https?:\/\//i.test(trimmed);
+  const isRootRelative = trimmed.startsWith("/") && !trimmed.startsWith("//");
+  if (!isHttp && !isRootRelative) return "";
+
+  const base = isHttp
+    ? trimmed
+    : `${process.env.PUBLIC_URL || ""}${trimmed}`;
+  const page = Number(pageNumber);
+  if (Number.isFinite(page) && page >= 1 && !base.includes("#")) {
+    return `${base}#page=${page}&view=FitH`;
+  }
+  return base;
+}
+
+export interface FetchRemoteDocumentOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
 export async function fetchRemoteDocumentBlobUrl(
   url: string,
   expectedFileName: string,
-  timeoutMs = DEFAULT_RULEBOOK_TIMEOUT_MS,
+  timeoutOrOptions: number | FetchRemoteDocumentOptions = DEFAULT_RULEBOOK_TIMEOUT_MS,
 ): Promise<string> {
+  const timeoutMs =
+    typeof timeoutOrOptions === "number"
+      ? timeoutOrOptions
+      : timeoutOrOptions.timeoutMs ?? DEFAULT_RULEBOOK_TIMEOUT_MS;
+  const signal =
+    typeof timeoutOrOptions === "number" ? undefined : timeoutOrOptions.signal;
+  const safeUrl = resolveSafeDocumentUrl(url);
+  if (!safeUrl) {
+    throw new Error("Unsupported document URL");
+  }
   const boundFetch =
     typeof window !== "undefined" && typeof window.fetch === "function"
       ? window.fetch.bind(window)
       : fetch;
-  const response = await fetchWithTimeout(boundFetch, url, {}, timeoutMs);
+  const response = await fetchWithTimeout(
+    boundFetch,
+    safeUrl,
+    signal ? { signal } : {},
+    timeoutMs,
+  );
   const contentType = (response.headers?.get?.("content-type") || "").toLowerCase();
   const isHtmlFallback =
     contentType.includes("text/html") &&

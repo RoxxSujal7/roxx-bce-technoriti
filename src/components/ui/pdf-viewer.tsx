@@ -2729,6 +2729,15 @@ function PDFViewerDocumentLoader({
     }
   }, [documentFailed])
 
+  React.useEffect(() => {
+    return () => {
+      if (hadDocumentErrorRef.current) {
+        hadDocumentErrorRef.current = false
+        onErrorStateChangeRef.current?.(false)
+      }
+    }
+  }, [])
+
   if (!activeDocumentId || documentFailed || !pdfFile) {
     return (
       <PDFViewerFallbackShell
@@ -2801,6 +2810,15 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
         onErrorStateChangeRef.current?.(false)
       }
     }, [engineError])
+
+    React.useEffect(() => {
+      return () => {
+        if (hadEngineErrorRef.current) {
+          hadEngineErrorRef.current = false
+          onErrorStateChangeRef.current?.(false)
+        }
+      }
+    }, [])
     const [uploadedPdfFile, setUploadedPdfFile] = React.useState<{
       src: string | undefined
       url: string | null

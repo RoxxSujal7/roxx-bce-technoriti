@@ -11,11 +11,11 @@ import {
   PublicPortalProvider,
   usePublicPortalContainer,
 } from "@/components/ui/portal-container";
-import { getEventRulebookUrl } from "@/content/events";
 import {
   fetchRemoteDocumentBlobUrl,
   hasRulebookChunk,
   loadRulebookBlobUrl,
+  resolveSafeDocumentUrl,
   sanitizeDownloadFilename,
   triggerBlobDownload,
 } from "@/lib/rulebookLoaders";
@@ -46,7 +46,10 @@ export default function RulebookPdfModal({
 
   const rulebookPath = competition?.rulebook_pdf || "";
   const targetPage = Math.max(1, Number(competition?.rulebook_page) || 1);
-  const directUrl = getEventRulebookUrl(competition);
+  const directUrl = resolveSafeDocumentUrl(
+    rulebookPath,
+    competition?.rulebook_page
+  );
   const fileName = sanitizeDownloadFilename(competition?.filename, rulebookPath);
 
   const [pdfSrc, setPdfSrc] = React.useState<string>("");
@@ -59,21 +62,42 @@ export default function RulebookPdfModal({
     status: "success" | "error";
     message: string;
   } | null>(null);
-  const timersRef = React.useRef<number[]>([]);
+  const feedbackTimerRef = React.useRef<number | null>(null);
+  const pendingRevokesRef = React.useRef<Map<number, string>>(new Map());
+  const downloadSeqRef = React.useRef(0);
+  const downloadAbortRef = React.useRef<AbortController | null>(null);
+  const openRef = React.useRef(open);
+  openRef.current = open;
   const mountedRef = React.useRef(true);
   const publicPortalContainer = usePublicPortalContainer();
   const [dialogPortalContainer, setDialogPortalContainer] =
     React.useState<HTMLDivElement | null>(null);
 
+  const cancelPendingDownload = React.useCallback(() => {
+    downloadSeqRef.current += 1;
+    downloadAbortRef.current?.abort();
+    downloadAbortRef.current = null;
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
+  }, []);
+
   React.useEffect(() => {
     mountedRef.current = true;
-    const activeTimers = timersRef.current;
+    const pendingRevokes = pendingRevokesRef.current;
     return () => {
       mountedRef.current = false;
-      activeTimers.forEach((id) => window.clearTimeout(id));
-      activeTimers.length = 0;
+      cancelPendingDownload();
+      pendingRevokes.forEach((blobUrl, timerId) => {
+        window.clearTimeout(timerId);
+        if (typeof URL.revokeObjectURL === "function") {
+          URL.revokeObjectURL(blobUrl);
+        }
+      });
+      pendingRevokes.clear();
     };
-  }, []);
+  }, [cancelPendingDownload]);
 
   const LazyPDFViewer = React.useMemo(
     () => React.lazy(() => import("@/components/ui/pdf-viewer")),
@@ -83,10 +107,13 @@ export default function RulebookPdfModal({
   );
 
   React.useEffect(() => {
+    cancelPendingDownload();
     setDownloadFeedback(null);
     setIsDownloading(false);
     setViewerFailed(false);
+  }, [cancelPendingDownload, open, rulebookPath, targetPage, retryCount]);
 
+  React.useEffect(() => {
     if (!open || !rulebookPath) {
       setPdfSrc("");
       setLoadError(null);
@@ -94,12 +121,14 @@ export default function RulebookPdfModal({
     }
 
     if (!hasRulebookChunk(rulebookPath)) {
+      const safeDirect = resolveSafeDocumentUrl(rulebookPath);
+      if (!safeDirect) {
+        setPdfSrc("");
+        setLoadError("Unsupported document URL.");
+        return undefined;
+      }
       setLoadError(null);
-      setPdfSrc(
-        /^https?:\/\//i.test(rulebookPath)
-          ? rulebookPath
-          : `${process.env.PUBLIC_URL || ""}${rulebookPath}`
-      );
+      setPdfSrc(safeDirect);
       return undefined;
     }
 
@@ -149,17 +178,28 @@ export default function RulebookPdfModal({
   }, [open, competition]);
 
   const handleRetry = React.useCallback(() => {
+    cancelPendingDownload();
     setLoadError(null);
     setViewerFailed(false);
     setPdfSrc("");
     setDownloadFeedback(null);
+    setIsDownloading(false);
     setRetryCount((n) => n + 1);
     setViewerEpoch((n) => n + 1);
-  }, []);
+  }, [cancelPendingDownload]);
 
   const handleDownload = React.useCallback(async () => {
     const sourceUrl = pdfSrc || directUrl || rulebookPath;
     if (!sourceUrl || isDownloading) return;
+
+    const seq = ++downloadSeqRef.current;
+    downloadAbortRef.current?.abort();
+    const controller = new AbortController();
+    downloadAbortRef.current = controller;
+    if (feedbackTimerRef.current !== null) {
+      window.clearTimeout(feedbackTimerRef.current);
+      feedbackTimerRef.current = null;
+    }
 
     setIsDownloading(true);
     setDownloadFeedback(null);
@@ -169,14 +209,22 @@ export default function RulebookPdfModal({
       if (pdfSrc && pdfSrc.startsWith("blob:")) {
         objectUrl = pdfSrc;
       } else if (hasRulebookChunk(rulebookPath)) {
-        objectUrl = await loadRulebookBlobUrl(rulebookPath);
+        objectUrl = await loadRulebookBlobUrl(rulebookPath, {
+          signal: controller.signal,
+        });
         shouldRevoke = true;
       } else {
-        objectUrl = await fetchRemoteDocumentBlobUrl(sourceUrl, fileName);
+        objectUrl = await fetchRemoteDocumentBlobUrl(sourceUrl, fileName, {
+          signal: controller.signal,
+        });
         shouldRevoke = true;
       }
 
-      if (!mountedRef.current) {
+      const isStale =
+        !mountedRef.current ||
+        !openRef.current ||
+        seq !== downloadSeqRef.current;
+      if (isStale) {
         if (shouldRevoke && typeof URL.revokeObjectURL === "function") {
           URL.revokeObjectURL(objectUrl);
         }
@@ -185,26 +233,33 @@ export default function RulebookPdfModal({
 
       triggerBlobDownload(objectUrl, fileName);
       if (shouldRevoke && typeof URL.revokeObjectURL === "function") {
-        const revokeTimer = window.setTimeout(
-          () => URL.revokeObjectURL(objectUrl),
-          1500
-        );
-        timersRef.current.push(revokeTimer);
+        const revokeTimer = window.setTimeout(() => {
+          pendingRevokesRef.current.delete(revokeTimer);
+          URL.revokeObjectURL(objectUrl);
+        }, 1500);
+        pendingRevokesRef.current.set(revokeTimer, objectUrl);
       }
 
       setDownloadFeedback({
         status: "success",
         message: `Downloaded ${fileName}`,
       });
-      const clearTimer = window.setTimeout(() => {
-        if (!mountedRef.current) return;
+      feedbackTimerRef.current = window.setTimeout(() => {
+        feedbackTimerRef.current = null;
+        if (!mountedRef.current || seq !== downloadSeqRef.current) return;
         setDownloadFeedback((prev) =>
           prev?.status === "success" ? null : prev
         );
       }, 3000);
-      timersRef.current.push(clearTimer);
     } catch (err: unknown) {
-      if (!mountedRef.current) return;
+      if (
+        !mountedRef.current ||
+        !openRef.current ||
+        seq !== downloadSeqRef.current ||
+        controller.signal.aborted
+      ) {
+        return;
+      }
       const reason =
         err instanceof Error && err.message
           ? err.message
@@ -214,7 +269,10 @@ export default function RulebookPdfModal({
         message: `Could not download ${fileName} (${reason}).`,
       });
     } finally {
-      if (mountedRef.current) {
+      if (mountedRef.current && seq === downloadSeqRef.current) {
+        if (downloadAbortRef.current === controller) {
+          downloadAbortRef.current = null;
+        }
         setIsDownloading(false);
       }
     }
@@ -222,6 +280,7 @@ export default function RulebookPdfModal({
 
   const handleDocumentLoadSuccess = React.useCallback(
     (numPages: number) => {
+      setViewerFailed(false);
       if (targetPage <= 1 || targetPage > numPages) return;
       if (jumpTimerRef.current !== null) {
         window.clearTimeout(jumpTimerRef.current);

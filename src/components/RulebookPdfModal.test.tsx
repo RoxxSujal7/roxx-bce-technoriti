@@ -1,6 +1,6 @@
 import React from "react";
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import RulebookPdfModal from "./RulebookPdfModal";
 import * as rulebookLoaders from "@/lib/rulebookLoaders";
 
@@ -170,6 +170,7 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     expect(fetchBlobSpy).toHaveBeenCalledWith(
       "https://example.com/files/notices/Schedule.pdf?v=9",
       "Official_Notice.pdf",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
     );
     expect(await screen.findByRole("status")).toHaveTextContent(/Downloaded Official_Notice\.pdf/i);
 
@@ -178,15 +179,59 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     const dlError = await screen.findByRole("alert");
     expect(dlError).toHaveTextContent(/Could not download Official_Notice\.pdf/i);
 
-    // PDFViewer failure signal reveals fallback link
-    const { act } = await import("@testing-library/react");
+    // PDFViewer failure signal reveals fallback link, and recovery hides it again
     act(() => {
       mockTriggerViewerError?.(true);
     });
     expect(screen.getByRole("link", { name: /Open rulebook in new tab/i })).toBeInTheDocument();
+    act(() => {
+      mockTriggerViewerError?.(false);
+    });
+    expect(screen.queryByRole("link", { name: /Open rulebook in new tab/i })).not.toBeInTheDocument();
   });
 
-  test("sanitizeDownloadFilename strips paths, queries, illegal chars and falls back to document.pdf", () => {
+  test("cancels in-flight download when modal closes and revokes late object URL", async () => {
+    jest.spyOn(rulebookLoaders, "hasRulebookChunk").mockReturnValue(false);
+    const triggerSpy = jest
+      .spyOn(rulebookLoaders, "triggerBlobDownload")
+      .mockImplementation(() => {});
+    let resolveLateDownload: ((url: string) => void) | null = null;
+    const fetchBlobSpy = jest
+      .spyOn(rulebookLoaders, "fetchRemoteDocumentBlobUrl")
+      .mockImplementation(
+        () =>
+          new Promise<string>((resolve) => {
+            resolveLateDownload = resolve;
+          }),
+      );
+
+    const { rerender } = render(
+      <RulebookPdfModal
+        competition={{
+          id: "notice-slow",
+          title: "Slow Circular",
+          rulebook_pdf: "https://example.com/files/slow.pdf",
+          filename: "Slow.pdf",
+        }}
+        onOpenChange={jest.fn()}
+      />,
+    );
+
+    await screen.findByTestId("mock-pdf-viewer");
+    fireEvent.click(screen.getByRole("button", { name: "Download Slow.pdf" }));
+    expect(fetchBlobSpy).toHaveBeenCalledTimes(1);
+
+    rerender(<RulebookPdfModal competition={null} onOpenChange={jest.fn()} />);
+
+    await act(async () => {
+      resolveLateDownload?.("blob:late-stale-url");
+    });
+
+    expect(triggerSpy).not.toHaveBeenCalled();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:late-stale-url");
+  });
+
+  test("sanitizeDownloadFilename and resolveSafeDocumentUrl reject unsafe schemes and clean paths", () => {
     expect(
       rulebookLoaders.sanitizeDownloadFilename("../folder/Notice 2027.pdf?dl=1#page=3"),
     ).toBe("Notice 2027.pdf");
@@ -196,6 +241,13 @@ describe("RulebookPdfModal & rulebookLoaders stability", () => {
     expect(
       rulebookLoaders.sanitizeDownloadFilename("", "blob:http://localhost:3000/abc-123"),
     ).toBe("document.pdf");
+    const scriptUrl = ["javascript", "alert(1)"].join(":");
+    expect(rulebookLoaders.resolveSafeDocumentUrl(scriptUrl)).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("data:text/html,<h1>x</h1>")).toBe("");
+    expect(rulebookLoaders.resolveSafeDocumentUrl("//evil.example/x.pdf")).toBe("");
+    expect(
+      rulebookLoaders.resolveSafeDocumentUrl("https://cdn.test/notice.pdf", 2),
+    ).toBe("https://cdn.test/notice.pdf#page=2&view=FitH");
   });
 
   test("dataUrlToPdfBlobUrl preserves blob URL creation and rejects empty payload", () => {

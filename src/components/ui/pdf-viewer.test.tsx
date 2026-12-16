@@ -591,6 +591,13 @@ describe("PDFViewer stability", () => {
     });
     expect(onErrorCb1).not.toHaveBeenCalled();
 
+    // Clicking Retry clears error state and emits onErrorStateChange(false)
+    onErrorCb2.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(onErrorCb2).toHaveBeenCalledWith(false);
+    });
+
     unmount();
   });
 });

@@ -309,9 +309,8 @@ describe('Phase 2(e): Staff Scanner & Downloads error correctness', () => {
     const triggerSpy = jest
       .spyOn(rulebookLoaders, 'triggerBlobDownload')
       .mockImplementation(() => {});
-    const revokeSpy = jest.fn();
     const origRevoke = URL.revokeObjectURL;
-    URL.revokeObjectURL = revokeSpy;
+    URL.revokeObjectURL = jest.fn();
 
     try {
       render(
