@@ -877,7 +877,7 @@ const Downloads = () => {
                                   type="button"
                                   disabled={downloadingId === item.id}
                                   onClick={() => handleDownload(item)}
-                                  aria-label={`Download ${item.title}`}
+                                  aria-label={isDone ? `Downloaded ${item.title}` : `Download ${item.title}`}
                                   className={`downloads-action-btn w-100${isDone ? ' downloaded' : ''}`}
                                 >
                                   {isDone ? (

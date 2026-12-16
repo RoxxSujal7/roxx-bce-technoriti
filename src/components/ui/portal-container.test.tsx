@@ -180,7 +180,7 @@ jest.mock("@radix-ui/react-select", () => {
 });
 
 jest.mock("@/lib/rulebookLoaders", () => ({
-  ...jest.requireActual("@/lib/rulebookLoaders"),
+  ...jest.requireActual<typeof import("@/lib/rulebookLoaders")>("@/lib/rulebookLoaders"),
   hasRulebookChunk: () => false,
   loadRulebookBlobUrl: jest.fn(),
 }));

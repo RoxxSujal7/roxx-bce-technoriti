@@ -284,18 +284,18 @@ export async function fetchRemoteDocumentBlobUrl(
   const timeoutMs =
     typeof timeoutOrOptions === "number"
       ? timeoutOrOptions
-      : timeoutOrOptions.timeoutMs ?? DEFAULT_RULEBOOK_TIMEOUT_MS;
+      : timeoutOrOptions?.timeoutMs ?? DEFAULT_RULEBOOK_TIMEOUT_MS;
   const signal =
-    typeof timeoutOrOptions === "number" ? undefined : timeoutOrOptions.signal;
+    typeof timeoutOrOptions === "number" ? undefined : timeoutOrOptions?.signal;
   const safeUrl = resolveSafeDocumentUrl(url);
   if (!safeUrl) {
     throw new Error("Unsupported document URL");
   }
-  const boundFetch =
+  const boundFetch: typeof fetch =
     typeof window !== "undefined" && typeof window.fetch === "function"
-      ? window.fetch.bind(window)
+      ? (window.fetch.bind(window) as typeof fetch)
       : fetch;
-  const response = await fetchWithTimeout(
+  const response: Response = await fetchWithTimeout(
     boundFetch,
     safeUrl,
     signal ? { signal } : {},
@@ -304,10 +304,10 @@ export async function fetchRemoteDocumentBlobUrl(
   const contentType = (response.headers?.get?.("content-type") || "").toLowerCase();
   const isHtmlFallback =
     contentType.includes("text/html") &&
-    !expectedFileName.toLowerCase().endsWith(".html");
+    !(expectedFileName || "").toLowerCase().endsWith(".html");
   if (!response.ok || isHtmlFallback) {
     throw new Error(`HTTP ${response.status || "ERROR"}`);
   }
-  const blob = await response.blob();
+  const blob: Blob = await response.blob();
   return URL.createObjectURL(blob);
 }

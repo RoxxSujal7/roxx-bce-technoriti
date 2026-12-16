@@ -327,9 +327,11 @@ export default function RulebookPdfModal({
                   onClick={() => void handleDownload()}
                   disabled={isDownloading}
                   aria-label={
-                    downloadFeedback?.status === "success"
-                      ? `Downloaded ${fileName}`
-                      : `Download ${fileName}`
+                    isDownloading
+                      ? `Saving ${fileName}`
+                      : downloadFeedback?.status === "success"
+                        ? `Downloaded ${fileName}`
+                        : `Download ${fileName}`
                   }
                   className="inline-flex h-11 min-w-[44px] items-center justify-center gap-1.5 rounded-md border border-border bg-background px-2.5 text-xs font-medium text-foreground hover:bg-accent disabled:opacity-60 sm:h-8 sm:px-2.5 sm:py-1.5"
                 >
@@ -373,8 +375,8 @@ export default function RulebookPdfModal({
               role={downloadFeedback.status === "error" ? "alert" : "status"}
               className={
                 downloadFeedback.status === "error"
-                  ? "border-b border-destructive/40 bg-destructive/10 px-3 py-1.5 text-xs text-destructive sm:px-4"
-                  : "border-b border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-700 dark:text-emerald-300 sm:px-4"
+                  ? "border-b border-red-500/45 bg-red-500/15 px-3 py-1.5 text-xs text-red-200 [html.site-theme-light_&]:border-red-600/35 [html.site-theme-light_&]:bg-red-50 [html.site-theme-light_&]:text-red-900 sm:px-4"
+                  : "border-b border-emerald-500/40 bg-emerald-500/15 px-3 py-1.5 text-xs text-emerald-200 [html.site-theme-light_&]:border-emerald-600/35 [html.site-theme-light_&]:bg-emerald-50 [html.site-theme-light_&]:text-emerald-900 sm:px-4"
               }
             >
               {downloadFeedback.message}
