@@ -249,26 +249,47 @@ export function triggerBlobDownload(objectUrl: string, fileName: string): void {
   document.body.removeChild(link);
 }
 
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 92) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function resolveSafeDocumentUrl(
   rawUrl?: string,
   pageNumber?: number,
 ): string {
   if (typeof rawUrl !== "string") return "";
   const trimmed = rawUrl.trim();
-  if (!trimmed) return "";
+  if (!trimmed || hasControlOrBackslash(trimmed)) return "";
 
   const isHttp = /^https?:\/\//i.test(trimmed);
   const isRootRelative = trimmed.startsWith("/") && !trimmed.startsWith("//");
   if (!isHttp && !isRootRelative) return "";
 
-  const base = isHttp
-    ? trimmed
-    : `${process.env.PUBLIC_URL || ""}${trimmed}`;
-  const page = Number(pageNumber);
-  if (Number.isFinite(page) && page >= 1 && !base.includes("#")) {
-    return `${base}#page=${page}&view=FitH`;
+  let safeBase = trimmed;
+  if (isHttp) {
+    if (!/^https?:\/\/[^/?#\s]/i.test(trimmed)) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      if (!parsed.hostname) return "";
+    } catch {
+      return "";
+    }
+  } else {
+    safeBase = `${process.env.PUBLIC_URL || ""}${trimmed}`;
   }
-  return base;
+
+  const page = Number(pageNumber);
+  if (Number.isFinite(page) && page >= 1 && !safeBase.includes("#")) {
+    return `${safeBase}#page=${page}&view=FitH`;
+  }
+  return safeBase;
 }
 
 export interface FetchRemoteDocumentOptions {
