@@ -111,13 +111,62 @@ import {
 } from "@/components/ui/tooltip"
 const PDFIUM_VERSION = "2.14.4"
 const PDFIUM_WASM_URL = `https://cdn.jsdelivr.net/npm/@embedpdf/pdfium@${PDFIUM_VERSION}/dist/pdfium.wasm`
+const ENGINE_LOAD_TIMEOUT_MS = 15_000
+const DOCUMENT_LOAD_TIMEOUT_MS = 20_000
 
 let sharedEnginePromise: Promise<PdfEngine> | null = null
+let sharedEngineInstance: PdfEngine | null = null
+
+export function resetSharedPdfEngine() {
+  const currentEngine = sharedEngineInstance
+  sharedEnginePromise = null
+  sharedEngineInstance = null
+  if (currentEngine && typeof currentEngine.destroy === "function") {
+    try {
+      const destroyTask = currentEngine.destroy()
+      if (destroyTask && typeof destroyTask.wait === "function") {
+        destroyTask.wait(
+          () => undefined,
+          () => undefined
+        )
+      }
+    } catch {
+      // Ignore cleanup errors when discarding a failed or hung engine
+    }
+  }
+}
 
 function loadSharedPdfEngine() {
-  sharedEnginePromise ??= import(
-    "@embedpdf/engines/pdfium-worker-engine"
-  ).then(({ createPdfiumEngine }) => createPdfiumEngine(PDFIUM_WASM_URL, {}))
+  if (!sharedEnginePromise) {
+    let timeoutId: number | undefined
+    const pending = new Promise<PdfEngine>((resolve, reject) => {
+      timeoutId = window.setTimeout(() => {
+        reject(new Error("Timed out while loading the PDF engine."))
+      }, ENGINE_LOAD_TIMEOUT_MS)
+
+      import("@embedpdf/engines/pdfium-worker-engine")
+        .then(({ createPdfiumEngine }) => createPdfiumEngine(PDFIUM_WASM_URL, {}))
+        .then((loadedEngine) => {
+          sharedEngineInstance = loadedEngine
+          resolve(loadedEngine)
+        }, reject)
+    })
+      .catch((loadError: unknown) => {
+        if (sharedEnginePromise === pending) {
+          resetSharedPdfEngine()
+        }
+        throw loadError instanceof Error
+          ? loadError
+          : new Error("Unable to load the PDF engine.")
+      })
+      .finally(() => {
+        if (timeoutId !== undefined) {
+          window.clearTimeout(timeoutId)
+        }
+      })
+
+    sharedEnginePromise = pending
+  }
 
   return sharedEnginePromise
 }
@@ -154,6 +203,7 @@ export type PDFViewerProps = {
   renderPageOverlay?: (props: PDFViewerPageOverlayProps) => React.ReactNode
   onActivePageChange?: (pageNumber: number) => void
   onDocumentLoadSuccess?: (numPages: number) => void
+  onErrorStateChange?: (hasError: boolean) => void
   onPdfUpload?: (file: File) => void
   onPagePointerDown?: (
     event: React.PointerEvent<HTMLDivElement>,
@@ -223,25 +273,43 @@ function normalizeRotation(rotation: number): Rotation {
 function useSharedPdfEngine() {
   const [engine, setEngine] = React.useState<PdfEngine | null>(null)
   const [error, setError] = React.useState<Error | null>(null)
+  const [attempt, setAttempt] = React.useState(0)
+
+  const retry = React.useCallback(() => {
+    resetSharedPdfEngine()
+    setEngine(null)
+    setError(null)
+    setAttempt((n) => n + 1)
+  }, [])
 
   React.useEffect(() => {
     let cancelled = false
 
     loadSharedPdfEngine().then(
       (loadedEngine) => {
-        if (!cancelled) setEngine(loadedEngine)
+        if (!cancelled) {
+          setError(null)
+          setEngine(loadedEngine)
+        }
       },
-      (loadError: Error) => {
-        if (!cancelled) setError(loadError)
+      (loadError: unknown) => {
+        if (!cancelled) {
+          setEngine(null)
+          setError(
+            loadError instanceof Error
+              ? loadError
+              : new Error("Unable to load the PDF engine.")
+          )
+        }
       }
     )
 
     return () => {
       cancelled = true
     }
-  }, [])
+  }, [attempt])
 
-  return { engine, error }
+  return { engine, error, retry }
 }
 
 function rotationToDegrees(rotation: Rotation) {
@@ -481,6 +549,8 @@ function PDFViewerFallbackShell({
   showUpload,
   sidebarOpen,
   state,
+  errorMessage,
+  onRetry,
   onUploadFile,
 }: {
   className?: string
@@ -488,6 +558,8 @@ function PDFViewerFallbackShell({
   showUpload: boolean
   sidebarOpen: boolean
   state: "loading" | "error" | "empty"
+  errorMessage?: string | null
+  onRetry?: () => void
   onUploadFile?: (file: File) => void
 }) {
   return (
@@ -510,8 +582,16 @@ function PDFViewerFallbackShell({
           <PDFViewerLoadingSkeleton sidebarInline sidebarOpen={sidebarOpen} />
         ) : null}
         {state === "error" ? (
-          <div className="absolute inset-0 z-20 grid place-items-center bg-background p-6 text-sm text-muted-foreground">
-            Unable to load the PDF preview.
+          <div
+            role="alert"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 bg-background p-6 text-center text-sm text-muted-foreground"
+          >
+            <div>{errorMessage || "Unable to load the PDF preview."}</div>
+            {onRetry ? (
+              <Button type="button" variant="outline" size="sm" onClick={onRetry}>
+                Retry
+              </Button>
+            ) : null}
           </div>
         ) : null}
         {state === "empty" ? (
@@ -2484,56 +2564,179 @@ function PDFViewerInner({
 function PDFViewerDocumentLoader({
   pdfFile,
   onDocumentLoadSuccess,
+  onErrorStateChange,
+  onRetryEngine,
   ...innerProps
 }: {
   pdfFile: string
   onDocumentLoadSuccess?: (numPages: number) => void
+  onErrorStateChange?: (hasError: boolean) => void
+  onRetryEngine?: () => void
 } & Omit<PDFViewerInnerProps, "pdfFile" | "documentId" | "document">) {
   const { provides: documentManager } = useDocumentManagerCapability()
   const { activeDocumentId, activeDocument } = useActiveDocument()
   const [loadError, setLoadError] = React.useState(false)
-  const openedFileRef = React.useRef<string | null>(null)
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null)
+  const [shouldResetEngineOnRetry, setShouldResetEngineOnRetry] =
+    React.useState(false)
+  const [attempt, setAttempt] = React.useState(0)
+  const openedRef = React.useRef<{
+    manager: typeof documentManager
+    file: string
+    attempt: number
+  } | null>(null)
   const onDocumentLoadSuccessRef = React.useRef(onDocumentLoadSuccess)
+  const onErrorStateChangeRef = React.useRef(onErrorStateChange)
+  const hadDocumentErrorRef = React.useRef(false)
 
   React.useEffect(() => {
     onDocumentLoadSuccessRef.current = onDocumentLoadSuccess
+    onErrorStateChangeRef.current = onErrorStateChange
   })
 
   React.useEffect(() => {
-    if (!documentManager || !pdfFile) return
-    if (openedFileRef.current === pdfFile) return
+    if (!pdfFile) return undefined
+    if (!documentManager) {
+      const initTimerId = window.setTimeout(() => {
+        setShouldResetEngineOnRetry(true)
+        setErrorMessage("Timed out while initializing the PDF viewer.")
+        setLoadError(true)
+      }, DOCUMENT_LOAD_TIMEOUT_MS)
 
-    openedFileRef.current = pdfFile
+      return () => {
+        window.clearTimeout(initTimerId)
+      }
+    }
+
+    if (
+      openedRef.current &&
+      openedRef.current.manager === documentManager &&
+      openedRef.current.file === pdfFile &&
+      openedRef.current.attempt === attempt
+    ) {
+      return undefined
+    }
+
+    openedRef.current = { manager: documentManager, file: pdfFile, attempt }
     setLoadError(false)
+    setErrorMessage(null)
+    setShouldResetEngineOnRetry(false)
 
+    let cancelled = false
+    let settled = false
+    let openedDocumentId: string | null = null
     const previousDocumentIds = documentManager
       .getOpenDocuments()
       .map((openDocument) => openDocument.id)
-    const handleOpenError = () => {
-      if (openedFileRef.current === pdfFile) setLoadError(true)
+
+    const closeQuietly = (docId: string) => {
+      try {
+        documentManager.closeDocument(docId).wait(
+          () => undefined,
+          () => undefined
+        )
+      } catch {
+        // Ignore closeDocument failures during cleanup
+      }
     }
 
-    documentManager
-      .openDocumentUrl({
-        url: pdfFile,
-        mode: pdfFile.startsWith("blob:") ? "full-fetch" : "auto",
-      })
-      .wait((response) => {
-        response.task.wait((openedDocument) => {
-          onDocumentLoadSuccessRef.current?.(openedDocument.pageCount)
-          previousDocumentIds.forEach((documentIdToClose) => {
-            documentManager.closeDocument(documentIdToClose).wait(
-              () => undefined,
-              () => undefined
-            )
-          })
-        }, handleOpenError)
+    const timeoutId = window.setTimeout(() => {
+      if (cancelled || settled) return
+      settled = true
+      if (openedDocumentId) {
+        closeQuietly(openedDocumentId)
+        openedDocumentId = null
+      }
+      setShouldResetEngineOnRetry(true)
+      setErrorMessage("Timed out while loading the PDF preview.")
+      setLoadError(true)
+    }, DOCUMENT_LOAD_TIMEOUT_MS)
+
+    const handleOpenError = (reason?: unknown) => {
+      window.clearTimeout(timeoutId)
+      if (cancelled || settled) return
+      settled = true
+      if (openedDocumentId) {
+        closeQuietly(openedDocumentId)
+        openedDocumentId = null
+      }
+      console.error("PDFViewer failed to open document:", reason)
+      setShouldResetEngineOnRetry(true)
+      setErrorMessage("Unable to load the PDF preview.")
+      setLoadError(true)
+    }
+
+    const openTask = documentManager.openDocumentUrl({
+      url: pdfFile,
+      mode: pdfFile.startsWith("blob:") ? "full-fetch" : "auto",
+    })
+
+    openTask.wait((response) => {
+      if (cancelled) {
+        closeQuietly(response.documentId)
+        return
+      }
+      openedDocumentId = response.documentId
+      response.task.wait((openedDocument) => {
+        window.clearTimeout(timeoutId)
+        if (cancelled || settled) {
+          closeQuietly(response.documentId)
+          return
+        }
+        settled = true
+        onDocumentLoadSuccessRef.current?.(openedDocument.pageCount)
+        previousDocumentIds
+          .filter((docId) => docId !== response.documentId)
+          .forEach(closeQuietly)
       }, handleOpenError)
-  }, [documentManager, pdfFile])
+    }, handleOpenError)
+
+    return () => {
+      cancelled = true
+      openedRef.current = null
+      window.clearTimeout(timeoutId)
+      if (openedDocumentId) {
+        closeQuietly(openedDocumentId)
+        openedDocumentId = null
+      }
+    }
+  }, [attempt, documentManager, pdfFile])
+
+  const handleRetry = React.useCallback(() => {
+    openedRef.current = null
+    setLoadError(false)
+    setErrorMessage(null)
+    if (shouldResetEngineOnRetry && onRetryEngine) {
+      setShouldResetEngineOnRetry(false)
+      onRetryEngine()
+      return
+    }
+    setAttempt((n) => n + 1)
+  }, [onRetryEngine, shouldResetEngineOnRetry])
 
   const document =
     activeDocument?.status === "loaded" ? activeDocument.document : null
   const documentFailed = loadError || activeDocument?.status === "error"
+
+  React.useEffect(() => {
+    const hasError = Boolean(documentFailed)
+    if (hasError) {
+      hadDocumentErrorRef.current = true
+      onErrorStateChangeRef.current?.(true)
+    } else if (hadDocumentErrorRef.current) {
+      hadDocumentErrorRef.current = false
+      onErrorStateChangeRef.current?.(false)
+    }
+  }, [documentFailed])
+
+  React.useEffect(() => {
+    return () => {
+      if (hadDocumentErrorRef.current) {
+        hadDocumentErrorRef.current = false
+        onErrorStateChangeRef.current?.(false)
+      }
+    }
+  }, [])
 
   if (!activeDocumentId || documentFailed || !pdfFile) {
     return (
@@ -2543,6 +2746,8 @@ function PDFViewerDocumentLoader({
         showUpload={innerProps.showUpload}
         sidebarOpen={false}
         state={!pdfFile ? "empty" : documentFailed ? "error" : "loading"}
+        errorMessage={errorMessage}
+        onRetry={documentFailed ? handleRetry : undefined}
         onUploadFile={(file) => {
           innerProps.onUploadFile(file)
           innerProps.onPdfUpload?.(file)
@@ -2578,6 +2783,7 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
       renderPageOverlay,
       onActivePageChange,
       onDocumentLoadSuccess,
+      onErrorStateChange,
       onPdfUpload,
       onPagePointerDown,
       onPagePointerMove,
@@ -2586,11 +2792,44 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
     },
     ref
   ) {
-    const { engine, error: engineError } = useSharedPdfEngine()
+    const { engine, error: engineError, retry: retryEngine } = useSharedPdfEngine()
+    const onErrorStateChangeRef = React.useRef(onErrorStateChange)
+    const hadEngineErrorRef = React.useRef(false)
+
+    React.useEffect(() => {
+      onErrorStateChangeRef.current = onErrorStateChange
+    })
+
+    React.useEffect(() => {
+      const hasError = Boolean(engineError)
+      if (hasError) {
+        hadEngineErrorRef.current = true
+        onErrorStateChangeRef.current?.(true)
+      } else if (hadEngineErrorRef.current) {
+        hadEngineErrorRef.current = false
+        onErrorStateChangeRef.current?.(false)
+      }
+    }, [engineError])
+
+    React.useEffect(() => {
+      return () => {
+        if (hadEngineErrorRef.current) {
+          hadEngineErrorRef.current = false
+          onErrorStateChangeRef.current?.(false)
+        }
+      }
+    }, [])
     const [uploadedPdfFile, setUploadedPdfFile] = React.useState<{
       src: string | undefined
       url: string | null
     }>(() => ({ src, url: null }))
+
+    React.useEffect(() => {
+      setUploadedPdfFile((prev) =>
+        prev.src === src ? prev : { src, url: null }
+      )
+    }, [src])
+
     const uploadedPdfUrl =
       uploadedPdfFile.src === src ? uploadedPdfFile.url : null
     const pdfFile = uploadedPdfUrl ?? src ?? ""
@@ -2656,12 +2895,16 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
       return (
         <div
           data-slot="pdf-viewer"
+          role="alert"
           className={cn(
-            "grid h-full w-full place-items-center bg-background p-6 text-sm text-muted-foreground",
+            "flex h-full w-full flex-col items-center justify-center gap-3 bg-background p-6 text-center text-sm text-muted-foreground",
             className
           )}
         >
-          Unable to load the PDF engine.
+          <div>{engineError.message || "Unable to load the PDF engine."}</div>
+          <Button type="button" variant="outline" size="sm" onClick={retryEngine}>
+            Retry
+          </Button>
         </div>
       )
     }
@@ -2702,6 +2945,8 @@ export const PDFViewer = React.forwardRef<PDFViewerHandle, PDFViewerProps>(
           renderPageOverlay={renderPageOverlay}
           onActivePageChange={onActivePageChange}
           onDocumentLoadSuccess={onDocumentLoadSuccess}
+          onErrorStateChange={onErrorStateChange}
+          onRetryEngine={retryEngine}
           onPdfUpload={onPdfUpload}
           onPagePointerDown={onPagePointerDown}
           onPagePointerMove={onPagePointerMove}

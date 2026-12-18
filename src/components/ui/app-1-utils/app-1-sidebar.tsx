@@ -124,7 +124,7 @@ export function App1Sidebar({
       key: "security",
       label: "Security & MFA",
       icon: LockKeyhole,
-      roles: ["super_admin", "admin"],
+      roles: ["super_admin", "admin", "coordinator"],
     },
     {
       key: "settings",

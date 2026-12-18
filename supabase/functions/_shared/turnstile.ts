@@ -11,10 +11,15 @@ export async function verifyTurnstileToken(params: {
   token?: string | null;
   remoteIp?: string;
   fetchImpl?: typeof fetch;
+  allowBypassWhenUnset?: boolean;
 }): Promise<TurnstileResult> {
   const secret = (params.secretKey ?? "").trim();
   if (!secret) {
-    return { ok: true, bypassed: true };
+    if (params.allowBypassWhenUnset) {
+      return { ok: true, bypassed: true };
+    }
+    logSecurityEvent("turnstile_secret_missing");
+    return { ok: false, reason: "turnstile_unconfigured" };
   }
 
   const token = typeof params.token === "string" ? params.token.trim() : "";

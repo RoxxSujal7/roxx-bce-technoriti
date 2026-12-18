@@ -195,7 +195,33 @@ describe('TurnstileWidget smart verification & recovery', () => {
     });
   });
 
+  const installInstantTurnstileMock = () => {
+    const resetFn = jest.fn();
+    const removeFn = jest.fn();
+    let seq = 0;
+    let renderCalls = 0;
+    let latestOpts: Record<string, any> | null = null;
+    window.turnstile = {
+      ready: (cb) => cb(),
+      render: (_el, opts) => {
+        renderCalls += 1;
+        latestOpts = opts;
+        const tok = `fresh-token-${++seq}`;
+        window.setTimeout(() => (opts as { callback?: (token: string) => void }).callback?.(tok), 0);
+        return `widget-${seq}`;
+      },
+      reset: () => {
+        resetFn();
+        const tok = `fresh-token-${++seq}`;
+        window.setTimeout(() => (latestOpts as { callback?: (token: string) => void } | null)?.callback?.(tok), 0);
+      },
+      remove: removeFn,
+    };
+    return { resetFn, removeFn, getRenderCalls: () => renderCalls };
+  };
+
   test('SignInForm skips password field and prompts Continue with Google for Google-only accounts', async () => {
+    const { removeFn, getRenderCalls } = installInstantTurnstileMock();
     const signInWithOAuth = jest.fn().mockResolvedValue({ error: null });
     (supabaseClientModule as any).__setMockSupabase({
       auth: {
@@ -205,7 +231,7 @@ describe('TurnstileWidget smart verification & recovery', () => {
       },
     });
     jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
-    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+    const fetchAuthSpy = jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
       exists: true,
       mode: 'google_only',
       hasGoogle: true,
@@ -227,10 +253,18 @@ describe('TurnstileWidget smart verification & recovery', () => {
       </MemoryRouter>,
     );
 
+    await waitFor(() => {
+      expect(getRenderCalls()).toBeGreaterThan(0);
+    });
+
     fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'aashutoshk625@gmail.com' } });
     fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
     expect(await screen.findByText(/created with Google and does not have a password/i)).toBeInTheDocument();
+    expect(fetchAuthSpy).toHaveBeenCalledWith('aashutoshk625@gmail.com', 'fresh-token-1');
+    await waitFor(() => {
+      expect(removeFn).toHaveBeenCalled();
+    });
     expect(screen.queryByPlaceholderText('Password')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Continue with Google/i }));
@@ -243,6 +277,7 @@ describe('TurnstileWidget smart verification & recovery', () => {
   });
 
   test('SignUpForm catches existing Google-only email before showing profile/password fields', async () => {
+    const { removeFn, getRenderCalls } = installInstantTurnstileMock();
     const signInWithOAuth = jest.fn().mockResolvedValue({ error: null });
     (supabaseClientModule as any).__setMockSupabase({
       auth: {
@@ -252,7 +287,7 @@ describe('TurnstileWidget smart verification & recovery', () => {
       },
     });
     jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
-    jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+    const fetchAuthSpy = jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
       exists: true,
       mode: 'google_only',
       hasGoogle: true,
@@ -274,10 +309,18 @@ describe('TurnstileWidget smart verification & recovery', () => {
       </MemoryRouter>,
     );
 
+    await waitFor(() => {
+      expect(getRenderCalls()).toBeGreaterThan(0);
+    });
+
     fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'technoritibce27@gmail.com' } });
     fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
     expect(await screen.findByText(/Already registered with Google/i)).toBeInTheDocument();
+    expect(fetchAuthSpy).toHaveBeenCalledWith('technoritibce27@gmail.com', 'fresh-token-1');
+    await waitFor(() => {
+      expect(removeFn).toHaveBeenCalled();
+    });
     expect(screen.queryByLabelText(/Full Name/i)).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText('Minimum 12 characters')).not.toBeInTheDocument();
 
@@ -291,6 +334,7 @@ describe('TurnstileWidget smart verification & recovery', () => {
   });
 
   test('SignUpForm catches existing password account and hands off to SignIn password step', async () => {
+    const { getRenderCalls } = installInstantTurnstileMock();
     (supabaseClientModule as any).__setMockSupabase({
       auth: {
         signInWithOAuth: jest.fn(),
@@ -321,6 +365,10 @@ describe('TurnstileWidget smart verification & recovery', () => {
       </MemoryRouter>,
     );
 
+    await waitFor(() => {
+      expect(getRenderCalls()).toBeGreaterThan(0);
+    });
+
     fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'existing@bce.ac.in' } });
     fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
 
@@ -330,5 +378,46 @@ describe('TurnstileWidget smart verification & recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: /Sign in with password/i }));
     expect(await screen.findByPlaceholderText('Password')).toBeInTheDocument();
     expect(screen.getByText('existing@bce.ac.in')).toBeInTheDocument();
+  });
+
+  test('SignInForm sends Turnstile token to provider-check and surfaces captcha failures cleanly', async () => {
+    const { resetFn, getRenderCalls } = installInstantTurnstileMock();
+    const fetchAuthSpy = jest.spyOn(supabaseClientModule, 'fetchAuthSignInMode').mockResolvedValue({
+      exists: null,
+      mode: 'password',
+      hasGoogle: false,
+      hasPassword: false,
+      checked: false,
+      captchaError: 'Security check failed. Please complete the verification and try again.',
+    } as any);
+    jest.spyOn(supabaseClientModule, 'canCheckAuthSignInMode').mockReturnValue(true);
+    jest.spyOn(AuthContext, 'useAuth').mockReturnValue({
+      configured: true,
+      signinOpen: true,
+      signupOpen: true,
+      registrationStatusLoading: false,
+      registrationOpen: true,
+      clearAuthError: jest.fn(),
+    } as any);
+
+    render(
+      <MemoryRouter initialEntries={['/signin']}>
+        <AuthUI initialIsSignIn />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(getRenderCalls()).toBeGreaterThan(0);
+    });
+
+    fireEvent.change(screen.getByLabelText(/^Email$/i), { target: { value: 'student@bce.ac.in' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Continue$/i }));
+
+    expect(await screen.findByText(/Security check failed/i)).toBeInTheDocument();
+    expect(fetchAuthSpy).toHaveBeenCalledWith('student@bce.ac.in', 'fresh-token-1');
+    await waitFor(() => {
+      expect(resetFn).toHaveBeenCalled();
+    });
+    expect(screen.queryByPlaceholderText('Password')).not.toBeInTheDocument();
   });
 });

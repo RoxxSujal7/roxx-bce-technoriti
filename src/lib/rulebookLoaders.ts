@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from "./fetchWithTimeout";
+
 // Load rulebooks via webpack JS chunks and convert to in-memory blob: URLs so
 // browser download managers (e.g. IDM) do not intercept .pdf HTTP requests.
 export const RULEBOOK_CHUNK_LOADERS: Record<
@@ -121,7 +123,13 @@ export function hasRulebookChunk(rulebookPath: string): boolean {
 export function dataUrlToPdfBlobUrl(dataUrl: string): string {
   const commaIdx = dataUrl.indexOf(",");
   const base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
+  if (!base64) {
+    throw new Error("Empty PDF data payload.");
+  }
   const binary = window.atob(base64);
+  if (binary.length === 0) {
+    throw new Error("Empty PDF binary payload.");
+  }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) {
     bytes[i] = binary.charCodeAt(i);
@@ -129,20 +137,200 @@ export function dataUrlToPdfBlobUrl(dataUrl: string): string {
   return URL.createObjectURL(new Blob([bytes], { type: "application/pdf" }));
 }
 
-export async function loadRulebookBlobUrl(rulebookPath: string): Promise<string> {
+export interface LoadRulebookOptions {
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
+const DEFAULT_RULEBOOK_TIMEOUT_MS = 20_000;
+
+export async function loadRulebookBlobUrl(
+  rulebookPath: string,
+  options: LoadRulebookOptions = {},
+): Promise<string> {
   const chunkLoader = RULEBOOK_CHUNK_LOADERS[rulebookPath];
   if (!chunkLoader) {
     throw new Error(`No chunk loader registered for ${rulebookPath}`);
   }
-  const mod = await chunkLoader();
-  if (typeof mod.default === "string" && mod.default.startsWith("data:")) {
-    return dataUrlToPdfBlobUrl(mod.default);
+
+  const { signal, timeoutMs = DEFAULT_RULEBOOK_TIMEOUT_MS } = options;
+  if (signal?.aborted) {
+    throw new Error("Rulebook loading was cancelled.");
   }
-  const targetUrl = typeof mod.default === "string" && mod.default ? mod.default : rulebookPath;
-  const response = await fetch(targetUrl);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}`);
+
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  signal?.addEventListener("abort", onAbort, { once: true });
+
+  let timeoutId: number | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timeoutId = window.setTimeout(() => {
+      controller.abort();
+      reject(new Error("Timed out while loading the rulebook PDF."));
+    }, timeoutMs);
+  });
+
+  try {
+    const mod = await Promise.race([chunkLoader(), timeoutPromise]);
+    if (signal?.aborted) {
+      throw new Error("Rulebook loading was cancelled.");
+    }
+    if (typeof mod.default === "string" && mod.default.startsWith("data:")) {
+      return dataUrlToPdfBlobUrl(mod.default);
+    }
+    const targetUrl = typeof mod.default === "string" && mod.default ? mod.default : rulebookPath;
+    const response = await Promise.race([
+      fetch(targetUrl, { signal: controller.signal }),
+      timeoutPromise,
+    ]);
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+    const contentType = response.headers?.get?.("content-type")?.toLowerCase() ?? "";
+    if (contentType.includes("text/html")) {
+      throw new Error("Rulebook file was not found (received HTML fallback).");
+    }
+    const blob = await Promise.race([response.blob(), timeoutPromise]);
+    if (blob.size === 0) {
+      throw new Error("Downloaded rulebook PDF is empty.");
+    }
+    return URL.createObjectURL(blob);
+  } finally {
+    if (timeoutId !== undefined) {
+      window.clearTimeout(timeoutId);
+    }
+    signal?.removeEventListener("abort", onAbort);
   }
-  const blob = await response.blob();
+}
+
+const DEFAULT_DOCUMENT_FILENAME = "document.pdf";
+
+function extractCleanBasename(raw?: string): string {
+  if (typeof raw !== "string") return "";
+  const withoutQuery = raw.split(/[?#]/)[0].trim();
+  if (!withoutQuery) return "";
+  const segments = withoutQuery.split(/[\\/]+/).filter(Boolean);
+  const candidate = segments.length > 0 ? segments[segments.length - 1] : "";
+  const cleaned = Array.from(
+    candidate.replace(/[<>:"/\\|?*]/g, ""),
+    (ch) => (ch.charCodeAt(0) < 32 ? "" : ch),
+  )
+    .join("")
+    .replace(/^\.+/, "")
+    .trim();
+  if (!cleaned || cleaned === "." || cleaned === "..") return "";
+  return cleaned;
+}
+
+export function sanitizeDownloadFilename(
+  rawName?: string,
+  fallbackUrl?: string,
+): string {
+  const fromName = extractCleanBasename(rawName);
+  if (fromName) return fromName;
+
+  if (typeof fallbackUrl === "string") {
+    const trimmedUrl = fallbackUrl.trim();
+    if (trimmedUrl && !/^(blob|data):/i.test(trimmedUrl)) {
+      const fromUrl = extractCleanBasename(trimmedUrl);
+      if (fromUrl) return fromUrl;
+    }
+  }
+
+  return DEFAULT_DOCUMENT_FILENAME;
+}
+
+export function triggerBlobDownload(objectUrl: string, fileName: string): void {
+  const link = document.createElement("a");
+  link.href = objectUrl;
+  link.download = sanitizeDownloadFilename(fileName);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+}
+
+function hasControlOrBackslash(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f || code === 92) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function resolveSafeDocumentUrl(
+  rawUrl?: string,
+  pageNumber?: number,
+): string {
+  if (typeof rawUrl !== "string") return "";
+  const trimmed = rawUrl.trim();
+  if (!trimmed || hasControlOrBackslash(trimmed)) return "";
+
+  const isHttp = /^https?:\/\//i.test(trimmed);
+  const isRootRelative = trimmed.startsWith("/") && !trimmed.startsWith("//");
+  if (!isHttp && !isRootRelative) return "";
+
+  let safeBase = trimmed;
+  if (isHttp) {
+    const authorityMatch = trimmed.match(/^https?:\/\/([^/?#\s]+)/i);
+    if (!authorityMatch || authorityMatch[1].includes("@")) return "";
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
+      if (parsed.username || parsed.password) return "";
+      if (!parsed.hostname) return "";
+    } catch {
+      return "";
+    }
+  } else {
+    safeBase = `${process.env.PUBLIC_URL || ""}${trimmed}`;
+  }
+
+  const page = Number(pageNumber);
+  if (Number.isFinite(page) && page >= 1 && !safeBase.includes("#")) {
+    return `${safeBase}#page=${page}&view=FitH`;
+  }
+  return safeBase;
+}
+
+export interface FetchRemoteDocumentOptions {
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+export async function fetchRemoteDocumentBlobUrl(
+  url: string,
+  expectedFileName: string,
+  timeoutOrOptions: number | FetchRemoteDocumentOptions = DEFAULT_RULEBOOK_TIMEOUT_MS,
+): Promise<string> {
+  const timeoutMs =
+    typeof timeoutOrOptions === "number"
+      ? timeoutOrOptions
+      : timeoutOrOptions?.timeoutMs ?? DEFAULT_RULEBOOK_TIMEOUT_MS;
+  const signal =
+    typeof timeoutOrOptions === "number" ? undefined : timeoutOrOptions?.signal;
+  const safeUrl = resolveSafeDocumentUrl(url);
+  if (!safeUrl) {
+    throw new Error("Unsupported document URL");
+  }
+  const boundFetch: typeof fetch =
+    typeof window !== "undefined" && typeof window.fetch === "function"
+      ? (window.fetch.bind(window) as typeof fetch)
+      : fetch;
+  const response: Response = await fetchWithTimeout(
+    boundFetch,
+    safeUrl,
+    signal ? { signal } : {},
+    timeoutMs,
+  );
+  const contentType = (response.headers?.get?.("content-type") || "").toLowerCase();
+  const isHtmlFallback =
+    contentType.includes("text/html") &&
+    !(expectedFileName || "").toLowerCase().endsWith(".html");
+  if (!response.ok || isHtmlFallback) {
+    throw new Error(`HTTP ${response.status || "ERROR"}`);
+  }
+  const blob: Blob = await response.blob();
   return URL.createObjectURL(blob);
 }

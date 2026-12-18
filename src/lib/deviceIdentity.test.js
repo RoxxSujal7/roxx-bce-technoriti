@@ -3,6 +3,7 @@ import {
   ensureDeviceHeaders,
   getAuthRateCooldownSeconds,
   getPersistentDeviceId,
+  invalidateCachedDeviceToken,
   parseRetryAfterSeconds,
   setAuthRateCooldown,
 } from './deviceIdentity';
@@ -90,5 +91,82 @@ describe('deviceIdentity and auth-email-gate routing', () => {
 
     expect(parseRetryAfterSeconds({ message: 'Too many requests (Try again in 52s)' })).toBe(52);
     expect(parseRetryAfterSeconds({ retryAfterSeconds: 120 })).toBe(120);
+  });
+
+  test('invalidateCachedDeviceToken clears cached token and guardedSupabaseFetch/fetchAuthSignInMode auto-refresh on X-Device-Token-Status', async () => {
+    const futureExp = Math.floor(Date.now() / 1000) + 3600;
+    const origUrl = process.env.REACT_APP_SUPABASE_URL;
+    const origKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    const origFetch = window.fetch;
+    process.env.REACT_APP_SUPABASE_URL = 'https://proj.supabase.co';
+    process.env.REACT_APP_SUPABASE_ANON_KEY = 'anon-key';
+
+    let initCallCount = 0;
+    window.fetch = jest.fn(async (url) => {
+      if (String(url).includes('/functions/v1/device-init')) {
+        initCallCount += 1;
+        return new Response(
+          JSON.stringify({
+            device_id: 'dev-rot-1234567890',
+            device_token: `v1.tok.${initCallCount}`,
+            expires_at: futureExp,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (String(url).includes('action=provider-check')) {
+        return new Response(JSON.stringify({ mode: 'otp' }), {
+          status: 200,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Device-Token-Status': 'refresh_recommended',
+          },
+        });
+      }
+      return new Response(JSON.stringify({}), {
+        status: 200,
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Device-Token-Status': 'invalid',
+        },
+      });
+    });
+
+    try {
+      await ensureDeviceHeaders({
+        supabaseUrl: 'https://proj.supabase.co',
+        supabaseAnonKey: 'anon-key',
+      });
+      expect(initCallCount).toBe(1);
+
+      invalidateCachedDeviceToken();
+      await ensureDeviceHeaders({
+        supabaseUrl: 'https://proj.supabase.co',
+        supabaseAnonKey: 'anon-key',
+      });
+      expect(initCallCount).toBe(2);
+
+      let clientMod;
+      jest.isolateModules(() => {
+        clientMod = require('./supabaseClient');
+      });
+
+      await clientMod.fetchAuthSignInMode('student@bce.ac.in', 'turnstile-tok');
+      await new Promise((r) => setTimeout(r, 10));
+      expect(initCallCount).toBe(3);
+
+      await clientMod.guardedSupabaseFetch('https://proj.supabase.co/auth/v1/otp', {
+        method: 'POST',
+        body: JSON.stringify({ email: 'student@bce.ac.in' }),
+      });
+      await new Promise((r) => setTimeout(r, 10));
+      expect(initCallCount).toBe(4);
+    } finally {
+      window.fetch = origFetch;
+      if (origUrl === undefined) delete process.env.REACT_APP_SUPABASE_URL;
+      else process.env.REACT_APP_SUPABASE_URL = origUrl;
+      if (origKey === undefined) delete process.env.REACT_APP_SUPABASE_ANON_KEY;
+      else process.env.REACT_APP_SUPABASE_ANON_KEY = origKey;
+    }
   });
 });

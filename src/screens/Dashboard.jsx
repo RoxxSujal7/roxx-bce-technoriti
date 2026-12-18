@@ -76,6 +76,8 @@ const STATUS_BADGE = {
   PENDING_VERIFICATION: 'info',
   VERIFIED: 'success',
   REJECTED: 'danger',
+  REFUND_REVIEW: 'danger',
+  REFUNDED: 'secondary',
 };
 
 function sortPaymentsNewestFirst(payments) {
@@ -261,6 +263,8 @@ const Dashboard = () => {
     mfaLoadError,
     hasPassword,
     registrationOpen: ctxRegOpen,
+    registrationStatusLoading: ctxRegLoading,
+    registrationStatusError,
     refreshPasswordStatus,
     refreshProfile,
     refreshRegistrationStatus,
@@ -363,8 +367,11 @@ const Dashboard = () => {
   const [savingEdit, setSavingEdit] = useState(false);
   const [editError, setEditError] = useState('');
   const [editTeamNameCheck, setEditTeamNameCheck] = useState({ status: 'idle', conflicts: [] });
+  const [editPrimaryNameRetryNonce, setEditPrimaryNameRetryNonce] = useState(0);
+  const [editAdditionalNameRetryNonce, setEditAdditionalNameRetryNonce] = useState(0);
   const [dashboardNotice, setDashboardNotice] = useState('');
   const [joinCodeInput, setJoinCodeInput] = useState(initialJoinCode);
+  const [joinPreviewRetryNonce, setJoinPreviewRetryNonce] = useState(0);
   const [joinStayConfig, setJoinStayConfig] = useState({ accommodation_id: 'none', accommodation_days: 1 });
   const [pendingJoinCode, setPendingJoinCode] = useState('');
   const [pendingRegisterRedirect, setPendingRegisterRedirect] = useState(false);
@@ -436,9 +443,13 @@ const Dashboard = () => {
             setEditTeamNameCheck({ status: 'available', conflicts: [] });
           }
         })
-        .catch(() => {
+        .catch((err) => {
           if (!cancelled) {
-            setEditTeamNameCheck({ status: 'idle', conflicts: [] });
+            setEditTeamNameCheck({
+              status: 'error',
+              conflicts: [],
+              error: err?.message || 'Unable to verify team name right now.',
+            });
           }
         });
     }, 300);
@@ -447,7 +458,7 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id]);
+  }, [editingReg?.id, editForm.team_name, editForm.primary_arena_id, editPrimaryNameRetryNonce]);
 
   const editAdditionalCheckKey = useMemo(
     () =>
@@ -491,8 +502,8 @@ const Dashboard = () => {
           try {
             const res = await checkTeamNameAvailability(entry.teamName, [entry.id], editingReg.id);
             return [entry.id, { status: res?.available === false ? 'taken' : 'available' }];
-          } catch {
-            return [entry.id, { status: 'idle' }];
+          } catch (err) {
+            return [entry.id, { status: 'error', error: err?.message || 'Unable to verify team name right now.' }];
           }
         }),
       ).then((results) => {
@@ -511,7 +522,7 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [editingReg?.id, editAdditionalCheckKey]);
+  }, [editingReg?.id, editAdditionalCheckKey, editAdditionalNameRetryNonce]);
 
   useEffect(() => {
     if (!authLoading && configured && !userId) {
@@ -643,7 +654,7 @@ const Dashboard = () => {
         }
         setAccomRates(nextRates);
       }
-    }).catch(() => {});
+    }).catch(() => { });
     return () => {
       mounted = false;
     };
@@ -750,11 +761,21 @@ const Dashboard = () => {
             code: cleaned,
           });
         } else {
-          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+          setJoinPreview({
+            status: 'error',
+            matches: [],
+            code: cleaned,
+            error: 'Unable to verify team code right now. Please retry.',
+          });
         }
-      } catch {
+      } catch (err) {
         if (!cancelled && mountedRef.current) {
-          setJoinPreview({ status: 'fallback', matches: [], code: cleaned });
+          setJoinPreview({
+            status: 'error',
+            matches: [],
+            code: cleaned,
+            error: err?.message || 'Unable to verify team code right now.',
+          });
         }
       }
     }, 220);
@@ -763,7 +784,7 @@ const Dashboard = () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [joinCodeInput, registrationOpen, configured, userId, authLoading, profileLoadError, isProfileActive]);
+  }, [joinCodeInput, registrationOpen, configured, userId, authLoading, profileLoadError, isProfileActive, joinPreviewRetryNonce]);
 
   const executeJoinByCode = async (code, previewHint = null) => {
     setJoinError('');
@@ -776,10 +797,10 @@ const Dashboard = () => {
         method: 'POST',
         body: chosenStayId !== 'none'
           ? {
-              pass_code: code,
-              accommodation_id: chosenStayId,
-              accommodation_days: chosenStayDays,
-            }
+            pass_code: code,
+            accommodation_id: chosenStayId,
+            accommodation_days: chosenStayDays,
+          }
           : { pass_code: code },
       });
       if (!mountedRef.current) return;
@@ -845,15 +866,15 @@ const Dashboard = () => {
           setActiveReg((prev) =>
             prev && String(prev.id) === String(matchedRow.id)
               ? {
-                  ...prev,
-                  team_name: matchedRow.team_name || prev.team_name,
-                  primary_competition: matchedRow.primary_competition || prev.primary_competition,
-                  primary_arena_id: matchedRow.primary_arena_id || prev.primary_arena_id,
-                  accommodation_id: matchedRow.member_accommodation_id || prev.accommodation_id,
-                  accommodation_days: clampStayDays(matchedRow.member_accommodation_days || prev.accommodation_days),
-                  accommodation_fee_snapshot_inr: Number(matchedRow.member_accommodation_fee_inr ?? prev.accommodation_fee_snapshot_inr ?? 0),
-                  event_fee_inr: Number(matchedRow.member_event_fee_inr ?? prev.event_fee_inr ?? 0),
-                }
+                ...prev,
+                team_name: matchedRow.team_name || prev.team_name,
+                primary_competition: matchedRow.primary_competition || prev.primary_competition,
+                primary_arena_id: matchedRow.primary_arena_id || prev.primary_arena_id,
+                accommodation_id: matchedRow.member_accommodation_id || prev.accommodation_id,
+                accommodation_days: clampStayDays(matchedRow.member_accommodation_days || prev.accommodation_days),
+                accommodation_fee_snapshot_inr: Number(matchedRow.member_accommodation_fee_inr ?? prev.accommodation_fee_snapshot_inr ?? 0),
+                event_fee_inr: Number(matchedRow.member_event_fee_inr ?? prev.event_fee_inr ?? 0),
+              }
               : prev,
           );
         }
@@ -1082,9 +1103,10 @@ const Dashboard = () => {
 
   const handleSubmitUtr = async (e) => {
     e.preventDefault();
+    if (submittingUtr || utrCompressing) return;
     setUtrError('');
     if (!registrationOpen) {
-      setUtrError('Registrations open soon.');
+      setUtrError(registrationStatusError || 'Registrations open soon.');
       return;
     }
     if (!activeReg?.id) {
@@ -1111,28 +1133,31 @@ const Dashboard = () => {
       }
       const payload = activeReg.is_accommodation_payment && activeReg.target_type && activeReg.target_id
         ? {
-            action: 'submit_accommodation_utr',
-            target_type: activeReg.target_type,
-            target_id: activeReg.target_id,
+          action: 'submit_accommodation_utr',
+          target_type: activeReg.target_type,
+          target_id: activeReg.target_id,
+          utr_number: clean,
+          ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
+        }
+        : activeReg.is_member_payment && activeReg.member_id
+          ? {
+            member_id: activeReg.member_id,
             utr_number: clean,
             ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
           }
-        : activeReg.is_member_payment && activeReg.member_id
-          ? {
-              member_id: activeReg.member_id,
-              utr_number: clean,
-              ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
-            }
           : {
-              registration_id: activeReg.id,
-              utr_number: clean,
-              ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
-            };
-      await callEdgeFunction('submit-utr', {
+            registration_id: activeReg.id,
+            utr_number: clean,
+            ...(screenshotPath ? { screenshot_path: screenshotPath } : {}),
+          };
+      const utrRes = await callEdgeFunction('submit-utr', {
         method: 'POST',
         body: payload,
       });
       if (!mountedRef.current) return;
+      if (utrRes?.message) {
+        setDashboardNotice(utrRes.message);
+      }
       setActiveReg(null);
       setUtrInput('');
       setUtrScreenshot(null);
@@ -1299,8 +1324,9 @@ const Dashboard = () => {
   };
 
   const runJoinForCode = async (targetCode, previewHint = null) => {
+    if (joiningTeam) return;
     if (!registrationOpen) {
-      setJoinError('Registrations open soon.');
+      setJoinError(registrationStatusError || 'Registrations open soon.');
       return;
     }
     const code = String(targetCode || '').trim().toUpperCase();
@@ -1576,9 +1602,9 @@ const Dashboard = () => {
 
   const handleSaveEdit = async (e) => {
     e.preventDefault();
-    if (!editingReg?.id) return;
+    if (savingEdit || !editingReg?.id) return;
     if (!registrationOpen) {
-      setEditError('Registrations open soon.');
+      setEditError(registrationStatusError || 'Registrations open soon.');
       return;
     }
     setEditError('');
@@ -1622,8 +1648,8 @@ const Dashboard = () => {
       setEditError('This Team Name is Not Available for your selected primary competition.');
       return;
     }
-    if (editTeamNameCheck.status === 'checking') {
-      setEditError('Checking team name availability for your primary competition. Please wait a moment.');
+    if (editTeamNameCheck.status === 'checking' || editTeamNameCheck.status === 'error') {
+      setEditError('Could not verify team name availability for your primary competition. Please wait or retry.');
       return;
     }
     const editSelectedArenas = [editForm.primary_arena_id, ...(editForm.additional_arena_ids || [])].filter(Boolean);
@@ -1647,9 +1673,9 @@ const Dashboard = () => {
         setEditError(`The chosen Team Name is already taken in ${compTitle}.`);
         return;
       }
-      if (addCheckStatus === 'checking') {
+      if (addCheckStatus === 'checking' || addCheckStatus === 'error') {
         const compTitle = catalog.find((c) => c.id === addEntry.competition_id)?.title || addEntry.competition_id;
-        setEditError(`Checking team name availability in ${compTitle}. Please wait a moment.`);
+        setEditError(`Could not verify team name availability in ${compTitle}. Please wait or retry.`);
         return;
       }
     }
@@ -1715,10 +1741,10 @@ const Dashboard = () => {
   );
   const isSidebarLocked = Boolean(
     isProfileLocked ||
-      isProfileIncomplete ||
-      pendingJoinCode ||
-      pendingRegisterRedirect ||
-      profileMissingKeys.length > 0,
+    isProfileIncomplete ||
+    pendingJoinCode ||
+    pendingRegisterRedirect ||
+    profileMissingKeys.length > 0,
   );
 
   const closeProfilePanel = useCallback(() => {
@@ -1820,98 +1846,100 @@ const Dashboard = () => {
   return (
     <div className="register-page-wrapper dashboard-no-hero">
       <ThemedGravityStars count={180}>
-      <Container className="dashboard-no-hero-container pb-4 pb-sm-5 px-2 px-sm-4">
-        {!configured ? (
-          <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
-            <h4 className="text-white">Service Temporarily Unavailable</h4>
-            <p className="text-white-50 small mb-0">
-              Account services are currently offline. Please try again shortly.
-            </p>
-          </Card>
-        ) : authLoading || !session ? (
-          <Card className="registration-card p-3 p-sm-4 rounded-4">
-            <DashboardLoadingState label="Loading your delegate dashboard..." />
-          </Card>
-        ) : isEditPage && registrationOpen && !isProfileLocked ? (
-          <Row className="justify-content-center">
-            <Col lg={9} xl={8}>
-              <div className="mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline-light"
-                  className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
-                  disabled={savingEdit}
-                  onClick={() => navigate('/dashboard')}
-                >
-                  <ArrowLeft size={15} aria-hidden="true" />
-                  <span>Back to Dashboard</span>
-                </Button>
-                <div className="d-flex align-items-center flex-wrap gap-2">
-                  {editTargetReg && (
-                    <>
-                      <span className="badge bg-purple-glow font-monospace">{editTargetReg.pass_code}</span>
-                      <Badge
-                        bg={STATUS_BADGE[editTargetReg.status] || 'secondary'}
-                        className={
-                          editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'PENDING_VERIFICATION'
-                            ? 'text-dark fw-semibold'
-                            : ''
-                        }
-                      >
-                        {(editTargetReg.status || 'UNKNOWN').replace(/_/g, ' ')}
-                      </Badge>
-                    </>
-                  )}
+        <Container className="dashboard-no-hero-container pb-4 pb-sm-5 px-2 px-sm-4">
+          {!configured ? (
+            <Card className="registration-card p-3 p-sm-4 rounded-4 text-center">
+              <h4 className="text-white">Service Temporarily Unavailable</h4>
+              <p className="text-white-50 small mb-0">
+                Account services are currently offline. Please try again shortly.
+              </p>
+            </Card>
+          ) : authLoading || !session ? (
+            <Card className="registration-card p-3 p-sm-4 rounded-4">
+              <DashboardLoadingState label="Loading your delegate dashboard..." />
+            </Card>
+          ) : isEditPage && registrationOpen && !isProfileLocked ? (
+            <Row className="justify-content-center">
+              <Col lg={9} xl={8}>
+                <div className="mb-3 d-flex align-items-center justify-content-between flex-wrap gap-2">
                   <Button
                     type="button"
                     size="sm"
                     variant="outline-light"
                     className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
-                    disabled={refreshing || loadingData || savingEdit}
-                    onClick={handleRefreshDashboard}
-                    aria-label="Refresh dashboard"
-                    title="Refresh live status"
+                    disabled={savingEdit}
+                    onClick={() => navigate('/dashboard')}
                   >
-                    <RefreshCw size={14} className={refreshing || loadingData ? 'spin-icon' : ''} aria-hidden="true" />
-                    <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+                    <ArrowLeft size={15} aria-hidden="true" />
+                    <span>Back to Dashboard</span>
                   </Button>
-                </div>
-              </div>
-
-              {loadingData && !editTargetReg ? (
-                <Card className="registration-card p-3 p-sm-4 rounded-4">
-                  <DashboardLoadingState label="Loading registration details..." cards={1} />
-                </Card>
-              ) : !editTargetReg ? (
-                <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
-                  <h4 className="text-white fw-bold mb-2">Registration Not Found</h4>
-                  <p className="text-white-50 small mb-4">
-                    This registration could not be found under your account.
-                  </p>
-                  <div>
+                  <div className="d-flex align-items-center flex-wrap gap-2">
+                    {editTargetReg && (
+                      <>
+                        <span className="badge bg-purple-glow font-monospace">{editTargetReg.pass_code}</span>
+                        <Badge
+                          bg={STATUS_BADGE[editTargetReg.status] || 'secondary'}
+                          className={
+                            editTargetReg.status === 'PENDING_PAYMENT' || editTargetReg.status === 'PENDING_VERIFICATION'
+                              ? 'text-dark fw-semibold'
+                              : ''
+                          }
+                        >
+                          {(editTargetReg.status || 'UNKNOWN').replace(/_/g, ' ')}
+                        </Badge>
+                      </>
+                    )}
                     <Button
                       type="button"
-                      variant="purple"
-                      className="rounded-pill px-4"
-                      onClick={() => navigate('/dashboard')}
+                      size="sm"
+                      variant="outline-light"
+                      className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                      disabled={refreshing || loadingData || savingEdit}
+                      onClick={handleRefreshDashboard}
+                      aria-label="Refresh dashboard"
+                      title="Refresh live status"
                     >
-                      Return to Dashboard
+                      <RefreshCw size={14} className={refreshing || loadingData ? 'spin-icon' : ''} aria-hidden="true" />
+                      <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
                     </Button>
                   </div>
-                </Card>
-              ) : !canEditTargetReg ? (
-                <div className="d-flex flex-column gap-3">
+                </div>
+
+                {loadingData && !editTargetReg ? (
+                  <Card className="registration-card p-3 p-sm-4 rounded-4">
+                    <DashboardLoadingState label="Loading registration details..." cards={1} />
+                  </Card>
+                ) : !editTargetReg && dataError ? (
                   <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
-                    <h4 className="text-white fw-bold mb-2">
-                      {editTargetReg.status === 'VERIFIED'
-                        ? 'Registration Verified — Editing Locked'
-                        : 'Registration Details Locked During Verification'}
-                    </h4>
+                    <h4 className="text-white fw-bold mb-2">Unable to Load Registration</h4>
+                    <p role="alert" className="text-danger small mb-4">
+                      {dataError}
+                    </p>
+                    <div className="d-flex flex-wrap justify-content-center gap-2">
+                      <Button
+                        type="button"
+                        variant="purple"
+                        className="rounded-pill px-4"
+                        disabled={loadingData}
+                        onClick={() => void loadDashboard()}
+                      >
+                        {loadingData ? 'Retrying...' : 'Retry'}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline-light"
+                        className="rounded-pill px-4"
+                        onClick={() => navigate('/dashboard')}
+                      >
+                        Return to Dashboard
+                      </Button>
+                    </div>
+                  </Card>
+                ) : !editTargetReg ? (
+                  <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                    <h4 className="text-white fw-bold mb-2">Registration Not Found</h4>
                     <p className="text-white-50 small mb-4">
-                      {editTargetReg.status === 'VERIFIED'
-                        ? 'This registration is verified. Event selections and team details can no longer be modified.'
-                        : 'Event & team details cannot be altered while accounts verification is underway. If an admin contacted you about your payment proof, you can still upload or update your payment screenshot below.'}
+                      This registration could not be found under your account.
                     </p>
                     <div>
                       <Button
@@ -1920,2394 +1948,2502 @@ const Dashboard = () => {
                         className="rounded-pill px-4"
                         onClick={() => navigate('/dashboard')}
                       >
-                        Back to Dashboard
+                        Return to Dashboard
                       </Button>
                     </div>
                   </Card>
-
-                  {canUploadProofOnEdit && (
-                    <Card className="registration-card p-2 p-sm-4 rounded-4">
-                      <h5 className="text-white fw-bold mb-1">Upload / Update Payment Screenshot</h5>
-                      <p className="text-white-50 small mb-3">
-                        Pass <code className="text-purple">{editTargetReg.pass_code}</code> • Amount ₹{editTargetReg.computed_total_inr}
-                        {editLatestPay?.utr_number ? ` • UTR ${editLatestPay.utr_number}` : ''}
+                ) : !canEditTargetReg ? (
+                  <div className="d-flex flex-column gap-3">
+                    <Card className="registration-card p-4 p-sm-5 rounded-4 text-center">
+                      <h4 className="text-white fw-bold mb-2">
+                        {editTargetReg.status === 'VERIFIED'
+                          ? 'Registration Verified — Editing Locked'
+                          : 'Registration Details Locked During Verification'}
+                      </h4>
+                      <p className="text-white-50 small mb-4">
+                        {editTargetReg.status === 'VERIFIED'
+                          ? 'This registration is verified. Event selections and team details can no longer be modified.'
+                          : 'Event & team details cannot be altered while accounts verification is underway. If an admin contacted you about your payment proof, you can still upload or update your payment screenshot below.'}
                       </p>
-                      {screenshotStatusMsg && (
-                        <div role="status" className="alert alert-success py-2 px-3 small mb-3">
-                          {screenshotStatusMsg}
-                        </div>
-                      )}
-                      {screenshotErrMsg && (
-                        <div role="alert" className="alert alert-danger py-2 px-3 small mb-3">
-                          {screenshotErrMsg}
-                        </div>
-                      )}
-                      <PaymentScreenshotField
-                        id="edit-locked-payment-screenshot"
-                        value={standaloneScreenshot}
-                        onChange={setStandaloneScreenshot}
-                        existingUrl={editExistingProofUrl}
-                        existingLabel="Current Payment Proof"
-                        savingStandalone={uploadingScreenshot}
-                        onSaveStandalone={(compressed) =>
-                          handleSaveStandaloneScreenshot({
-                            targetType: 'registration',
-                            targetId: editTargetReg.id,
-                            compressed,
-                          })
-                        }
-                      />
-                    </Card>
-                  )}
-                </div>
-              ) : (
-                <Card className="registration-card p-3 p-sm-4 p-md-5 rounded-4">
-                  <div className="mb-4">
-                    <h2 className="register-form-title text-white fw-bold mb-1">
-                      Edit Registration
-                    </h2>
-                    <p className="text-white-50 small mb-0">
-                      Team <span className="text-white fw-semibold">{editForm.team_name || editTargetReg.team_name || editTargetReg.pass_code}</span> · Changes update your payable fee automatically.
-                    </p>
-                  </div>
-
-                  {/* Team Invite Bar */}
-                  <div className="edit-section-card p-3 mb-4 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
-                    <div className="small text-white-75">
-                      Invite teammates with code{' '}
-                      <code className="text-purple fw-bold">{editTargetReg.pass_code}</code>
-                    </div>
-                    <div className="d-flex align-items-center gap-2 flex-wrap">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline-light"
-                        className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                        onClick={() => handleCopyText(editTargetReg.pass_code, `edit-code:${editTargetReg.pass_code}`)}
-                      >
-                        {copiedTarget === `edit-code:${editTargetReg.pass_code}` ? (
-                          <Check size={13} aria-hidden="true" />
-                        ) : (
-                          <Copy size={13} aria-hidden="true" />
-                        )}
-                        <span>{copiedTarget === `edit-code:${editTargetReg.pass_code}` ? 'Copied' : 'Copy Code'}</span>
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline-light"
-                        className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                        onClick={() => handleShareInvite(editTargetReg)}
-                      >
-                        {copiedTarget === `link:${editTargetReg.pass_code}` ? (
-                          <Check size={13} aria-hidden="true" />
-                        ) : (
-                          <Share2 size={13} aria-hidden="true" />
-                        )}
-                        <span>{copiedTarget === `link:${editTargetReg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
-                      </Button>
-                    </div>
-                  </div>
-
-                  {editError && <div role="alert" className="alert alert-danger small mb-4">{editError}</div>}
-
-                  <Form id="edit-registration-form" onSubmit={handleSaveEdit}>
-                    {/* Section 1: Team & Event Selection (Competition -> Solo/Team Size -> Team Name -> Additional) */}
-                    <div className="edit-section-card p-3 p-sm-4 mb-4">
-                      <div className="edit-section-heading mb-3">Team &amp; Event Details</div>
-                      <Row className="gy-3">
-                        <Col xs={12} md={8}>
-                          <Form.Group controlId="edit-reg-primary">
-                            <div className="register-field-header">
-                              <Form.Label className="register-field-label text-white mb-0">Primary Competition *</Form.Label>
-                            </div>
-                            <ThemedSelect
-                              id="edit-reg-primary"
-                              ariaLabel="Primary Competition *"
-                              searchable
-                              required
-                              placeholder="Select primary competition..."
-                              searchPlaceholder="Search competition..."
-                              value={editForm.primary_arena_id}
-                              groups={editPrimaryGroups}
-                              onChange={(nextId) => {
-                                const nextComp = catalog.find((c) => c.id === nextId);
-                                const range = parseTeamRange(nextComp);
-                                setEditForm((p) => ({
-                                  ...p,
-                                  primary_arena_id: nextId,
-                                  team_size: Math.min(Math.max(Number(p.team_size) || range.min, range.min), range.max),
-                                  additional_arena_ids: p.additional_arena_ids.filter((id) => id !== nextId),
-                                }));
-                                setEditAdditionalConfigs((prev) => {
-                                  if (!prev[nextId]) return prev;
-                                  const next = { ...prev };
-                                  delete next[nextId];
-                                  return next;
-                                });
-                              }}
-                            />
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12} md={4}>
-                          <Form.Group controlId="edit-reg-team-size">
-                            <div className="register-field-header">
-                              <Form.Label className="register-field-label text-white mb-0">Team Size *</Form.Label>
-                              {editPrimaryComp && editTeamRange.min === 1 && editTeamRange.max > 1 && (
-                                <div className="register-mode-toggle" role="group" aria-label="Primary participation mode">
-                                  <button
-                                    type="button"
-                                    aria-pressed={Number(editForm.team_size) === 1}
-                                    className={`register-mode-pill ${Number(editForm.team_size) === 1 ? 'is-active' : ''}`}
-                                    onClick={() => setEditForm((p) => ({ ...p, team_size: 1 }))}
-                                  >
-                                    Solo
-                                  </button>
-                                  <button
-                                    type="button"
-                                    aria-pressed={Number(editForm.team_size) > 1}
-                                    className={`register-mode-pill ${Number(editForm.team_size) > 1 ? 'is-active' : ''}`}
-                                    onClick={() => setEditForm((p) => ({ ...p, team_size: Math.max(2, Number(p.team_size) || 2) }))}
-                                  >
-                                    Team
-                                  </button>
-                                </div>
-                              )}
-                            </div>
-                            <ThemedSelect
-                              id="edit-reg-team-size"
-                              ariaLabel="Team Size *"
-                              required
-                              value={String(editForm.team_size)}
-                              options={editTeamSizeOptions}
-                              onChange={(nextVal) => setEditForm((p) => ({ ...p, team_size: Number(nextVal) }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                        {editPrimaryComp && (
-                          <Col xs={12}>
-                            <div className="register-meta-strip">
-                              <span className="register-meta-pill">
-                                {formatTeamModeSummary(editPrimaryComp, editForm.team_size)}
-                              </span>
-                              {editPrimaryComp.venue && (
-                                <span className="register-meta-pill">
-                                  Venue: {editPrimaryComp.venue}
-                                </span>
-                              )}
-                            </div>
-                          </Col>
-                        )}
-                        <Col xs={12}>
-                          <Form.Group controlId="edit-reg-team-name">
-                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
-                              <Form.Label className="register-field-label text-white mb-0">Team Name *</Form.Label>
-                              <span className="register-label-hint small">
-                                {Number(editForm.team_size) === 1 ? 'Solo Entry / Handle' : `Team of ${editForm.team_size} Members`}
-                              </span>
-                            </div>
-                            <Form.Control
-                              className="dark-input"
-                              required
-                              minLength={2}
-                              maxLength={80}
-                              placeholder={
-                                Number(editForm.team_size) === 1
-                                  ? `Enter unique solo entry name for ${editPrimaryComp?.title || 'this event'}`
-                                  : `Enter unique team name for ${editPrimaryComp?.title || 'this event'}`
-                              }
-                              value={editForm.team_name}
-                              onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
-                            />
-                            <div className="mt-1 small" aria-live="polite">
-                              {editTeamNameCheck.status === 'checking' && (
-                                <span className="text-white-50">Checking team name availability...</span>
-                              )}
-                              {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
-                                <span className="text-success fw-semibold">
-                                  ✓ Available in {editPrimaryComp?.title || 'selected event'}.
-                                </span>
-                              )}
-                              {editTeamNameCheck.status === 'taken' && (
-                                <span className="text-danger fw-semibold" role="alert">
-                                  ✕ Not Available — already taken in{' '}
-                                  {editTeamNameCheck.conflicts
-                                    .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
-                                    .join(', ') || 'your selected event'}.
-                                </span>
-                              )}
-                            </div>
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12}>
-                          <Form.Label htmlFor="edit-reg-additional" className="register-field-label text-white">
-                            Additional Competitions <span className="register-label-hint">(Optional · ₹{pricingSettings.repeat_team_fee_inr} each)</span>
-                          </Form.Label>
-                          <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
-                            <ThemedSelect
-                              id="edit-reg-additional"
-                              ariaLabel="Additional Competitions (Optional)"
-                              searchable
-                              className="flex-grow-1 min-w-0"
-                              placeholder="Select another competition to add..."
-                              searchPlaceholder="Search extra competition..."
-                              value={editAdditionalSelection}
-                              groups={editAdditionalGroups}
-                              onChange={(nextVal) => {
-                                if (nextVal) {
-                                  handleAddEditArena(nextVal);
-                                } else {
-                                  setEditAdditionalSelection('');
-                                }
-                              }}
-                            />
-                            <Button
-                              type="button"
-                              variant="purple"
-                              disabled={!editAdditionalSelection}
-                              className="btn-mobile-full d-inline-flex align-items-center justify-content-center gap-1 px-4 flex-shrink-0"
-                              onClick={() => handleAddEditArena()}
-                            >
-                              <Plus size={15} aria-hidden="true" />
-                              <span>Add</span>
-                            </Button>
-                          </div>
-                          {editForm.additional_arena_ids.length > 0 && (
-                            <div className="mt-3 d-flex flex-column gap-3">
-                              {editForm.additional_arena_ids.map((aId) => {
-                                const comp = catalog.find((c) => c.id === aId) || null;
-                                const compRange = parseTeamRange(comp);
-                                const cfg = editAdditionalConfigs[aId] || buildDefaultAdditionalEntry(comp, editForm.team_name);
-                                const sizeNum = clampTeamSize(comp, cfg.teamSize);
-                                const sizeOpts = getTeamSizeOptions(comp);
-                                const checkState = editAdditionalNameChecks[aId] || { status: 'idle' };
-
-                                return (
-                                  <div key={aId} className="edit-section-card p-3 rounded-3">
-                                    <div className="d-flex justify-content-between align-items-start gap-2 mb-3 flex-wrap">
-                                      <div>
-                                        <div className="text-white fw-semibold d-flex align-items-center flex-wrap gap-2">
-                                          <span>{comp?.title || aId}</span>
-                                          <Badge bg="secondary" className="register-arena-chip">
-                                            +₹{pricingSettings.repeat_team_fee_inr}
-                                          </Badge>
-                                        </div>
-                                        <div className="text-white-50 small">
-                                          {formatTeamModeSummary(comp, sizeNum)}
-                                        </div>
-                                      </div>
-                                      <button
-                                        type="button"
-                                        aria-label={`Remove ${comp?.title || aId}`}
-                                        className="btn btn-outline-light btn-sm rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1"
-                                        onClick={() => handleRemoveEditArena(aId)}
-                                      >
-                                        <X size={13} aria-hidden="true" />
-                                        <span className="small">Remove</span>
-                                      </button>
-                                    </div>
-                                    <Row className="gy-3">
-                                      <Col xs={12} md={5}>
-                                        <Form.Group controlId={`edit-add-size-${aId}`}>
-                                          <div className="register-field-header">
-                                            <Form.Label className="register-field-label text-white mb-0">
-                                              Team Size *
-                                            </Form.Label>
-                                            {compRange.min === 1 && compRange.max > 1 && (
-                                              <div className="register-mode-toggle" role="group" aria-label={`Participation mode for ${comp?.title || aId}`}>
-                                                <button
-                                                  type="button"
-                                                  aria-pressed={sizeNum === 1}
-                                                  className={`register-mode-pill ${sizeNum === 1 ? 'is-active' : ''}`}
-                                                  onClick={() => updateEditAdditionalConfig(aId, { teamSize: '1' })}
-                                                >
-                                                  Solo
-                                                </button>
-                                                <button
-                                                  type="button"
-                                                  aria-pressed={sizeNum > 1}
-                                                  className={`register-mode-pill ${sizeNum > 1 ? 'is-active' : ''}`}
-                                                  onClick={() => updateEditAdditionalConfig(aId, { teamSize: String(Math.max(2, sizeNum)) })}
-                                                >
-                                                  Team
-                                                </button>
-                                              </div>
-                                            )}
-                                          </div>
-                                          <ThemedSelect
-                                            id={`edit-add-size-${aId}`}
-                                            ariaLabel={`Team Size for ${comp?.title || aId}`}
-                                            value={String(sizeNum)}
-                                            options={sizeOpts}
-                                            onChange={(nextVal) => updateEditAdditionalConfig(aId, { teamSize: nextVal })}
-                                          />
-                                        </Form.Group>
-                                      </Col>
-                                      <Col xs={12} md={7}>
-                                        <Form.Group controlId={`edit-add-name-${aId}`}>
-                                          <div className="register-field-header flex-wrap">
-                                            <Form.Label className="register-field-label text-white mb-0">
-                                              {sizeNum === 1 ? 'Entry / Solo Name *' : 'Team Name for this Competition *'}
-                                            </Form.Label>
-                                            {editForm.team_name.trim().length >= 2 &&
-                                              normalizeTeamName(cfg.teamName) !== normalizeTeamName(editForm.team_name) && (
-                                              <button
-                                                type="button"
-                                                className="register-inline-action-pill"
-                                                onClick={() =>
-                                                  updateEditAdditionalConfig(aId, {
-                                                    teamName: normalizeTeamName(editForm.team_name),
-                                                  })
-                                                }
-                                              >
-                                                Same as Primary
-                                              </button>
-                                            )}
-                                          </div>
-                                          <Form.Control
-                                            type="text"
-                                            required
-                                            minLength={2}
-                                            maxLength={80}
-                                            className="dark-input"
-                                            aria-label={`Team or entry name for ${comp?.title || aId}`}
-                                            value={cfg.teamName}
-                                            onChange={(e) => updateEditAdditionalConfig(aId, { teamName: e.target.value })}
-                                          />
-                                          <div className="mt-1 small" aria-live="polite">
-                                            {checkState.status === 'checking' && (
-                                              <span className="text-white-50">Checking availability in {comp?.title || aId}...</span>
-                                            )}
-                                            {checkState.status === 'available' && normalizeTeamName(cfg.teamName).length >= 2 && (
-                                              <span className="text-success fw-semibold">
-                                                ✓ Available in {comp?.title || aId}.
-                                              </span>
-                                            )}
-                                            {checkState.status === 'taken' && (
-                                              <span className="text-danger fw-semibold" role="alert">
-                                                ✕ Not Available — already taken in {comp?.title || aId}.
-                                              </span>
-                                            )}
-                                          </div>
-                                        </Form.Group>
-                                      </Col>
-                                    </Row>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </Col>
-                        <Col xs={12}>
-                          <Form.Group controlId="edit-reg-accom">
-                            <Form.Label className="register-field-label text-white">Your Campus Stay &amp; Dining (Individual) *</Form.Label>
-                            <div className="small text-white-50 mb-2">
-                              Applies to you only — billed per day. Teammates choose &amp; pay for their own stay when joining.
-                            </div>
-                            <ThemedSelect
-                              id="edit-reg-accom"
-                              ariaLabel="Your Campus Stay & Dining (Individual) *"
-                              required
-                              value={editForm.accommodation_id}
-                              options={editAccomOptions}
-                              onChange={(nextVal) =>
-                                setEditForm((p) => ({
-                                  ...p,
-                                  accommodation_id: nextVal,
-                                  accommodation_days: nextVal === 'none' ? 1 : clampStayDays(p.accommodation_days),
-                                }))
-                              }
-                            />
-                          </Form.Group>
-                        </Col>
-                        {editForm.accommodation_id !== 'none' && (
-                          <Col xs={12}>
-                            <div className="p-3 rounded-3 border border-secondary border-opacity-50 bg-dark bg-opacity-50">
-                              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                                <div>
-                                  <div className="text-white fw-semibold small">
-                                    Stay Duration (Days) *
-                                  </div>
-                                  <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
-                                    ₹{accomRates[editForm.accommodation_id] ?? 0}/day × {editStayDays} {editStayDays === 1 ? 'day' : 'days'} ={' '}
-                                    <strong className="text-purple">₹{editStayFee}</strong> (for you only)
-                                  </div>
-                                </div>
-                                <div className="d-flex flex-wrap gap-1" role="group" aria-label="Edit stay duration in days">
-                                  {STAY_DAYS_OPTIONS.map((opt) => {
-                                    const isDayActive = String(editStayDays) === opt.value;
-                                    return (
-                                      <button
-                                        key={opt.value}
-                                        type="button"
-                                        aria-pressed={isDayActive}
-                                        className={`btn btn-sm rounded-pill px-2.5 py-1 ${isDayActive ? 'btn-purple' : 'btn-outline-light'}`}
-                                        onClick={() => setEditForm((p) => ({ ...p, accommodation_days: Number(opt.value) }))}
-                                      >
-                                        {opt.label}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            </div>
-                          </Col>
-                        )}
-                      </Row>
-                    </div>
-
-                    {/* Section 2: Participant Details */}
-                    <div className="edit-section-card p-3 p-sm-4 mb-4">
-                      <div className="edit-section-heading mb-3">Participant Details</div>
-                      <Row className="gy-3">
-                        <Col xs={12} md={6}>
-                          <Form.Group controlId="edit-reg-name">
-                            <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
-                            <Form.Control
-                              required
-                              minLength={2}
-                              maxLength={120}
-                              className="dark-input"
-                              value={editForm.full_name}
-                              onChange={(e) => setEditForm((p) => ({ ...p, full_name: e.target.value }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12} md={6}>
-                          <Form.Group controlId="edit-reg-roll">
-                            <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
-                            <Form.Control
-                              required
-                              minLength={2}
-                              maxLength={40}
-                              placeholder="Enter your college registration number (e.g. 24103123001)"
-                              className="dark-input"
-                              value={editForm.roll_number}
-                              onChange={(e) => setEditForm((p) => ({ ...p, roll_number: e.target.value }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12} md={6}>
-                          <Form.Group controlId="edit-reg-phone">
-                            <Form.Label className="register-field-label text-white">Mobile Number (10 digits) *</Form.Label>
-                            <Form.Control
-                              required
-                              type="tel"
-                              inputMode="numeric"
-                              pattern="\d{10}"
-                              maxLength={10}
-                              className="dark-input"
-                              value={editForm.phone}
-                              onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12} md={6}>
-                          <Form.Group controlId="edit-reg-branch">
-                            <Form.Label className="register-field-label text-white">Branch &amp; Department *</Form.Label>
-                            <Form.Control
-                              required
-                              minLength={2}
-                              maxLength={120}
-                              className="dark-input"
-                              value={editForm.branch}
-                              onChange={(e) => setEditForm((p) => ({ ...p, branch: e.target.value }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12} md={6}>
-                          <Form.Group controlId="edit-reg-year">
-                            <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
-                            <ThemedSelect
-                              id="edit-reg-year"
-                              ariaLabel="Year of Study *"
-                              required
-                              value={editForm.year_of_study}
-                              placeholder="Select your year"
-                              options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
-                              onChange={(nextYear) => setEditForm((p) => ({ ...p, year_of_study: nextYear }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                        <Col xs={12} md={6}>
-                          <Form.Group controlId="edit-reg-college">
-                            <Form.Label className="register-field-label text-white">College / University Name *</Form.Label>
-                            <CollegeSelect
-                              id="edit-reg-college"
-                              otherInputId="edit-reg-college-other"
-                              ariaLabel="College / University Name *"
-                              value={editForm.college}
-                              isOther={isEditOtherCollege}
-                              required
-                              placeholder="Search or select college..."
-                              otherPlaceholder="Enter your college / university name"
-                              onSelectCollege={(collegeName) => {
-                                setIsEditOtherCollege(false);
-                                setEditForm((p) => ({ ...p, college: collegeName }));
-                              }}
-                              onSelectOther={(prefill) => {
-                                setIsEditOtherCollege(true);
-                                setEditForm((p) => ({ ...p, college: prefill || '' }));
-                              }}
-                              onCustomChange={(nextVal) => setEditForm((p) => ({ ...p, college: nextVal }))}
-                            />
-                          </Form.Group>
-                        </Col>
-                      </Row>
-                    </div>
-
-                    {/* Optional Payment Screenshot / Late Proof Upload */}
-                    <div className="edit-section-card p-3 p-sm-4 mb-4">
-                      <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                        <h6 className="edit-section-heading mb-0">Payment Screenshot</h6>
-                        <span className="text-white-50 small">₹{editTargetReg.computed_total_inr}</span>
-                      </div>
-                      <p className="text-white-50 small mb-3">
-                        Attach or update your UPI payment screenshot anytime.
-                      </p>
-                      {screenshotStatusMsg && (
-                        <div role="status" className="alert alert-success py-2 px-3 small mb-3">
-                          {screenshotStatusMsg}
-                        </div>
-                      )}
-                      {screenshotErrMsg && (
-                        <div role="alert" className="alert alert-danger py-2 px-3 small mb-3">
-                          {screenshotErrMsg}
-                        </div>
-                      )}
-                      <PaymentScreenshotField
-                        id="edit-reg-payment-screenshot"
-                        value={standaloneScreenshot}
-                        onChange={setStandaloneScreenshot}
-                        existingUrl={editExistingProofUrl}
-                        existingLabel="Uploaded Proof"
-                        savingStandalone={uploadingScreenshot}
-                        onSaveStandalone={(compressed) =>
-                          handleSaveStandaloneScreenshot({
-                            targetType: 'registration',
-                            targetId: editTargetReg.id,
-                            compressed,
-                          })
-                        }
-                      />
-                    </div>
-
-                    {/* Footer Summary & Actions */}
-                    <div className="fee-summary-strip p-3 p-sm-4 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3">
                       <div>
-                        <div className="text-white-50 small">Updated Payable Total (Your Pass + Stay)</div>
-                        <div className="fs-3 fw-bold text-purple lh-sm mt-1">₹{editPreviewTotal}</div>
-                        <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
-                          Pass ₹{editPassSubtotal}
-                          {editStayFee > 0 ? ` + Your Stay (${formatStayWithDays(editForm.accommodation_id, editStayDays)}) ₹${editStayFee}` : ' + No Stay (₹0)'}
-                        </div>
-                      </div>
-                      <div className="d-flex flex-column-reverse flex-sm-row align-items-stretch align-items-sm-center gap-2">
                         <Button
                           type="button"
-                          variant="outline-light"
-                          className="btn-mobile-full rounded-pill px-4"
-                          disabled={savingEdit}
+                          variant="purple"
+                          className="rounded-pill px-4"
                           onClick={() => navigate('/dashboard')}
                         >
-                          Cancel
-                        </Button>
-                        <Button
-                          type="submit"
-                          form="edit-registration-form"
-                          variant="purple"
-                          className="btn-mobile-full rounded-pill px-4"
-                          disabled={
-                            savingEdit ||
-                            editTeamNameCheck.status === 'taken' ||
-                            editTeamNameCheck.status === 'checking' ||
-                            Object.values(editAdditionalNameChecks).some(
-                              (c) => c?.status === 'taken' || c?.status === 'checking',
-                            )
-                          }
-                        >
-                          {savingEdit ? 'Saving...' : 'Save Changes'}
+                          Back to Dashboard
                         </Button>
                       </div>
-                    </div>
-                  </Form>
-                </Card>
-              )}
-            </Col>
-          </Row>
-        ) : (
-          <AnimatedSidebarProvider className="rounded-4">
-            <AnimatedSidebar
-              variant="inset"
-              collapsible="icon"
-              aria-label="Dashboard navigation"
-            >
-              <AnimatedSidebarHeader className="px-3 pt-3 pb-2">
-                <div className="d-flex align-items-center justify-content-between gap-2 px-1">
-                  <div className="d-flex align-items-center gap-2 min-w-0">
-                    <TechnoritiEmblem className="flex-shrink-0" style={{ height: '26px', width: 'auto' }} />
-                    <div className="min-w-0 animated-sidebar-hide-collapsed">
-                      <TechnoritiWordmark
-                        className="d-block"
-                        style={{ height: '18px', width: 'auto', maxWidth: '100%' }}
-                      />
-                      <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)', marginTop: '2px' }}>
-                        {profile?.full_name || session?.user?.email}
-                      </div>
-                    </div>
-                  </div>
-                  <AnimatedSidebarClose aria-label="Close dashboard navigation" className="md:hidden" />
-                </div>
-              </AnimatedSidebarHeader>
+                    </Card>
 
-              <AnimatedSidebarContent className="px-2">
-                <AnimatedSidebarGroup>
-                  <AnimatedSidebarGroupLabel>Workspace</AnimatedSidebarGroupLabel>
-                  <AnimatedSidebarGroupContent>
-                    <AnimatedSidebarMenu>
-                      <AnimatedSidebarMenuItem>
-                        <AnimatedSidebarMenuButton
-                          type="button"
-                          icon={<LayoutDashboard size={16} />}
-                          isActive={activeSection === 'overview'}
-                          disabled={isSidebarLocked}
-                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Overview'}
-                          onClick={() => handleSelectSection('overview')}
-                        >
-                          Overview
-                        </AnimatedSidebarMenuButton>
-                      </AnimatedSidebarMenuItem>
-
-                      <AnimatedSidebarMenuItem>
-                        <AnimatedSidebarMenuButton
-                          type="button"
-                          icon={<Trophy size={16} />}
-                          isActive={activeSection === 'registrations'}
-                          disabled={isSidebarLocked}
-                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'My Registrations'}
-                          onClick={() => handleSelectSection('registrations')}
-                          badge={
-                            registrations.length > 0 ? (
-                              <AnimatedSidebarMenuBadge>{registrations.length}</AnimatedSidebarMenuBadge>
-                            ) : undefined
-                          }
-                        >
-                          My Registrations
-                        </AnimatedSidebarMenuButton>
-                      </AnimatedSidebarMenuItem>
-
-                      <AnimatedSidebarMenuItem>
-                        <AnimatedSidebarMenuButton
-                          type="button"
-                          icon={<Users size={16} />}
-                          isActive={activeSection === 'joined'}
-                          disabled={isSidebarLocked}
-                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Joined Teams'}
-                          onClick={() => handleSelectSection('joined')}
-                          badge={
-                            joinedRegistrations.length > 0 ? (
-                              <AnimatedSidebarMenuBadge>{joinedRegistrations.length}</AnimatedSidebarMenuBadge>
-                            ) : undefined
-                          }
-                        >
-                          Joined Teams
-                        </AnimatedSidebarMenuButton>
-                      </AnimatedSidebarMenuItem>
-
-                      <AnimatedSidebarMenuItem>
-                        <AnimatedSidebarMenuButton
-                          type="button"
-                          icon={<CreditCard size={16} />}
-                          isActive={activeSection === 'payments'}
-                          disabled={isSidebarLocked}
-                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Payments'}
-                          onClick={() => handleSelectSection('payments')}
-                          badge={
-                            pendingPaymentCount > 0 ? (
-                              <AnimatedSidebarMenuBadge>{pendingPaymentCount}</AnimatedSidebarMenuBadge>
-                            ) : undefined
-                          }
-                        >
-                          Payments
-                        </AnimatedSidebarMenuButton>
-                      </AnimatedSidebarMenuItem>
-
-                      <AnimatedSidebarMenuItem>
-                        <AnimatedSidebarMenuButton
-                          type="button"
-                          icon={<User size={16} />}
-                          isActive={activeSection === 'profile'}
-                          tooltip="Profile"
-                          onClick={() => handleSelectSection('profile')}
-                        >
-                          Profile
-                        </AnimatedSidebarMenuButton>
-                      </AnimatedSidebarMenuItem>
-                    </AnimatedSidebarMenu>
-                  </AnimatedSidebarGroupContent>
-                </AnimatedSidebarGroup>
-
-                <AnimatedSidebarGroup>
-                  <AnimatedSidebarGroupLabel>Explore</AnimatedSidebarGroupLabel>
-                  <AnimatedSidebarGroupContent>
-                    <AnimatedSidebarMenu>
-                      <AnimatedSidebarMenuItem>
-                        <AnimatedSidebarMenuButton
-                          type="button"
-                          icon={<Calendar size={16} />}
-                          disabled={isSidebarLocked}
-                          tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Events'}
-                          onClick={() => navigate('/events')}
-                        >
-                          Events
-                        </AnimatedSidebarMenuButton>
-                      </AnimatedSidebarMenuItem>
-
-                      <AnimatedSidebarMenuItem>
-                        {registrationOpen ? (
-                          <AnimatedSidebarMenuButton
-                            type="button"
-                            icon={<UserPlus size={16} />}
-                            disabled={isSidebarLocked}
-                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Register'}
-                            onClick={() => navigate('/register')}
-                          >
-                            Register
-                          </AnimatedSidebarMenuButton>
-                        ) : (
-                          <AnimatedSidebarMenuButton
-                            type="button"
-                            icon={<UserPlus size={16} />}
-                            disabled
-                            aria-disabled="true"
-                            tooltip="Registrations open soon"
-                            className="opacity-60"
-                          >
-                            Registrations open soon
-                          </AnimatedSidebarMenuButton>
-                        )}
-                      </AnimatedSidebarMenuItem>
-                    </AnimatedSidebarMenu>
-                  </AnimatedSidebarGroupContent>
-                </AnimatedSidebarGroup>
-              </AnimatedSidebarContent>
-
-              <AnimatedSidebarFooter className="px-2 pb-3">
-                <AnimatedSidebarMenu>
-                  <AnimatedSidebarMenuItem>
-                    <AnimatedSidebarMenuButton
-                      type="button"
-                      icon={<LogOut size={16} />}
-                      tooltip="Sign Out"
-                      onClick={handleSignOut}
-                    >
-                      Sign Out
-                    </AnimatedSidebarMenuButton>
-                  </AnimatedSidebarMenuItem>
-                </AnimatedSidebarMenu>
-              </AnimatedSidebarFooter>
-              <AnimatedSidebarRail />
-            </AnimatedSidebar>
-
-            <AnimatedSidebarInset className="min-w-0 bg-transparent">
-              <div className="d-flex align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
-                <div className="d-flex align-items-center gap-2 min-w-0">
-                  <AnimatedSidebarTrigger aria-label="Toggle dashboard sidebar" />
-                  <span className="fw-semibold small text-truncate" style={{ color: 'var(--site-fg, #ffffff)' }}>
-                    {sectionLabels[activeSection] || 'Overview'}
-                  </span>
-                </div>
-                <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                  {isSidebarLocked && (
-                    <span role="status" className="badge bg-warning text-dark">
-                      {isProfileLocked ? 'Account Locked' : 'Complete Profile to Unlock'}
-                    </span>
-                  )}
-                  {!isProfileLocked && (
-                    <>
-                      {lastRefreshedAt && (
-                        <span
-                          className="d-none d-sm-inline text-white-50"
-                          style={{ fontSize: '0.72rem' }}
-                          aria-live="polite"
-                        >
-                          Synced {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                        </span>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline-light"
-                        className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
-                        disabled={refreshing || loadingData}
-                        onClick={handleRefreshDashboard}
-                        aria-label="Refresh dashboard"
-                        title="Refresh live passes, team slots & payment status"
-                      >
-                        <RefreshCw size={14} className={refreshing || loadingData ? 'spin-icon' : ''} aria-hidden="true" />
-                        <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <Row className="justify-content-center gy-4">
-                <Col xs={12}>
-              {(activeSection === 'overview' || activeSection === 'profile' || isProfileLocked) && (
-              <>
-              {/* Compact Account Bar with Profile Icon Trigger */}
-              <Card className="registration-card p-2 p-sm-4 rounded-4 mb-4">
-                <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
-                  <div className="d-flex align-items-center gap-3 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (isProfileIncomplete) {
-                          setShowProfile(true);
-                          setActiveSection('profile');
-                        } else if (activeSection === 'profile' || showProfile) {
-                          closeProfilePanel();
-                        } else {
-                          setShowProfile(true);
-                        }
-                      }}
-                      aria-expanded={showProfileCard}
-                      aria-label="Open Account Profile"
-                      title="Account Profile"
-                      className={`dash-avatar-btn ${showProfile ? 'is-active' : ''}`}
-                    >
-                      <User size={20} aria-hidden="true" />
-                    </button>
-                    <div className="min-w-0">
-                      <div className="d-flex align-items-center flex-wrap gap-2">
-                        <h5 className="text-white fw-bold mb-0 text-truncate">
-                          {profileForm.full_name || profile?.full_name || 'Participant Account'}
-                        </h5>
-                        <Badge bg="secondary" className="text-uppercase">
-                          {profile?.role || 'participant'}
-                        </Badge>
-                      </div>
-                      <div className="d-flex align-items-center flex-wrap gap-2 mt-1">
-                        <span className="text-white-50 small text-break">
-                          {profile?.email || session?.user?.email}
-                        </span>
-                        {profileForm.tshirt_size && (
-                          <Badge bg="secondary" className="text-uppercase">
-                            T-Shirt: {profileForm.tshirt_size}
-                          </Badge>
-                        )}
-                        {!loadingData && (hasPaidFirstPass || registrations.length > 0 || joinedRegistrations.length > 0) && (
-                          <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
-                            {hasPaidFirstPass
-                              ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
-                              : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="dash-account-actions">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={showProfileCard ? 'purple' : 'outline-light'}
-                      className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
-                      aria-expanded={showProfileCard}
-                      onClick={() => {
-                        if (isProfileIncomplete) {
-                          setShowProfile(true);
-                          setActiveSection('profile');
-                        } else if (activeSection === 'profile' || showProfile) {
-                          closeProfilePanel();
-                        } else {
-                          setShowProfile(true);
-                        }
-                      }}
-                    >
-                      <User size={14} aria-hidden="true" />
-                      <span>Account Details</span>
-                      <ChevronDown
-                        size={14}
-                        aria-hidden="true"
-                        className={`dash-profile-chevron ${showProfile ? 'is-open' : ''}`}
-                      />
-                    </Button>
-                    {isStaff && (
-                      <Link to="/admin" className="btn btn-outline-light btn-sm rounded-pill px-3">
-                        Admin Desk →
-                      </Link>
-                    )}
-                    <Button
-                      type="button"
-                      variant="outline-light"
-                      size="sm"
-                      className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
-                      onClick={handleSignOut}
-                    >
-                      <LogOut size={13} aria-hidden="true" />
-                      <span>Sign Out</span>
-                    </Button>
-                  </div>
-                </div>
-
-                {profileLoadError && (
-                  <div role="alert" className="alert alert-danger py-2 px-3 small mt-3 mb-0">
-                    Unable to load your profile record from the server. Some fields may be out of sync.
-                  </div>
-                )}
-                {isAccountDisabled && (
-                  <div role="alert" className="alert alert-danger py-2 px-3 small">
-                    Your account has been deactivated. Please contact the event organizers.
-                  </div>
-                )}
-                {mfaLoadError && (
-                  <div role="alert" className="alert alert-warning text-dark py-2 px-3 small mt-3 mb-0">
-                    Multi-factor status could not be verified. Sign out and back in if staff actions are restricted.
-                  </div>
-                )}
-                {isProfileLocked && (
-                  <div className="d-grid gap-2 mt-3">
-                    <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
-                      Sign Out
-                    </Button>
-                  </div>
-                )}
-              </Card>
-
-              {/* Expandable Account Profile Panel (hidden until Profile icon is clicked or incomplete profile attempts to join) */}
-              {showProfileCard && (
-                <Card ref={profileCardRef} className="registration-card p-3 p-sm-4 rounded-4 mb-4">
-                  <div className="d-flex justify-content-between align-items-start gap-2 mb-3 pb-3 border-bottom border-secondary">
-                    <div className="d-flex align-items-start gap-2 min-w-0">
-                      <User size={18} className="text-purple mt-1 flex-shrink-0" aria-hidden="true" />
-                      <div className="min-w-0">
-                        <h5 className="text-white fw-bold mb-0">Account Profile</h5>
-                        <p className="text-white-50 mb-0 mt-1" style={{ fontSize: '0.78rem' }}>
-                          Required for event passes, team joins &amp; fest T-shirt kit allocation.
+                    {canUploadProofOnEdit && (
+                      <Card className="registration-card p-2 p-sm-4 rounded-4">
+                        <h5 className="text-white fw-bold mb-1">Upload / Update Payment Screenshot</h5>
+                        <p className="text-white-50 small mb-3">
+                          Pass <code className="text-purple">{editTargetReg.pass_code}</code> • Amount ₹{editTargetReg.computed_total_inr}
+                          {editLatestPay?.utr_number ? ` • UTR ${editLatestPay.utr_number}` : ''}
                         </p>
-                      </div>
-                    </div>
-                    {!isProfileIncomplete && (
-                      <button
-                        type="button"
-                        aria-label="Close Account Profile"
-                        onClick={closeProfilePanel}
-                        className="college-select-icon-btn position-static flex-shrink-0"
-                      >
-                        <X size={16} aria-hidden="true" />
-                      </button>
+                        {screenshotStatusMsg && (
+                          <div role="status" className="alert alert-success py-2 px-3 small mb-3">
+                            {screenshotStatusMsg}
+                          </div>
+                        )}
+                        {screenshotErrMsg && (
+                          <div role="alert" className="alert alert-danger py-2 px-3 small mb-3">
+                            {screenshotErrMsg}
+                          </div>
+                        )}
+                        <PaymentScreenshotField
+                          id="edit-locked-payment-screenshot"
+                          value={standaloneScreenshot}
+                          onChange={setStandaloneScreenshot}
+                          existingUrl={editExistingProofUrl}
+                          existingLabel="Current Payment Proof"
+                          savingStandalone={uploadingScreenshot}
+                          onSaveStandalone={(compressed) =>
+                            handleSaveStandaloneScreenshot({
+                              targetType: 'registration',
+                              targetId: editTargetReg.id,
+                              compressed,
+                            })
+                          }
+                        />
+                      </Card>
                     )}
                   </div>
-
-                  {isProfileIncomplete && !pendingJoinCode && !profileError && (
-                    <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
-                      <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, Your T-Shirt Size, and College before creating a new registration or joining any team.
-                    </div>
-                  )}
-                  {pendingJoinCode && !profileError && (
-                    <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
-                      Complete your details below to join team <strong>{pendingJoinCode}</strong>.
-                    </div>
-                  )}
-                  {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
-                  {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
-
-                  <Form onSubmit={handleSaveProfile}>
-                    <Row className="gy-3">
-                      <Col xs={12} md={6}>
-                        <Form.Group controlId="dash-full-name">
-                          <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
-                          <Form.Control
-                            required={Boolean(pendingJoinCode)}
-                            minLength={2}
-                            maxLength={120}
-                            placeholder="Enter your full name"
-                            className={`dark-input${profileMissingKeys.includes('full_name') ? ' is-missing-field' : ''}`}
-                            value={profileForm.full_name}
-                            onChange={(e) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
-                              setProfileForm((p) => ({ ...p, full_name: e.target.value }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                      <Col xs={12} md={6}>
-                        <Form.Group controlId="dash-roll-number">
-                          <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
-                          <Form.Control
-                            required={Boolean(pendingJoinCode)}
-                            minLength={2}
-                            maxLength={40}
-                            placeholder="Enter your college registration number (e.g. 24103123001)"
-                            className={`dark-input${profileMissingKeys.includes('roll_number') ? ' is-missing-field' : ''}`}
-                            value={profileForm.roll_number}
-                            onChange={(e) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
-                              setProfileForm((p) => ({ ...p, roll_number: e.target.value }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                      <Col xs={12} md={6}>
-                        <Form.Group controlId="dash-phone">
-                          <Form.Label className="register-field-label text-white">Phone (10 digits) *</Form.Label>
-                          <Form.Control
-                            required={Boolean(pendingJoinCode)}
-                            type="tel"
-                            inputMode="numeric"
-                            minLength={10}
-                            maxLength={10}
-                            placeholder="10-digit mobile number"
-                            className={`dark-input${profileMissingKeys.includes('phone') ? ' is-missing-field' : ''}`}
-                            value={profileForm.phone}
-                            onChange={(e) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
-                              setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                      <Col xs={12} md={6}>
-                        <Form.Group controlId="dash-branch">
-                          <Form.Label className="register-field-label text-white">Branch *</Form.Label>
-                          <Form.Control
-                            required={Boolean(pendingJoinCode)}
-                            minLength={2}
-                            maxLength={120}
-                            placeholder="e.g. CSE, ECE, ME, CE"
-                            className={`dark-input${profileMissingKeys.includes('branch') ? ' is-missing-field' : ''}`}
-                            value={profileForm.branch}
-                            onChange={(e) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
-                              setProfileForm((p) => ({ ...p, branch: e.target.value }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                      <Col xs={12} md={6}>
-                        <Form.Group controlId="dash-year-of-study">
-                          <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
-                          <ThemedSelect
-                            id="dash-year-of-study"
-                            ariaLabel="Year of Study *"
-                            required={Boolean(pendingJoinCode)}
-                            inputClassName={profileMissingKeys.includes('year_of_study') ? 'is-missing-field' : ''}
-                            value={profileForm.year_of_study}
-                            placeholder="Select your year"
-                            options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
-                            onChange={(nextYear) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'year_of_study'));
-                              setProfileForm((p) => ({ ...p, year_of_study: nextYear }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                      <Col xs={12} md={6}>
-                        <Form.Group controlId="dash-tshirt-size">
-                          <Form.Label className="register-field-label text-white">Your T-Shirt Size *</Form.Label>
-                          <ThemedSelect
-                            id="dash-tshirt-size"
-                            ariaLabel="Your T-Shirt Size *"
-                            required={Boolean(pendingJoinCode)}
-                            inputClassName={profileMissingKeys.includes('tshirt_size') ? 'is-missing-field' : ''}
-                            value={profileForm.tshirt_size}
-                            placeholder="Select your T-shirt size"
-                            options={TSHIRT_SIZE_OPTIONS}
-                            onChange={(nextSize) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'tshirt_size'));
-                              setProfileForm((p) => ({ ...p, tshirt_size: nextSize }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                      <Col xs={12}>
-                        <Form.Group controlId="dash-college">
-                          <Form.Label className="register-field-label text-white">College *</Form.Label>
-                          <CollegeSelect
-                            id="dash-college"
-                            otherInputId="dash-college-other"
-                            ariaLabel="College"
-                            value={profileForm.college}
-                            isOther={isOtherCollege}
-                            required={Boolean(pendingJoinCode)}
-                            inputClassName={profileMissingKeys.includes('college') ? 'is-missing-field' : ''}
-                            placeholder="Search or select college..."
-                            otherLabel="Enter college name"
-                            otherPlaceholder="Enter college name"
-                            onSelectCollege={(collegeName) => {
-                              profileFormDirtyRef.current = true;
-                              setIsOtherCollege(false);
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
-                              setProfileForm((p) => ({ ...p, college: collegeName }));
-                            }}
-                            onSelectOther={(prefill) => {
-                              profileFormDirtyRef.current = true;
-                              setIsOtherCollege(true);
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
-                              setProfileForm((p) => ({ ...p, college: prefill || '' }));
-                            }}
-                            onCustomChange={(nextVal) => {
-                              profileFormDirtyRef.current = true;
-                              setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
-                              setProfileForm((p) => ({ ...p, college: nextVal }));
-                            }}
-                          />
-                        </Form.Group>
-                      </Col>
-                    </Row>
-                    <div className="d-flex flex-column-reverse flex-sm-row justify-content-end gap-2 mt-4">
-                      {!isProfileIncomplete && (
-                        <Button
-                          type="button"
-                          variant="outline-light"
-                          size="sm"
-                          className="rounded-pill px-3"
-                          onClick={closeProfilePanel}
-                        >
-                          Close
-                        </Button>
-                      )}
-                      <Button
-                        type="submit"
-                        variant="purple"
-                        size="sm"
-                        className="rounded-pill px-4"
-                        disabled={savingProfile || joiningTeam}
-                      >
-                        {pendingJoinCode
-                          ? (savingProfile || joiningTeam ? 'Saving & Joining...' : 'Save & Join Team')
-                          : pendingRegisterRedirect
-                            ? (savingProfile ? 'Saving...' : 'Save & Continue to Registration')
-                            : isProfileIncomplete
-                              ? (savingProfile ? 'Saving...' : 'Save Account Profile')
-                              : (savingProfile ? 'Saving...' : 'Update Profile')}
-                      </Button>
-                    </div>
-                  </Form>
-
-                  <div className="dash-security-strip mt-4">
-                    <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
-                      <div className="d-flex align-items-center gap-2 flex-wrap">
-                        <KeyRound size={15} className="text-purple" aria-hidden="true" />
-                        <span className="text-white fw-semibold small">Sign-In Password</span>
-                        {hasPassword === true && (
-                          <Badge bg="success" className="rounded-pill">Password Enabled</Badge>
-                        )}
-                        {hasPassword === false && (
-                          <Badge bg="warning" text="dark" className="rounded-pill">Not Set Yet</Badge>
-                        )}
-                      </div>
-                      {!(hasPassword === false && !passwordMsg) && (
-                        <Button
-                          type="button"
-                          variant="outline-light"
-                          size="sm"
-                          className="rounded-pill px-3"
-                          onClick={() => {
-                            setPasswordError('');
-                            setPasswordMsg('');
-                            setShowPasswordForm((prev) => !prev);
-                          }}
-                        >
-                          {showPasswordForm
-                            ? 'Cancel'
-                            : hasPassword === true
-                              ? 'Change Password'
-                              : 'Set Password'}
-                        </Button>
-                      )}
-                    </div>
-
-                    {hasPassword === false && !passwordMsg && (
-                      <p className="text-white-50 small mb-2">
-                        Create a password below so you can also sign in with email and password next time.
+                ) : (
+                  <Card className="registration-card p-3 p-sm-4 p-md-5 rounded-4">
+                    <div className="mb-4">
+                      <h2 className="register-form-title text-white fw-bold mb-1">
+                        Edit Registration
+                      </h2>
+                      <p className="text-white-50 small mb-0">
+                        Team <span className="text-white fw-semibold">{editForm.team_name || editTargetReg.team_name || editTargetReg.pass_code}</span> · Changes update your payable fee automatically.
                       </p>
-                    )}
+                    </div>
 
-                    {passwordError && (
-                      <div role="alert" className="alert alert-danger py-2 px-3 small mb-2">
-                        {passwordError}
+                    {/* Team Invite Bar */}
+                    <div className="edit-section-card p-3 mb-4 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-3">
+                      <div className="small text-white-75">
+                        Invite teammates with code{' '}
+                        <code className="text-purple fw-bold">{editTargetReg.pass_code}</code>
                       </div>
-                    )}
-                    {passwordMsg && (
-                      <div role="status" className="alert alert-success py-2 px-3 small mb-2">
-                        {passwordMsg}
+                      <div className="d-flex align-items-center gap-2 flex-wrap">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline-light"
+                          className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                          onClick={() => handleCopyText(editTargetReg.pass_code, `edit-code:${editTargetReg.pass_code}`)}
+                        >
+                          {copiedTarget === `edit-code:${editTargetReg.pass_code}` ? (
+                            <Check size={13} aria-hidden="true" />
+                          ) : (
+                            <Copy size={13} aria-hidden="true" />
+                          )}
+                          <span>{copiedTarget === `edit-code:${editTargetReg.pass_code}` ? 'Copied' : 'Copy Code'}</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline-light"
+                          className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                          onClick={() => handleShareInvite(editTargetReg)}
+                        >
+                          {copiedTarget === `link:${editTargetReg.pass_code}` ? (
+                            <Check size={13} aria-hidden="true" />
+                          ) : (
+                            <Share2 size={13} aria-hidden="true" />
+                          )}
+                          <span>{copiedTarget === `link:${editTargetReg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
+                        </Button>
                       </div>
-                    )}
+                    </div>
 
-                    {(showPasswordForm || (hasPassword === false && !passwordMsg)) && (
-                      <Form onSubmit={handleSaveAccountPassword} className="mt-2">
+                    {editError && <div role="alert" className="alert alert-danger small mb-4">{editError}</div>}
+
+                    <Form id="edit-registration-form" onSubmit={handleSaveEdit}>
+                      {/* Section 1: Team & Event Selection (Competition -> Solo/Team Size -> Team Name -> Additional) */}
+                      <div className="edit-section-card p-3 p-sm-4 mb-4">
+                        <div className="edit-section-heading mb-3">Team &amp; Event Details</div>
                         <Row className="gy-3">
-                          <Col xs={12} md={6}>
-                            <Form.Group controlId="dash-account-password">
-                              <Form.Label className="register-field-label text-white">
-                                {hasPassword ? 'New Password' : 'Create Password'}
-                              </Form.Label>
-                              <div className="position-relative">
-                                <Form.Control
-                                  type={showAccountPassword ? 'text' : 'password'}
-                                  required
-                                  minLength={12}
-                                  autoComplete="new-password"
-                                  placeholder="Minimum 12 characters"
-                                  className="dark-input pe-5"
-                                  value={accountPassword}
-                                  onChange={(e) => setAccountPassword(e.target.value)}
-                                  disabled={savingPassword}
-                                />
-                                <button
-                                  type="button"
-                                  aria-label={showAccountPassword ? 'Hide password' : 'Show password'}
-                                  onClick={() => setShowAccountPassword((prev) => !prev)}
-                                  className="btn btn-link position-absolute top-50 end-0 translate-middle-y p-2"
-                                  style={{ color: isLight ? '#524a62' : 'rgba(255, 255, 255, 0.7)' }}
-                                >
-                                  {showAccountPassword ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                                </button>
+                          <Col xs={12} md={8}>
+                            <Form.Group controlId="edit-reg-primary">
+                              <div className="register-field-header">
+                                <Form.Label className="register-field-label text-white mb-0">Primary Competition *</Form.Label>
+                              </div>
+                              <ThemedSelect
+                                id="edit-reg-primary"
+                                ariaLabel="Primary Competition *"
+                                searchable
+                                required
+                                placeholder="Select primary competition..."
+                                searchPlaceholder="Search competition..."
+                                value={editForm.primary_arena_id}
+                                groups={editPrimaryGroups}
+                                onChange={(nextId) => {
+                                  const nextComp = catalog.find((c) => c.id === nextId);
+                                  const range = parseTeamRange(nextComp);
+                                  setEditForm((p) => ({
+                                    ...p,
+                                    primary_arena_id: nextId,
+                                    team_size: Math.min(Math.max(Number(p.team_size) || range.min, range.min), range.max),
+                                    additional_arena_ids: p.additional_arena_ids.filter((id) => id !== nextId),
+                                  }));
+                                  setEditAdditionalConfigs((prev) => {
+                                    if (!prev[nextId]) return prev;
+                                    const next = { ...prev };
+                                    delete next[nextId];
+                                    return next;
+                                  });
+                                }}
+                              />
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={4}>
+                            <Form.Group controlId="edit-reg-team-size">
+                              <div className="register-field-header">
+                                <Form.Label className="register-field-label text-white mb-0">Team Size *</Form.Label>
+                                {editPrimaryComp && editTeamRange.min === 1 && editTeamRange.max > 1 && (
+                                  <div className="register-mode-toggle" role="group" aria-label="Primary participation mode">
+                                    <button
+                                      type="button"
+                                      aria-pressed={Number(editForm.team_size) === 1}
+                                      className={`register-mode-pill ${Number(editForm.team_size) === 1 ? 'is-active' : ''}`}
+                                      onClick={() => setEditForm((p) => ({ ...p, team_size: 1 }))}
+                                    >
+                                      Solo
+                                    </button>
+                                    <button
+                                      type="button"
+                                      aria-pressed={Number(editForm.team_size) > 1}
+                                      className={`register-mode-pill ${Number(editForm.team_size) > 1 ? 'is-active' : ''}`}
+                                      onClick={() => setEditForm((p) => ({ ...p, team_size: Math.max(2, Number(p.team_size) || 2) }))}
+                                    >
+                                      Team
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                              <ThemedSelect
+                                id="edit-reg-team-size"
+                                ariaLabel="Team Size *"
+                                required
+                                value={String(editForm.team_size)}
+                                options={editTeamSizeOptions}
+                                onChange={(nextVal) => setEditForm((p) => ({ ...p, team_size: Number(nextVal) }))}
+                              />
+                            </Form.Group>
+                          </Col>
+                          {editPrimaryComp && (
+                            <Col xs={12}>
+                              <div className="register-meta-strip">
+                                <span className="register-meta-pill">
+                                  {formatTeamModeSummary(editPrimaryComp, editForm.team_size)}
+                                </span>
+                                {editPrimaryComp.venue && (
+                                  <span className="register-meta-pill">
+                                    Venue: {editPrimaryComp.venue}
+                                  </span>
+                                )}
+                              </div>
+                            </Col>
+                          )}
+                          <Col xs={12}>
+                            <Form.Group controlId="edit-reg-team-name">
+                              <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-1">
+                                <Form.Label className="register-field-label text-white mb-0">Team Name *</Form.Label>
+                                <span className="register-label-hint small">
+                                  {Number(editForm.team_size) === 1 ? 'Solo Entry / Handle' : `Team of ${editForm.team_size} Members`}
+                                </span>
+                              </div>
+                              <Form.Control
+                                className="dark-input"
+                                required
+                                minLength={2}
+                                maxLength={80}
+                                placeholder={
+                                  Number(editForm.team_size) === 1
+                                    ? `Enter unique solo entry name for ${editPrimaryComp?.title || 'this event'}`
+                                    : `Enter unique team name for ${editPrimaryComp?.title || 'this event'}`
+                                }
+                                value={editForm.team_name}
+                                onChange={(e) => setEditForm((p) => ({ ...p, team_name: e.target.value }))}
+                              />
+                              <div className="mt-1 small" aria-live="polite">
+                                {editTeamNameCheck.status === 'checking' && (
+                                  <span className="text-white-50">Checking team name availability...</span>
+                                )}
+                                {editTeamNameCheck.status === 'available' && editForm.team_name.trim().length >= 2 && (
+                                  <span className="text-success fw-semibold">
+                                    ✓ Available in {editPrimaryComp?.title || 'selected event'}.
+                                  </span>
+                                )}
+                                {editTeamNameCheck.status === 'taken' && (
+                                  <span className="text-danger fw-semibold" role="alert">
+                                    ✕ Not Available — already taken in{' '}
+                                    {editTeamNameCheck.conflicts
+                                      .map((cid) => catalog.find((c) => c.id === cid)?.title || cid)
+                                      .join(', ') || 'your selected event'}.
+                                  </span>
+                                )}
+                                {editTeamNameCheck.status === 'error' && (
+                                  <span className="text-danger fw-semibold d-inline-flex align-items-center flex-wrap gap-2" role="alert">
+                                    <span>✕ {editTeamNameCheck.error || 'Unable to verify team name right now.'}</span>
+                                    <button
+                                      type="button"
+                                      className="register-inline-action-pill"
+                                      onClick={() => setEditPrimaryNameRetryNonce((n) => n + 1)}
+                                    >
+                                      Retry
+                                    </button>
+                                  </span>
+                                )}
                               </div>
                             </Form.Group>
                           </Col>
-                          <Col xs={12} md={6}>
-                            <Form.Group controlId="dash-account-confirm-password">
-                              <Form.Label className="register-field-label text-white">Confirm Password</Form.Label>
-                              <Form.Control
-                                type={showAccountPassword ? 'text' : 'password'}
+                          <Col xs={12}>
+                            <Form.Label htmlFor="edit-reg-additional" className="register-field-label text-white">
+                              Additional Competitions <span className="register-label-hint">(Optional · ₹{pricingSettings.repeat_team_fee_inr} each)</span>
+                            </Form.Label>
+                            <div className="d-flex flex-column flex-sm-row gap-2 align-items-stretch align-items-sm-center">
+                              <ThemedSelect
+                                id="edit-reg-additional"
+                                ariaLabel="Additional Competitions (Optional)"
+                                searchable
+                                className="flex-grow-1 min-w-0"
+                                placeholder="Select another competition to add..."
+                                searchPlaceholder="Search extra competition..."
+                                value={editAdditionalSelection}
+                                groups={editAdditionalGroups}
+                                onChange={(nextVal) => {
+                                  if (nextVal) {
+                                    handleAddEditArena(nextVal);
+                                  } else {
+                                    setEditAdditionalSelection('');
+                                  }
+                                }}
+                              />
+                              <Button
+                                type="button"
+                                variant="purple"
+                                disabled={!editAdditionalSelection}
+                                className="btn-mobile-full d-inline-flex align-items-center justify-content-center gap-1 px-4 flex-shrink-0"
+                                onClick={() => handleAddEditArena()}
+                              >
+                                <Plus size={15} aria-hidden="true" />
+                                <span>Add</span>
+                              </Button>
+                            </div>
+                            {editForm.additional_arena_ids.length > 0 && (
+                              <div className="mt-3 d-flex flex-column gap-3">
+                                {editForm.additional_arena_ids.map((aId) => {
+                                  const comp = catalog.find((c) => c.id === aId) || null;
+                                  const compRange = parseTeamRange(comp);
+                                  const cfg = editAdditionalConfigs[aId] || buildDefaultAdditionalEntry(comp, editForm.team_name);
+                                  const sizeNum = clampTeamSize(comp, cfg.teamSize);
+                                  const sizeOpts = getTeamSizeOptions(comp);
+                                  const checkState = editAdditionalNameChecks[aId] || { status: 'idle' };
+
+                                  return (
+                                    <div key={aId} className="edit-section-card p-3 rounded-3">
+                                      <div className="d-flex justify-content-between align-items-start gap-2 mb-3 flex-wrap">
+                                        <div>
+                                          <div className="text-white fw-semibold d-flex align-items-center flex-wrap gap-2">
+                                            <span>{comp?.title || aId}</span>
+                                            <Badge bg="secondary" className="register-arena-chip">
+                                              +₹{pricingSettings.repeat_team_fee_inr}
+                                            </Badge>
+                                          </div>
+                                          <div className="text-white-50 small">
+                                            {formatTeamModeSummary(comp, sizeNum)}
+                                          </div>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          aria-label={`Remove ${comp?.title || aId}`}
+                                          className="btn btn-outline-light btn-sm rounded-pill px-2 py-1 d-inline-flex align-items-center gap-1"
+                                          onClick={() => handleRemoveEditArena(aId)}
+                                        >
+                                          <X size={13} aria-hidden="true" />
+                                          <span className="small">Remove</span>
+                                        </button>
+                                      </div>
+                                      <Row className="gy-3">
+                                        <Col xs={12} md={5}>
+                                          <Form.Group controlId={`edit-add-size-${aId}`}>
+                                            <div className="register-field-header">
+                                              <Form.Label className="register-field-label text-white mb-0">
+                                                Team Size *
+                                              </Form.Label>
+                                              {compRange.min === 1 && compRange.max > 1 && (
+                                                <div className="register-mode-toggle" role="group" aria-label={`Participation mode for ${comp?.title || aId}`}>
+                                                  <button
+                                                    type="button"
+                                                    aria-pressed={sizeNum === 1}
+                                                    className={`register-mode-pill ${sizeNum === 1 ? 'is-active' : ''}`}
+                                                    onClick={() => updateEditAdditionalConfig(aId, { teamSize: '1' })}
+                                                  >
+                                                    Solo
+                                                  </button>
+                                                  <button
+                                                    type="button"
+                                                    aria-pressed={sizeNum > 1}
+                                                    className={`register-mode-pill ${sizeNum > 1 ? 'is-active' : ''}`}
+                                                    onClick={() => updateEditAdditionalConfig(aId, { teamSize: String(Math.max(2, sizeNum)) })}
+                                                  >
+                                                    Team
+                                                  </button>
+                                                </div>
+                                              )}
+                                            </div>
+                                            <ThemedSelect
+                                              id={`edit-add-size-${aId}`}
+                                              ariaLabel={`Team Size for ${comp?.title || aId}`}
+                                              value={String(sizeNum)}
+                                              options={sizeOpts}
+                                              onChange={(nextVal) => updateEditAdditionalConfig(aId, { teamSize: nextVal })}
+                                            />
+                                          </Form.Group>
+                                        </Col>
+                                        <Col xs={12} md={7}>
+                                          <Form.Group controlId={`edit-add-name-${aId}`}>
+                                            <div className="register-field-header flex-wrap">
+                                              <Form.Label className="register-field-label text-white mb-0">
+                                                {sizeNum === 1 ? 'Entry / Solo Name *' : 'Team Name for this Competition *'}
+                                              </Form.Label>
+                                              {editForm.team_name.trim().length >= 2 &&
+                                                normalizeTeamName(cfg.teamName) !== normalizeTeamName(editForm.team_name) && (
+                                                  <button
+                                                    type="button"
+                                                    className="register-inline-action-pill"
+                                                    onClick={() =>
+                                                      updateEditAdditionalConfig(aId, {
+                                                        teamName: normalizeTeamName(editForm.team_name),
+                                                      })
+                                                    }
+                                                  >
+                                                    Same as Primary
+                                                  </button>
+                                                )}
+                                            </div>
+                                            <Form.Control
+                                              type="text"
+                                              required
+                                              minLength={2}
+                                              maxLength={80}
+                                              className="dark-input"
+                                              aria-label={`Team or entry name for ${comp?.title || aId}`}
+                                              value={cfg.teamName}
+                                              onChange={(e) => updateEditAdditionalConfig(aId, { teamName: e.target.value })}
+                                            />
+                                            <div className="mt-1 small" aria-live="polite">
+                                              {checkState.status === 'checking' && (
+                                                <span className="text-white-50">Checking availability in {comp?.title || aId}...</span>
+                                              )}
+                                              {checkState.status === 'available' && normalizeTeamName(cfg.teamName).length >= 2 && (
+                                                <span className="text-success fw-semibold">
+                                                  ✓ Available in {comp?.title || aId}.
+                                                </span>
+                                              )}
+                                              {checkState.status === 'taken' && (
+                                                <span className="text-danger fw-semibold" role="alert">
+                                                  ✕ Not Available — already taken in {comp?.title || aId}.
+                                                </span>
+                                              )}
+                                              {checkState.status === 'error' && (
+                                                <span className="text-danger fw-semibold d-inline-flex align-items-center flex-wrap gap-2" role="alert">
+                                                  <span>✕ {checkState.error || `Unable to verify team name in ${comp?.title || aId}.`}</span>
+                                                  <button
+                                                    type="button"
+                                                    className="register-inline-action-pill"
+                                                    onClick={() => setEditAdditionalNameRetryNonce((n) => n + 1)}
+                                                  >
+                                                    Retry
+                                                  </button>
+                                                </span>
+                                              )}
+                                            </div>
+                                          </Form.Group>
+                                        </Col>
+                                      </Row>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </Col>
+                          <Col xs={12}>
+                            <Form.Group controlId="edit-reg-accom">
+                              <Form.Label className="register-field-label text-white">Your Campus Stay &amp; Dining (Individual) *</Form.Label>
+                              <div className="small text-white-50 mb-2">
+                                Applies to you only — billed per day. Teammates choose &amp; pay for their own stay when joining.
+                              </div>
+                              <ThemedSelect
+                                id="edit-reg-accom"
+                                ariaLabel="Your Campus Stay & Dining (Individual) *"
                                 required
-                                minLength={12}
-                                autoComplete="new-password"
-                                placeholder="Re-enter password"
+                                value={editForm.accommodation_id}
+                                options={editAccomOptions}
+                                onChange={(nextVal) =>
+                                  setEditForm((p) => ({
+                                    ...p,
+                                    accommodation_id: nextVal,
+                                    accommodation_days: nextVal === 'none' ? 1 : clampStayDays(p.accommodation_days),
+                                  }))
+                                }
+                              />
+                            </Form.Group>
+                          </Col>
+                          {editForm.accommodation_id !== 'none' && (
+                            <Col xs={12}>
+                              <div className="p-3 rounded-3 border border-secondary border-opacity-50 bg-dark bg-opacity-50">
+                                <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                  <div>
+                                    <div className="text-white fw-semibold small">
+                                      Stay Duration (Days) *
+                                    </div>
+                                    <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
+                                      ₹{accomRates[editForm.accommodation_id] ?? 0}/day × {editStayDays} {editStayDays === 1 ? 'day' : 'days'} ={' '}
+                                      <strong className="text-purple">₹{editStayFee}</strong> (for you only)
+                                    </div>
+                                  </div>
+                                  <div className="d-flex flex-wrap gap-1" role="group" aria-label="Edit stay duration in days">
+                                    {STAY_DAYS_OPTIONS.map((opt) => {
+                                      const isDayActive = String(editStayDays) === opt.value;
+                                      return (
+                                        <button
+                                          key={opt.value}
+                                          type="button"
+                                          aria-pressed={isDayActive}
+                                          className={`btn btn-sm rounded-pill px-2.5 py-1 ${isDayActive ? 'btn-purple' : 'btn-outline-light'}`}
+                                          onClick={() => setEditForm((p) => ({ ...p, accommodation_days: Number(opt.value) }))}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      );
+                                    })}
+                                  </div>
+                                </div>
+                              </div>
+                            </Col>
+                          )}
+                        </Row>
+                      </div>
+
+                      {/* Section 2: Participant Details */}
+                      <div className="edit-section-card p-3 p-sm-4 mb-4">
+                        <div className="edit-section-heading mb-3">Participant Details</div>
+                        <Row className="gy-3">
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="edit-reg-name">
+                              <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
+                              <Form.Control
+                                required
+                                minLength={2}
+                                maxLength={120}
                                 className="dark-input"
-                                value={accountConfirmPassword}
-                                onChange={(e) => setAccountConfirmPassword(e.target.value)}
-                                disabled={savingPassword}
+                                value={editForm.full_name}
+                                onChange={(e) => setEditForm((p) => ({ ...p, full_name: e.target.value }))}
+                              />
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="edit-reg-roll">
+                              <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
+                              <Form.Control
+                                required
+                                minLength={2}
+                                maxLength={40}
+                                placeholder="Enter your college registration number (e.g. 24103123001)"
+                                className="dark-input"
+                                value={editForm.roll_number}
+                                onChange={(e) => setEditForm((p) => ({ ...p, roll_number: e.target.value }))}
+                              />
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="edit-reg-phone">
+                              <Form.Label className="register-field-label text-white">Mobile Number (10 digits) *</Form.Label>
+                              <Form.Control
+                                required
+                                type="tel"
+                                inputMode="numeric"
+                                pattern="\d{10}"
+                                maxLength={10}
+                                className="dark-input"
+                                value={editForm.phone}
+                                onChange={(e) => setEditForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }))}
+                              />
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="edit-reg-branch">
+                              <Form.Label className="register-field-label text-white">Branch &amp; Department *</Form.Label>
+                              <Form.Control
+                                required
+                                minLength={2}
+                                maxLength={120}
+                                className="dark-input"
+                                value={editForm.branch}
+                                onChange={(e) => setEditForm((p) => ({ ...p, branch: e.target.value }))}
+                              />
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="edit-reg-year">
+                              <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
+                              <ThemedSelect
+                                id="edit-reg-year"
+                                ariaLabel="Year of Study *"
+                                required
+                                value={editForm.year_of_study}
+                                placeholder="Select your year"
+                                options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
+                                onChange={(nextYear) => setEditForm((p) => ({ ...p, year_of_study: nextYear }))}
+                              />
+                            </Form.Group>
+                          </Col>
+                          <Col xs={12} md={6}>
+                            <Form.Group controlId="edit-reg-college">
+                              <Form.Label className="register-field-label text-white">College / University Name *</Form.Label>
+                              <CollegeSelect
+                                id="edit-reg-college"
+                                otherInputId="edit-reg-college-other"
+                                ariaLabel="College / University Name *"
+                                value={editForm.college}
+                                isOther={isEditOtherCollege}
+                                required
+                                placeholder="Search or select college..."
+                                otherPlaceholder="Enter your college / university name"
+                                onSelectCollege={(collegeName) => {
+                                  setIsEditOtherCollege(false);
+                                  setEditForm((p) => ({ ...p, college: collegeName }));
+                                }}
+                                onSelectOther={(prefill) => {
+                                  setIsEditOtherCollege(true);
+                                  setEditForm((p) => ({ ...p, college: prefill || '' }));
+                                }}
+                                onCustomChange={(nextVal) => setEditForm((p) => ({ ...p, college: nextVal }))}
                               />
                             </Form.Group>
                           </Col>
                         </Row>
-                        <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
-                          <span className="text-white-50" style={{ fontSize: '0.75rem' }}>
-                            Minimum 12 characters with 3 of: uppercase, lowercase, number, or symbol.
-                          </span>
-                          <Button
-                            type="submit"
-                            variant="purple"
-                            size="sm"
-                            className="rounded-pill px-4"
-                            disabled={savingPassword}
-                          >
-                            {savingPassword ? 'Saving Password...' : hasPassword ? 'Update Password' : 'Save Password'}
-                          </Button>
-                        </div>
-                      </Form>
-                    )}
-                  </div>
-                </Card>
-              )}
-              </>
-              )}
-
-              {/* Registrations Main Section */}
-              {showMainWorkspace && (
-              <Card className="registration-card p-3 p-sm-4 rounded-4">
-                <div className="dash-section-header mb-3 mb-sm-4">
-                  <div className="min-w-0">
-                    <h4 className="text-white fw-bold mb-0 mb-sm-1 dash-section-title">
-                      {activeSection === 'joined'
-                        ? 'Joined Teams'
-                        : activeSection === 'payments'
-                          ? 'Payments & Proofs'
-                          : 'My Passes'}
-                    </h4>
-                    <p className="text-white-50 small mb-0 d-none d-sm-block">
-                      {activeSection === 'joined'
-                        ? 'Join a team with an invite code or manage joined passes'
-                        : activeSection === 'payments'
-                          ? 'Submit UTR references and payment screenshots'
-                          : 'Track your registrations, team codes, and payments'}
-                    </p>
-                  </div>
-                  {!isProfileLocked && registrationOpen && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="purple"
-                      aria-label="New Registration"
-                      className="rounded-pill px-3 dash-new-reg-btn flex-shrink-0"
-                      onClick={handleStartNewRegistration}
-                    >
-                      <span className="d-none d-sm-inline">＋ New Registration</span>
-                      <span className="d-sm-none">＋ Register</span>
-                    </Button>
-                  )}
-                </div>
-
-                {isProfileLocked ? (
-                  <div className="text-center py-5 dashboard-reg-card">
-                    <p className="text-white-50 mb-0">
-                      {isAccountDisabled
-                        ? 'Account access is disabled. Registration and team actions are unavailable.'
-                        : 'Profile verification is required before accessing registrations.'}
-                    </p>
-                  </div>
-                ) : (
-                <>
-                {isEditPage && !registrationOpen && (
-                  <div role="alert" className="alert alert-warning text-dark small">
-                    <strong>Registration Editing Unavailable:</strong> Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
-                  </div>
-                )}
-                {dataError && <div className="alert alert-danger small">{dataError}</div>}
-                {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
-
-                {/* Join Team by Code / Invite Link */}
-                {showJoinTeamBox && (
-                <div className="p-3 p-sm-4 mb-3 mb-sm-4 dashboard-reg-card">
-                  <Form onSubmit={handleJoinByCode} className="dash-join-form">
-                    <div className="dash-join-copy min-w-0">
-                      <div className="dash-join-header-row">
-                        <div className="d-flex align-items-center gap-2 min-w-0">
-                          <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
-                          <span className="fw-semibold text-white small">Have a teammate&apos;s code?</span>
-                        </div>
-                        {registrationOpen && (
-                          <span className="dash-join-rate-pill">
-                            {hasPaidFirstPass
-                              ? `Join pass fee: ₹${pricingSettings.repeat_team_fee_inr} ✓`
-                              : `Join pass fee: ₹${pricingSettings.first_team_fee_inr}`}
-                          </span>
-                        )}
                       </div>
-                      {!registrationOpen && (
-                        <div className="text-white-50 mt-1" style={{ fontSize: '0.76rem' }}>
-                          Registrations open soon. Team join and payment are currently paused.
-                        </div>
-                      )}
-                    </div>
-                    <div className="dash-join-input-row">
-                      <Form.Control
-                        size="sm"
-                        aria-label="Team invite code"
-                        placeholder="Code (TR27-...)"
-                        enterKeyHint="go"
-                        spellCheck={false}
-                        autoComplete="off"
-                        autoCorrect="off"
-                        autoCapitalize="characters"
-                        className="dark-input flex-grow-1 min-w-0 font-monospace dash-join-code-input"
-                        value={joinCodeInput}
-                        disabled={!registrationOpen}
-                        onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                      />
-                      <Button
-                        type="submit"
-                        size="sm"
-                        variant="purple"
-                        aria-label="Join Team"
-                        className="rounded-pill px-3 flex-shrink-0 dash-join-submit-btn"
-                        disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
-                      >
-                        {joiningTeam ? 'Joining...' : 'Join Team'}
-                      </Button>
-                    </div>
-                  </Form>
-                  {registrationOpen && joinPreview.status !== 'idle' && (() => {
-                    const selectedStayId = STAY_PLAN_META[joinStayConfig.accommodation_id] ? joinStayConfig.accommodation_id : 'none';
-                    const selectedStayDays = selectedStayId === 'none' ? 1 : clampStayDays(joinStayConfig.accommodation_days);
-                    const selectedStayFee = computeIndividualStayFee(selectedStayId, selectedStayDays, accomRates);
-                    const fallbackBaseEventFee = hasPaidFirstPass
-                      ? pricingSettings.repeat_team_fee_inr
-                      : pricingSettings.first_team_fee_inr;
-                    const joinableMatch = joinPreview.matches.find(
-                      (m) => !m.is_leader && !m.already_joined && !m.already_in_event && m.can_join,
-                    );
-                    const previewEventFee = Number(
-                      joinableMatch?.your_event_fee_inr ?? joinableMatch?.your_fee_inr ?? fallbackBaseEventFee,
-                    );
-                    const showJoinStaySelector = Boolean(
-                      joinableMatch || (joinPreview.status === 'fallback' && joinPreview.code.length >= 6),
-                    );
 
-                    return (
-                    <div className="mt-3 pt-3 border-top border-secondary" aria-live="polite">
-                      {joinPreview.status === 'loading' && joinPreview.matches.length === 0 && (
-                        <div className="small text-white-50 d-flex align-items-center gap-2">
-                          <Loader2 size={14} className="spin-icon" aria-hidden="true" />
-                          <span>Searching team for code <code className="text-purple">{joinPreview.code}</code>...</span>
+                      {/* Optional Payment Screenshot / Late Proof Upload */}
+                      <div className="edit-section-card p-3 p-sm-4 mb-4">
+                        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                          <h6 className="edit-section-heading mb-0">Payment Screenshot</h6>
+                          <span className="text-white-50 small">₹{editTargetReg.computed_total_inr}</span>
                         </div>
-                      )}
-                      {joinPreview.matches.length > 0 && (
-                        <div className="d-flex flex-column gap-2">
-                          <div className="text-uppercase text-white-50" style={{ fontSize: '0.68rem', letterSpacing: '0.08em' }}>
-                            Matching Team Suggestion{joinPreview.matches.length > 1 ? 's' : ''}
+                        <p className="text-white-50 small mb-3">
+                          Attach or update your UPI payment screenshot anytime.
+                        </p>
+                        {screenshotStatusMsg && (
+                          <div role="status" className="alert alert-success py-2 px-3 small mb-3">
+                            {screenshotStatusMsg}
                           </div>
-                          {joinPreview.matches.map((match) => {
-                            const extraCount = Array.isArray(match.additional_arenas) ? match.additional_arenas.length : 0;
-                            const needsPay =
-                              match.already_joined &&
-                              match.member_payment_status !== 'VERIFIED' &&
-                              match.member_payment_status !== 'PENDING_VERIFICATION' &&
-                              Number(match.your_fee_inr) > 0;
-                            const matchEventFee = Number(match.your_event_fee_inr ?? match.your_fee_inr ?? fallbackBaseEventFee);
-                            const matchFinalBill = needsPay
-                              ? Number(match.your_fee_inr ?? 0)
-                              : matchEventFee + selectedStayFee;
-                            return (
-                              <div
-                                key={match.registration_id || match.pass_code}
-                                className="p-3 rounded-3 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
-                                style={{
-                                  background: 'rgba(96, 113, 228, 0.08)',
-                                  border: '1px solid rgba(133, 151, 247, 0.35)',
-                                }}
-                              >
-                                <div className="min-w-0">
-                                  <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
-                                    <span className="badge bg-purple-glow font-monospace">{match.pass_code}</span>
-                                    <span className="text-white fw-semibold">
-                                      {match.team_name ? `Team: ${match.team_name}` : `${match.leader_name || 'Delegate'}'s Team`}
-                                    </span>
-                                  </div>
-                                  <div className="small text-white-75 d-flex flex-wrap gap-2">
-                                    <span>{match.competition_title || match.primary_arena_id}</span>
-                                    {extraCount > 0 && <span className="text-white-50">+ {extraCount} more arena{extraCount > 1 ? 's' : ''}</span>}
-                                    <span className="text-white-50">• Leader: {match.leader_name || 'Registered Delegate'}</span>
-                                    <span className="text-white-50">• Slots: {match.occupied_slots}/{match.team_size}</span>
-                                  </div>
-                                </div>
-                                <div className="dash-suggestion-cta-wrap">
-                                  {match.is_leader ? (
-                                    <Badge bg="secondary">Your Own Team</Badge>
-                                  ) : match.already_joined && match.member_payment_status === 'VERIFIED' ? (
-                                    <Badge bg="success">Already Joined ✓</Badge>
-                                  ) : match.already_joined && !needsPay ? (
-                                    <Badge bg="warning" text="dark">Payment Under Review</Badge>
-                                  ) : !match.already_joined && match.already_in_event ? (
-                                    <Badge bg="warning" text="dark">
-                                      Already in {match.conflicting_event_title || 'this event'}
-                                    </Badge>
-                                  ) : !match.can_join && !needsPay ? (
-                                    <Badge bg="danger">Team Full</Badge>
-                                  ) : (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="purple"
-                                      className="rounded-pill px-3 dash-suggestion-cta"
-                                      disabled={joiningTeam}
-                                      onClick={() => {
-                                        if (match.already_joined && needsPay) {
-                                          openJoinedPaymentFromMatch(match);
-                                          return;
-                                        }
-                                        setJoinCodeInput(match.pass_code);
-                                        runJoinForCode(match.pass_code, match);
-                                      }}
-                                    >
-                                      {joiningTeam
-                                        ? 'Joining...'
-                                        : needsPay
-                                          ? `Pay ₹${matchFinalBill} Now →`
-                                          : `Join & Pay ₹${matchFinalBill} →`}
-                                    </Button>
-                                  )}
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                      {joinPreview.status === 'not_found' && joinPreview.code.length >= 9 && (
-                        <div className="small text-white-50">
-                          No team found matching <code className="text-white-75">{joinPreview.code}</code>. Verify the TR27- code with your team leader.
-                        </div>
-                      )}
-                      {joinPreview.status === 'fallback' && joinPreview.code.length >= 6 && (
-                        <div
-                          className="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
-                          style={{
-                            background: 'rgba(255, 255, 255, 0.04)',
-                            border: '1px solid rgba(255, 255, 255, 0.14)',
-                          }}
-                        >
-                          <div className="text-white-75">
-                            Code ready: <code className="text-purple fw-bold">{joinPreview.code}</code> • Final bill:{' '}
-                            <strong className="text-white">
-                              ₹{fallbackBaseEventFee + selectedStayFee}
-                            </strong>
-                            {selectedStayFee > 0 && (
-                              <span className="text-white-50">
-                                {' '}(Event ₹{fallbackBaseEventFee} + Stay ₹{selectedStayFee})
-                              </span>
-                            )}
+                        )}
+                        {screenshotErrMsg && (
+                          <div role="alert" className="alert alert-danger py-2 px-3 small mb-3">
+                            {screenshotErrMsg}
                           </div>
+                        )}
+                        <PaymentScreenshotField
+                          id="edit-reg-payment-screenshot"
+                          value={standaloneScreenshot}
+                          onChange={setStandaloneScreenshot}
+                          existingUrl={editExistingProofUrl}
+                          existingLabel="Uploaded Proof"
+                          savingStandalone={uploadingScreenshot}
+                          onSaveStandalone={(compressed) =>
+                            handleSaveStandaloneScreenshot({
+                              targetType: 'registration',
+                              targetId: editTargetReg.id,
+                              compressed,
+                            })
+                          }
+                        />
+                      </div>
+
+                      {/* Footer Summary & Actions */}
+                      <div className="fee-summary-strip p-3 p-sm-4 d-flex flex-column flex-sm-row justify-content-between align-items-stretch align-items-sm-center gap-3">
+                        <div>
+                          <div className="text-white-50 small">Updated Payable Total (Your Pass + Stay)</div>
+                          <div className="fs-3 fw-bold text-purple lh-sm mt-1">₹{editPreviewTotal}</div>
+                          <div className="text-white-50" style={{ fontSize: '0.78rem' }}>
+                            Pass ₹{editPassSubtotal}
+                            {editStayFee > 0 ? ` + Your Stay (${formatStayWithDays(editForm.accommodation_id, editStayDays)}) ₹${editStayFee}` : ' + No Stay (₹0)'}
+                          </div>
+                        </div>
+                        <div className="d-flex flex-column-reverse flex-sm-row align-items-stretch align-items-sm-center gap-2">
                           <Button
                             type="button"
-                            size="sm"
-                            variant="purple"
-                            className="rounded-pill px-3"
-                            disabled={joiningTeam}
-                            onClick={() => runJoinForCode(joinPreview.code)}
+                            variant="outline-light"
+                            className="btn-mobile-full rounded-pill px-4"
+                            disabled={savingEdit}
+                            onClick={() => navigate('/dashboard')}
                           >
-                            {joiningTeam ? 'Joining...' : `Join & Pay ₹${fallbackBaseEventFee + selectedStayFee} →`}
+                            Cancel
+                          </Button>
+                          <Button
+                            type="submit"
+                            form="edit-registration-form"
+                            variant="purple"
+                            className="btn-mobile-full rounded-pill px-4"
+                            disabled={
+                              savingEdit ||
+                              editTeamNameCheck.status === 'taken' ||
+                              editTeamNameCheck.status === 'checking' ||
+                              editTeamNameCheck.status === 'error' ||
+                              Object.values(editAdditionalNameChecks).some(
+                                (c) => c?.status === 'taken' || c?.status === 'checking' || c?.status === 'error',
+                              )
+                            }
+                          >
+                            {savingEdit ? 'Saving...' : 'Save Changes'}
                           </Button>
                         </div>
-                      )}
-                      {showJoinStaySelector && (
-                        <StayPlanSelector
-                          title="Want Campus Stay or Mess? (Optional)"
-                          subtitle="Your team leader pays only for themselves. Pick any stay plan & days for yourself to see your Final Bill."
-                          accommodationId={selectedStayId}
-                          accommodationDays={selectedStayDays}
-                          accomRates={accomRates}
-                          eventFeeInr={previewEventFee}
-                          eventFeeLabel="Event Join Fee"
-                          totalLabel="Your Final Bill"
-                          disabled={joiningTeam}
-                          onChange={(nextCfg) => setJoinStayConfig(nextCfg)}
-                        />
-                      )}
-                    </div>
-                    );
-                  })()}
-                  {joinError && (
-                    <div role="alert" className="text-danger small mt-2">{joinError}</div>
-                  )}
-                </div>
+                      </div>
+                    </Form>
+                  </Card>
                 )}
+              </Col>
+            </Row>
+          ) : (
+            <AnimatedSidebarProvider className="rounded-4">
+              <AnimatedSidebar
+                variant="inset"
+                collapsible="icon"
+                aria-label="Dashboard navigation"
+              >
+                <AnimatedSidebarHeader className="px-3 pt-3 pb-2">
+                  <div className="d-flex align-items-center justify-content-between gap-2 px-1">
+                    <div className="d-flex align-items-center gap-2 min-w-0">
+                      <TechnoritiEmblem className="flex-shrink-0" style={{ height: '26px', width: 'auto' }} />
+                      <div className="min-w-0 animated-sidebar-hide-collapsed">
+                        <TechnoritiWordmark
+                          className="d-block"
+                          style={{ height: '18px', width: 'auto', maxWidth: '100%' }}
+                        />
+                        <div className="fw-bold text-truncate small" style={{ color: 'var(--sb-fg)', marginTop: '2px' }}>
+                          {profile?.full_name || session?.user?.email}
+                        </div>
+                      </div>
+                    </div>
+                    <AnimatedSidebarClose aria-label="Close dashboard navigation" className="md:hidden" />
+                  </div>
+                </AnimatedSidebarHeader>
 
-                {loadingData ? (
-                  <DashboardLoadingState label="Loading your registrations..." cards={2} />
-                ) : (activeSection === 'registrations' && registrations.length === 0) ||
-                  (activeSection === 'joined' && joinedRegistrations.length === 0) ||
-                  (registrations.length === 0 && joinedRegistrations.length === 0) ? (
-                  <div className="text-center py-4 py-sm-5 px-3 dashboard-reg-card">
-                    <p className="text-white-50 small mb-3">
-                      {activeSection === 'joined'
-                        ? 'You have not joined any teams yet.'
-                        : 'You have not registered for any arenas yet.'}
-                    </p>
-                    {registrationOpen ? (
-                      <Button
+                <AnimatedSidebarContent className="px-2">
+                  <AnimatedSidebarGroup>
+                    <AnimatedSidebarGroupLabel>Workspace</AnimatedSidebarGroupLabel>
+                    <AnimatedSidebarGroupContent>
+                      <AnimatedSidebarMenu>
+                        <AnimatedSidebarMenuItem>
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<LayoutDashboard size={16} />}
+                            isActive={activeSection === 'overview'}
+                            disabled={isSidebarLocked}
+                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Overview'}
+                            onClick={() => handleSelectSection('overview')}
+                          >
+                            Overview
+                          </AnimatedSidebarMenuButton>
+                        </AnimatedSidebarMenuItem>
+
+                        <AnimatedSidebarMenuItem>
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<Trophy size={16} />}
+                            isActive={activeSection === 'registrations'}
+                            disabled={isSidebarLocked}
+                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'My Registrations'}
+                            onClick={() => handleSelectSection('registrations')}
+                            badge={
+                              registrations.length > 0 ? (
+                                <AnimatedSidebarMenuBadge>{registrations.length}</AnimatedSidebarMenuBadge>
+                              ) : undefined
+                            }
+                          >
+                            My Registrations
+                          </AnimatedSidebarMenuButton>
+                        </AnimatedSidebarMenuItem>
+
+                        <AnimatedSidebarMenuItem>
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<Users size={16} />}
+                            isActive={activeSection === 'joined'}
+                            disabled={isSidebarLocked}
+                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Joined Teams'}
+                            onClick={() => handleSelectSection('joined')}
+                            badge={
+                              joinedRegistrations.length > 0 ? (
+                                <AnimatedSidebarMenuBadge>{joinedRegistrations.length}</AnimatedSidebarMenuBadge>
+                              ) : undefined
+                            }
+                          >
+                            Joined Teams
+                          </AnimatedSidebarMenuButton>
+                        </AnimatedSidebarMenuItem>
+
+                        <AnimatedSidebarMenuItem>
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<CreditCard size={16} />}
+                            isActive={activeSection === 'payments'}
+                            disabled={isSidebarLocked}
+                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Payments'}
+                            onClick={() => handleSelectSection('payments')}
+                            badge={
+                              pendingPaymentCount > 0 ? (
+                                <AnimatedSidebarMenuBadge>{pendingPaymentCount}</AnimatedSidebarMenuBadge>
+                              ) : undefined
+                            }
+                          >
+                            Payments
+                          </AnimatedSidebarMenuButton>
+                        </AnimatedSidebarMenuItem>
+
+                        <AnimatedSidebarMenuItem>
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<User size={16} />}
+                            isActive={activeSection === 'profile'}
+                            tooltip="Profile"
+                            onClick={() => handleSelectSection('profile')}
+                          >
+                            Profile
+                          </AnimatedSidebarMenuButton>
+                        </AnimatedSidebarMenuItem>
+                      </AnimatedSidebarMenu>
+                    </AnimatedSidebarGroupContent>
+                  </AnimatedSidebarGroup>
+
+                  <AnimatedSidebarGroup>
+                    <AnimatedSidebarGroupLabel>Explore</AnimatedSidebarGroupLabel>
+                    <AnimatedSidebarGroupContent>
+                      <AnimatedSidebarMenu>
+                        <AnimatedSidebarMenuItem>
+                          <AnimatedSidebarMenuButton
+                            type="button"
+                            icon={<Calendar size={16} />}
+                            disabled={isSidebarLocked}
+                            tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Events'}
+                            onClick={() => navigate('/events')}
+                          >
+                            Events
+                          </AnimatedSidebarMenuButton>
+                        </AnimatedSidebarMenuItem>
+
+                        <AnimatedSidebarMenuItem>
+                          {registrationOpen ? (
+                            <AnimatedSidebarMenuButton
+                              type="button"
+                              icon={<UserPlus size={16} />}
+                              disabled={isSidebarLocked}
+                              tooltip={isSidebarLocked ? 'Complete profile to unlock' : 'Register'}
+                              onClick={() => navigate('/register')}
+                            >
+                              Register
+                            </AnimatedSidebarMenuButton>
+                          ) : (
+                            <AnimatedSidebarMenuButton
+                              type="button"
+                              icon={<UserPlus size={16} />}
+                              disabled
+                              aria-disabled="true"
+                              tooltip="Registrations open soon"
+                              className="opacity-60"
+                            >
+                              Registrations open soon
+                            </AnimatedSidebarMenuButton>
+                          )}
+                        </AnimatedSidebarMenuItem>
+                      </AnimatedSidebarMenu>
+                    </AnimatedSidebarGroupContent>
+                  </AnimatedSidebarGroup>
+                </AnimatedSidebarContent>
+
+                <AnimatedSidebarFooter className="px-2 pb-3">
+                  <AnimatedSidebarMenu>
+                    <AnimatedSidebarMenuItem>
+                      <AnimatedSidebarMenuButton
                         type="button"
-                        size="sm"
-                        variant="purple"
-                        className="rounded-pill px-4"
-                        onClick={handleStartNewRegistration}
+                        icon={<LogOut size={16} />}
+                        tooltip="Sign Out"
+                        onClick={handleSignOut}
                       >
-                        Register Now
-                      </Button>
-                    ) : (
-                      <p className="text-white-50 small mb-0">Registrations open soon.</p>
+                        Sign Out
+                      </AnimatedSidebarMenuButton>
+                    </AnimatedSidebarMenuItem>
+                  </AnimatedSidebarMenu>
+                </AnimatedSidebarFooter>
+                <AnimatedSidebarRail />
+              </AnimatedSidebar>
+
+              <AnimatedSidebarInset className="min-w-0 bg-transparent">
+                <div className="d-flex align-items-center justify-content-between gap-2 mb-3 pb-2 border-bottom border-secondary border-opacity-25">
+                  <div className="d-flex align-items-center gap-2 min-w-0">
+                    <AnimatedSidebarTrigger aria-label="Toggle dashboard sidebar" />
+                    <span className="fw-semibold small text-truncate" style={{ color: 'var(--site-fg, #ffffff)' }}>
+                      {sectionLabels[activeSection] || 'Overview'}
+                    </span>
+                  </div>
+                  <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                    {isSidebarLocked && (
+                      <span role="status" className="badge bg-warning text-dark">
+                        {isProfileLocked ? 'Account Locked' : 'Complete Profile to Unlock'}
+                      </span>
+                    )}
+                    {!isProfileLocked && (
+                      <>
+                        {lastRefreshedAt && (
+                          <span
+                            className="d-none d-sm-inline text-white-50"
+                            style={{ fontSize: '0.72rem' }}
+                            aria-live="polite"
+                          >
+                            Synced {lastRefreshedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+                          </span>
+                        )}
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline-light"
+                          className="rounded-pill px-3 d-inline-flex align-items-center gap-2"
+                          disabled={refreshing || loadingData}
+                          onClick={handleRefreshDashboard}
+                          aria-label="Refresh dashboard"
+                          title="Refresh live passes, team slots & payment status"
+                        >
+                          <RefreshCw size={14} className={refreshing || loadingData ? 'spin-icon' : ''} aria-hidden="true" />
+                          <span>{refreshing ? 'Refreshing...' : 'Refresh'}</span>
+                        </Button>
+                      </>
                     )}
                   </div>
-                ) : (
-                  <div className="d-flex flex-column gap-3">
-                    {showOwnedRegistrations && registrations.map((reg) => {
-                      const payments = sortPaymentsNewestFirst(reg.payments);
-                      const latestPay = payments[0] || null;
-                      const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
-                      const members = Array.isArray(reg.members) ? reg.members : [];
-                      const isVerified = reg.status === 'VERIFIED';
-                      const verifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
-                      const unverifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() !== 'VERIFIED');
-                      const confirmedSlots = (isVerified ? 1 : 0) + verifiedMembers.length;
-                      const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
-                      const extraArenas = Array.isArray(reg.arenas)
-                        ? reg.arenas.filter((a) => !a.is_primary)
-                        : [];
-                      const ownDetailsKey = `own:${reg.id}`;
-                      const showFilledDetails = isVerified || Boolean(expandedDetailsIds[ownDetailsKey]);
-                      const passDetails = buildPassDisplayData({
-                        reg,
-                        isJoined: false,
-                        currentProfile: serverProfile || profile,
-                        userEmail: session?.user?.email || '',
-                        latestPay,
-                      });
+                </div>
 
-                      return (
-                        <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
-                          {/* Top Meta Strip: Pass Code, Role & Status */}
-                          <div className="dash-card-topbar mb-2">
-                            <div className="dash-card-topbar-left">
-                              <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
-                              <span className="dash-role-pill">
-                                {reg.team_size > 1 ? 'Team Leader' : 'Solo Entry'}
-                              </span>
-                            </div>
-                            <Badge
-                              bg={STATUS_BADGE[reg.status] || 'secondary'}
-                              className={`dash-status-badge ${reg.status === 'PENDING_PAYMENT' || reg.status === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}`}
-                            >
-                              {(reg.status || 'UNKNOWN').replace(/_/g, ' ')}
-                            </Badge>
-                          </div>
-
-                          {/* Primary Focus: Team Name */}
-                          <div className="mb-3">
-                            <h5 className="dash-team-heading mb-1">
-                              {reg.team_name
-                                ? `Team: ${reg.team_name}`
-                                : reg.full_name || 'Participant Pass'}
-                            </h5>
-                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
-                              <span className="dash-comp-pill is-primary">
-                                <Trophy size={12} aria-hidden="true" />
-                                <span>{primaryTitle}</span>
-                              </span>
-                              {extraArenas.map((a) => (
-                                <span
-                                  key={a.competition_id}
-                                  className="dash-comp-pill"
-                                >
-                                  <span>
-                                    + {a.competition?.title || a.competition_id}
-                                    {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
-                                    {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          {/* Team Metrics Grid */}
-                          <div className="dash-meta-grid mb-2">
-                            <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Team Members</span>
-                              <span className="dash-meta-value">
-                                {reg.team_size > 1
-                                  ? `${confirmedSlots} / ${reg.team_size} verified`
-                                  : isVerified
-                                    ? `1 (${reg.full_name || 'Solo'})`
-                                    : 'Pending Verification'}
-                              </span>
-                            </div>
-                            <div className="dash-meta-cell is-wide-mobile">
-                              <span className="dash-meta-label">Your Stay Plan</span>
-                              <span className="dash-meta-value">
-                                {formatStayWithDays(reg.accommodation_id, reg.accommodation_days)}
-                              </span>
-                            </div>
-                            <div className="dash-meta-cell">
-                              <span className="dash-meta-label">Total Fee</span>
-                              <span className="dash-meta-value text-purple">₹{reg.computed_total_inr}</span>
-                            </div>
-                          </div>
-
-                          {(verifiedMembers.length > 0 || (isVerified && reg.team_size > 1)) && (
-                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
-                              <span className="dash-meta-label mb-0">Confirmed Roster:</span>
-                              {reg.full_name && isVerified && (
-                                <span className="dash-member-chip is-leader">
-                                  {reg.full_name} (Leader)
-                                </span>
-                              )}
-                              {verifiedMembers.map((m, idx) => {
-                                const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
-                                const mChoice = hasDaysStay
-                                  ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
-                                  : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, 'none');
-                                const mFee = Number(m.accommodation_fee_snapshot_inr ?? m.accommodation_fee_inr ?? 0);
-                                const mAccomStatus = String(m.accommodation_payment_status || 'not_required').toLowerCase();
-                                const mAccomMeta = getAccommodationStatusMeta(mAccomStatus);
-                                return (
-                                  <span key={m.id || idx} className="dash-member-chip">
-                                    <span>
-                                      {m.full_name || m.roll_number || 'Member'}
-                                      {hasDaysStay || m.wants_mess || m.wants_stay ? ` · ${mChoice}` : ''}
-                                      {mFee > 0
-                                        ? (mAccomStatus !== 'not_required' ? ` ₹${mFee} (${mAccomMeta.label})` : ` · ₹${mFee}`)
-                                        : ''}
-                                    </span>
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {unverifiedMembers.length > 0 && (
-                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
-                              <span className="dash-meta-label mb-0">Unverified Requests:</span>
-                              {unverifiedMembers.map((m, idx) => {
-                                const mPayStatus = String(m.payment_status || 'PENDING_PAYMENT').replace(/_/g, ' ');
-                                return (
-                                  <span key={m.id || idx} className="dash-member-chip">
-                                    <span>
-                                      {m.full_name || m.roll_number || 'Member'} ({mPayStatus})
-                                    </span>
-                                    {!showFilledDetails && m.id && m.payment_status !== 'VERIFIED' && m.accommodation_payment_status !== 'verified' && (
-                                      <button
-                                        type="button"
-                                        className="dash-chip-remove-btn"
-                                        aria-label={`Remove ${m.full_name || 'member'}`}
-                                        title="Remove unverified request from team"
-                                        disabled={removingMemberId === m.id}
-                                        onClick={() => {
-                                          setRemoveMemberError('');
-                                          setRemoveMemberTarget({ reg, member: m });
-                                        }}
-                                      >
-                                        <X size={11} aria-hidden="true" />
-                                      </button>
-                                    )}
-                                  </span>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {latestPay && (
-                            <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
-                              Latest UTR: <code className="text-white">{latestPay.utr_number}</code> • {latestPay.status}
-                              {latestPay.screenshot_url && (
-                                <>
-                                  {' • '}
-                                  <a
-                                    href={latestPay.screenshot_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-info text-decoration-underline"
-                                  >
-                                    View Screenshot
-                                  </a>
-                                </>
-                              )}
-                              {latestPay.rejection_reason && (
-                                <div className="text-danger mt-1">
-                                  Rejection Reason: {latestPay.rejection_reason}
-                                </div>
-                              )}
-                            </div>
-                          )}
-                          {!latestPay && reg.pending_screenshot_url && (
-                            <div className="small text-success border-top border-secondary pt-2 mt-3">
-                              Payment proof attached ✓{' '}
-                              <a
-                                href={reg.pending_screenshot_url}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="text-info text-decoration-underline ms-2"
-                              >
-                                View Screenshot
-                              </a>
-                            </div>
-                          )}
-                          {reg.accommodation_payment_mode === 'individual' &&
-                            reg.leader_accommodation_utr_number && (
-                              <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
-                                Stay/Mess UTR: <code className="text-white">{reg.leader_accommodation_utr_number}</code>{' '}
-                                • {getAccommodationStatusMeta(reg.leader_accommodation_payment_status).label}
-                                {reg.leader_accommodation_screenshot_url && (
-                                  <>
-                                    {' • '}
-                                    <a
-                                      href={reg.leader_accommodation_screenshot_url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="text-info text-decoration-underline"
-                                    >
-                                      View Screenshot
-                                    </a>
-                                  </>
-                                )}
-                                {reg.leader_accommodation_rejection_reason && (
-                                  <div className="text-danger mt-1">
-                                    Rejection Reason: {reg.leader_accommodation_rejection_reason}
-                                  </div>
-                                )}
-                              </div>
-                            )}
-
-                          {showFilledDetails && (
-                            <RegistrationDetailsPanel
-                              details={passDetails}
-                              removingMemberId={removingMemberId}
-                              onRemoveMember={(member) => {
-                                setRemoveMemberError('');
-                                setRemoveMemberTarget({ reg, member });
-                              }}
-                            />
-                          )}
-
-                          {reg.status === 'VERIFIED' && (
-                            <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                              <span>Official Entry Pass Confirmed — Present Pass Code <strong>{reg.pass_code}</strong> &amp; College ID at Main Gate.</span>
-                              <Button
-                                size="sm"
-                                variant="outline-success"
-                                className="d-inline-flex align-items-center gap-1 fw-semibold"
-                                onClick={() => setPrintingPassData(passDetails)}
-                              >
-                                <Printer size={14} aria-hidden="true" />
-                                <span>Print Pass</span>
-                              </Button>
-                            </div>
-                          )}
-
-                          <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
-                            {!isVerified && (
-                              <Button
-                                size="sm"
-                                variant="outline-light"
-                                className="rounded-pill px-3"
-                                onClick={() => toggleDetailsFor(ownDetailsKey)}
-                              >
-                                {showFilledDetails ? 'Hide Details' : 'View Filled Details'}
-                              </Button>
-                            )}
-                            {canSubmitUtr && (
-                              <Button
-                                size="sm"
-                                variant="purple"
-                                className="rounded-pill px-3 dash-action-primary"
-                                disabled={!registrationOpen}
+                <Row className="justify-content-center gy-4">
+                  <Col xs={12}>
+                    {(activeSection === 'overview' || activeSection === 'profile' || isProfileLocked) && (
+                      <>
+                        {/* Compact Account Bar with Profile Icon Trigger */}
+                        <Card className="registration-card p-2 p-sm-4 rounded-4 mb-4">
+                          <div className="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
+                            <div className="d-flex align-items-center gap-3 min-w-0">
+                              <button
+                                type="button"
                                 onClick={() => {
-                                  setUtrError('');
-                                  setUtrInput('');
-                                  setUtrScreenshot(null);
-                                  setActiveReg(reg);
+                                  if (isProfileIncomplete) {
+                                    setShowProfile(true);
+                                    setActiveSection('profile');
+                                  } else if (activeSection === 'profile' || showProfile) {
+                                    closeProfilePanel();
+                                  } else {
+                                    setShowProfile(true);
+                                  }
                                 }}
+                                aria-expanded={showProfileCard}
+                                aria-label="Open Account Profile"
+                                title="Account Profile"
+                                className={`dash-avatar-btn ${showProfile ? 'is-active' : ''}`}
                               >
-                                {reg.status === 'REJECTED' ? 'Retry with New UTR' : 'Pay / Submit UTR'}
-                              </Button>
-                            )}
-                            {reg.accommodation_payment_mode === 'individual' &&
-                              Number(reg.leader_accommodation_fee_inr ?? 0) > 0 &&
-                              (reg.leader_accommodation_payment_status === 'pending' || reg.leader_accommodation_payment_status === 'rejected') && (
-                                <Button
-                                  size="sm"
-                                  variant="outline-info"
-                                  className="rounded-pill px-3 dash-action-wide-mobile"
-                                  disabled={!registrationOpen}
-                                  onClick={() => {
-                                    setUtrError('');
-                                    setUtrInput('');
-                                    setUtrScreenshot(null);
-                                    setActiveReg({
-                                      ...reg,
-                                      accommodation_id:
-                                        reg.accommodation_id && reg.accommodation_id !== 'none'
-                                          ? reg.accommodation_id
-                                          : deriveAccommodationId(reg.leader_wants_mess, reg.leader_wants_stay),
-                                      accommodation_fee_snapshot_inr: Number(reg.leader_accommodation_fee_inr),
-                                      accommodation_screenshot_url: reg.leader_accommodation_screenshot_url || null,
-                                      computed_total_inr: Number(reg.leader_accommodation_fee_inr),
-                                      is_accommodation_payment: true,
-                                      target_type: 'leader',
-                                      target_id: reg.id,
-                                    });
-                                  }}
-                                >
-                                  {reg.leader_accommodation_payment_status === 'rejected'
-                                    ? `Retry Leader Stay/Mess UTR (₹${reg.leader_accommodation_fee_inr})`
-                                    : `Pay Leader Stay/Mess (₹${reg.leader_accommodation_fee_inr})`}
-                                </Button>
-                              )}
-                            {canSubmitUtr && (
-                              <Button
-                                size="sm"
-                                variant="outline-light"
-                                className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
-                                disabled={!registrationOpen}
-                                onClick={() => openEditPage(reg)}
-                              >
-                                <Pencil size={13} aria-hidden="true" />
-                                <span>Edit Registration</span>
-                              </Button>
-                            )}
-                            {reg.status !== 'VERIFIED' &&
-                              !(reg.status === 'PENDING_VERIFICATION' && (latestPay?.screenshot_url || reg.pending_screenshot_url)) && (
-                              <Button
-                                size="sm"
-                                variant="outline-light"
-                                className={`rounded-pill px-3${canSubmitUtr ? ' dash-action-wide-mobile' : ''}`}
-                                onClick={() => {
-                                  setStandaloneScreenshot(null);
-                                  setScreenshotErrMsg('');
-                                  setScreenshotStatusMsg('');
-                                  setProofModalTarget({
-                                    targetType: 'registration',
-                                    targetId: reg.id,
-                                    passCode: reg.pass_code,
-                                    amountInr: reg.computed_total_inr,
-                                    existingUrl: latestPay?.screenshot_url || reg.pending_screenshot_url || null,
-                                  });
-                                }}
-                              >
-                                {latestPay?.screenshot_url || reg.pending_screenshot_url
-                                  ? 'Update Screenshot'
-                                  : 'Upload Screenshot'}
-                              </Button>
-                            )}
-                            <Button
-                              size="sm"
-                              variant="outline-light"
-                              className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
-                              onClick={() => handleCopyText(reg.pass_code, `code:${reg.pass_code}`)}
-                            >
-                              {copiedTarget === `code:${reg.pass_code}` ? (
-                                <Check size={13} aria-hidden="true" />
-                              ) : (
-                                <Copy size={13} aria-hidden="true" />
-                              )}
-                              <span>{copiedTarget === `code:${reg.pass_code}` ? 'Code Copied' : 'Copy Code'}</span>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline-light"
-                              className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
-                              onClick={() => handleShareInvite(reg)}
-                            >
-                              {copiedTarget === `link:${reg.pass_code}` ? (
-                                <Check size={13} aria-hidden="true" />
-                              ) : (
-                                <Share2 size={13} aria-hidden="true" />
-                              )}
-                              <span>{copiedTarget === `link:${reg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
-                            </Button>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {showJoinedRegistrations && joinedRegistrations.map((reg) => {
-                      const members = Array.isArray(reg.members) ? reg.members : [];
-                      const joinFee = Number(reg.member_fee_inr ?? 0);
-                      const joinPayStatus = reg.member_payment_status || (joinFee === 0 ? 'VERIFIED' : 'PENDING_PAYMENT');
-                      const canPayJoinFee =
-                        joinFee > 0 &&
-                        reg.member_id &&
-                        (joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'REJECTED');
-                      const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
-                      const extraArenas = Array.isArray(reg.arenas)
-                        ? reg.arenas.filter((a) => !a.is_primary)
-                        : [];
-                      const isJoinedVerified = joinPayStatus === 'VERIFIED';
-                      const verifiedJoinedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
-                      const confirmedJoinedSlots = (reg.status === 'VERIFIED' ? 1 : 0) + verifiedJoinedMembers.length;
-                      const joinedDetailsKey = `joined:${reg.id}`;
-                      const showJoinedDetails = isJoinedVerified || Boolean(expandedDetailsIds[joinedDetailsKey]);
-                      const joinedPassDetails = buildPassDisplayData({
-                        reg,
-                        isJoined: true,
-                        currentProfile: serverProfile || profile,
-                        userEmail: session?.user?.email || '',
-                      });
-
-                      return (
-                        <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
-                          <div className="dash-card-topbar mb-2">
-                            <div className="dash-card-topbar-left">
-                              <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
-                              <span className="dash-role-pill">
-                                {isJoinedVerified ? 'Team Member' : 'Unverified Request'}
-                              </span>
-                            </div>
-                            <Badge
-                              bg={STATUS_BADGE[joinPayStatus] || 'secondary'}
-                              className={`dash-status-badge ${joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}`}
-                            >
-                              {joinPayStatus.replace(/_/g, ' ')}
-                            </Badge>
-                          </div>
-
-                          <div className="mb-3">
-                            <h5 className="dash-team-heading mb-1">
-                              {reg.team_name
-                                ? `Team: ${reg.team_name}`
-                                : reg.full_name ? `${reg.full_name}'s Team` : 'Joined Team'}
-                            </h5>
-                            <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
-                              <span className="dash-comp-pill is-primary">
-                                <Trophy size={12} aria-hidden="true" />
-                                <span>{primaryTitle}</span>
-                              </span>
-                              {extraArenas.map((a) => (
-                                <span key={a.competition_id} className="dash-comp-pill">
-                                  <span>
-                                    + {a.competition?.title || a.competition_id}
-                                    {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
-                                    {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
-                                  </span>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-
-                          {(() => {
-                            const memberStayId = reg.member_accommodation_id || 'none';
-                            const memberStayDays = memberStayId === 'none' ? 1 : clampStayDays(reg.member_accommodation_days);
-                            const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
-                            const memberEventFee = Number(
-                              reg.member_event_fee_inr ?? Math.max(0, joinFee - memberStayFee),
-                            );
-                            const canEditMemberStay =
-                              registrationOpen &&
-                              Boolean(reg.member_id) &&
-                              !isJoinedVerified &&
-                              joinPayStatus !== 'PENDING_VERIFICATION';
-                            const isEditingThisStay = editingMemberStayId === reg.member_id;
-
-                            return (
-                              <>
-                                <div className="dash-meta-grid">
-                                  <div className="dash-meta-cell">
-                                    <span className="dash-meta-label">Team Leader</span>
-                                    <span className="dash-meta-value">{reg.full_name}</span>
-                                  </div>
-                                  <div className="dash-meta-cell">
-                                    <span className="dash-meta-label">Team Slots</span>
-                                    <span className="dash-meta-value">{confirmedJoinedSlots} / {reg.team_size} verified</span>
-                                  </div>
-                                  <div className="dash-meta-cell is-wide-mobile">
-                                    <span className="dash-meta-label">Your Campus Stay</span>
-                                    <span className="dash-meta-value">
-                                      {formatStayWithDays(memberStayId, memberStayDays, reg.member_accommodation_plan?.name)}
-                                      {memberStayFee > 0 ? ` (₹${memberStayFee})` : ''}
-                                    </span>
-                                  </div>
-                                  <div className="dash-meta-cell">
-                                    <span className="dash-meta-label">Your Total Bill</span>
-                                    <span className="dash-meta-value text-purple">
-                                      ₹{joinFee}
-                                      {memberStayFee > 0 ? ` (Event ₹${memberEventFee} + Stay ₹${memberStayFee})` : ''}
-                                    </span>
-                                  </div>
-                                </div>
-
-                                {isEditingThisStay && canEditMemberStay && (
-                                  <div className="mt-2">
-                                    <StayPlanSelector
-                                      title="Update Your Campus Stay & Duration"
-                                      subtitle="Update your stay plan & days before paying."
-                                      accommodationId={memberStayDraft.accommodation_id}
-                                      accommodationDays={memberStayDraft.accommodation_days}
-                                      accomRates={accomRates}
-                                      eventFeeInr={memberEventFee}
-                                      eventFeeLabel="Event Join Fee"
-                                      totalLabel="Updated Total Bill"
-                                      disabled={savingMemberStay}
-                                      onChange={(nextCfg) => setMemberStayDraft(nextCfg)}
-                                    />
-                                    {memberStayError && (
-                                      <div role="alert" className="text-danger small mt-2">{memberStayError}</div>
-                                    )}
-                                    <div className="d-flex flex-wrap gap-2 mt-2">
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="purple"
-                                        className="rounded-pill px-3"
-                                        disabled={savingMemberStay}
-                                        onClick={() => handleSaveMemberStay(reg)}
-                                      >
-                                        {savingMemberStay ? 'Saving...' : 'Save Stay Plan'}
-                                      </Button>
-                                      <Button
-                                        type="button"
-                                        size="sm"
-                                        variant="outline-light"
-                                        className="rounded-pill px-3"
-                                        disabled={savingMemberStay}
-                                        onClick={() => {
-                                          setMemberStayError('');
-                                          setEditingMemberStayId('');
-                                        }}
-                                      >
-                                        Cancel
-                                      </Button>
-                                    </div>
-                                  </div>
-                                )}
-                              </>
-                            );
-                          })()}
-
-                          {/* Legacy separate Mess / Stay UTR panel (only if row has pending/rejected/submitted separate accom UTR) */}
-                          {['pending', 'rejected', 'submitted', 'verified'].includes(
-                            String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase(),
-                          ) && (() => {
-                            const memberAccomStatus = String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase();
-                            const memberAccomFee = Number(reg.member_accom_fee_inr ?? reg.accommodation_fee_inr ?? 0);
-                            const memberWantsMess = Boolean(reg.member_wants_mess ?? reg.wants_mess);
-                            const memberWantsStay = Boolean(reg.member_wants_stay ?? reg.wants_stay);
-                            const memberAccomUtr = reg.member_accommodation_utr_number ?? reg.accommodation_utr_number ?? '';
-                            const memberAccomRejection = reg.member_accommodation_rejection_reason ?? reg.accommodation_rejection_reason ?? '';
-                            const memberAccomMeta = getAccommodationStatusMeta(memberAccomStatus);
-                            const hasExistingTeamChoice = memberWantsMess || memberWantsStay;
-                            const parentTeamLocked =
-                              (reg.accommodation_payment_mode || 'team') === 'team' &&
-                              (reg.status === 'PENDING_VERIFICATION' || reg.status === 'VERIFIED');
-                            const canEditOwnAccom =
-                              Boolean(reg.member_id) &&
-                              memberAccomStatus !== 'submitted' &&
-                              memberAccomStatus !== 'verified' &&
-                              (!parentTeamLocked || !hasExistingTeamChoice);
-                            const showPayAccomBtn =
-                              Boolean(reg.member_id) &&
-                              memberAccomFee > 0 &&
-                              (memberAccomStatus === 'pending' || memberAccomStatus === 'rejected');
-                            const isBusyAccom = updatingAccomKey === `member:${reg.member_id}`;
-
-                            return (
-                              <div className="p-2 p-sm-3 rounded-3 border border-secondary border-opacity-50 mt-3">
-                                <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
-                                  <span className="small fw-semibold text-white">Separate Stay / Mess Payment</span>
-                                  <Badge bg={memberAccomStatus === 'verified' ? 'success' : memberAccomStatus === 'rejected' ? 'danger' : memberAccomStatus === 'submitted' ? 'info' : memberAccomStatus === 'pending' ? 'warning' : 'secondary'}>
-                                    {memberAccomMeta.label}
+                                <User size={20} aria-hidden="true" />
+                              </button>
+                              <div className="min-w-0">
+                                <div className="d-flex align-items-center flex-wrap gap-2">
+                                  <h5 className="text-white fw-bold mb-0 text-truncate">
+                                    {profileForm.full_name || profile?.full_name || 'Participant Account'}
+                                  </h5>
+                                  <Badge bg="secondary" className="text-uppercase">
+                                    {profile?.role || 'participant'}
                                   </Badge>
                                 </div>
-                                <div className="d-flex flex-wrap align-items-center gap-3 small text-white-75">
-                                  <Form.Check
-                                    type="checkbox"
-                                    id={`member-stay-${reg.member_id || reg.id}`}
-                                    label={`Stay ₹${accomRates.lodging}`}
-                                    disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
-                                    checked={memberWantsStay}
-                                    onChange={(e) => handleUpdateAccommodationChoice({
-                                      registrationId: reg.id,
-                                      memberId: reg.member_id,
-                                      wantsMess: memberWantsMess,
-                                      wantsStay: e.target.checked,
-                                    })}
-                                  />
-                                  <Form.Check
-                                    type="checkbox"
-                                    id={`member-mess-${reg.member_id || reg.id}`}
-                                    label={`Mess ₹${accomRates.mess}`}
-                                    disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
-                                    checked={memberWantsMess}
-                                    onChange={(e) => handleUpdateAccommodationChoice({
-                                      registrationId: reg.id,
-                                      memberId: reg.member_id,
-                                      wantsMess: e.target.checked,
-                                      wantsStay: memberWantsStay,
-                                    })}
-                                  />
-                                  {memberAccomFee > 0 && (
-                                    <span className="text-purple fw-semibold">Due: ₹{memberAccomFee}</span>
+                                <div className="d-flex align-items-center flex-wrap gap-2 mt-1">
+                                  <span className="text-white-50 small text-break">
+                                    {profile?.email || session?.user?.email}
+                                  </span>
+                                  {profileForm.tshirt_size && (
+                                    <Badge bg="secondary" className="text-uppercase">
+                                      T-Shirt: {profileForm.tshirt_size}
+                                    </Badge>
+                                  )}
+                                  {!loadingData && (hasPaidFirstPass || registrations.length > 0 || joinedRegistrations.length > 0) && (
+                                    <Badge bg={hasPaidFirstPass ? 'success' : 'warning'} className={hasPaidFirstPass ? '' : 'text-dark'}>
+                                      {hasPaidFirstPass
+                                        ? `First Pass Verified ✓ • Repeat Rate ₹${pricingSettings.repeat_team_fee_inr}`
+                                        : `First Pass Unverified • ₹${pricingSettings.first_team_fee_inr} Due`}
+                                    </Badge>
                                   )}
                                 </div>
-                                {memberAccomUtr && (
-                                  <div className="small text-white-50 mt-2">
-                                    Mess/Stay UTR: <code className="text-white">{memberAccomUtr}</code> • {memberAccomMeta.label}
-                                    {reg.member_accommodation_screenshot_url && (
-                                      <>
-                                        {' • '}
-                                        <a
-                                          href={reg.member_accommodation_screenshot_url}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          className="text-info text-decoration-underline"
-                                        >
-                                          View Screenshot
-                                        </a>
-                                      </>
-                                    )}
-                                    {memberAccomRejection && (
-                                      <div className="text-danger mt-1">Rejection Reason: {memberAccomRejection}</div>
-                                    )}
-                                  </div>
-                                )}
-                                {showPayAccomBtn && (
-                                  <div className="mt-2">
-                                    <Button
-                                      size="sm"
-                                      variant="outline-info"
-                                      className="rounded-pill px-3"
-                                      disabled={!registrationOpen}
-                                      onClick={() => {
-                                        setUtrError('');
-                                        setUtrInput('');
-                                        setUtrScreenshot(null);
-                                        setActiveReg({
-                                          id: reg.id,
-                                          member_id: reg.member_id,
-                                          pass_code: reg.pass_code,
-                                          team_name: reg.team_name,
-                                          primary_competition: reg.primary_competition,
-                                          primary_arena_id: reg.primary_arena_id,
-                                          accommodation_id: deriveAccommodationId(memberWantsMess, memberWantsStay),
-                                          accommodation_days: clampStayDays(reg.member_accommodation_days),
-                                          accommodation_fee_snapshot_inr: memberAccomFee,
-                                          accommodation_screenshot_url: reg.member_accommodation_screenshot_url || null,
-                                          computed_total_inr: memberAccomFee,
-                                          is_accommodation_payment: true,
-                                          target_type: 'member',
-                                          target_id: reg.member_id,
-                                        });
-                                      }}
-                                    >
-                                      {memberAccomStatus === 'rejected'
-                                        ? `Retry Mess/Stay UTR (₹${memberAccomFee})`
-                                        : `Pay Mess/Stay UTR (₹${memberAccomFee})`}
-                                    </Button>
-                                  </div>
-                                )}
                               </div>
-                            );
-                          })()}
+                            </div>
 
-                          {reg.member_utr_number && (
-                            <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
-                              Your UTR: <code className="text-white">{reg.member_utr_number}</code> • {joinPayStatus.replace(/_/g, ' ')}
-                              {reg.member_screenshot_url && (
-                                <>
-                                  {' • '}
-                                  <a
-                                    href={reg.member_screenshot_url}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="text-info text-decoration-underline"
-                                  >
-                                    View Screenshot
-                                  </a>
-                                </>
+                            <div className="dash-account-actions">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant={showProfileCard ? 'purple' : 'outline-light'}
+                                className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
+                                aria-expanded={showProfileCard}
+                                onClick={() => {
+                                  if (isProfileIncomplete) {
+                                    setShowProfile(true);
+                                    setActiveSection('profile');
+                                  } else if (activeSection === 'profile' || showProfile) {
+                                    closeProfilePanel();
+                                  } else {
+                                    setShowProfile(true);
+                                  }
+                                }}
+                              >
+                                <User size={14} aria-hidden="true" />
+                                <span>Account Details</span>
+                                <ChevronDown
+                                  size={14}
+                                  aria-hidden="true"
+                                  className={`dash-profile-chevron ${showProfile ? 'is-open' : ''}`}
+                                />
+                              </Button>
+                              {isStaff && (
+                                <Link to="/admin" className="btn btn-outline-light btn-sm rounded-pill px-3">
+                                  Admin Desk →
+                                </Link>
                               )}
-                              {reg.member_rejection_reason && (
-                                <div className="text-danger mt-1">
-                                  Rejection Reason: {reg.member_rejection_reason}
-                                </div>
-                              )}
+                              <Button
+                                type="button"
+                                variant="outline-light"
+                                size="sm"
+                                className="rounded-pill px-3 d-inline-flex align-items-center gap-1"
+                                onClick={handleSignOut}
+                              >
+                                <LogOut size={13} aria-hidden="true" />
+                                <span>Sign Out</span>
+                              </Button>
+                            </div>
+                          </div>
+
+                          {profileLoadError && (
+                            <div role="alert" className="alert alert-danger py-2 px-3 small mt-3 mb-0">
+                              Unable to load your profile record from the server. Some fields may be out of sync.
                             </div>
                           )}
-                          {showJoinedDetails && <RegistrationDetailsPanel details={joinedPassDetails} />}
-
-                          {isJoinedVerified && (
-                            <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
-                              <span>{`Official Entry Pass Confirmed — Present Pass Code ${reg.pass_code} & College ID at Main Gate.`}</span>
-                              <Button
-                                size="sm"
-                                variant="outline-success"
-                                className="d-inline-flex align-items-center gap-1 fw-semibold"
-                                onClick={() => setPrintingPassData(joinedPassDetails)}
-                              >
-                                <Printer size={14} aria-hidden="true" />
-                                <span>Print Pass</span>
+                          {isAccountDisabled && (
+                            <div role="alert" className="alert alert-danger py-2 px-3 small">
+                              Your account has been deactivated. Please contact the event organizers.
+                            </div>
+                          )}
+                          {mfaLoadError && (
+                            <div role="alert" className="alert alert-warning text-dark py-2 px-3 small mt-3 mb-0">
+                              Multi-factor status could not be verified. Sign out and back in if staff actions are restricted.
+                            </div>
+                          )}
+                          {isProfileLocked && (
+                            <div className="d-grid gap-2 mt-3">
+                              <Button type="button" variant="outline-light" size="sm" onClick={handleSignOut}>
+                                Sign Out
                               </Button>
                             </div>
                           )}
+                        </Card>
 
-                          {(canPayJoinFee || !isJoinedVerified) && (() => {
-                            const showMemberStayEditBtn =
-                              registrationOpen &&
-                              Boolean(reg.member_id) &&
-                              !isJoinedVerified &&
-                              joinPayStatus !== 'PENDING_VERIFICATION' &&
-                              editingMemberStayId !== reg.member_id;
-                            return (
-                            <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
-                              {!isJoinedVerified && (
-                                <Button
-                                  size="sm"
-                                  variant="outline-light"
-                                  className="rounded-pill px-3"
-                                  onClick={() => toggleDetailsFor(joinedDetailsKey)}
+                        {/* Expandable Account Profile Panel (hidden until Profile icon is clicked or incomplete profile attempts to join) */}
+                        {showProfileCard && (
+                          <Card ref={profileCardRef} className="registration-card p-3 p-sm-4 rounded-4 mb-4">
+                            <div className="d-flex justify-content-between align-items-start gap-2 mb-3 pb-3 border-bottom border-secondary">
+                              <div className="d-flex align-items-start gap-2 min-w-0">
+                                <User size={18} className="text-purple mt-1 flex-shrink-0" aria-hidden="true" />
+                                <div className="min-w-0">
+                                  <h5 className="text-white fw-bold mb-0">Account Profile</h5>
+                                  <p className="text-white-50 mb-0 mt-1" style={{ fontSize: '0.78rem' }}>
+                                    Required for event passes, team joins &amp; fest T-shirt kit allocation.
+                                  </p>
+                                </div>
+                              </div>
+                              {!isProfileIncomplete && (
+                                <button
+                                  type="button"
+                                  aria-label="Close Account Profile"
+                                  onClick={closeProfilePanel}
+                                  className="college-select-icon-btn position-static flex-shrink-0"
                                 >
-                                  {showJoinedDetails ? 'Hide Details' : 'View Filled Details'}
-                                </Button>
-                              )}
-                              {canPayJoinFee && (
-                                <Button
-                                  size="sm"
-                                  variant="purple"
-                                  className="rounded-pill px-3 dash-action-primary"
-                                  disabled={!registrationOpen}
-                                  onClick={() => {
-                                    const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
-                                    const memberEventFee = Number(
-                                      reg.member_event_fee_inr ?? Math.max(0, joinFee - memberStayFee),
-                                    );
-                                    setUtrError('');
-                                    setUtrInput('');
-                                    setUtrScreenshot(null);
-                                    setActiveReg({
-                                      id: reg.id,
-                                      member_id: reg.member_id,
-                                      pass_code: reg.pass_code,
-                                      team_name: reg.team_name,
-                                      primary_competition: reg.primary_competition,
-                                      primary_arena_id: reg.primary_arena_id,
-                                      accommodation_id: reg.member_accommodation_id || 'none',
-                                      accommodation_days: clampStayDays(reg.member_accommodation_days),
-                                      accommodation_fee_snapshot_inr: memberStayFee,
-                                      event_fee_inr: memberEventFee,
-                                      computed_total_inr: joinFee,
-                                      is_member_payment: true,
-                                    });
-                                  }}
-                                >
-                                  {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
-                                </Button>
-                              )}
-                              {showMemberStayEditBtn && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline-light"
-                                    className="rounded-pill px-3"
-                                    onClick={() => {
-                                      setMemberStayError('');
-                                      const stayId = reg.member_accommodation_id || 'none';
-                                      setMemberStayDraft({
-                                        accommodation_id: stayId,
-                                        accommodation_days: stayId === 'none' ? 1 : clampStayDays(reg.member_accommodation_days),
-                                      });
-                                      setEditingMemberStayId(reg.member_id);
-                                    }}
-                                  >
-                                    Update Stay / Days
-                                  </Button>
-                              )}
-                              {joinFee > 0 &&
-                                reg.member_id &&
-                                joinPayStatus !== 'VERIFIED' &&
-                                !(joinPayStatus === 'PENDING_VERIFICATION' && reg.member_screenshot_url) && (
-                                <Button
-                                  size="sm"
-                                  variant="outline-light"
-                                  className={`rounded-pill px-3${showMemberStayEditBtn ? ' dash-action-wide-mobile' : ''}`}
-                                  onClick={() => {
-                                    setStandaloneScreenshot(null);
-                                    setScreenshotErrMsg('');
-                                    setScreenshotStatusMsg('');
-                                    setProofModalTarget({
-                                      targetType: 'member',
-                                      targetId: reg.member_id,
-                                      passCode: reg.pass_code,
-                                      amountInr: joinFee,
-                                      existingUrl: reg.member_screenshot_url || null,
-                                    });
-                                  }}
-                                >
-                                  {reg.member_screenshot_url ? 'Update Screenshot' : 'Upload Screenshot'}
-                                </Button>
+                                  <X size={16} aria-hidden="true" />
+                                </button>
                               )}
                             </div>
-                            );
-                          })()}
+
+                            {isProfileIncomplete && !pendingJoinCode && !profileError && (
+                              <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
+                                <strong>Profile Setup Required:</strong> Complete and save your Full Name, College Registration Number, 10-digit Phone, Branch, Year of Study, Your T-Shirt Size, and College before creating a new registration or joining any team.
+                              </div>
+                            )}
+                            {pendingJoinCode && !profileError && (
+                              <div role="status" className="alert alert-warning text-dark py-2 px-3 small mb-3">
+                                Complete your details below to join team <strong>{pendingJoinCode}</strong>.
+                              </div>
+                            )}
+                            {profileError && <div role="alert" className="alert alert-danger py-2 px-3 small">{profileError}</div>}
+                            {profileMsg && <div role="status" className="alert alert-info text-dark py-2 px-3 small">{profileMsg}</div>}
+
+                            <Form onSubmit={handleSaveProfile}>
+                              <Row className="gy-3">
+                                <Col xs={12} md={6}>
+                                  <Form.Group controlId="dash-full-name">
+                                    <Form.Label className="register-field-label text-white">Full Name *</Form.Label>
+                                    <Form.Control
+                                      required={Boolean(pendingJoinCode)}
+                                      minLength={2}
+                                      maxLength={120}
+                                      placeholder="Enter your full name"
+                                      className={`dark-input${profileMissingKeys.includes('full_name') ? ' is-missing-field' : ''}`}
+                                      value={profileForm.full_name}
+                                      onChange={(e) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'full_name'));
+                                        setProfileForm((p) => ({ ...p, full_name: e.target.value }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                                <Col xs={12} md={6}>
+                                  <Form.Group controlId="dash-roll-number">
+                                    <Form.Label className="register-field-label text-white">College Registration Number *</Form.Label>
+                                    <Form.Control
+                                      required={Boolean(pendingJoinCode)}
+                                      minLength={2}
+                                      maxLength={40}
+                                      placeholder="Enter your college registration number (e.g. 24103123001)"
+                                      className={`dark-input${profileMissingKeys.includes('roll_number') ? ' is-missing-field' : ''}`}
+                                      value={profileForm.roll_number}
+                                      onChange={(e) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'roll_number'));
+                                        setProfileForm((p) => ({ ...p, roll_number: e.target.value }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                                <Col xs={12} md={6}>
+                                  <Form.Group controlId="dash-phone">
+                                    <Form.Label className="register-field-label text-white">Phone (10 digits) *</Form.Label>
+                                    <Form.Control
+                                      required={Boolean(pendingJoinCode)}
+                                      type="tel"
+                                      inputMode="numeric"
+                                      minLength={10}
+                                      maxLength={10}
+                                      placeholder="10-digit mobile number"
+                                      className={`dark-input${profileMissingKeys.includes('phone') ? ' is-missing-field' : ''}`}
+                                      value={profileForm.phone}
+                                      onChange={(e) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'phone'));
+                                        setProfileForm((p) => ({ ...p, phone: e.target.value.replace(/\D/g, '').slice(0, 10) }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                                <Col xs={12} md={6}>
+                                  <Form.Group controlId="dash-branch">
+                                    <Form.Label className="register-field-label text-white">Branch *</Form.Label>
+                                    <Form.Control
+                                      required={Boolean(pendingJoinCode)}
+                                      minLength={2}
+                                      maxLength={120}
+                                      placeholder="e.g. CSE, ECE, ME, CE"
+                                      className={`dark-input${profileMissingKeys.includes('branch') ? ' is-missing-field' : ''}`}
+                                      value={profileForm.branch}
+                                      onChange={(e) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'branch'));
+                                        setProfileForm((p) => ({ ...p, branch: e.target.value }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                                <Col xs={12} md={6}>
+                                  <Form.Group controlId="dash-year-of-study">
+                                    <Form.Label className="register-field-label text-white">Year of Study *</Form.Label>
+                                    <ThemedSelect
+                                      id="dash-year-of-study"
+                                      ariaLabel="Year of Study *"
+                                      required={Boolean(pendingJoinCode)}
+                                      inputClassName={profileMissingKeys.includes('year_of_study') ? 'is-missing-field' : ''}
+                                      value={profileForm.year_of_study}
+                                      placeholder="Select your year"
+                                      options={YEAR_OF_STUDY_OPTIONS.map((yr) => ({ value: yr, label: yr }))}
+                                      onChange={(nextYear) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'year_of_study'));
+                                        setProfileForm((p) => ({ ...p, year_of_study: nextYear }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                                <Col xs={12} md={6}>
+                                  <Form.Group controlId="dash-tshirt-size">
+                                    <Form.Label className="register-field-label text-white">Your T-Shirt Size *</Form.Label>
+                                    <ThemedSelect
+                                      id="dash-tshirt-size"
+                                      ariaLabel="Your T-Shirt Size *"
+                                      required={Boolean(pendingJoinCode)}
+                                      inputClassName={profileMissingKeys.includes('tshirt_size') ? 'is-missing-field' : ''}
+                                      value={profileForm.tshirt_size}
+                                      placeholder="Select your T-shirt size"
+                                      options={TSHIRT_SIZE_OPTIONS}
+                                      onChange={(nextSize) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'tshirt_size'));
+                                        setProfileForm((p) => ({ ...p, tshirt_size: nextSize }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                                <Col xs={12}>
+                                  <Form.Group controlId="dash-college">
+                                    <Form.Label className="register-field-label text-white">College *</Form.Label>
+                                    <CollegeSelect
+                                      id="dash-college"
+                                      otherInputId="dash-college-other"
+                                      ariaLabel="College"
+                                      value={profileForm.college}
+                                      isOther={isOtherCollege}
+                                      required={Boolean(pendingJoinCode)}
+                                      inputClassName={profileMissingKeys.includes('college') ? 'is-missing-field' : ''}
+                                      placeholder="Search or select college..."
+                                      otherLabel="Enter college name"
+                                      otherPlaceholder="Enter college name"
+                                      onSelectCollege={(collegeName) => {
+                                        profileFormDirtyRef.current = true;
+                                        setIsOtherCollege(false);
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                                        setProfileForm((p) => ({ ...p, college: collegeName }));
+                                      }}
+                                      onSelectOther={(prefill) => {
+                                        profileFormDirtyRef.current = true;
+                                        setIsOtherCollege(true);
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                                        setProfileForm((p) => ({ ...p, college: prefill || '' }));
+                                      }}
+                                      onCustomChange={(nextVal) => {
+                                        profileFormDirtyRef.current = true;
+                                        setProfileMissingKeys((prev) => prev.filter((k) => k !== 'college'));
+                                        setProfileForm((p) => ({ ...p, college: nextVal }));
+                                      }}
+                                    />
+                                  </Form.Group>
+                                </Col>
+                              </Row>
+                              <div className="d-flex flex-column-reverse flex-sm-row justify-content-end gap-2 mt-4">
+                                {!isProfileIncomplete && (
+                                  <Button
+                                    type="button"
+                                    variant="outline-light"
+                                    size="sm"
+                                    className="rounded-pill px-3"
+                                    onClick={closeProfilePanel}
+                                  >
+                                    Close
+                                  </Button>
+                                )}
+                                <Button
+                                  type="submit"
+                                  variant="purple"
+                                  size="sm"
+                                  className="rounded-pill px-4"
+                                  disabled={savingProfile || joiningTeam}
+                                >
+                                  {pendingJoinCode
+                                    ? (savingProfile || joiningTeam ? 'Saving & Joining...' : 'Save & Join Team')
+                                    : pendingRegisterRedirect
+                                      ? (savingProfile ? 'Saving...' : 'Save & Continue to Registration')
+                                      : isProfileIncomplete
+                                        ? (savingProfile ? 'Saving...' : 'Save Account Profile')
+                                        : (savingProfile ? 'Saving...' : 'Update Profile')}
+                                </Button>
+                              </div>
+                            </Form>
+
+                            <div className="dash-security-strip mt-4">
+                              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                <div className="d-flex align-items-center gap-2 flex-wrap">
+                                  <KeyRound size={15} className="text-purple" aria-hidden="true" />
+                                  <span className="text-white fw-semibold small">Sign-In Password</span>
+                                  {hasPassword === true && (
+                                    <Badge bg="success" className="rounded-pill">Password Enabled</Badge>
+                                  )}
+                                  {hasPassword === false && (
+                                    <Badge bg="warning" text="dark" className="rounded-pill">Not Set Yet</Badge>
+                                  )}
+                                </div>
+                                {!(hasPassword === false && !passwordMsg) && (
+                                  <Button
+                                    type="button"
+                                    variant="outline-light"
+                                    size="sm"
+                                    className="rounded-pill px-3"
+                                    onClick={() => {
+                                      setPasswordError('');
+                                      setPasswordMsg('');
+                                      setShowPasswordForm((prev) => !prev);
+                                    }}
+                                  >
+                                    {showPasswordForm
+                                      ? 'Cancel'
+                                      : hasPassword === true
+                                        ? 'Change Password'
+                                        : 'Set Password'}
+                                  </Button>
+                                )}
+                              </div>
+
+                              {hasPassword === false && !passwordMsg && (
+                                <p className="text-white-50 small mb-2">
+                                  Create a password below so you can also sign in with email and password next time.
+                                </p>
+                              )}
+
+                              {passwordError && (
+                                <div role="alert" className="alert alert-danger py-2 px-3 small mb-2">
+                                  {passwordError}
+                                </div>
+                              )}
+                              {passwordMsg && (
+                                <div role="status" className="alert alert-success py-2 px-3 small mb-2">
+                                  {passwordMsg}
+                                </div>
+                              )}
+
+                              {(showPasswordForm || (hasPassword === false && !passwordMsg)) && (
+                                <Form onSubmit={handleSaveAccountPassword} className="mt-2">
+                                  <Row className="gy-3">
+                                    <Col xs={12} md={6}>
+                                      <Form.Group controlId="dash-account-password">
+                                        <Form.Label className="register-field-label text-white">
+                                          {hasPassword ? 'New Password' : 'Create Password'}
+                                        </Form.Label>
+                                        <div className="position-relative">
+                                          <Form.Control
+                                            type={showAccountPassword ? 'text' : 'password'}
+                                            required
+                                            minLength={12}
+                                            autoComplete="new-password"
+                                            placeholder="Minimum 12 characters"
+                                            className="dark-input pe-5"
+                                            value={accountPassword}
+                                            onChange={(e) => setAccountPassword(e.target.value)}
+                                            disabled={savingPassword}
+                                          />
+                                          <button
+                                            type="button"
+                                            aria-label={showAccountPassword ? 'Hide password' : 'Show password'}
+                                            onClick={() => setShowAccountPassword((prev) => !prev)}
+                                            className="btn btn-link position-absolute top-50 end-0 translate-middle-y p-2"
+                                            style={{ color: isLight ? '#524a62' : 'rgba(255, 255, 255, 0.7)' }}
+                                          >
+                                            {showAccountPassword ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                                          </button>
+                                        </div>
+                                      </Form.Group>
+                                    </Col>
+                                    <Col xs={12} md={6}>
+                                      <Form.Group controlId="dash-account-confirm-password">
+                                        <Form.Label className="register-field-label text-white">Confirm Password</Form.Label>
+                                        <Form.Control
+                                          type={showAccountPassword ? 'text' : 'password'}
+                                          required
+                                          minLength={12}
+                                          autoComplete="new-password"
+                                          placeholder="Re-enter password"
+                                          className="dark-input"
+                                          value={accountConfirmPassword}
+                                          onChange={(e) => setAccountConfirmPassword(e.target.value)}
+                                          disabled={savingPassword}
+                                        />
+                                      </Form.Group>
+                                    </Col>
+                                  </Row>
+                                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">
+                                    <span className="text-white-50" style={{ fontSize: '0.75rem' }}>
+                                      Minimum 12 characters with 3 of: uppercase, lowercase, number, or symbol.
+                                    </span>
+                                    <Button
+                                      type="submit"
+                                      variant="purple"
+                                      size="sm"
+                                      className="rounded-pill px-4"
+                                      disabled={savingPassword}
+                                    >
+                                      {savingPassword ? 'Saving Password...' : hasPassword ? 'Update Password' : 'Save Password'}
+                                    </Button>
+                                  </div>
+                                </Form>
+                              )}
+                            </div>
+                          </Card>
+                        )}
+                      </>
+                    )}
+
+                    {/* Registrations Main Section */}
+                    {showMainWorkspace && (
+                      <Card className="registration-card p-3 p-sm-4 rounded-4">
+                        <div className="dash-section-header mb-3 mb-sm-4">
+                          <div className="min-w-0">
+                            <h4 className="text-white fw-bold mb-0 mb-sm-1 dash-section-title">
+                              {activeSection === 'joined'
+                                ? 'Joined Teams'
+                                : activeSection === 'payments'
+                                  ? 'Payments & Proofs'
+                                  : 'My Passes'}
+                            </h4>
+                            <p className="text-white-50 small mb-0 d-none d-sm-block">
+                              {activeSection === 'joined'
+                                ? 'Join a team with an invite code or manage joined passes'
+                                : activeSection === 'payments'
+                                  ? 'Submit UTR references and payment screenshots'
+                                  : 'Track your registrations, team codes, and payments'}
+                            </p>
+                          </div>
+                          {!isProfileLocked && registrationOpen && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="purple"
+                              aria-label="New Registration"
+                              className="rounded-pill px-3 dash-new-reg-btn flex-shrink-0"
+                              onClick={handleStartNewRegistration}
+                            >
+                              <span className="d-none d-sm-inline">＋ New Registration</span>
+                              <span className="d-sm-none">＋ Register</span>
+                            </Button>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
-                )}
-                </>
-                )}
-              </Card>
-              )}
-            </Col>
-          </Row>
-            </AnimatedSidebarInset>
-          </AnimatedSidebarProvider>
-        )}
-      </Container>
+
+                        {isProfileLocked ? (
+                          <div className="text-center py-5 dashboard-reg-card">
+                            <p className="text-white-50 mb-0">
+                              {isAccountDisabled
+                                ? 'Account access is disabled. Registration and team actions are unavailable.'
+                                : 'Profile verification is required before accessing registrations.'}
+                            </p>
+                          </div>
+                        ) : (
+                          <>
+                            {isEditPage && !registrationOpen && !registrationStatusError && !ctxRegLoading && (
+                              <div role="alert" className="alert alert-warning text-dark small">
+                                <strong>Registration Editing Unavailable:</strong> Registrations open soon. Editing saved registrations is currently paused while registrations are closed.
+                              </div>
+                            )}
+                            {registrationStatusError && (
+                              <div role="alert" className="alert alert-danger small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span>{registrationStatusError}</span>
+                                {refreshRegistrationStatus && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-outline-light btn-sm"
+                                    onClick={() => void refreshRegistrationStatus()}
+                                    disabled={ctxRegLoading}
+                                  >
+                                    {ctxRegLoading ? 'Retrying...' : 'Retry'}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                            {dataError && (
+                              <div role="alert" className="alert alert-danger small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span>{dataError}</span>
+                                <button
+                                  type="button"
+                                  className="btn btn-outline-light btn-sm"
+                                  onClick={() => void loadDashboard()}
+                                  disabled={loadingData}
+                                >
+                                  {loadingData ? 'Retrying...' : 'Retry'}
+                                </button>
+                              </div>
+                            )}
+                            {dashboardNotice && <div role="status" className="alert alert-info text-dark small">{dashboardNotice}</div>}
+
+                            {/* Join Team by Code / Invite Link */}
+                            {showJoinTeamBox && (
+                              <div className="p-3 p-sm-4 mb-3 mb-sm-4 dashboard-reg-card">
+                                <Form onSubmit={handleJoinByCode} className="dash-join-form">
+                                  <div className="dash-join-copy min-w-0">
+                                    <div className="dash-join-header-row">
+                                      <div className="d-flex align-items-center gap-2 min-w-0">
+                                        <Users size={15} className="text-purple flex-shrink-0" aria-hidden="true" />
+                                        <span className="fw-semibold text-white small">Have a teammate&apos;s code?</span>
+                                      </div>
+                                      {registrationOpen && (
+                                        <span className="dash-join-rate-pill">
+                                          {hasPaidFirstPass
+                                            ? `Join pass fee: ₹${pricingSettings.repeat_team_fee_inr} ✓`
+                                            : `Join pass fee: ₹${pricingSettings.first_team_fee_inr}`}
+                                        </span>
+                                      )}
+                                    </div>
+                                    {!registrationOpen && !registrationStatusError && !ctxRegLoading && (
+                                      <div className="text-white-50 mt-1" style={{ fontSize: '0.76rem' }}>
+                                        Registrations open soon. Team join and payment are currently paused.
+                                      </div>
+                                    )}
+                                  </div>
+                                  <div className="dash-join-input-row">
+                                    <Form.Control
+                                      size="sm"
+                                      aria-label="Team invite code"
+                                      placeholder="Code (TR27-...)"
+                                      enterKeyHint="go"
+                                      spellCheck={false}
+                                      autoComplete="off"
+                                      autoCorrect="off"
+                                      autoCapitalize="characters"
+                                      className="dark-input flex-grow-1 min-w-0 font-monospace dash-join-code-input"
+                                      value={joinCodeInput}
+                                      disabled={!registrationOpen}
+                                      onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                                    />
+                                    <Button
+                                      type="submit"
+                                      size="sm"
+                                      variant="purple"
+                                      aria-label="Join Team"
+                                      className="rounded-pill px-3 flex-shrink-0 dash-join-submit-btn"
+                                      disabled={!registrationOpen || joiningTeam || !joinCodeInput.trim()}
+                                    >
+                                      {joiningTeam ? 'Joining...' : 'Join Team'}
+                                    </Button>
+                                  </div>
+                                </Form>
+                                {registrationOpen && joinPreview.status !== 'idle' && (() => {
+                                  const selectedStayId = STAY_PLAN_META[joinStayConfig.accommodation_id] ? joinStayConfig.accommodation_id : 'none';
+                                  const selectedStayDays = selectedStayId === 'none' ? 1 : clampStayDays(joinStayConfig.accommodation_days);
+                                  const selectedStayFee = computeIndividualStayFee(selectedStayId, selectedStayDays, accomRates);
+                                  const fallbackBaseEventFee = hasPaidFirstPass
+                                    ? pricingSettings.repeat_team_fee_inr
+                                    : pricingSettings.first_team_fee_inr;
+                                  const joinableMatch = joinPreview.matches.find(
+                                    (m) => !m.is_leader && !m.already_joined && !m.already_in_event && m.can_join,
+                                  );
+                                  const previewEventFee = Number(
+                                    joinableMatch?.your_event_fee_inr ?? joinableMatch?.your_fee_inr ?? fallbackBaseEventFee,
+                                  );
+                                  const showJoinStaySelector = Boolean(joinableMatch);
+
+                                  return (
+                                    <div className="mt-3 pt-3 border-top border-secondary" aria-live="polite">
+                                      {joinPreview.status === 'loading' && joinPreview.matches.length === 0 && (
+                                        <div className="small text-white-50 d-flex align-items-center gap-2">
+                                          <Loader2 size={14} className="spin-icon" aria-hidden="true" />
+                                          <span>Searching team for code <code className="text-purple">{joinPreview.code}</code>...</span>
+                                        </div>
+                                      )}
+                                      {joinPreview.matches.length > 0 && (
+                                        <div className="d-flex flex-column gap-2">
+                                          <div className="text-uppercase text-white-50" style={{ fontSize: '0.68rem', letterSpacing: '0.08em' }}>
+                                            Matching Team Suggestion{joinPreview.matches.length > 1 ? 's' : ''}
+                                          </div>
+                                          {joinPreview.matches.map((match) => {
+                                            const extraCount = Array.isArray(match.additional_arenas) ? match.additional_arenas.length : 0;
+                                            const needsPay =
+                                              match.already_joined &&
+                                              !['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(
+                                                String(match.member_payment_status || ''),
+                                              ) &&
+                                              Number(match.your_fee_inr) > 0;
+                                            const matchEventFee = Number(match.your_event_fee_inr ?? match.your_fee_inr ?? fallbackBaseEventFee);
+                                            const matchFinalBill = needsPay
+                                              ? Number(match.your_fee_inr ?? 0)
+                                              : matchEventFee + selectedStayFee;
+                                            return (
+                                              <div
+                                                key={match.registration_id || match.pass_code}
+                                                className="p-3 rounded-3 d-flex flex-column flex-md-row align-items-start align-items-md-center justify-content-between gap-3"
+                                                style={{
+                                                  background: 'rgba(96, 113, 228, 0.08)',
+                                                  border: '1px solid rgba(133, 151, 247, 0.35)',
+                                                }}
+                                              >
+                                                <div className="min-w-0">
+                                                  <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+                                                    <span className="badge bg-purple-glow font-monospace">{match.pass_code}</span>
+                                                    <span className="text-white fw-semibold">
+                                                      {match.team_name ? `Team: ${match.team_name}` : `${match.leader_name || 'Delegate'}'s Team`}
+                                                    </span>
+                                                  </div>
+                                                  <div className="small text-white-75 d-flex flex-wrap gap-2">
+                                                    <span>{match.competition_title || match.primary_arena_id}</span>
+                                                    {extraCount > 0 && <span className="text-white-50">+ {extraCount} more arena{extraCount > 1 ? 's' : ''}</span>}
+                                                    <span className="text-white-50">• Leader: {match.leader_name || 'Registered Delegate'}</span>
+                                                    <span className="text-white-50">• Slots: {match.occupied_slots}/{match.team_size}</span>
+                                                  </div>
+                                                </div>
+                                                <div className="dash-suggestion-cta-wrap">
+                                                  {match.is_leader ? (
+                                                    <Badge bg="secondary">Your Own Team</Badge>
+                                                  ) : match.already_joined && match.member_payment_status === 'VERIFIED' ? (
+                                                    <Badge bg="success">Already Joined ✓</Badge>
+                                                  ) : match.already_joined && !needsPay ? (
+                                                    <Badge bg="warning" text="dark">Payment Under Review</Badge>
+                                                  ) : !match.already_joined && match.already_in_event ? (
+                                                    <Badge bg="warning" text="dark">
+                                                      Already in {match.conflicting_event_title || 'this event'}
+                                                    </Badge>
+                                                  ) : !match.can_join && !needsPay ? (
+                                                    <Badge bg="danger">Team Full</Badge>
+                                                  ) : (
+                                                    <Button
+                                                      type="button"
+                                                      size="sm"
+                                                      variant="purple"
+                                                      className="rounded-pill px-3 dash-suggestion-cta"
+                                                      disabled={joiningTeam}
+                                                      onClick={() => {
+                                                        if (match.already_joined && needsPay) {
+                                                          openJoinedPaymentFromMatch(match);
+                                                          return;
+                                                        }
+                                                        setJoinCodeInput(match.pass_code);
+                                                        runJoinForCode(match.pass_code, match);
+                                                      }}
+                                                    >
+                                                      {joiningTeam
+                                                        ? 'Joining...'
+                                                        : needsPay
+                                                          ? `Pay ₹${matchFinalBill} Now →`
+                                                          : `Join & Pay ₹${matchFinalBill} →`}
+                                                    </Button>
+                                                  )}
+                                                </div>
+                                              </div>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+                                      {joinPreview.status === 'not_found' && joinPreview.code.length >= 9 && (
+                                        <div className="small text-white-50">
+                                          No team found matching <code className="text-white-75">{joinPreview.code}</code>. Verify the TR27- code with your team leader.
+                                        </div>
+                                      )}
+                                      {joinPreview.status === 'error' && (
+                                        <div
+                                          role="alert"
+                                          className="p-2.5 px-3 rounded-3 d-flex flex-wrap align-items-center justify-content-between gap-2 small"
+                                          style={{
+                                            background: 'rgba(239, 68, 68, 0.12)',
+                                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                                          }}
+                                        >
+                                          <span className="text-danger">
+                                            {joinPreview.error || 'Unable to verify team code right now.'}
+                                          </span>
+                                          <Button
+                                            type="button"
+                                            size="sm"
+                                            variant="outline-light"
+                                            className="rounded-pill px-3"
+                                            disabled={joiningTeam}
+                                            onClick={() => setJoinPreviewRetryNonce((n) => n + 1)}
+                                          >
+                                            Retry
+                                          </Button>
+                                        </div>
+                                      )}
+                                      {showJoinStaySelector && (
+                                        <StayPlanSelector
+                                          title="Want Campus Stay or Mess? (Optional)"
+                                          subtitle="Your team leader pays only for themselves. Pick any stay plan & days for yourself to see your Final Bill."
+                                          accommodationId={selectedStayId}
+                                          accommodationDays={selectedStayDays}
+                                          accomRates={accomRates}
+                                          eventFeeInr={previewEventFee}
+                                          eventFeeLabel="Event Join Fee"
+                                          totalLabel="Your Final Bill"
+                                          disabled={joiningTeam}
+                                          onChange={(nextCfg) => setJoinStayConfig(nextCfg)}
+                                        />
+                                      )}
+                                    </div>
+                                  );
+                                })()}
+                                {joinError && (
+                                  <div role="alert" className="text-danger small mt-2">{joinError}</div>
+                                )}
+                              </div>
+                            )}
+
+                            {loadingData ? (
+                              <DashboardLoadingState label="Loading your registrations..." cards={2} />
+                            ) : ((activeSection === 'registrations' && registrations.length === 0) ||
+                              (activeSection === 'joined' && joinedRegistrations.length === 0) ||
+                              (registrations.length === 0 && joinedRegistrations.length === 0)) && dataError ? (
+                              <div className="text-center py-4 py-sm-5 px-3 dashboard-reg-card">
+                                <p className="text-danger small mb-3">
+                                  Unable to load your registrations right now.
+                                </p>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="purple"
+                                  className="rounded-pill px-4"
+                                  disabled={loadingData}
+                                  onClick={() => void loadDashboard()}
+                                >
+                                  {loadingData ? 'Retrying...' : 'Retry'}
+                                </Button>
+                              </div>
+                            ) : (activeSection === 'registrations' && registrations.length === 0) ||
+                              (activeSection === 'joined' && joinedRegistrations.length === 0) ||
+                              (registrations.length === 0 && joinedRegistrations.length === 0) ? (
+                              <div className="text-center py-4 py-sm-5 px-3 dashboard-reg-card">
+                                <p className="text-white-50 small mb-3">
+                                  {activeSection === 'joined'
+                                    ? 'You have not joined any teams yet.'
+                                    : 'You have not registered for any arenas yet.'}
+                                </p>
+                                {registrationOpen ? (
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="purple"
+                                    className="rounded-pill px-4"
+                                    onClick={handleStartNewRegistration}
+                                  >
+                                    Register Now
+                                  </Button>
+                                ) : !registrationStatusError && !ctxRegLoading ? (
+                                  <p className="text-white-50 small mb-0">Registrations open soon.</p>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <div className="d-flex flex-column gap-3">
+                                {showOwnedRegistrations && registrations.map((reg) => {
+                                  const payments = sortPaymentsNewestFirst(reg.payments);
+                                  const latestPay = payments[0] || null;
+                                  const canSubmitUtr = reg.status === 'PENDING_PAYMENT' || reg.status === 'REJECTED';
+                                  const members = Array.isArray(reg.members) ? reg.members : [];
+                                  const isVerified = reg.status === 'VERIFIED';
+                                  const verifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
+                                  const unverifiedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() !== 'VERIFIED');
+                                  const confirmedSlots = (isVerified ? 1 : 0) + verifiedMembers.length;
+                                  const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
+                                  const extraArenas = Array.isArray(reg.arenas)
+                                    ? reg.arenas.filter((a) => !a.is_primary)
+                                    : [];
+                                  const ownDetailsKey = `own:${reg.id}`;
+                                  const showFilledDetails = isVerified || Boolean(expandedDetailsIds[ownDetailsKey]);
+                                  const passDetails = buildPassDisplayData({
+                                    reg,
+                                    isJoined: false,
+                                    currentProfile: serverProfile || profile,
+                                    userEmail: session?.user?.email || '',
+                                    latestPay,
+                                  });
+
+                                  return (
+                                    <div key={reg.id} className="p-3 p-sm-4 dashboard-reg-card">
+                                      {/* Top Meta Strip: Pass Code, Role & Status */}
+                                      <div className="dash-card-topbar mb-2">
+                                        <div className="dash-card-topbar-left">
+                                          <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
+                                          <span className="dash-role-pill">
+                                            {reg.team_size > 1 ? 'Team Leader' : 'Solo Entry'}
+                                          </span>
+                                        </div>
+                                        <Badge
+                                          bg={STATUS_BADGE[reg.status] || 'secondary'}
+                                          className={`dash-status-badge ${reg.status === 'PENDING_PAYMENT' || reg.status === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}`}
+                                        >
+                                          {(reg.status || 'UNKNOWN').replace(/_/g, ' ')}
+                                        </Badge>
+                                      </div>
+
+                                      {/* Primary Focus: Team Name */}
+                                      <div className="mb-3">
+                                        <h5 className="dash-team-heading mb-1">
+                                          {reg.team_name
+                                            ? `Team: ${reg.team_name}`
+                                            : reg.full_name || 'Participant Pass'}
+                                        </h5>
+                                        <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
+                                          <span className="dash-comp-pill is-primary">
+                                            <Trophy size={12} aria-hidden="true" />
+                                            <span>{primaryTitle}</span>
+                                          </span>
+                                          {extraArenas.map((a) => (
+                                            <span
+                                              key={a.competition_id}
+                                              className="dash-comp-pill"
+                                            >
+                                              <span>
+                                                + {a.competition?.title || a.competition_id}
+                                                {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
+                                                {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
+                                              </span>
+                                            </span>
+                                          ))}
+                                        </div>
+                                      </div>
+
+                                      {/* Team Metrics Grid */}
+                                      <div className="dash-meta-grid mb-2">
+                                        <div className="dash-meta-cell">
+                                          <span className="dash-meta-label">Team Members</span>
+                                          <span className="dash-meta-value">
+                                            {reg.team_size > 1
+                                              ? `${confirmedSlots} / ${reg.team_size} verified`
+                                              : isVerified
+                                                ? `1 (${reg.full_name || 'Solo'})`
+                                                : 'Pending Verification'}
+                                          </span>
+                                        </div>
+                                        <div className="dash-meta-cell is-wide-mobile">
+                                          <span className="dash-meta-label">Your Stay Plan</span>
+                                          <span className="dash-meta-value">
+                                            {formatStayWithDays(reg.accommodation_id, reg.accommodation_days)}
+                                          </span>
+                                        </div>
+                                        <div className="dash-meta-cell">
+                                          <span className="dash-meta-label">Total Fee</span>
+                                          <span className="dash-meta-value text-purple">₹{reg.computed_total_inr}</span>
+                                        </div>
+                                      </div>
+
+                                      {(verifiedMembers.length > 0 || (isVerified && reg.team_size > 1)) && (
+                                        <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
+                                          <span className="dash-meta-label mb-0">Confirmed Roster:</span>
+                                          {reg.full_name && isVerified && (
+                                            <span className="dash-member-chip is-leader">
+                                              {reg.full_name} (Leader)
+                                            </span>
+                                          )}
+                                          {verifiedMembers.map((m, idx) => {
+                                            const hasDaysStay = Boolean(m.accommodation_id && m.accommodation_id !== 'none');
+                                            const mChoice = hasDaysStay
+                                              ? formatStayWithDays(m.accommodation_id, m.accommodation_days || 1)
+                                              : formatAccommodationChoiceLabel(m.wants_mess, m.wants_stay, 'none');
+                                            const mFee = Number(m.accommodation_fee_snapshot_inr ?? m.accommodation_fee_inr ?? 0);
+                                            const mAccomStatus = String(m.accommodation_payment_status || 'not_required').toLowerCase();
+                                            const mAccomMeta = getAccommodationStatusMeta(mAccomStatus);
+                                            return (
+                                              <span key={m.id || idx} className="dash-member-chip">
+                                                <span>
+                                                  {m.full_name || m.roll_number || 'Member'}
+                                                  {hasDaysStay || m.wants_mess || m.wants_stay ? ` · ${mChoice}` : ''}
+                                                  {mFee > 0
+                                                    ? (mAccomStatus !== 'not_required' ? ` ₹${mFee} (${mAccomMeta.label})` : ` · ₹${mFee}`)
+                                                    : ''}
+                                                </span>
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+
+                                      {unverifiedMembers.length > 0 && (
+                                        <div className="d-flex align-items-center flex-wrap gap-2 mt-2 mb-1">
+                                          <span className="dash-meta-label mb-0">Unverified Requests:</span>
+                                          {unverifiedMembers.map((m, idx) => {
+                                            const mPayStatus = String(m.payment_status || 'PENDING_PAYMENT').replace(/_/g, ' ');
+                                            return (
+                                              <span key={m.id || idx} className="dash-member-chip">
+                                                <span>
+                                                  {m.full_name || m.roll_number || 'Member'} ({mPayStatus})
+                                                </span>
+                                                {registrationOpen &&
+                                                  !showFilledDetails &&
+                                                  m.id &&
+                                                  !['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED'].includes(
+                                                    String(m.payment_status || '').toUpperCase(),
+                                                  ) &&
+                                                  !['submitted', 'verified'].includes(String(m.accommodation_payment_status || '')) && (
+                                                    <button
+                                                      type="button"
+                                                      className="dash-chip-remove-btn"
+                                                      aria-label={`Remove ${m.full_name || 'member'}`}
+                                                      title="Remove unverified request from team"
+                                                      disabled={removingMemberId === m.id}
+                                                      onClick={() => {
+                                                        setRemoveMemberError('');
+                                                        setRemoveMemberTarget({ reg, member: m });
+                                                      }}
+                                                    >
+                                                      <X size={11} aria-hidden="true" />
+                                                    </button>
+                                                  )}
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
+                                      )}
+
+                                      {latestPay && (
+                                        <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
+                                          Latest UTR: <code className="text-white">{latestPay.utr_number}</code> • {latestPay.status}
+                                          {latestPay.screenshot_url && (
+                                            <>
+                                              {' • '}
+                                              <a
+                                                href={latestPay.screenshot_url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="text-info text-decoration-underline"
+                                              >
+                                                View Screenshot
+                                              </a>
+                                            </>
+                                          )}
+                                          {latestPay.rejection_reason && (
+                                            <div className="text-danger mt-1">
+                                              Rejection Reason: {latestPay.rejection_reason}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                      {!latestPay && reg.pending_screenshot_url && (
+                                        <div className="small text-success border-top border-secondary pt-2 mt-3">
+                                          Payment proof attached ✓{' '}
+                                          <a
+                                            href={reg.pending_screenshot_url}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="text-info text-decoration-underline ms-2"
+                                          >
+                                            View Screenshot
+                                          </a>
+                                        </div>
+                                      )}
+                                      {reg.accommodation_payment_mode === 'individual' &&
+                                        reg.leader_accommodation_utr_number && (
+                                          <div className="small text-white-50 border-top border-secondary pt-2 mt-2">
+                                            Stay/Mess UTR: <code className="text-white">{reg.leader_accommodation_utr_number}</code>{' '}
+                                            • {getAccommodationStatusMeta(reg.leader_accommodation_payment_status).label}
+                                            {reg.leader_accommodation_screenshot_url && (
+                                              <>
+                                                {' • '}
+                                                <a
+                                                  href={reg.leader_accommodation_screenshot_url}
+                                                  target="_blank"
+                                                  rel="noopener noreferrer"
+                                                  className="text-info text-decoration-underline"
+                                                >
+                                                  View Screenshot
+                                                </a>
+                                              </>
+                                            )}
+                                            {reg.leader_accommodation_rejection_reason && (
+                                              <div className="text-danger mt-1">
+                                                Rejection Reason: {reg.leader_accommodation_rejection_reason}
+                                              </div>
+                                            )}
+                                          </div>
+                                        )}
+
+                                      {showFilledDetails && (
+                                        <RegistrationDetailsPanel
+                                          details={passDetails}
+                                          removingMemberId={removingMemberId}
+                                          registrationOpen={registrationOpen}
+                                          onRemoveMember={(member) => {
+                                            setRemoveMemberError('');
+                                            setRemoveMemberTarget({ reg, member });
+                                          }}
+                                        />
+                                      )}
+
+                                      {reg.status === 'VERIFIED' && (
+                                        <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                          <span>Official Entry Pass Confirmed — Present Pass Code <strong>{reg.pass_code}</strong> &amp; College ID at Main Gate.</span>
+                                          <Button
+                                            size="sm"
+                                            variant="outline-success"
+                                            className="d-inline-flex align-items-center gap-1 fw-semibold"
+                                            onClick={() => setPrintingPassData(passDetails)}
+                                          >
+                                            <Printer size={14} aria-hidden="true" />
+                                            <span>Print Pass</span>
+                                          </Button>
+                                        </div>
+                                      )}
+
+                                      <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
+                                        {!isVerified && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline-light"
+                                            className="rounded-pill px-3"
+                                            onClick={() => toggleDetailsFor(ownDetailsKey)}
+                                          >
+                                            {showFilledDetails ? 'Hide Details' : 'View Filled Details'}
+                                          </Button>
+                                        )}
+                                        {canSubmitUtr && (
+                                          <Button
+                                            size="sm"
+                                            variant="purple"
+                                            className="rounded-pill px-3 dash-action-primary"
+                                            disabled={!registrationOpen}
+                                            onClick={() => {
+                                              setUtrError('');
+                                              setUtrInput('');
+                                              setUtrScreenshot(null);
+                                              setActiveReg(reg);
+                                            }}
+                                          >
+                                            {reg.status === 'REJECTED' ? 'Retry with New UTR' : 'Pay / Submit UTR'}
+                                          </Button>
+                                        )}
+                                        {reg.accommodation_payment_mode === 'individual' &&
+                                          Number(reg.leader_accommodation_fee_inr ?? 0) > 0 &&
+                                          (reg.leader_accommodation_payment_status === 'pending' || reg.leader_accommodation_payment_status === 'rejected') && (
+                                            <Button
+                                              size="sm"
+                                              variant="outline-info"
+                                              className="rounded-pill px-3 dash-action-wide-mobile"
+                                              disabled={!registrationOpen}
+                                              onClick={() => {
+                                                setUtrError('');
+                                                setUtrInput('');
+                                                setUtrScreenshot(null);
+                                                setActiveReg({
+                                                  ...reg,
+                                                  accommodation_id:
+                                                    reg.accommodation_id && reg.accommodation_id !== 'none'
+                                                      ? reg.accommodation_id
+                                                      : deriveAccommodationId(reg.leader_wants_mess, reg.leader_wants_stay),
+                                                  accommodation_fee_snapshot_inr: Number(reg.leader_accommodation_fee_inr),
+                                                  accommodation_screenshot_url: reg.leader_accommodation_screenshot_url || null,
+                                                  computed_total_inr: Number(reg.leader_accommodation_fee_inr),
+                                                  is_accommodation_payment: true,
+                                                  target_type: 'leader',
+                                                  target_id: reg.id,
+                                                });
+                                              }}
+                                            >
+                                              {reg.leader_accommodation_payment_status === 'rejected'
+                                                ? `Retry Leader Stay/Mess UTR (₹${reg.leader_accommodation_fee_inr})`
+                                                : `Pay Leader Stay/Mess (₹${reg.leader_accommodation_fee_inr})`}
+                                            </Button>
+                                          )}
+                                        {canSubmitUtr && (
+                                          <Button
+                                            size="sm"
+                                            variant="outline-light"
+                                            className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
+                                            disabled={!registrationOpen}
+                                            onClick={() => openEditPage(reg)}
+                                          >
+                                            <Pencil size={13} aria-hidden="true" />
+                                            <span>Edit Registration</span>
+                                          </Button>
+                                        )}
+                                        {reg.status !== 'VERIFIED' &&
+                                          !(reg.status === 'PENDING_VERIFICATION' && (latestPay?.screenshot_url || reg.pending_screenshot_url)) && (
+                                            <Button
+                                              size="sm"
+                                              variant="outline-light"
+                                              className={`rounded-pill px-3${canSubmitUtr ? ' dash-action-wide-mobile' : ''}`}
+                                              disabled={!registrationOpen}
+                                              onClick={() => {
+                                                setStandaloneScreenshot(null);
+                                                setScreenshotErrMsg('');
+                                                setScreenshotStatusMsg('');
+                                                setProofModalTarget({
+                                                  targetType: 'registration',
+                                                  targetId: reg.id,
+                                                  passCode: reg.pass_code,
+                                                  amountInr: reg.computed_total_inr,
+                                                  existingUrl: latestPay?.screenshot_url || reg.pending_screenshot_url || null,
+                                                });
+                                              }}
+                                            >
+                                              {latestPay?.screenshot_url || reg.pending_screenshot_url
+                                                ? 'Update Screenshot'
+                                                : 'Upload Screenshot'}
+                                            </Button>
+                                          )}
+                                        <Button
+                                          size="sm"
+                                          variant="outline-light"
+                                          className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
+                                          onClick={() => handleCopyText(reg.pass_code, `code:${reg.pass_code}`)}
+                                        >
+                                          {copiedTarget === `code:${reg.pass_code}` ? (
+                                            <Check size={13} aria-hidden="true" />
+                                          ) : (
+                                            <Copy size={13} aria-hidden="true" />
+                                          )}
+                                          <span>{copiedTarget === `code:${reg.pass_code}` ? 'Code Copied' : 'Copy Code'}</span>
+                                        </Button>
+                                        <Button
+                                          size="sm"
+                                          variant="outline-light"
+                                          className="rounded-pill px-3 d-inline-flex align-items-center justify-content-center gap-1"
+                                          onClick={() => handleShareInvite(reg)}
+                                        >
+                                          {copiedTarget === `link:${reg.pass_code}` ? (
+                                            <Check size={13} aria-hidden="true" />
+                                          ) : (
+                                            <Share2 size={13} aria-hidden="true" />
+                                          )}
+                                          <span>{copiedTarget === `link:${reg.pass_code}` ? 'Link Copied' : 'Share Link'}</span>
+                                        </Button>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+
+                                {showJoinedRegistrations && joinedRegistrations.map((reg) => {
+                                  const members = Array.isArray(reg.members) ? reg.members : [];
+                                  const joinFee = Number(reg.member_fee_inr ?? 0);
+                                  const joinPayStatus = reg.member_payment_status || (joinFee === 0 ? 'VERIFIED' : 'PENDING_PAYMENT');
+                                  const canPayJoinFee =
+                                    joinFee > 0 &&
+                                    reg.member_id &&
+                                    (joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'REJECTED');
+                                  const primaryTitle = reg.primary_competition?.title || reg.primary_arena_id;
+                                  const extraArenas = Array.isArray(reg.arenas)
+                                    ? reg.arenas.filter((a) => !a.is_primary)
+                                    : [];
+                                  const isJoinedVerified = joinPayStatus === 'VERIFIED';
+                                  const verifiedJoinedMembers = members.filter((m) => String(m?.payment_status || '').toUpperCase() === 'VERIFIED');
+                                  const confirmedJoinedSlots = (reg.status === 'VERIFIED' ? 1 : 0) + verifiedJoinedMembers.length;
+                                  const joinedDetailsKey = `joined:${reg.id}`;
+                                  const showJoinedDetails = isJoinedVerified || Boolean(expandedDetailsIds[joinedDetailsKey]);
+                                  const joinedPassDetails = buildPassDisplayData({
+                                    reg,
+                                    isJoined: true,
+                                    currentProfile: serverProfile || profile,
+                                    userEmail: session?.user?.email || '',
+                                  });
+
+                                  return (
+                                    <div key={`joined-${reg.id}`} className="p-3 p-sm-4 dashboard-reg-card">
+                                      <div className="dash-card-topbar mb-2">
+                                        <div className="dash-card-topbar-left">
+                                          <span className="badge bg-purple-glow font-monospace">{reg.pass_code}</span>
+                                          <span className="dash-role-pill">
+                                            {isJoinedVerified ? 'Team Member' : 'Unverified Request'}
+                                          </span>
+                                        </div>
+                                        <Badge
+                                          bg={STATUS_BADGE[joinPayStatus] || 'secondary'}
+                                          className={`dash-status-badge ${joinPayStatus === 'PENDING_PAYMENT' || joinPayStatus === 'PENDING_VERIFICATION' ? 'text-dark fw-semibold' : ''}`}
+                                        >
+                                          {joinPayStatus.replace(/_/g, ' ')}
+                                        </Badge>
+                                      </div>
+
+                                      <div className="mb-3">
+                                        <h5 className="dash-team-heading mb-1">
+                                          {reg.team_name
+                                            ? `Team: ${reg.team_name}`
+                                            : reg.full_name ? `${reg.full_name}'s Team` : 'Joined Team'}
+                                        </h5>
+                                        <div className="d-flex align-items-center flex-wrap gap-2 mt-2">
+                                          <span className="dash-comp-pill is-primary">
+                                            <Trophy size={12} aria-hidden="true" />
+                                            <span>{primaryTitle}</span>
+                                          </span>
+                                          {extraArenas.map((a) => (
+                                            <span key={a.competition_id} className="dash-comp-pill">
+                                              <span>
+                                                + {a.competition?.title || a.competition_id}
+                                                {a.team_size ? ` · ${a.team_size === 1 ? 'Solo' : `${a.team_size}M`}` : ''}
+                                                {a.team_name && a.team_name !== reg.team_name ? ` · ${a.team_name}` : ''}
+                                              </span>
+                                            </span>
+                                          ))}
+                                        </div>
+                                      </div>
+
+                                      {(() => {
+                                        const memberStayId = reg.member_accommodation_id || 'none';
+                                        const memberStayDays = memberStayId === 'none' ? 1 : clampStayDays(reg.member_accommodation_days);
+                                        const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
+                                        const memberEventFee = Number(
+                                          reg.member_event_fee_inr ?? Math.max(0, joinFee - memberStayFee),
+                                        );
+                                        const canEditMemberStay =
+                                          registrationOpen &&
+                                          Boolean(reg.member_id) &&
+                                          !isJoinedVerified &&
+                                          joinPayStatus !== 'PENDING_VERIFICATION' &&
+                                          joinPayStatus !== 'REFUND_REVIEW' &&
+                                          joinPayStatus !== 'REFUNDED';
+                                        const isEditingThisStay = editingMemberStayId === reg.member_id;
+
+                                        return (
+                                          <>
+                                            <div className="dash-meta-grid">
+                                              <div className="dash-meta-cell">
+                                                <span className="dash-meta-label">Team Leader</span>
+                                                <span className="dash-meta-value">{reg.full_name}</span>
+                                              </div>
+                                              <div className="dash-meta-cell">
+                                                <span className="dash-meta-label">Team Slots</span>
+                                                <span className="dash-meta-value">{confirmedJoinedSlots} / {reg.team_size} verified</span>
+                                              </div>
+                                              <div className="dash-meta-cell is-wide-mobile">
+                                                <span className="dash-meta-label">Your Campus Stay</span>
+                                                <span className="dash-meta-value">
+                                                  {formatStayWithDays(memberStayId, memberStayDays, reg.member_accommodation_plan?.name)}
+                                                  {memberStayFee > 0 ? ` (₹${memberStayFee})` : ''}
+                                                </span>
+                                              </div>
+                                              <div className="dash-meta-cell">
+                                                <span className="dash-meta-label">Your Total Bill</span>
+                                                <span className="dash-meta-value text-purple">
+                                                  ₹{joinFee}
+                                                  {memberStayFee > 0 ? ` (Event ₹${memberEventFee} + Stay ₹${memberStayFee})` : ''}
+                                                </span>
+                                              </div>
+                                            </div>
+
+                                            {isEditingThisStay && canEditMemberStay && (
+                                              <div className="mt-2">
+                                                <StayPlanSelector
+                                                  title="Update Your Campus Stay & Duration"
+                                                  subtitle="Update your stay plan & days before paying."
+                                                  accommodationId={memberStayDraft.accommodation_id}
+                                                  accommodationDays={memberStayDraft.accommodation_days}
+                                                  accomRates={accomRates}
+                                                  eventFeeInr={memberEventFee}
+                                                  eventFeeLabel="Event Join Fee"
+                                                  totalLabel="Updated Total Bill"
+                                                  disabled={savingMemberStay}
+                                                  onChange={(nextCfg) => setMemberStayDraft(nextCfg)}
+                                                />
+                                                {memberStayError && (
+                                                  <div role="alert" className="text-danger small mt-2">{memberStayError}</div>
+                                                )}
+                                                <div className="d-flex flex-wrap gap-2 mt-2">
+                                                  <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="purple"
+                                                    className="rounded-pill px-3"
+                                                    disabled={savingMemberStay}
+                                                    onClick={() => handleSaveMemberStay(reg)}
+                                                  >
+                                                    {savingMemberStay ? 'Saving...' : 'Save Stay Plan'}
+                                                  </Button>
+                                                  <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline-light"
+                                                    className="rounded-pill px-3"
+                                                    disabled={savingMemberStay}
+                                                    onClick={() => {
+                                                      setMemberStayError('');
+                                                      setEditingMemberStayId('');
+                                                    }}
+                                                  >
+                                                    Cancel
+                                                  </Button>
+                                                </div>
+                                              </div>
+                                            )}
+                                          </>
+                                        );
+                                      })()}
+
+                                      {/* Legacy separate Mess / Stay UTR panel (only if row has pending/rejected/submitted separate accom UTR) */}
+                                      {['pending', 'rejected', 'submitted', 'verified'].includes(
+                                        String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase(),
+                                      ) && (() => {
+                                        const memberAccomStatus = String(reg.member_accommodation_payment_status || reg.accommodation_payment_status || 'not_required').toLowerCase();
+                                        const memberAccomFee = Number(reg.member_accom_fee_inr ?? reg.accommodation_fee_inr ?? 0);
+                                        const memberWantsMess = Boolean(reg.member_wants_mess ?? reg.wants_mess);
+                                        const memberWantsStay = Boolean(reg.member_wants_stay ?? reg.wants_stay);
+                                        const memberAccomUtr = reg.member_accommodation_utr_number ?? reg.accommodation_utr_number ?? '';
+                                        const memberAccomRejection = reg.member_accommodation_rejection_reason ?? reg.accommodation_rejection_reason ?? '';
+                                        const memberAccomMeta = getAccommodationStatusMeta(memberAccomStatus);
+                                        const hasExistingTeamChoice = memberWantsMess || memberWantsStay;
+                                        const parentTeamLocked =
+                                          (reg.accommodation_payment_mode || 'team') === 'team' &&
+                                          (reg.status === 'PENDING_VERIFICATION' || reg.status === 'VERIFIED');
+                                        const canEditOwnAccom =
+                                          Boolean(reg.member_id) &&
+                                          memberAccomStatus !== 'submitted' &&
+                                          memberAccomStatus !== 'verified' &&
+                                          (!parentTeamLocked || !hasExistingTeamChoice);
+                                        const showPayAccomBtn =
+                                          Boolean(reg.member_id) &&
+                                          memberAccomFee > 0 &&
+                                          (memberAccomStatus === 'pending' || memberAccomStatus === 'rejected');
+                                        const isBusyAccom = updatingAccomKey === `member:${reg.member_id}`;
+
+                                        return (
+                                          <div className="p-2 p-sm-3 rounded-3 border border-secondary border-opacity-50 mt-3">
+                                            <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+                                              <span className="small fw-semibold text-white">Separate Stay / Mess Payment</span>
+                                              <Badge bg={memberAccomStatus === 'verified' ? 'success' : memberAccomStatus === 'rejected' ? 'danger' : memberAccomStatus === 'submitted' ? 'info' : memberAccomStatus === 'pending' ? 'warning' : 'secondary'}>
+                                                {memberAccomMeta.label}
+                                              </Badge>
+                                            </div>
+                                            <div className="d-flex flex-wrap align-items-center gap-3 small text-white-75">
+                                              <Form.Check
+                                                type="checkbox"
+                                                id={`member-stay-${reg.member_id || reg.id}`}
+                                                label={`Stay ₹${accomRates.lodging}`}
+                                                disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
+                                                checked={memberWantsStay}
+                                                onChange={(e) => handleUpdateAccommodationChoice({
+                                                  registrationId: reg.id,
+                                                  memberId: reg.member_id,
+                                                  wantsMess: memberWantsMess,
+                                                  wantsStay: e.target.checked,
+                                                })}
+                                              />
+                                              <Form.Check
+                                                type="checkbox"
+                                                id={`member-mess-${reg.member_id || reg.id}`}
+                                                label={`Mess ₹${accomRates.mess}`}
+                                                disabled={!canEditOwnAccom || isBusyAccom || !registrationOpen}
+                                                checked={memberWantsMess}
+                                                onChange={(e) => handleUpdateAccommodationChoice({
+                                                  registrationId: reg.id,
+                                                  memberId: reg.member_id,
+                                                  wantsMess: e.target.checked,
+                                                  wantsStay: memberWantsStay,
+                                                })}
+                                              />
+                                              {memberAccomFee > 0 && (
+                                                <span className="text-purple fw-semibold">Due: ₹{memberAccomFee}</span>
+                                              )}
+                                            </div>
+                                            {memberAccomUtr && (
+                                              <div className="small text-white-50 mt-2">
+                                                Mess/Stay UTR: <code className="text-white">{memberAccomUtr}</code> • {memberAccomMeta.label}
+                                                {reg.member_accommodation_screenshot_url && (
+                                                  <>
+                                                    {' • '}
+                                                    <a
+                                                      href={reg.member_accommodation_screenshot_url}
+                                                      target="_blank"
+                                                      rel="noopener noreferrer"
+                                                      className="text-info text-decoration-underline"
+                                                    >
+                                                      View Screenshot
+                                                    </a>
+                                                  </>
+                                                )}
+                                                {memberAccomRejection && (
+                                                  <div className="text-danger mt-1">Rejection Reason: {memberAccomRejection}</div>
+                                                )}
+                                              </div>
+                                            )}
+                                            {showPayAccomBtn && (
+                                              <div className="mt-2">
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline-info"
+                                                  className="rounded-pill px-3"
+                                                  disabled={!registrationOpen}
+                                                  onClick={() => {
+                                                    setUtrError('');
+                                                    setUtrInput('');
+                                                    setUtrScreenshot(null);
+                                                    setActiveReg({
+                                                      id: reg.id,
+                                                      member_id: reg.member_id,
+                                                      pass_code: reg.pass_code,
+                                                      team_name: reg.team_name,
+                                                      primary_competition: reg.primary_competition,
+                                                      primary_arena_id: reg.primary_arena_id,
+                                                      accommodation_id: deriveAccommodationId(memberWantsMess, memberWantsStay),
+                                                      accommodation_days: clampStayDays(reg.member_accommodation_days),
+                                                      accommodation_fee_snapshot_inr: memberAccomFee,
+                                                      accommodation_screenshot_url: reg.member_accommodation_screenshot_url || null,
+                                                      computed_total_inr: memberAccomFee,
+                                                      is_accommodation_payment: true,
+                                                      target_type: 'member',
+                                                      target_id: reg.member_id,
+                                                    });
+                                                  }}
+                                                >
+                                                  {memberAccomStatus === 'rejected'
+                                                    ? `Retry Mess/Stay UTR (₹${memberAccomFee})`
+                                                    : `Pay Mess/Stay UTR (₹${memberAccomFee})`}
+                                                </Button>
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })()}
+
+                                      {reg.member_utr_number && (
+                                        <div className="small text-white-50 border-top border-secondary pt-2 mt-3">
+                                          Your UTR: <code className="text-white">{reg.member_utr_number}</code> • {joinPayStatus.replace(/_/g, ' ')}
+                                          {reg.member_screenshot_url && (
+                                            <>
+                                              {' • '}
+                                              <a
+                                                href={reg.member_screenshot_url}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="text-info text-decoration-underline"
+                                              >
+                                                View Screenshot
+                                              </a>
+                                            </>
+                                          )}
+                                          {(joinPayStatus === 'REFUND_REVIEW' || joinPayStatus === 'REFUNDED') && (
+                                            <div className="alert alert-warning py-2 px-3 small mt-2 mb-0">
+                                              {joinPayStatus === 'REFUNDED'
+                                                ? reg.member_rejection_reason ||
+                                                'Refund review closed — no team seat was assigned and this refunded UTR cannot be reused.'
+                                                : reg.member_rejection_reason ||
+                                                'This team filled before your retry was verified. Your UTR is recorded for admin refund review; no team seat was assigned.'}
+                                            </div>
+                                          )}
+                                          {joinPayStatus !== 'REFUND_REVIEW' && joinPayStatus !== 'REFUNDED' && reg.member_rejection_reason && (
+                                            <div className="text-danger mt-1">
+                                              Rejection Reason: {reg.member_rejection_reason}
+                                            </div>
+                                          )}
+                                        </div>
+                                      )}
+                                      {showJoinedDetails && <RegistrationDetailsPanel details={joinedPassDetails} />}
+
+                                      {isJoinedVerified && (
+                                        <div className="alert alert-success py-2 px-3 small mt-3 mb-0 d-flex justify-content-between align-items-center flex-wrap gap-2">
+                                          <span>{`Official Entry Pass Confirmed — Present Pass Code ${reg.pass_code} & College ID at Main Gate.`}</span>
+                                          <Button
+                                            size="sm"
+                                            variant="outline-success"
+                                            className="d-inline-flex align-items-center gap-1 fw-semibold"
+                                            onClick={() => setPrintingPassData(joinedPassDetails)}
+                                          >
+                                            <Printer size={14} aria-hidden="true" />
+                                            <span>Print Pass</span>
+                                          </Button>
+                                        </div>
+                                      )}
+
+                                      {(canPayJoinFee || !isJoinedVerified) && (() => {
+                                        const showMemberStayEditBtn =
+                                          registrationOpen &&
+                                          Boolean(reg.member_id) &&
+                                          !isJoinedVerified &&
+                                          joinPayStatus !== 'PENDING_VERIFICATION' &&
+                                          joinPayStatus !== 'REFUND_REVIEW' &&
+                                          joinPayStatus !== 'REFUNDED' &&
+                                          editingMemberStayId !== reg.member_id;
+                                        return (
+                                          <div className="mt-3 pt-2 border-top border-secondary dash-card-actions">
+                                            {!isJoinedVerified && (
+                                              <Button
+                                                size="sm"
+                                                variant="outline-light"
+                                                className="rounded-pill px-3"
+                                                onClick={() => toggleDetailsFor(joinedDetailsKey)}
+                                              >
+                                                {showJoinedDetails ? 'Hide Details' : 'View Filled Details'}
+                                              </Button>
+                                            )}
+                                            {canPayJoinFee && (
+                                              <Button
+                                                size="sm"
+                                                variant="purple"
+                                                className="rounded-pill px-3 dash-action-primary"
+                                                disabled={!registrationOpen}
+                                                onClick={() => {
+                                                  const memberStayFee = Number(reg.member_accommodation_fee_inr ?? 0);
+                                                  const memberEventFee = Number(
+                                                    reg.member_event_fee_inr ?? Math.max(0, joinFee - memberStayFee),
+                                                  );
+                                                  setUtrError('');
+                                                  setUtrInput('');
+                                                  setUtrScreenshot(null);
+                                                  setActiveReg({
+                                                    id: reg.id,
+                                                    member_id: reg.member_id,
+                                                    pass_code: reg.pass_code,
+                                                    team_name: reg.team_name,
+                                                    primary_competition: reg.primary_competition,
+                                                    primary_arena_id: reg.primary_arena_id,
+                                                    accommodation_id: reg.member_accommodation_id || 'none',
+                                                    accommodation_days: clampStayDays(reg.member_accommodation_days),
+                                                    accommodation_fee_snapshot_inr: memberStayFee,
+                                                    event_fee_inr: memberEventFee,
+                                                    computed_total_inr: joinFee,
+                                                    is_member_payment: true,
+                                                  });
+                                                }}
+                                              >
+                                                {joinPayStatus === 'REJECTED' ? 'Retry Join UTR Submission' : 'Pay Join Fee / Submit UTR'}
+                                              </Button>
+                                            )}
+                                            {showMemberStayEditBtn && (
+                                              <Button
+                                                size="sm"
+                                                variant="outline-light"
+                                                className="rounded-pill px-3"
+                                                onClick={() => {
+                                                  setMemberStayError('');
+                                                  const stayId = reg.member_accommodation_id || 'none';
+                                                  setMemberStayDraft({
+                                                    accommodation_id: stayId,
+                                                    accommodation_days: stayId === 'none' ? 1 : clampStayDays(reg.member_accommodation_days),
+                                                  });
+                                                  setEditingMemberStayId(reg.member_id);
+                                                }}
+                                              >
+                                                Update Stay / Days
+                                              </Button>
+                                            )}
+                                            {joinFee > 0 &&
+                                              reg.member_id &&
+                                              !['VERIFIED', 'REFUND_REVIEW', 'REFUNDED'].includes(joinPayStatus) &&
+                                              !(joinPayStatus === 'PENDING_VERIFICATION' && reg.member_screenshot_url) && (
+                                                <Button
+                                                  size="sm"
+                                                  variant="outline-light"
+                                                  className={`rounded-pill px-3${showMemberStayEditBtn ? ' dash-action-wide-mobile' : ''}`}
+                                                  disabled={!registrationOpen}
+                                                  onClick={() => {
+                                                    setStandaloneScreenshot(null);
+                                                    setScreenshotErrMsg('');
+                                                    setScreenshotStatusMsg('');
+                                                    setProofModalTarget({
+                                                      targetType: 'member',
+                                                      targetId: reg.member_id,
+                                                      passCode: reg.pass_code,
+                                                      amountInr: joinFee,
+                                                      existingUrl: reg.member_screenshot_url || null,
+                                                    });
+                                                  }}
+                                                >
+                                                  {reg.member_screenshot_url ? 'Update Screenshot' : 'Upload Screenshot'}
+                                                </Button>
+                                              )}
+                                          </div>
+                                        );
+                                      })()}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </Card>
+                    )}
+                  </Col>
+                </Row>
+              </AnimatedSidebarInset>
+            </AnimatedSidebarProvider>
+          )}
+        </Container>
       </ThemedGravityStars>
 
       {/* Inline UTR Payment / Retry Modal */}
@@ -4386,7 +4522,7 @@ const Dashboard = () => {
                 <span className="text-white">
                   ₹{Number(
                     activeReg.event_fee_inr ??
-                      Math.max(0, Number(activeReg.computed_total_inr ?? 0) - Number(activeReg.accommodation_fee_snapshot_inr ?? 0)),
+                    Math.max(0, Number(activeReg.computed_total_inr ?? 0) - Number(activeReg.accommodation_fee_snapshot_inr ?? 0)),
                   )}
                 </span>
               </div>
@@ -4406,7 +4542,7 @@ const Dashboard = () => {
                     const derivedFee = Math.max(
                       0,
                       Number(activeReg.computed_total_inr ?? 0) -
-                        Number(activeReg.accommodation_fee_snapshot_inr ?? 0),
+                      Number(activeReg.accommodation_fee_snapshot_inr ?? 0),
                     );
                     return snapshotFee > 0 ? snapshotFee : derivedFee;
                   })()}
@@ -4522,10 +4658,16 @@ const Dashboard = () => {
               type="submit"
               variant="purple"
               className="w-100 rounded-pill"
-              aria-label={submittingUtr ? 'Submitting UTR' : 'Submit UTR for Verification'}
-              disabled={submittingUtr || !paymentDetails.configured}
+              aria-label={
+                utrCompressing
+                  ? 'Compressing Screenshot'
+                  : submittingUtr
+                    ? 'Submitting UTR'
+                    : 'Submit UTR for Verification'
+              }
+              disabled={submittingUtr || utrCompressing || !paymentDetails.configured}
             >
-              {submittingUtr ? 'Submitting...' : 'Submit UTR'}
+              {utrCompressing ? 'Compressing Screenshot...' : submittingUtr ? 'Submitting...' : 'Submit UTR'}
             </Button>
           </Form>
         </Modal.Body>

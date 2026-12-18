@@ -1,6 +1,6 @@
 import { authenticateRequest, requirePrivilegedMfa, requireRole, type AuthLookup } from "../_shared/auth.ts";
 import { createEdgeHandler } from "../_shared/edge.ts";
-import { errorResponse, jsonResponse, parseJsonBody } from "../_shared/http.ts";
+import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
 import { cleanText, isValidCompetitionId, isValidUuid } from "../_shared/validation.ts";
 
@@ -48,6 +48,7 @@ export interface VerifyPassDeps {
     dayLabel: string | null;
     competitionId: string | null;
   }): Promise<{ checked_in_at: string | null }>;
+  sendTelegramRequest?: typeof fetch;
 }
 
 function readOptionalString(value: unknown): { ok: true; value: string | null } | { ok: false } {
@@ -349,6 +350,9 @@ export function makeVerifyPassHandler(
     if (action === "checkin" && isCoordinator && checkpoint !== "competition") {
       return errorResponse(403, "FORBIDDEN", "Coordinators can only check in for their assigned competitions.", corsHeaders);
     }
+    if (action === "checkin" && isGateStaff && checkpoint !== "gate") {
+      return errorResponse(403, "FORBIDDEN", "Gate staff can only check in at the gate checkpoint.", corsHeaders);
+    }
 
     const dayParsed = readOptionalString(body.day_label);
     if (!dayParsed.ok) {
@@ -410,7 +414,11 @@ export function makeVerifyPassHandler(
     const sanitizeCheckins = (list = checkins) =>
       // deno-lint-ignore no-explicit-any
       (list as any[])
-        .filter((c) => !isCoordinator || (c.checkpoint === "competition" && assignedCompIds.has(String(c.competition_id || ""))))
+        .filter((c) => {
+          if (isCoordinator) return c.checkpoint === "competition" && assignedCompIds.has(String(c.competition_id || ""));
+          if (isGateStaff) return c.checkpoint === "gate";
+          return true;
+        })
         .map((c) => ({
           id: String(c.id),
           registration_member_id: c.registration_member_id ? String(c.registration_member_id) : null,
@@ -468,23 +476,25 @@ export function makeVerifyPassHandler(
         });
       }
 
-      for (const arena of visibleArenas) {
-        const compCi = findPersonCheckin(memberId, "competition", null, arena.id, cleanList);
-        cpRows.push({
-          key: `competition:${arena.id}`,
-          checkpoint: "competition",
-          day_label: null,
-          competition_id: arena.id,
-          label: arena.title,
-          allowed: passOk,
-          already_checked_in: Boolean(compCi),
-          checked_in_at: compCi?.checked_in_at ?? null,
-          staff_name: compCi?.staff_name ?? null,
-          status: !passOk ? "not_verified" : compCi ? "already_checked_in" : "valid",
-        });
+      if (!isGateStaff) {
+        for (const arena of visibleArenas) {
+          const compCi = findPersonCheckin(memberId, "competition", null, arena.id, cleanList);
+          cpRows.push({
+            key: `competition:${arena.id}`,
+            checkpoint: "competition",
+            day_label: null,
+            competition_id: arena.id,
+            label: arena.title,
+            allowed: passOk,
+            already_checked_in: Boolean(compCi),
+            checked_in_at: compCi?.checked_in_at ?? null,
+            staff_name: compCi?.staff_name ?? null,
+            status: !passOk ? "not_verified" : compCi ? "already_checked_in" : "valid",
+          });
+        }
       }
 
-      if (!isCoordinator) {
+      if (!isCoordinator && !isGateStaff) {
         if (hasMessAccess(accomId)) {
           for (let d = 1; d <= accomDays; d += 1) {
             const dl = `day${d}`;
@@ -578,38 +588,46 @@ export function makeVerifyPassHandler(
       };
     };
 
-    const sendTelegramMessage = async (lines: string[]) => {
+    const dispatchTelegramNotification = (lines: string[]) => {
       const tgToken = (Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "").trim();
       const tgChatId = (Deno.env.get("TELEGRAM_CHAT_ID") ?? "").trim();
       if (!tgToken || !tgChatId) return;
-      try {
-        const res = await fetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ chat_id: tgChatId, text: lines.join("\n") }),
-        });
-        if (!res.ok) {
-          console.error("telegram_notify_failed", res.status, await res.text());
+      const doFetch = deps.sendTelegramRequest ?? fetch;
+      const task = (async () => {
+        try {
+          const res = await doFetch(`https://api.telegram.org/bot${tgToken}/sendMessage`, {
+            method: "POST",
+            signal: AbortSignal.timeout(3000),
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ chat_id: tgChatId, text: lines.join("\n") }),
+          });
+          if (!res.ok) {
+            logSecurityEvent("telegram_notify_failed", { status: res.status });
+          }
+        } catch {
+          logSecurityEvent("telegram_notify_error");
         }
-      } catch (err) {
-        console.error("telegram_notify_error", err);
+      })();
+      const edgeRuntime = (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (typeof edgeRuntime?.waitUntil === "function") {
+        edgeRuntime.waitUntil(task);
       }
     };
 
+    const arenaNames = visibleArenas.map((a) => a.title || a.id).join(", ") || "-";
+    const leaderName = String(regAny.full_name || "-");
+    const teamName = String(regAny.team_name || "-");
+
     if (action === "lookup") {
-      const arenaNames = visibleArenas.map((a) => a.title || a.id).join(", ") || "-";
-      const memberNames = membersList.map((m) => String(m.full_name || "Member")).join(", ");
-      const lines = [
-        `TECHNORITI '27 QR Scanned`,
-        `Pass: ${String(regAny.pass_code || "-")}`,
-        `Leader: ${String(regAny.full_name || "Delegate")}${regAny.roll_number ? ` (${regAny.roll_number})` : ""}`,
-        `College: ${String(regAny.college || "-")}`,
-        `Team: ${String(regAny.team_name || "-")} (${Number(regAny.team_size || 1)})`,
-        ...(memberNames ? [`Members: ${memberNames}`] : []),
-        `Status: ${String(regAny.status || "-")}`,
-        `Events: ${arenaNames}`,
-      ];
-      await sendTelegramMessage(lines);
+      dispatchTelegramNotification([
+        `TECHNORITI '27 Pass Scan`,
+        `pass_code: ${String(regAny.pass_code || "-")}`,
+        `full_name: ${leaderName}`,
+        `team_name: ${teamName}`,
+        `checkpoint: lookup`,
+        `status: ${String(regAny.status || "-")}`,
+        `events: ${arenaNames}`,
+      ]);
       return jsonResponse({ ok: true, ...buildSummary() }, 200, corsHeaders);
     }
 
@@ -667,27 +685,28 @@ export function makeVerifyPassHandler(
       return jsonResponse({ ok: false, checked_in: false, status: "not verified", ...buildSummary() }, 200, corsHeaders);
     }
 
-    const notifyTelegramCheckin = async (statusNote: string) => {
-      const personLabel = rawMemberId
-        ? String(targetMember?.full_name || "Member")
-        : String(regAny.full_name || "Leader");
+    const notifyTelegramCheckin = (statusNote: string) => {
       const detail = checkpoint === "competition"
         ? `competition (${visibleArenas.find((a) => a.id === rawCompId)?.title ?? rawCompId ?? ""})`
         : (rawDayLabel ? `${checkpoint} (${rawDayLabel})` : checkpoint);
-      await sendTelegramMessage([
-        `TECHNORITI '27 Check-In (${statusNote})`,
-        `Pass: ${String(regAny.pass_code || "-")}`,
-        `Participant: ${personLabel}`,
-        `College: ${String(regAny.college || "-")}`,
-        `Team: ${String(regAny.team_name || "-")}`,
-        `Checkpoint: ${detail}`,
+      const participantName = String(
+        (rawMemberId !== null ? targetMember?.full_name : regAny.full_name) || regAny.full_name || "-",
+      );
+      dispatchTelegramNotification([
+        `TECHNORITI '27 Check-In`,
+        `pass_code: ${String(regAny.pass_code || "-")}`,
+        `full_name: ${participantName}`,
+        `team_name: ${teamName}`,
+        `checkpoint: ${detail}`,
+        `status: ${statusNote}`,
+        `events: ${arenaNames}`,
       ]);
     };
 
     const cleanBefore = sanitizeCheckins(checkins);
     const existing = findPersonCheckin(rawMemberId, checkpoint, rawDayLabel, rawCompId, cleanBefore);
     if (existing) {
-      await notifyTelegramCheckin("Already Checked In");
+      notifyTelegramCheckin("Already Checked In");
       return jsonResponse(
         { ok: false, checked_in: false, status: `already checked in at ${existing.checked_in_at}`, ...buildSummary() },
         200,
@@ -736,7 +755,7 @@ export function makeVerifyPassHandler(
     }
 
     checkins = [insertedRes.data, ...checkins];
-    await notifyTelegramCheckin("Checked In");
+    notifyTelegramCheckin("Checked In");
     return jsonResponse({ ok: true, checked_in: true, status: "checked in", ...buildSummary(checkins) }, 200, corsHeaders);
   }, allowedOriginsOverride);
 }

@@ -7,7 +7,8 @@ export interface EmailRequest {
     | "REGISTRATION_CREATED"
     | "UTR_SUBMITTED"
     | "PAYMENT_VERIFIED"
-    | "PAYMENT_REJECTED";
+    | "PAYMENT_REJECTED"
+    | "CLOSING_REMINDER";
   recipientEmail: string;
   subject: string;
   html: string;
@@ -17,19 +18,25 @@ export interface EmailRequest {
 export interface EmailOutcome {
   sent: boolean;
   status: "SENT" | "SKIPPED_UNCONFIGURED" | "FAILED" | "DUPLICATE_SKIPPED" | "QUEUED";
+  httpStatus?: number;
+  rateLimited?: boolean;
+  fatalProviderError?: boolean;
 }
 
 // deno-lint-ignore no-explicit-any
-async function recordEmailLedger(adminClient: any, row: Record<string, unknown>, eventType: string): Promise<void> {
+async function recordEmailLedger(adminClient: any, row: Record<string, unknown>, eventType: string): Promise<boolean> {
   try {
     const { error } = await adminClient
       .from("email_notifications")
       .upsert(row, { onConflict: "idempotency_key" });
     if (error) {
       logSecurityEvent("email_ledger_write_failed", { eventType, code: String(error.code ?? "DB_ERR") });
+      return false;
     }
+    return true;
   } catch {
     logSecurityEvent("email_ledger_write_failed", { eventType, code: "EXCEPTION" });
+    return false;
   }
 }
 
@@ -45,11 +52,17 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
 
     if (lookupErr) {
       logSecurityEvent("email_ledger_lookup_failed", { eventType: req.eventType, code: String(lookupErr.code ?? "DB_ERR") });
+      if (req.eventType === "CLOSING_REMINDER") {
+        return { sent: false, status: "FAILED" };
+      }
     } else if (existing && existing.status === "SENT") {
       return { sent: true, status: "DUPLICATE_SKIPPED" };
     }
   } catch {
     logSecurityEvent("email_ledger_lookup_failed", { eventType: req.eventType, code: "EXCEPTION" });
+    if (req.eventType === "CLOSING_REMINDER") {
+      return { sent: false, status: "FAILED" };
+    }
   }
 
   const resendKey = Deno.env.get("RESEND_API_KEY");
@@ -92,6 +105,11 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
 
     if (!res.ok) {
       const errText = (await res.text()).slice(0, 240);
+      const rateLimited =
+        res.status === 429 ||
+        ((res.status === 403 || res.status === 422) && /quota|daily|limit|rate/i.test(errText));
+      const fatalProviderError =
+        res.status === 401 || (res.status === 403 && !rateLimited);
       await recordEmailLedger(
         adminClient,
         {
@@ -106,8 +124,13 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
         },
         req.eventType,
       );
-      logSecurityEvent("email_provider_rejected", { eventType: req.eventType, status: res.status });
-      return { sent: false, status: "FAILED" };
+      logSecurityEvent("email_provider_rejected", {
+        eventType: req.eventType,
+        status: res.status,
+        rateLimited,
+        fatalProviderError,
+      });
+      return { sent: false, status: "FAILED", httpStatus: res.status, rateLimited, fatalProviderError };
     }
 
     const rawBody = await res.text();
@@ -119,7 +142,7 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
       // Provider accepted (2xx) but returned non-JSON body; still treat as SENT
     }
 
-    await recordEmailLedger(
+    const persisted = await recordEmailLedger(
       adminClient,
       {
         registration_id: req.registrationId ?? null,
@@ -129,10 +152,17 @@ export async function sendTransactionalEmail(adminClient: any, req: EmailRequest
         provider: "resend",
         status: "SENT",
         provider_message_id: payloadId,
+        error_message: null,
         idempotency_key: req.idempotencyKey,
       },
       req.eventType,
     );
+    if (!persisted && req.eventType === "CLOSING_REMINDER") {
+      logSecurityEvent("email_ledger_persist_failed_critical", {
+        eventType: req.eventType,
+        registrationId: req.registrationId ?? null,
+      });
+    }
     return { sent: true, status: "SENT" };
   } catch (err) {
     await recordEmailLedger(

@@ -1,13 +1,20 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Container, Row, Col, Card } from 'react-bootstrap';
-import { Bell, BookOpen, Check, Download, ExternalLink, FileText, FolderOpen, Pin, Search, X } from 'lucide-react';
+import { Bell, BookOpen, Check, Download, FileText, FolderOpen, Pin, Search, X } from 'lucide-react';
 import TitleJumbotron from '../components/Title_Jumbotron';
 import ButtonWithIcon from '../components/ui/ButtonWithIcon';
 import GlassFolder from '../components/ui/glass-folder-cards';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import RulebookPdfModal from '../components/RulebookPdfModal';
 import { useTheme } from '../context/ThemeContext';
-import { hasRulebookChunk, loadRulebookBlobUrl } from '../lib/rulebookLoaders';
+import {
+  fetchRemoteDocumentBlobUrl,
+  hasRulebookChunk,
+  loadRulebookBlobUrl,
+  resolveSafeDocumentUrl,
+  sanitizeDownloadFilename,
+  triggerBlobDownload,
+} from '../lib/rulebookLoaders';
 import { fetchPublicOfficialDocuments, getWebsiteDocumentUrl, isSupabaseConfigured } from '../lib/supabaseClient';
 import './Downloads.scss';
 
@@ -256,12 +263,28 @@ export const DOWNLOAD_ITEMS = [
 
 const byId = Object.fromEntries(DOWNLOAD_ITEMS.map((item) => [item.id, item]));
 
-const toFolderFile = (item, artPreset) => ({
-  name: item.title.replace(/\s*—\s*Rulebook$/i, ''),
-  meta: [item.format, item.sizeLabel].filter(Boolean).join(' · ') || item.category || 'Official',
-  href: item.href || undefined,
-  ...(artPreset ? { art: artPreset } : {}),
-});
+export const toFolderFile = (item, artPreset) => {
+  const safeHref = resolveSafeDocumentUrl(item?.href);
+  return {
+    name: String(item?.title || '').replace(/\s*—\s*Rulebook$/i, ''),
+    meta: [item?.format, item?.sizeLabel].filter(Boolean).join(' · ') || item?.category || 'Official',
+    href: safeHref || undefined,
+    ...(artPreset ? { art: artPreset } : {}),
+  };
+};
+
+const isPdfItem = (item) => {
+  if (!item?.href) return false;
+  if (String(item.format || '').trim().toUpperCase() === 'PDF') return true;
+  const hrefPath = String(item.href).split(/[?#]/)[0].trim().toLowerCase();
+  const filePath = String(item.filename || '').split(/[?#]/)[0].trim().toLowerCase();
+  return hrefPath.endsWith('.pdf') || filePath.endsWith('.pdf');
+};
+
+const getModalCompetitionId = (item) => {
+  if (item?.href && hasRulebookChunk(item.href)) return item.id;
+  return `notice-${String(item?.id || item?.href || 'doc')}`;
+};
 
 const formatFileSize = (bytes) => {
   const num = Number(bytes);
@@ -295,8 +318,23 @@ const Downloads = () => {
   const [loadingDocs, setLoadingDocs] = useState(Boolean(isSupabaseConfigured));
   const [docsError, setDocsError] = useState('');
   const [downloadError, setDownloadError] = useState('');
+  const [failedDownloadItem, setFailedDownloadItem] = useState(null);
+  const [downloadingId, setDownloadingId] = useState(null);
   const [folderWidth, setFolderWidth] = useState(getFolderWidth);
   const indexRef = useRef(null);
+  const docsSeqRef = useRef(0);
+  const timersRef = useRef([]);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const activeTimers = timersRef.current;
+    return () => {
+      mountedRef.current = false;
+      activeTimers.forEach((id) => window.clearTimeout(id));
+      activeTimers.length = 0;
+    };
+  }, []);
 
   useEffect(() => {
     const onResize = () => setFolderWidth(getFolderWidth());
@@ -304,51 +342,54 @@ const Downloads = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
-  useEffect(() => {
+  const loadRemoteDocs = useCallback(async () => {
     if (!isSupabaseConfigured) {
       setDocsError('');
       setLoadingDocs(false);
       return;
     }
-    let mounted = true;
-    fetchPublicOfficialDocuments()
-      .then(({ data, error }) => {
-        if (!mounted) return;
-        if (error) {
-          setDocsError('Unable to load official documents right now. Please try again shortly.');
-          return;
-        }
-        if (Array.isArray(data)) {
-          setDocsError('');
-          setRemoteDocs(
-            data.map((doc) => ({
-              id: doc.id,
-              title: doc.title,
-              description: doc.description || '',
-              category: doc.category || 'Notice',
-              href: getWebsiteDocumentUrl(doc),
-              filename: doc.file_name || doc.title,
-              format: doc.format_label || (doc.file_url ? 'FILE' : 'NOTICE'),
-              sizeLabel: formatFileSize(doc.size_bytes),
-              isPinned: Boolean(doc.is_pinned),
-              publishedAt: formatDocDate(doc.created_at),
-              uploaderName: doc.uploader_name || '',
-            })),
-          );
-        }
-      })
-      .catch(() => {
-        if (mounted) {
-          setDocsError('Unable to load official documents right now. Please try again shortly.');
-        }
-      })
-      .finally(() => {
-        if (mounted) setLoadingDocs(false);
-      });
-    return () => {
-      mounted = false;
-    };
+    const seq = ++docsSeqRef.current;
+    setLoadingDocs(true);
+    setDocsError('');
+    try {
+      const { data, error } = await fetchPublicOfficialDocuments();
+      if (!mountedRef.current || seq !== docsSeqRef.current) return;
+      if (error) {
+        setDocsError('Unable to load official documents right now. Please try again shortly.');
+        return;
+      }
+      if (Array.isArray(data)) {
+        setDocsError('');
+        setRemoteDocs(
+          data.map((doc) => ({
+            id: doc.id,
+            title: doc.title,
+            description: doc.description || '',
+            category: doc.category || 'Notice',
+            href: getWebsiteDocumentUrl(doc),
+            filename: doc.file_name || doc.title,
+            format: doc.format_label || (doc.file_url ? 'FILE' : 'NOTICE'),
+            sizeLabel: formatFileSize(doc.size_bytes),
+            isPinned: Boolean(doc.is_pinned),
+            publishedAt: formatDocDate(doc.created_at),
+            uploaderName: doc.uploader_name || '',
+          })),
+        );
+      }
+    } catch {
+      if (mountedRef.current && seq === docsSeqRef.current) {
+        setDocsError('Unable to load official documents right now. Please try again shortly.');
+      }
+    } finally {
+      if (mountedRef.current && seq === docsSeqRef.current) {
+        setLoadingDocs(false);
+      }
+    }
   }, []);
+
+  useEffect(() => {
+    void loadRemoteDocs();
+  }, [loadRemoteDocs]);
 
   const allItems = useMemo(() => [...remoteDocs, ...DOWNLOAD_ITEMS], [remoteDocs]);
 
@@ -373,50 +414,57 @@ const Downloads = () => {
 
   const openItemPreview = (item) => {
     if (!item?.href) return;
-    if (hasRulebookChunk(item.href)) {
+    if (hasRulebookChunk(item.href) || isPdfItem(item)) {
       setActiveRulebook({
-        id: item.id,
+        id: getModalCompetitionId(item),
         title: item.title,
         rulebook_pdf: item.href,
         rulebook_page: 1,
         rulebook_section: item.category || 'Official Document',
+        filename: item.filename,
       });
       return;
     }
-    window.open(item.href, '_blank', 'noopener,noreferrer');
+    const safeUrl = resolveSafeDocumentUrl(item.href);
+    if (!safeUrl) return;
+    window.open(safeUrl, '_blank', 'noopener,noreferrer');
   };
 
   const handleDownload = async (item) => {
-    if (!item.href) return;
+    if (!item?.href || downloadingId) return;
+    setDownloadingId(item.id || 'active');
     setDownloadError('');
+    setFailedDownloadItem(null);
+    const safeFilename = sanitizeDownloadFilename(item.filename, item.href);
     try {
-      let objectUrl = '';
-      if (hasRulebookChunk(item.href)) {
-        objectUrl = await loadRulebookBlobUrl(item.href);
-      } else {
-        const response = await fetch(item.href);
-        const contentType = (response.headers?.get?.('content-type') || '').toLowerCase();
-        const isHtmlFallback =
-          contentType.includes('text/html') && !String(item.filename || '').toLowerCase().endsWith('.html');
-        if (!response.ok || isHtmlFallback) {
-          throw new Error(`HTTP ${response.status || 'ERROR'}`);
-        }
-        const blob = await response.blob();
-        objectUrl = URL.createObjectURL(blob);
+      const objectUrl = hasRulebookChunk(item.href)
+        ? await loadRulebookBlobUrl(item.href)
+        : await fetchRemoteDocumentBlobUrl(item.href, safeFilename);
+      if (!mountedRef.current) {
+        URL.revokeObjectURL(objectUrl);
+        return;
       }
-      const link = document.createElement('a');
-      link.href = objectUrl;
-      link.download = item.filename || 'document';
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      triggerBlobDownload(objectUrl, safeFilename);
+      const revokeTimer = window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1500);
+      timersRef.current.push(revokeTimer);
       setDownloadedId(item.id);
-      window.setTimeout(() => {
+      const doneTimer = window.setTimeout(() => {
+        if (!mountedRef.current) return;
         setDownloadedId((current) => (current === item.id ? null : current));
       }, 2200);
-    } catch {
-      setDownloadError(`Could not download "${item.title || 'document'}". Please try again or open it directly.`);
+      timersRef.current.push(doneTimer);
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setFailedDownloadItem(item);
+      setDownloadError(
+        err?.code === 'TIMEOUT'
+          ? `Download timed out for "${item.title || 'document'}". Please retry or open it directly.`
+          : `Could not download "${item.title || 'document'}". Please try again or open it directly.`,
+      );
+    } finally {
+      if (mountedRef.current) {
+        setDownloadingId(null);
+      }
     }
   };
 
@@ -428,6 +476,10 @@ const Downloads = () => {
 
   const handleFolderFileSelect = (folderItems, file) => {
     const matched = folderItems.find((item) => item?.href === file.href || item?.title?.startsWith(file.name));
+    if (matched?.id === 'notice-error') {
+      void loadRemoteDocs();
+      return;
+    }
     if (matched) openItemPreview(matched);
   };
 
@@ -436,11 +488,15 @@ const Downloads = () => {
       ? remoteDocs
       : [
           {
-            id: 'notice-placeholder',
-            title: loadingDocs ? 'Syncing official circulars…' : 'Official Desk Circulars',
+            id: docsError && !loadingDocs ? 'notice-error' : 'notice-placeholder',
+            title: loadingDocs
+              ? 'Syncing official circulars…'
+              : docsError
+                ? 'Notices unavailable — tap to retry'
+                : 'Official Desk Circulars',
             category: 'Notice',
-            format: 'DESK',
-            sizeLabel: loadingDocs ? 'Live' : 'BCE',
+            format: docsError && !loadingDocs ? 'RETRY' : 'DESK',
+            sizeLabel: loadingDocs ? 'Live' : docsError ? 'Error' : 'BCE',
           },
         ];
 
@@ -562,7 +618,7 @@ const Downloads = () => {
         appearDelay: 350,
       },
     ];
-  }, [remoteDocs, loadingDocs]);
+  }, [remoteDocs, loadingDocs, docsError]);
 
   const folderTone = isLight ? 'light' : 'dark';
 
@@ -587,6 +643,14 @@ const Downloads = () => {
                 {docsError}
               </p>
               <div className="d-flex justify-content-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  className="downloads-action-btn"
+                  disabled={loadingDocs}
+                  onClick={() => void loadRemoteDocs()}
+                >
+                  Retry
+                </button>
                 <ButtonWithIcon to="/contact">Contact Official Desk</ButtonWithIcon>
               </div>
             </div>
@@ -609,13 +673,31 @@ const Downloads = () => {
           ) : (
             <>
               {docsError && (
-                <div role="alert" className="alert alert-warning mb-4 small">
-                  {docsError}
+                <div role="alert" className="alert alert-warning mb-4 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span>{docsError}</span>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-dark rounded-pill px-3"
+                    disabled={loadingDocs}
+                    onClick={() => void loadRemoteDocs()}
+                  >
+                    Retry
+                  </button>
                 </div>
               )}
               {downloadError && (
-                <div role="alert" className="alert alert-danger mb-4 small">
-                  {downloadError}
+                <div role="alert" className="alert alert-danger mb-4 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                  <span>{downloadError}</span>
+                  {failedDownloadItem && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-light rounded-pill px-3"
+                      disabled={Boolean(downloadingId)}
+                      onClick={() => void handleDownload(failedDownloadItem)}
+                    >
+                      {downloadingId ? 'Retrying...' : 'Retry'}
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -749,7 +831,7 @@ const Downloads = () => {
                   <Row className="gy-3 gy-md-4">
                     {filteredItems.map((item) => {
                       const isDone = downloadedId === item.id;
-                      const isBundledRulebook = Boolean(item.href && hasRulebookChunk(item.href));
+                      const isPdf = isPdfItem(item);
                       return (
                         <Col lg={4} md={6} key={item.id}>
                           <Card className="download-resource-card h-100 p-3 p-sm-4 rounded-4">
@@ -786,11 +868,23 @@ const Downloads = () => {
                             </p>
 
                             {item.href ? (
-                              <div className="d-flex align-items-center gap-2">
+                              isPdf ? (
                                 <button
                                   type="button"
+                                  onClick={() => openItemPreview(item)}
+                                  aria-label={`Download & Read ${item.title}`}
+                                  className="downloads-action-btn w-100"
+                                >
+                                  <BookOpen size={16} aria-hidden="true" />
+                                  <span>Download &amp; Read</span>
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  disabled={downloadingId === item.id}
                                   onClick={() => handleDownload(item)}
-                                  className={`downloads-action-btn flex-grow-1${isDone ? ' downloaded' : ''}`}
+                                  aria-label={isDone ? `Downloaded ${item.title}` : `Download ${item.title}`}
+                                  className={`downloads-action-btn w-100${isDone ? ' downloaded' : ''}`}
                                 >
                                   {isDone ? (
                                     <>
@@ -800,42 +894,11 @@ const Downloads = () => {
                                   ) : (
                                     <>
                                       <Download size={16} aria-hidden="true" />
-                                      <span>Download{item.format ? ` ${item.format}` : ''}</span>
+                                      <span>Download</span>
                                     </>
                                   )}
                                 </button>
-                                <a
-                                  href={item.href}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  aria-label={
-                                    isBundledRulebook
-                                      ? `Read ${item.title} in browser`
-                                      : `Open ${item.title} in new tab`
-                                  }
-                                  title={isBundledRulebook ? 'Read in browser' : 'Open in new tab'}
-                                  className="downloads-secondary-btn"
-                                  onClick={(e) => {
-                                    if (
-                                      isBundledRulebook &&
-                                      !e.metaKey &&
-                                      !e.ctrlKey &&
-                                      !e.shiftKey &&
-                                      !e.altKey &&
-                                      e.button === 0
-                                    ) {
-                                      e.preventDefault();
-                                      openItemPreview(item);
-                                    }
-                                  }}
-                                >
-                                  {isBundledRulebook ? (
-                                    <BookOpen size={16} aria-hidden="true" />
-                                  ) : (
-                                    <ExternalLink size={16} aria-hidden="true" />
-                                  )}
-                                </a>
-                              </div>
+                              )
                             ) : (
                               <div className="downloads-notice-footer small text-white-50 pt-2 border-top border-secondary">
                                 Official Notice Board Announcement

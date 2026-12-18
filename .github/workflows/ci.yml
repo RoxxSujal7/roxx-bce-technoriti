@@ -37,7 +37,7 @@ jobs:
         run: |
           shopt -s globstar
           deno check --no-lock supabase/functions/**/index.ts
-          deno test --no-lock --allow-env supabase/tests/edge_security_test.ts
+          deno test --no-lock --allow-env --allow-read=supabase/migrations supabase/tests/edge_security_test.ts
 
       - name: Run unit and integration tests
         env:

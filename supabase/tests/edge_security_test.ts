@@ -1,6 +1,10 @@
-import { assertEquals, assertMatch } from "jsr:@std/assert@1";
+import { assertEquals, assertMatch, assertThrows } from "jsr:@std/assert@1";
 import { errorResponse } from "../functions/_shared/http.ts";
 import { createSupabaseAuthLookup, type AuthenticatedActor, type AuthLookup } from "../functions/_shared/auth.ts";
+import { mintDeviceToken, resolveDeviceTokenSecret, verifyDeviceRequest } from "../functions/_shared/device.ts";
+import { requirePrivilegedMfa } from "../functions/_shared/auth.ts";
+import { verifyTurnstileToken } from "../functions/_shared/turnstile.ts";
+import { cleanUtr12 } from "../functions/_shared/validation.ts";
 import type { RateLimiter } from "../functions/_shared/rateLimit.ts";
 import { makeCreateRegistrationHandler } from "../functions/create-registration/handler.ts";
 import { makeJoinRegistrationHandler } from "../functions/join-registration/handler.ts";
@@ -16,8 +20,16 @@ import { makeGetCoordinatorRegistrationsHandler } from "../functions/get-coordin
 import { makeGetMyRegistrationsHandler } from "../functions/get-my-registrations/handler.ts";
 import { makeVerifyPassHandler } from "../functions/verify-pass/handler.ts";
 import { getAllowedOrigins } from "../functions/_shared/cors.ts";
+import { fetchDbRegistrationOpen, isPricingRowRegistrationOpen } from "../functions/_shared/edge.ts";
 import { makeDeviceInitHandler } from "../functions/device-init/handler.ts";
 import { makeAuthEmailGateHandler } from "../functions/auth-email-gate/handler.ts";
+import {
+  makeSendClosingRemindersHandler,
+  resolveActiveMilestone,
+  toIstDayNumber,
+  formatClosingIst,
+  type ClosingReminderTeam,
+} from "../functions/send-closing-reminders/handler.ts";
 
 const ACTORS: Record<string, AuthenticatedActor> = {
   "tok-participant": { id: "11111111-1111-4111-8111-111111111111", email: "p1@example.com", full_name: "Participant One", role: "participant", is_active: true },
@@ -447,7 +459,7 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
       async removeCoordinatorAssignment() {
         return null;
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -474,7 +486,7 @@ Deno.test("manage-admins requires super_admin and blocks self-modification and m
       async updateAccommodationPlan(id, updates) {
         return { data: { id, ...updates }, error: null };
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -801,7 +813,7 @@ Deno.test("Privileged Edge Functions block enrolled MFA accounts at AAL1 and enf
       async removeCoordinatorAssignment() {
         return null;
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -1057,7 +1069,7 @@ Deno.test("manage-competitions enforces super_admin on pricing_settings and get-
           audited: true,
         };
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -1197,6 +1209,9 @@ function makeFakeManageAdminsSupabase(opts: {
       };
     },
     async rpc(fnName: string, params: Record<string, unknown>) {
+      if (fnName === "get_mfa_policies") {
+        return { data: { enforce_privileged_mfa: false, enforce_coordinator_mfa: false }, error: null };
+      }
       if (fnName === "get_privileged_mfa_policy") return { data: false, error: null };
       if (fnName === "check_and_increment_rate_limit") {
         return { data: [{ allowed: true, retry_after_seconds: 60 }], error: null };
@@ -1246,7 +1261,7 @@ Deno.test("manage-admins set_active, GoTrue restore, previous_is_active, STATE_D
         async removeCoordinatorAssignment() {
           return null;
         },
-        async writeAuditLog() {},
+        async writeAuditLog() { },
       },
       ["http://localhost:3000"],
     );
@@ -1936,7 +1951,7 @@ Deno.test("manage-competitions lets admin/super_admin toggle registration_status
           audited: false,
         };
       },
-      async writeAuditLog() {},
+      async writeAuditLog() { },
     },
     ["http://localhost:3000"],
   );
@@ -2980,7 +2995,7 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
     assertEquals((await badRes.json()).error.code, "VALIDATION_ERROR");
   }
 
-  // Allowed on lookup across all passes/checkpoints with no coordinator_assignments read
+  // Gate staff lookup returns gate checkpoint ONLY (least privilege) with no coordinator_assignments read
   const lookupRes = await verifyPassHandler(
     makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
   );
@@ -2989,28 +3004,47 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
   assertEquals(coordLookupCalls, 0);
   assertEquals(lookupBody.arenas.length, 1);
   assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "gate"), true);
-  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess" && c.day_label === "day1"), true);
-  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "hostel" && c.day_label === "day1"), true);
-  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "competition" && c.competition_id === "robowar"), true);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "mess"), false);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "hostel"), false);
+  assertEquals(lookupBody.people[0].checkpoints.some((c: Record<string, unknown>) => c.checkpoint === "competition"), false);
 
-  // Allowed on checkin for gate, mess, hostel, competition and audits checked_in_by = actor.id
-  for (const cpReq of [
-    { checkpoint: "gate" },
+  // Gate staff checkin is allowed ONLY for checkpoint "gate"; mess, hostel, and competition return 403 FORBIDDEN
+  const gateCiRes = await verifyPassHandler(
+    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+      action: "checkin",
+      pass_code: "TR27-AABBCCDDEE",
+      checkpoint: "gate",
+    }),
+  );
+  assertEquals(gateCiRes.status, 200);
+  assertEquals((await gateCiRes.json()).checked_in, true);
+  assertEquals(insertedBy, ACTORS["tok-gate"].id);
+
+  for (const blockedCp of [
     { checkpoint: "mess", day_label: "day1" },
     { checkpoint: "hostel", day_label: "day1" },
     { checkpoint: "competition", competition_id: "robowar" },
   ]) {
-    const ciRes = await verifyPassHandler(
+    const deniedGateCp = await verifyPassHandler(
       makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
         action: "checkin",
         pass_code: "TR27-AABBCCDDEE",
-        ...cpReq,
+        ...blockedCp,
       }),
     );
-    assertEquals(ciRes.status, 200);
-    const ciBody = await ciRes.json();
-    assertEquals(ciBody.checked_in, true);
-    assertEquals(insertedBy, ACTORS["tok-gate"].id);
+    assertEquals(deniedGateCp.status, 403);
+    assertEquals((await deniedGateCp.json()).error.code, "FORBIDDEN");
+
+    const adminCpRes = await verifyPassHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+        action: "checkin",
+        pass_code: "TR27-AABBCCDDEE",
+        ...blockedCp,
+      }),
+    );
+    assertEquals(adminCpRes.status, 200);
+    assertEquals((await adminCpRes.json()).checked_in, true);
+    assertEquals(insertedBy, ACTORS["tok-admin"].id);
   }
 
   // Unverified pass & duplicate checkin / 23505 race responses return 200 ok:false without corrupting state
@@ -3030,7 +3064,7 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
 
   conflictNextInsert = true;
   const conflictCi = await verifyPassHandler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABBCCDDEE",
       checkpoint: "mess",
@@ -3089,6 +3123,10 @@ Deno.test("gate_staff is allowed on verify-pass lookup/checkin across all passes
     makeJsonReq("http://localhost/fn", "POST", "tok-coord", { action: "lookup", pass_code: "TR27-1122334455" }),
   );
   assertEquals(coordInScopeLookup.status, 200);
+  const coordLookupBody = await coordInScopeLookup.json();
+  const coordCpKeys = (coordLookupBody.people?.[0]?.checkpoints ?? []).map((c: { key?: string }) => c.key);
+  assertEquals(coordCpKeys.includes("competition:hackathon"), true);
+  assertEquals(coordCpKeys.includes("gate"), false);
   const coordInScopeCi = await verifyPassHandler(
     makeJsonReq("http://localhost/fn", "POST", "tok-coord", {
       action: "checkin",
@@ -3234,9 +3272,9 @@ Deno.test("device-init mints signed tokens and isolates shared campus Wi-Fi IP b
     ["http://localhost:3000"],
   );
 
-  // 15 requests allowed for Device A (Chrome Android) on shared Wi-Fi IP 203.0.113.10
+  // 250 requests allowed per IP+UA for shared browser profiles behind campus NAT
   let lastToken = "";
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < 250; i++) {
     const res = await handler(
       new Request("http://localhost/device-init", {
         method: "POST",
@@ -3254,7 +3292,7 @@ Deno.test("device-init mints signed tokens and isolates shared campus Wi-Fi IP b
     lastToken = data.device_token;
   }
 
-  // 16th request from same IP + same User-Agent is rate-limited
+  // 251st request from same IP + same User-Agent is rate-limited
   const blockedRes = await handler(
     new Request("http://localhost/device-init", {
       method: "POST",
@@ -3404,8 +3442,8 @@ Deno.test("auth-email-gate enforces email/device limits, Turnstile, redirect all
   assertEquals(cooldownRes.status, 429);
   assertEquals(cooldownRes.headers.get("Retry-After"), "60");
 
-  // 5. Device 1 rotating 7 more distinct emails works up to 8 total, then 9th is blocked on device limit
-  for (let i = 2; i <= 8; i++) {
+  // 5. Device 1 rotating 9 more distinct emails works up to 10 total, then 11th is blocked on device limit
+  for (let i = 2; i <= 10; i++) {
     const res = await gateHandler(new Request("http://localhost/auth-email-gate?action=otp", {
       method: "POST",
       headers: {
@@ -3522,6 +3560,9 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
       supabaseAnonKey: "anon-key",
       deviceSecret,
       turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
       async lookupEmailProviders(email) {
         return directory[email] ?? { found: false, confirmed: false, hasPassword: false, providers: [] };
       },
@@ -3540,7 +3581,7 @@ Deno.test("auth-email-gate provider-check identifies google_only, otp_only, and 
         "X-Device-Id": devId,
         "X-Device-Token": init.device_token,
       },
-      body: JSON.stringify({ email }),
+      body: JSON.stringify({ email, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
     }));
     assertEquals(res.status, 200);
     return (await res.json()) as { exists: boolean; mode: string; hasGoogle: boolean; hasPassword: boolean };
@@ -3660,9 +3701,9 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
     ["http://localhost:3000"],
   );
 
-  // 1) Lookup marks bundled verified member stay_verified: true, pending separate stay member stay_verified: false
+  // 1) Lookup (via admin) marks bundled verified member stay_verified: true, pending separate stay member stay_verified: false
   const lookupRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", { action: "lookup", pass_code: "TR27-AABB112233" }),
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", { action: "lookup", pass_code: "TR27-AABB112233" }),
   );
   assertEquals(lookupRes.status, 200);
   const lookupBody = await lookupRes.json();
@@ -3687,12 +3728,12 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
     assertEquals(listRes.status, 200);
     const listBody = await listRes.json();
     assertEquals(listBody.rows.length, 1);
-    assertEquals(listBody.rows[0].member_id, bundledMemberId);
+    assertEquals(listBody.rows[0].holder_name, "Bundled Stay Member");
   }
 
-  // 3) Checkin succeeds for bundled verified member and returns not verified for pending separate stay member
+  // 3) Checkin (via admin) succeeds for bundled verified member and returns not verified for pending separate stay member
   const messCiRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABB112233",
       member_id: bundledMemberId,
@@ -3704,7 +3745,7 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
   assertEquals((await messCiRes.json()).checked_in, true);
 
   const hostelCiRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABB112233",
       member_id: bundledMemberId,
@@ -3716,7 +3757,7 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
   assertEquals((await hostelCiRes.json()).checked_in, true);
 
   const blockedCiRes = await handler(
-    makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+    makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
       action: "checkin",
       pass_code: "TR27-AABB112233",
       member_id: pendingSeparateMemberId,
@@ -3728,4 +3769,1489 @@ Deno.test("verify-pass allows mess/hostel lookup, list, and checkin for verified
   const blockedCiBody = await blockedCiRes.json();
   assertEquals(blockedCiBody.ok, false);
   assertEquals(blockedCiBody.status, "not verified");
+});
+
+Deno.test("Phase 0.5 UTR ledger blocks concurrent cross-column reuse, permits same-owner rejected retry, and supports admin release_utr", async () => {
+  // Verify whitespace/case UTR normalization
+  assertEquals(cleanUtr12(" 1234 5678\t9012 "), "123456789012");
+  assertEquals(cleanUtr12("ab1234567890"), null);
+
+  // Stateful atomic ledger simulation matching private.claim_utr_for_owner
+  type LedgerEntry = { owner: string; kind: string; target: string; status: "PENDING_VERIFICATION" | "VERIFIED" | "REJECTED" };
+  const ledger = new Map<string, LedgerEntry>();
+  let claimLock = Promise.resolve();
+
+  const atomicClaim = (utr: string, owner: string, kind: string, target: string): Promise<string> => {
+    const run = claimLock.then(() => {
+      const existing = ledger.get(utr);
+      if (!existing) {
+        ledger.set(utr, { owner, kind, target, status: "PENDING_VERIFICATION" });
+        return utr;
+      }
+      if (existing.status === "REJECTED" && existing.owner === owner && existing.kind === kind && existing.target === target) {
+        existing.status = "PENDING_VERIFICATION";
+        return utr;
+      }
+      const err = new Error(`UTR ${utr} already submitted`) as Error & { code?: string };
+      err.code = "23505";
+      throw err;
+    });
+    claimLock = run.then(() => undefined, () => undefined);
+    return run;
+  };
+
+  Deno.env.set("REGISTRATION_OPEN", "true");
+  try {
+    const submitHandler = makeSubmitUtrHandler(
+      {
+        authLookup,
+        rateLimiter: makeInMemoryLimiter(),
+        isRegistrationOpen: () => true,
+        async submitUtrRpc(params) {
+          try {
+            await atomicClaim(
+              String(params.p_utr_number),
+              String(params.p_user_id),
+              "team_payment",
+              String(params.p_registration_id),
+            );
+            return {
+              data: {
+                id: "pay-1",
+                registration_id: params.p_registration_id,
+                amount_inr: 250,
+                utr_number: params.p_utr_number,
+                status: "PENDING_VERIFICATION",
+              },
+              error: null,
+            };
+          } catch (e) {
+            return { data: null, error: { code: (e as { code?: string }).code ?? "500", message: String(e) } };
+          }
+        },
+        async submitMemberUtrRpc(params) {
+          try {
+            await atomicClaim(
+              String(params.p_utr_number),
+              String(params.p_user_id),
+              "member_payment",
+              String(params.p_member_id),
+            );
+            return {
+              data: { id: params.p_member_id, registration_id: "reg-1", fee_inr: 250, utr_number: params.p_utr_number },
+              error: null,
+            };
+          } catch (e) {
+            return { data: null, error: { code: (e as { code?: string }).code ?? "500", message: String(e) } };
+          }
+        },
+        async submitAccommodationUtrRpc(params) {
+          try {
+            await atomicClaim(
+              String(params.p_utr_number),
+              String(params.p_user_id),
+              params.p_target_type === "leader" ? "leader_accom" : "member_accom",
+              String(params.p_target_id),
+            );
+            return {
+              data: { registration_id: params.p_target_id, fee_inr: 125, utr_number: params.p_utr_number },
+              error: null,
+            };
+          } catch (e) {
+            return { data: null, error: { code: (e as { code?: string }).code ?? "500", message: String(e) } };
+          }
+        },
+        async sendEmail() {
+          return { sent: true, status: "SENT" };
+        },
+      },
+      ["http://localhost:3000"],
+    );
+
+    const regA = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+    const regB = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+
+    // Simultaneous cross-column race (team registration UTR vs leader accommodation UTR by same/different users):
+    // exactly 1 succeeds (201), the other fails closed with 409 DUPLICATE_UTR
+    const [race1, race2] = await Promise.all([
+      submitHandler(
+        makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+          registration_id: regA,
+          utr_number: " 7777 8888 9999 ",
+        }),
+      ),
+      submitHandler(
+        makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+          action: "submit_accommodation_utr",
+          target_type: "leader",
+          target_id: regB,
+          utr_number: "777788889999",
+        }),
+      ),
+    ]);
+    const statuses = [race1.status, race2.status].sort();
+    assertEquals(statuses, [201, 409]);
+
+    // If marked REJECTED, ONLY the SAME owner for the SAME target record can retry it;
+    // a different owner or a different target record is still blocked 409.
+    const ownerEntry = ledger.get("777788889999")!;
+    ownerEntry.status = "REJECTED";
+    const wrongOwner = await submitHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-other", {
+        member_id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+        utr_number: "777788889999",
+      }),
+    );
+    assertEquals(wrongOwner.status, 409);
+
+    const wrongTarget = await submitHandler(
+      makeJsonReq("http://localhost/fn", "POST", ownerEntry.owner === ACTORS["tok-participant"].id ? "tok-participant" : "tok-other", {
+        registration_id: "dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+        utr_number: "777788889999",
+      }),
+    );
+    assertEquals(wrongTarget.status, 409);
+
+    // Same owner + same target record retry succeeds (201)
+    const sameRetryReq = ownerEntry.kind === "team_payment"
+      ? { registration_id: ownerEntry.target, utr_number: "777788889999" }
+      : { action: "submit_accommodation_utr", target_type: "leader", target_id: ownerEntry.target, utr_number: "777788889999" };
+    const sameRetryRes = await submitHandler(
+      makeJsonReq("http://localhost/fn", "POST", ownerEntry.owner === ACTORS["tok-participant"].id ? "tok-participant" : "tok-other", sameRetryReq),
+    );
+    assertEquals(sameRetryRes.status, 201);
+
+    // Admin release_utr releases unverified/rejected claim, and rejects release on VERIFIED UTRs
+    const verifyHandler = makeVerifyPaymentHandler(
+      {
+        authLookup,
+        rateLimiter: makeInMemoryLimiter(),
+        async verifyPaymentRpc() {
+          return { data: null, error: null };
+        },
+        async releaseUtrRpc(params) {
+          const utr = String(params.p_utr_number);
+          const entry = ledger.get(utr);
+          if (!entry) return { data: null, error: { code: "P0002", message: "UTR not found" } };
+          if (entry.status === "VERIFIED") {
+            return { data: null, error: { code: "22023", message: "Cannot release a VERIFIED UTR" } };
+          }
+          ledger.delete(utr);
+          return { data: { released: true, utr_last4: utr.slice(-4), previous_status: entry.status }, error: null };
+        },
+        async fetchPaymentOwnerContext() {
+          return null;
+        },
+        async sendEmail() {
+          return { sent: true, status: "SENT" };
+        },
+      },
+      ["http://localhost:3000"],
+    );
+
+    const participantRelease = await verifyHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+        action: "release_utr",
+        utr_number: "777788889999",
+        reason: "Participant cannot release UTR",
+      }),
+    );
+    assertEquals(participantRelease.status, 403);
+
+    ledger.get("777788889999")!.status = "VERIFIED";
+    const verifiedRelease = await verifyHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+        action: "release_utr",
+        utr_number: "777788889999",
+        reason: "Attempt release on verified UTR",
+      }),
+    );
+    assertEquals(verifiedRelease.status, 400);
+
+    ledger.get("777788889999")!.status = "REJECTED";
+    const okRelease = await verifyHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-admin", {
+        action: "release_utr",
+        utr_number: "7777 8888 9999",
+        reason: "Wrong participant submitted teammate UTR",
+      }),
+    );
+    assertEquals(okRelease.status, 200);
+    assertEquals(ledger.has("777788889999"), false);
+  } finally {
+    Deno.env.delete("REGISTRATION_OPEN");
+  }
+});
+
+Deno.test("Phase 0.5 strict MFA enforces AAL2 on coordinator while keeping gate_staff exempt without strict enrollment", async () => {
+  const customActors: Record<string, AuthenticatedActor> = {
+    "tok-coord-nomfa": {
+      id: "aaaa0000-0000-4000-8000-000000000001",
+      email: "coord-nomfa@technoritibce.in",
+      full_name: "Coord No MFA",
+      role: "coordinator",
+      is_active: true,
+      aal: "aal1",
+      hasVerifiedMfaFactor: false,
+    },
+    "tok-gate-nomfa": {
+      id: "aaaa0000-0000-4000-8000-000000000002",
+      email: "gate-nomfa@technoritibce.in",
+      full_name: "Gate No MFA",
+      role: "gate_staff",
+      is_active: true,
+      aal: "aal1",
+      hasVerifiedMfaFactor: false,
+    },
+  };
+  const coordAndGateAuthLookup: AuthLookup = {
+    async getUserByToken(token) {
+      const a = customActors[token];
+      return a ? { id: a.id, email: a.email } : null;
+    },
+    async getProfileById(id) {
+      return Object.values(customActors).find((a) => a.id === id) ?? null;
+    },
+  };
+
+  const passHandler = makeVerifyPassHandler(
+    {
+      authLookup: coordAndGateAuthLookup,
+      rateLimiter: makeInMemoryLimiter(),
+      async getCoordinatorCompetitions() {
+        return ["robowar"];
+      },
+      async fetchVerifiedRegistrationsBatch() {
+        return { rows: [], error: false };
+      },
+      async fetchPassCheckinsBatch() {
+        return { rows: [], error: false };
+      },
+      async lookupRegistrationByPassCode(passCode) {
+        return {
+          data: {
+            id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+            pass_code: passCode,
+            full_name: "Leader",
+            status: "VERIFIED",
+            primary_arena_id: "robowar",
+            primary_comp: { title: "RoboWar" },
+            team_size: 2,
+            additional_arenas: [],
+            accommodation_id: "none",
+            accommodation_days: 1,
+          },
+          error: false,
+        };
+      },
+      async fetchRegistrationMembers() {
+        return { rows: [], error: false };
+      },
+      async fetchRegistrationCheckins() {
+        return { rows: [], error: false };
+      },
+      async insertPassCheckin(row) {
+        return { data: { id: "ci-1", ...row, checked_in_at: "2026-12-13T00:00:00Z", staff: { full_name: "Gate" } }, conflict: false, error: false };
+      },
+      async findExistingPassCheckin() {
+        return { checked_in_at: null };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Admin MFA flag (ENFORCE_PRIVILEGED_MFA) must NOT lock out unenrolled coordinators;
+  // only ENFORCE_COORDINATOR_MFA (or DB enforce_coordinator_mfa) enforces unenrolled coordinators.
+  Deno.env.set("ENFORCE_PRIVILEGED_MFA", "true");
+  try {
+    const coordAllowedWhenOnlyAdminFlagOn = await passHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord-nomfa", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+    );
+    assertEquals(coordAllowedWhenOnlyAdminFlagOn.status, 200);
+
+    Deno.env.set("ENFORCE_COORDINATOR_MFA", "true");
+    const coordBlocked = await passHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-coord-nomfa", { action: "lookup", pass_code: "TR27-AABBCCDDEE" }),
+    );
+    assertEquals(coordBlocked.status, 403);
+    assertEquals((await coordBlocked.json()).error.code, "MFA_REQUIRED");
+
+    const gateAllowed = await passHandler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate-nomfa", { action: "checkin", pass_code: "TR27-AABBCCDDEE", checkpoint: "gate" }),
+    );
+    assertEquals(gateAllowed.status, 200);
+    assertEquals((await gateAllowed.json()).checked_in, true);
+  } finally {
+    Deno.env.delete("ENFORCE_COORDINATOR_MFA");
+    Deno.env.delete("ENFORCE_PRIVILEGED_MFA");
+  }
+});
+
+Deno.test("Phase 0.5 auth-email-gate & Turnstile/DEVICE_TOKEN_SECRET fail closed, enforce Turnstile on provider-check, block UA rotation, overwrite XFF, and enforce auth gates", async () => {
+  // 1. DEVICE_TOKEN_SECRET fails closed in non-local production even when service role key is set
+  const origDevSecret = Deno.env.get("DEVICE_TOKEN_SECRET");
+  const origSvcKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const origSupaUrl = Deno.env.get("SUPABASE_URL");
+  Deno.env.delete("DEVICE_TOKEN_SECRET");
+  Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", "service-role-fallback-must-not-be-used");
+  Deno.env.set("SUPABASE_URL", "https://lcrbreoqpperthyyxqvj.supabase.co");
+  try {
+    assertThrows(() => resolveDeviceTokenSecret(), Error, "DEVICE_TOKEN_SECRET missing");
+  } finally {
+    if (origDevSecret !== undefined) Deno.env.set("DEVICE_TOKEN_SECRET", origDevSecret);
+    else Deno.env.delete("DEVICE_TOKEN_SECRET");
+    if (origSvcKey !== undefined) Deno.env.set("SUPABASE_SERVICE_ROLE_KEY", origSvcKey);
+    else Deno.env.delete("SUPABASE_SERVICE_ROLE_KEY");
+    if (origSupaUrl !== undefined) Deno.env.set("SUPABASE_URL", origSupaUrl);
+    else Deno.env.delete("SUPABASE_URL");
+  }
+
+  // 2. verifyTurnstileToken fails closed when secretKey is missing
+  const unsetRes = await verifyTurnstileToken({ secretKey: "", token: "abc" });
+  assertEquals(unsetRes.ok, false);
+  assertEquals(unsetRes.reason, "turnstile_unconfigured");
+
+  const limiter = makeInMemoryLimiter();
+  const deviceSecret = "prod-device-secret-value-99999";
+
+  // 3. auth-email-gate returns 503 when TURNSTILE_SECRET_KEY is unset
+  const unconfiguredGate = makeAuthEmailGateHandler(
+    {
+      rateLimiter: limiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "",
+    },
+    ["http://localhost:3000"],
+  );
+  const res503 = await unconfiguredGate(
+    new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.5" },
+      body: JSON.stringify({ email: "student@bce.ac.in" }),
+    }),
+  );
+  assertEquals(res503.status, 503);
+
+  // 4. Turnstile enforced BEFORE provider-check; spoofed X-Forwarded-For overwritten with clientIp; auth gates enforced staff-exempt
+  let providerLookupCount = 0;
+  let forwardedXff = "";
+  let gatesState = { signup_open: false, signin_open: false };
+  const rolesByEmail: Record<string, string | null> = {
+    "student@bce.ac.in": "participant",
+    "admin@bce.ac.in": "admin",
+  };
+  const gateHandler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: limiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async lookupEmailProviders() {
+        providerLookupCount += 1;
+        return { found: true, confirmed: true, hasPassword: true, providers: ["email"] };
+      },
+      async checkAuthGates() {
+        return gatesState;
+      },
+      async lookupUserRoleByEmail(email) {
+        if (email === "lookup-error@bce.ac.in") throw new Error("DB error");
+        return rolesByEmail[email] ?? null;
+      },
+      async forwardAuthRequest(_input, init) {
+        forwardedXff = new Headers(init?.headers).get("X-Forwarded-For") ?? "";
+        return new Response(JSON.stringify({}), { status: 200 });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const missingTurnstileCheck = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.10" },
+      body: JSON.stringify({ email: "student@bce.ac.in" }),
+    }),
+  );
+  assertEquals(missingTurnstileCheck.status, 403);
+  assertEquals(providerLookupCount, 0);
+
+  // signup blocked when signup_open=false; participant otp blocked when signin_open=false; admin + lookup-error allowed & XFF overwritten
+  const signupClosed = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.10" },
+      body: JSON.stringify({ email: "newuser@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(signupClosed.status, 403);
+  assertEquals((await signupClosed.json()).error_code, "signup_closed");
+
+  const partSigninPaused = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.10" },
+      body: JSON.stringify({ email: "student@bce.ac.in", create_user: false, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(partSigninPaused.status, 403);
+  assertEquals((await partSigninPaused.json()).error_code, "signin_paused");
+
+  // Admin succeeds even with spoofed X-Forwarded-For, and upstream sees real client IP
+  const adminOk = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "198.51.100.42",
+        "X-Forwarded-For": "1.2.3.4",
+      },
+      body: JSON.stringify({ email: "admin@bce.ac.in", create_user: false, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(adminOk.status, 200);
+  assertEquals(forwardedXff, "198.51.100.42");
+
+  // Profile lookup failure fails open so staff cannot be locked out
+  const lookupFailOk = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=recover", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.43" },
+      body: JSON.stringify({ email: "lookup-error@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(lookupFailOk.status, 200);
+
+  // 5. UA-rotation on unverified IP hits ae_uv_ip15 ceiling (12/15m)
+  gatesState = { signup_open: true, signin_open: true };
+  for (let i = 1; i <= 12; i++) {
+    const res = await gateHandler(
+      new Request("http://localhost/auth-email-gate?action=recover", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost:3000",
+          "CF-Connecting-IP": "198.51.100.99",
+          "User-Agent": `RotatedAgent/${i}.0`,
+        },
+        body: JSON.stringify({ email: `rot${i}@bce.ac.in`, gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+      }),
+    );
+    assertEquals(res.status, 200);
+  }
+  const uaRotBlocked = await gateHandler(
+    new Request("http://localhost/auth-email-gate?action=recover", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "198.51.100.99",
+        "User-Agent": "RotatedAgent/13.0",
+      },
+      body: JSON.stringify({ email: "rot13@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(uaRotBlocked.status, 429);
+});
+
+Deno.test("Phase 0.5 verify-pass dispatches Telegram asynchronously with timeout and zero PII", async () => {
+  const tgCalls: Array<{ text: string; hasSignal: boolean }> = [];
+  let pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  Deno.env.set("TELEGRAM_BOT_TOKEN", "bot-token-test");
+  Deno.env.set("TELEGRAM_CHAT_ID", "-100123456");
+
+  try {
+    const handler = makeVerifyPassHandler(
+      {
+        authLookup,
+        rateLimiter: makeInMemoryLimiter(),
+        async getCoordinatorCompetitions() {
+          return [];
+        },
+        async fetchVerifiedRegistrationsBatch() {
+          return { rows: [], error: false };
+        },
+        async fetchPassCheckinsBatch() {
+          return { rows: [], error: false };
+        },
+        async lookupRegistrationByPassCode(passCode) {
+          return {
+            data: {
+              id: "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+              pass_code: passCode,
+              full_name: "Sensitive Leader Name",
+              roll_number: "24CSE999",
+              college: "Private College Name",
+              phone: "9999999999",
+              email: "leader.pii@example.com",
+              team_name: "Team Phoenix",
+              status: "VERIFIED",
+              primary_arena_id: "robowar",
+              primary_competition: { title: "RoboWar" },
+              team_size: 2,
+              additional_arenas: [],
+              accommodation_id: "none",
+              accommodation_days: 1,
+            },
+            error: false,
+          };
+        },
+        async fetchRegistrationMembers() {
+          return {
+            rows: [{ id: "11111111-2222-4333-8444-555555555555", full_name: "Checked Member Name", roll_number: "24CSE998", payment_status: "VERIFIED", accommodation_id: "none", accommodation_days: 1 }],
+            error: false,
+          };
+        },
+        async fetchRegistrationCheckins() {
+          return { rows: [], error: false };
+        },
+        async insertPassCheckin(row) {
+          return { data: { id: "ci-tg", ...row, checked_in_at: "2026-12-13T01:00:00Z", staff: { full_name: "Gate" } }, conflict: false, error: false };
+        },
+        async findExistingPassCheckin() {
+          return { checked_in_at: null };
+        },
+        async sendTelegramRequest(_url, init) {
+          const parsed = JSON.parse(String(init?.body ?? "{}"));
+          tgCalls.push({ text: String(parsed.text ?? ""), hasSignal: Boolean(init?.signal) });
+          await new Promise<void>((resolve) => {
+            pendingTimer = setTimeout(resolve, 400);
+          });
+          return new Response(JSON.stringify({ ok: true }), { status: 200 });
+        },
+      },
+      ["http://localhost:3000"],
+    );
+
+    const t0 = Date.now();
+    const res = await handler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+        action: "checkin",
+        pass_code: "TR27-AABB112233",
+        checkpoint: "gate",
+      }),
+    );
+    const elapsedMs = Date.now() - t0;
+
+    assertEquals(res.status, 200);
+    assertEquals(elapsedMs < 250, true); // Non-blocking: returns before 400ms Telegram mock finishes
+    assertEquals(tgCalls.length, 1);
+    assertEquals(tgCalls[0].hasSignal, true);
+    assertEquals(tgCalls[0].text.includes("TR27-AABB112233"), true);
+    assertEquals(tgCalls[0].text.includes("Sensitive Leader Name"), true);
+    assertEquals(tgCalls[0].text.includes("Team Phoenix"), true);
+    assertEquals(tgCalls[0].text.includes("gate"), true);
+    assertEquals(tgCalls[0].text.includes("Checked In"), true);
+    assertEquals(tgCalls[0].text.includes("RoboWar"), true);
+    assertEquals(tgCalls[0].text.includes("24CSE999"), false);
+    assertEquals(tgCalls[0].text.includes("Private College Name"), false);
+    assertEquals(tgCalls[0].text.includes("9999999999"), false);
+    assertEquals(tgCalls[0].text.includes("leader.pii@example.com"), false);
+    assertEquals(tgCalls[0].text.includes("Checked Member Name"), false);
+
+    // Member check-in sends that member's full_name + team_name without roll/college/phone/email/other members
+    const memRes = await handler(
+      makeJsonReq("http://localhost/fn", "POST", "tok-gate", {
+        action: "checkin",
+        pass_code: "TR27-AABB112233",
+        checkpoint: "gate",
+        member_id: "11111111-2222-4333-8444-555555555555",
+      }),
+    );
+    assertEquals(memRes.status, 200);
+    assertEquals(tgCalls.length, 2);
+    assertEquals(tgCalls[1].text.includes("Checked Member Name"), true);
+    assertEquals(tgCalls[1].text.includes("Team Phoenix"), true);
+    assertEquals(tgCalls[1].text.includes("24CSE998"), false);
+    assertEquals(tgCalls[1].text.includes("Sensitive Leader Name"), false);
+  } finally {
+    if (pendingTimer !== undefined) clearTimeout(pendingTimer);
+    Deno.env.delete("TELEGRAM_BOT_TOKEN");
+    Deno.env.delete("TELEGRAM_CHAT_ID");
+  }
+});
+
+Deno.test("Phase 0.5 migration contract enforces UTR ledger, 30m hold helper, and auth hooks safely", async () => {
+  const migrationSql = await Deno.readTextFile("supabase/migrations/20261213000001_phase05_security_hardening.sql");
+  for (const requiredMarker of [
+    "GRANT USAGE ON SCHEMA private TO authenticated, service_role",
+    "CREATE TABLE IF NOT EXISTS private.utr_ledger",
+    "CREATE UNIQUE INDEX IF NOT EXISTS uq_payments_utr_number_active",
+    "private.normalize_utr",
+    "private.claim_utr_for_owner",
+    "public.admin_release_utr_tx",
+    "private.is_member_slot_active",
+    "p_joined_at",
+    "m.joined_at",
+    "INTERVAL '30 minutes'",
+    "private.hook_before_user_created",
+    "bypass_signup_gate",
+    "private.hook_custom_access_token",
+    "supabase_auth_admin",
+    "Cannot release a % UTR",
+    "IF v_ledger.status IN ('VERIFIED', 'REFUNDED')",
+  ]) {
+    assertEquals(migrationSql.includes(requiredMarker), true, `Missing migration marker: ${requiredMarker}`);
+  }
+  assertEquals(migrationSql.includes("created_at"), false, "registration_members uses joined_at, not created_at");
+});
+
+Deno.test("Phase 0.6 campus NAT simulation: 200 first-time students + retries on one IP succeed within 1 hour while unverified UA-rotation is blocked", async () => {
+  const buckets = new Map<string, number>();
+  const campusLimiter: RateLimiter = {
+    async check(bucketKey: string, limit: number, windowSeconds: number) {
+      const count = (buckets.get(bucketKey) ?? 0) + 1;
+      buckets.set(bucketKey, count);
+      return {
+        allowed: count <= limit,
+        retryAfterSeconds: count > limit ? windowSeconds : 0,
+      };
+    },
+  };
+
+  const deviceSecret = await resolveDeviceTokenSecret("campus-simulation-secret-123456");
+  const initHandler = makeDeviceInitHandler({ rateLimiter: campusLimiter, deviceSecret }, ["http://localhost:3000"]);
+  const gateHandler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: campusLimiter,
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return typeof token === "string" && token.startsWith("valid-") ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async forwardAuthRequest() {
+        return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Realistic frozen Chromium UAs shared across hundreds of phones behind one BCE hostel/campus Wi-Fi NAT IP
+  const sharedAndroidUa = "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const sharedIosUa = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+  const campusIp = "198.51.100.42";
+
+  for (let s = 1; s <= 200; s++) {
+    const ua = s <= 120 ? sharedAndroidUa : sharedIosUa;
+    const deviceId = `student-${String(s).padStart(4, "0")}-device-id`;
+    const email = `student${s}@bcebhagalpur.ac.in`;
+
+    const initRes = await initHandler(new Request("http://localhost/device-init", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": campusIp,
+        "User-Agent": ua,
+      },
+      body: JSON.stringify({ device_id: deviceId }),
+    }));
+    assertEquals(initRes.status, 200, `device-init blocked at student ${s}`);
+    const initBody = await initRes.json();
+
+    // provider-check + signup + 1 OTP/email retry
+    for (const [action, body] of [
+      ["provider-check", { email, gotrue_meta_security: { captcha_token: `valid-pc-${s}` } }],
+      ["signup", { email, password: "Password@2026!", gotrue_meta_security: { captcha_token: `valid-su-${s}` } }],
+      ["resend", { email, type: "signup", gotrue_meta_security: { captcha_token: `valid-rs-${s}` } }],
+    ] as const) {
+      const res = await gateHandler(new Request(`http://localhost/auth-email-gate?action=${action}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "http://localhost:3000",
+          "CF-Connecting-IP": campusIp,
+          "User-Agent": ua,
+          "X-Device-Id": deviceId,
+          "X-Device-Token": initBody.device_token,
+        },
+        body: JSON.stringify(body),
+      }));
+      assertEquals(res.status, 200, `${action} blocked at student ${s}`);
+    }
+  }
+
+  // Now verify an attacker rotating 21 distinct User-Agents WITHOUT valid device tokens is still blocked at #21
+  for (let i = 1; i <= 20; i++) {
+    const okUnverified = await gateHandler(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": campusIp,
+        "User-Agent": `BotUA-${i}`,
+      },
+      body: JSON.stringify({ email: `probe${i}@bce.ac.in`, gotrue_meta_security: { captcha_token: `valid-bot-${i}` } }),
+    }));
+    assertEquals(okUnverified.status, 200);
+  }
+  const blockedBot = await gateHandler(new Request("http://localhost/auth-email-gate?action=provider-check", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "http://localhost:3000",
+      "CF-Connecting-IP": campusIp,
+      "User-Agent": "BotUA-21",
+    },
+    body: JSON.stringify({ email: "probe21@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-bot-21" } }),
+  }));
+  assertEquals(blockedBot.status, 429);
+});
+
+Deno.test("Phase 0.6 expired hold on full team records UTR for REFUND_REVIEW without assigning seat, and admin can resolve it without approving seat", async () => {
+  const sentEmails: Array<{ subject: string; idempotencyKey: string }> = [];
+  const allowAllLimiter: RateLimiter = {
+    async check() {
+      return { allowed: true, retryAfterSeconds: 0 };
+    },
+  };
+  const submitHandler = makeSubmitUtrHandler(
+    {
+      authLookup,
+      rateLimiter: allowAllLimiter,
+      isRegistrationOpen: () => true,
+      async submitUtrRpc() {
+        return { data: null, error: null };
+      },
+      async submitMemberUtrRpc(params) {
+        return {
+          data: {
+            id: params.p_member_id,
+            registration_id: "reg-full-1",
+            user_id: params.p_user_id,
+            utr_number: params.p_utr_number,
+            fee_inr: 250,
+            payment_status: "REFUND_REVIEW",
+          },
+          error: null,
+        };
+      },
+      async sendEmail(msg) {
+        sentEmails.push({ subject: msg.subject, idempotencyKey: msg.idempotencyKey });
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const memberId = "99999999-9999-4999-8999-999999999999";
+  const subRes = await submitHandler(makeJsonReq("http://localhost/submit-utr", "POST", "tok-participant", {
+    member_id: memberId,
+    utr_number: "777788889999",
+  }));
+  assertEquals(subRes.status, 201);
+  const subBody = await subRes.json();
+  assertEquals(subBody.refund_review, true);
+  assertEquals(subBody.member_payment.payment_status, "REFUND_REVIEW");
+  assertEquals(subBody.message.includes("This team is now full"), true);
+  assertEquals(subBody.message.includes("refund review"), true);
+  assertEquals(subBody.message.includes("no team seat was assigned"), true);
+  assertEquals(sentEmails[0]?.subject.includes("Refund Review"), true);
+
+  const verifySentEmails: Array<{ subject: string; html: string }> = [];
+  const verifyHandler = makeVerifyPaymentHandler(
+    {
+      authLookup,
+      rateLimiter: allowAllLimiter,
+      async verifyPaymentRpc() {
+        return { data: null, error: null };
+      },
+      async verifyMemberPaymentRpc(params) {
+        if (params.p_decision === "VERIFIED") {
+          return { data: null, error: { code: "22023", message: "REFUND_REVIEW payments cannot be verified; reject after refund resolution." } };
+        }
+        return {
+          data: {
+            id: params.p_member_id,
+            registration_id: "reg-full-1",
+            payment_status: "REFUNDED",
+            fee_inr: 250,
+            verified_at: "2026-12-13T12:00:00Z",
+          },
+          error: null,
+        };
+      },
+      async fetchPaymentOwnerContext() {
+        return null;
+      },
+      async fetchMemberOwnerContext() {
+        return { email: "p1@example.com", full_name: "Participant One", pass_code: "TR27-FULL99", registration_id: "reg-full-1" };
+      },
+      async sendEmail(msg) {
+        verifySentEmails.push({ subject: msg.subject, html: msg.html });
+        return { sent: true, status: "SENT" };
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  const approveBlockedRes = await verifyHandler(makeJsonReq("http://localhost/verify-payment", "POST", "tok-admin", {
+    member_id: memberId,
+    decision: "VERIFIED",
+  }));
+  assertEquals(approveBlockedRes.status, 400);
+
+  const rejectRes = await verifyHandler(makeJsonReq("http://localhost/verify-payment", "POST", "tok-admin", {
+    member_id: memberId,
+    decision: "REJECTED",
+    rejection_reason: "Team filled after hold expiry; refund issued.",
+  }));
+  assertEquals(rejectRes.status, 200);
+  const rejectBody = await rejectRes.json();
+  assertEquals(rejectBody.member_payment.payment_status, "REFUNDED");
+  assertEquals(verifySentEmails[0]?.subject.includes("Refund Closed"), true);
+  assertEquals(verifySentEmails[0]?.html.includes("cannot be reused"), true);
+});
+
+Deno.test("Phase 0.6 MFA policy separation keeps ENFORCE_PRIVILEGED_MFA strict for admins without locking out unenrolled coordinators", async () => {
+  const adminNoMfa: AuthenticatedActor = {
+    id: "a1",
+    email: "admin@example.com",
+    full_name: "Admin",
+    role: "admin",
+    is_active: true,
+    aal: "aal1",
+    hasVerifiedMfaFactor: false,
+    enforcePrivilegedMfa: true,
+    enforceCoordinatorMfa: false,
+  };
+  const coordNoMfa: AuthenticatedActor = {
+    id: "c1",
+    email: "coord@example.com",
+    full_name: "Coord",
+    role: "coordinator",
+    is_active: true,
+    aal: "aal1",
+    hasVerifiedMfaFactor: false,
+    enforcePrivilegedMfa: true,
+    enforceCoordinatorMfa: false,
+  };
+  const coordEnrolledAal1: AuthenticatedActor = {
+    ...coordNoMfa,
+    hasVerifiedMfaFactor: true,
+  };
+
+  // Unenrolled admin blocked when DB enforcePrivilegedMfa = true
+  const adminBlocked = requirePrivilegedMfa(adminNoMfa, {});
+  assertEquals(adminBlocked?.status, 403);
+
+  // Unenrolled coordinator NOT locked out when only admin flag is true
+  assertEquals(requirePrivilegedMfa(coordNoMfa, {}), null);
+
+  // Enrolled coordinator MUST still present AAL2
+  const enrolledCoordBlocked = requirePrivilegedMfa(coordEnrolledAal1, {});
+  assertEquals(enrolledCoordBlocked?.status, 403);
+
+  // Coordinator becomes strictly enforced once DB enforceCoordinatorMfa = true
+  const coordStrictBlocked = requirePrivilegedMfa({ ...coordNoMfa, enforceCoordinatorMfa: true }, {});
+  assertEquals(coordStrictBlocked?.status, 403);
+});
+
+Deno.test("Phase 0.6 DEVICE_TOKEN_SECRET rotation signals auto-recovery via X-Device-Token-Status and supports DEVICE_TOKEN_SECRET_PREVIOUS grace window", async () => {
+  const oldSecret = await resolveDeviceTokenSecret("old-secret-before-rotation");
+  const newSecret = await resolveDeviceTokenSecret("new-secret-after-rotation");
+  const ua = "Mozilla/5.0 (Linux; Android 10; K) Chrome/131.0.0.0 Mobile Safari/537.36";
+  const deviceId = "dev-rotate-1234567890";
+  const minted = await mintDeviceToken({ deviceId, userAgent: ua, secret: oldSecret });
+
+  const makeGateWithPrevious = (prev?: string) => {
+    if (prev !== undefined) Deno.env.set("DEVICE_TOKEN_SECRET_PREVIOUS", prev);
+    else Deno.env.delete("DEVICE_TOKEN_SECRET_PREVIOUS");
+    return makeAuthEmailGateHandler(
+      {
+        rateLimiter: {
+          async check(_bucketKey: string, _limit: number, _windowSeconds: number) {
+            return { allowed: true, retryAfterSeconds: 0 };
+          },
+        },
+        supabaseUrl: "https://example.supabase.co",
+        supabaseAnonKey: "anon-key",
+        deviceSecret: newSecret,
+        turnstileSecret: "turnstile-secret-123",
+        async verifyTurnstile() {
+          return { ok: true };
+        },
+        async forwardAuthRequest() {
+          return new Response(JSON.stringify({}), { status: 200, headers: { "Content-Type": "application/json" } });
+        },
+      },
+      ["http://localhost:3000"],
+    );
+  };
+
+  try {
+    // Hard rotation without grace secret -> tokenStatus = invalid, request still allowed within unverified bucket + header emitted
+    const hardGate = makeGateWithPrevious(undefined);
+    const hardCheck = await verifyDeviceRequest(
+      new Request("http://localhost/test", { headers: { "User-Agent": ua, "X-Device-Id": deviceId, "X-Device-Token": minted.token } }),
+      newSecret,
+    );
+    assertEquals(hardCheck.verified, false);
+    assertEquals(hardCheck.tokenStatus, "invalid");
+
+    const hardRes = await hardGate(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.55",
+        "User-Agent": ua,
+        "X-Device-Id": deviceId,
+        "X-Device-Token": minted.token,
+      },
+      body: JSON.stringify({ email: "rot@bce.ac.in", gotrue_meta_security: { captcha_token: "ok" } }),
+    }));
+    assertEquals(hardRes.status, 200);
+    assertEquals(hardRes.headers.get("X-Device-Token-Status"), "invalid");
+    assertEquals((hardRes.headers.get("Access-Control-Expose-Headers") ?? "").includes("X-Device-Token-Status"), true);
+
+    // Zero-downtime rotation with DEVICE_TOKEN_SECRET_PREVIOUS -> verified: true + refresh_recommended header
+    const gracefulGate = makeGateWithPrevious("old-secret-before-rotation");
+    const gracefulRes = await gracefulGate(new Request("http://localhost/auth-email-gate?action=provider-check", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Origin: "http://localhost:3000",
+        "CF-Connecting-IP": "203.0.113.56",
+        "User-Agent": ua,
+        "X-Device-Id": deviceId,
+        "X-Device-Token": minted.token,
+      },
+      body: JSON.stringify({ email: "rot2@bce.ac.in", gotrue_meta_security: { captcha_token: "ok" } }),
+    }));
+    assertEquals(gracefulRes.status, 200);
+    assertEquals(gracefulRes.headers.get("X-Device-Token-Status"), "refresh_recommended");
+  } finally {
+    Deno.env.delete("DEVICE_TOKEN_SECRET_PREVIOUS");
+  }
+});
+
+Deno.test("Phase 0.6 migration contract adds REFUND_REVIEW and separate coordinator MFA policy", async () => {
+  const migrationSql = await Deno.readTextFile("supabase/migrations/20261213000001_phase05_security_hardening.sql");
+  for (const requiredMarker of [
+    "'REFUND_REVIEW'",
+    "'REFUNDED'",
+    "MEMBER_PAYMENT_REFUND_REVIEW",
+    "MEMBER_PAYMENT_REFUNDED",
+    "ALTER TABLE private.utr_ledger ENABLE ROW LEVEL SECURITY",
+    "public.remove_team_member_tx",
+    "public.attach_payment_screenshot_tx",
+    "public.update_member_accommodation_tx",
+    "LEAST(joined_at, NOW() - INTERVAL '31 minutes')",
+    "enforce_coordinator_mfa",
+    "public.get_mfa_policies()",
+    "private.enable_coordinator_mfa_policy",
+    "payment_status = 'REFUND_REVIEW'",
+  ]) {
+    assertEquals(migrationSql.includes(requiredMarker), true, `Missing Phase 0.6 migration marker: ${requiredMarker}`);
+  }
+});
+
+Deno.test("No-expiry unpaid hold & closing-reminder migration removes time expiry cleanly", async () => {
+  const sql = await Deno.readTextFile("supabase/migrations/20261214000002_no_hold_expiry_and_closing_reminders.sql");
+  for (const requiredMarker of [
+    "registration_closes_at TIMESTAMPTZ",
+    "private.is_registration_open_now()",
+    "p_payment_status IN ('VERIFIED', 'PENDING_PAYMENT')",
+    "p_registration_closes_at TIMESTAMPTZ DEFAULT NULL",
+    "p_clear_registration_closes_at BOOLEAN DEFAULT false",
+    "public.submit_member_utr_tx",
+    "public.join_registration_by_code_tx",
+    "public.admin_release_utr_tx",
+    "private.guard_registration_team_size_shrink",
+    "REVOKE ALL ON FUNCTION private.guard_registration_team_size_shrink() FROM PUBLIC, anon, authenticated",
+    "public.remove_team_member_tx",
+    "idx_email_notifications_event_updated",
+  ]) {
+    assertEquals(sql.includes(requiredMarker), true, `Missing migration marker: ${requiredMarker}`);
+  }
+  assertEquals(sql.includes("INTERVAL '24 hours'"), false);
+  assertEquals(sql.includes("INTERVAL '30 minutes'"), false);
+  assertEquals(sql.includes("INTERVAL '31 minutes'"), false);
+  assertEquals(sql.includes("INTERVAL '25 hours'"), false);
+});
+
+Deno.test("Auto-close enforces registration_closes_at server-side while null behaves as today", async () => {
+  const pastIso = new Date(Date.now() - 60_000).toISOString();
+  const futureIso = new Date(Date.now() + 86_400_000).toISOString();
+
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: null }), true);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: false, registration_closes_at: futureIso }), false);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: futureIso }), true);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: pastIso }), false);
+  assertEquals(isPricingRowRegistrationOpen({ registration_open: true, registration_closes_at: "not-a-date" }), false);
+
+  const mockAdminForRow = (row: Record<string, unknown>) => ({
+    from(_table: string) {
+      return {
+        select(_cols: string) {
+          return {
+            eq(_c: string, _v: string) {
+              return {
+                async maybeSingle() {
+                  return { data: row, error: null };
+                },
+              };
+            },
+          };
+        },
+      };
+    },
+  });
+
+  assertEquals(await fetchDbRegistrationOpen(mockAdminForRow({ registration_open: true, registration_closes_at: pastIso })), false);
+  assertEquals(await fetchDbRegistrationOpen(mockAdminForRow({ registration_open: true, registration_closes_at: null })), true);
+
+  // DB error in checkRegistrationOpen fails CLOSED even when REGISTRATION_OPEN env is "true"
+  Deno.env.set("REGISTRATION_OPEN", "true");
+  try {
+    const createFailClosed = makeCreateRegistrationHandler(
+      {
+        authLookup,
+        rateLimiter: allowLimiter,
+        checkRegistrationOpen: async () => null,
+        async createRegistrationRpc() {
+          return { data: null, error: null };
+        },
+        async sendEmail() {
+          return { sent: true, status: "SENT" };
+        },
+      },
+      ["http://localhost:3000"],
+    );
+    const dbErrRes = await createFailClosed(makeJsonReq("http://localhost/fn", "POST", "tok-participant", {
+      primary_arena_id: "codingquiz",
+    }));
+    assertEquals(dbErrRes.status, 403);
+    assertEquals((await dbErrRes.json()).error.code, "REGISTRATION_CLOSED");
+  } finally {
+    Deno.env.delete("REGISTRATION_OPEN");
+  }
+
+  let updatedGates: Record<string, unknown> | null = null;
+  const compHandler = makeManageCompetitionsHandler(
+    {
+      authLookup,
+      rateLimiter: allowLimiter,
+      async listCatalog() {
+        return { competitions: [], accommodationPlans: [], error: null };
+      },
+      async updateCompetition() {
+        return { data: null, error: null };
+      },
+      async updateAccommodationPlan() {
+        return { data: null, error: null };
+      },
+      async updatePortalGates(gates) {
+        updatedGates = gates;
+        return { data: { id: "default", ...gates }, error: null, audited: true };
+      },
+      async writeAuditLog() {},
+    },
+    ["http://localhost:3000"],
+  );
+
+  const badDateRes = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+    target: "portal_gates",
+    registration_closes_at: "invalid-date",
+  }));
+  assertEquals(badDateRes.status, 400);
+
+  const setDateRes = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+    target: "portal_gates",
+    registration_closes_at: futureIso,
+  }));
+  assertEquals(setDateRes.status, 200);
+  assertEquals((updatedGates as unknown as { registration_closes_at?: string })?.registration_closes_at, futureIso);
+
+  const clearDateRes = await compHandler(makeJsonReq("http://localhost/fn", "PATCH", "tok-admin", {
+    target: "portal_gates",
+    registration_closes_at: null,
+  }));
+  assertEquals(clearDateRes.status, 200);
+  assertEquals((updatedGates as unknown as { registration_closes_at?: string | null })?.registration_closes_at, null);
+});
+
+Deno.test("send-closing-reminders handles auth, solo exclusion, milestones, catch-up, retry, idempotency, cap/queue, rate-limit stop, closed skip, and dryRun", async () => {
+  const closeIso = "2026-12-21T18:29:00.000Z"; // 2026-12-21 23:59 IST
+  const day7Now = Date.parse("2026-12-14T03:30:00.000Z"); // 2026-12-14 09:00 IST (7 days left)
+  const day6Now = Date.parse("2026-12-15T03:30:00.000Z"); // 6 days left (missed 7d catch-up)
+  const day3Now = Date.parse("2026-12-18T03:30:00.000Z"); // 3 days left
+  const day1Now = Date.parse("2026-12-20T03:30:00.000Z"); // 1 day left
+  const afterCloseNow = Date.parse("2026-12-21T18:30:00.000Z"); // closed
+
+  assertEquals(toIstDayNumber(Date.parse(closeIso)) - toIstDayNumber(day7Now), 7);
+  assertEquals(resolveActiveMilestone(7), 7);
+  assertEquals(resolveActiveMilestone(6), 7);
+  assertEquals(resolveActiveMilestone(3), 3);
+  assertEquals(resolveActiveMilestone(2), 3);
+  assertEquals(resolveActiveMilestone(1), 1);
+  assertEquals(resolveActiveMilestone(0), 1);
+  assertEquals(resolveActiveMilestone(8), null);
+  assertEquals(formatClosingIst(closeIso).includes("IST"), true);
+
+  const baseTeams: ClosingReminderTeam[] = [
+    {
+      id: "reg-solo",
+      pass_code: "TR27-AA00000001",
+      team_name: "Solo Runner",
+      team_size: 1,
+      status: "PENDING_PAYMENT",
+      created_at: "2026-12-01T00:00:00Z",
+      leader_email: "solo@staging.test",
+      leader_name: "Solo Lead",
+      members: [],
+    },
+    {
+      id: "reg-complete",
+      pass_code: "TR27-AA00000002",
+      team_name: "Complete Duo",
+      team_size: 2,
+      status: "VERIFIED",
+      created_at: "2026-12-02T00:00:00Z",
+      leader_email: "complete@staging.test",
+      leader_name: "Complete Lead",
+      members: [{ full_name: "Paid Mate", payment_status: "VERIFIED", utr_number: "111122223333" }],
+    },
+    {
+      id: "reg-empty",
+      pass_code: "TR27-AA00000003",
+      team_name: "Needs Member",
+      team_size: 3,
+      status: "VERIFIED",
+      created_at: "2026-12-03T00:00:00Z",
+      leader_email: "empty@staging.test",
+      leader_name: "Empty Lead",
+      members: [{ full_name: "Paid One", payment_status: "VERIFIED", utr_number: "111122223334" }],
+    },
+    {
+      id: "reg-unpaid-mem",
+      pass_code: "TR27-AA00000004",
+      team_name: "Has Unpaid",
+      team_size: 2,
+      status: "VERIFIED",
+      created_at: "2026-12-04T00:00:00Z",
+      leader_email: "unpaid@staging.test",
+      leader_name: "Unpaid Lead",
+      members: [{ full_name: "Pending Mate", payment_status: "PENDING_PAYMENT", utr_number: null }],
+    },
+  ];
+
+  let currentNow = day7Now;
+  let currentSettings: { registration_open: boolean; registration_closes_at: string | null } = {
+    registration_open: true,
+    registration_closes_at: closeIso,
+  };
+  let teams = [...baseTeams];
+  let dailyCap = 50;
+  let sentTodayCount = 0;
+  const sentLedger = new Set<string>();
+  const delivered: Array<{ to: string; subject: string; html: string; idempotencyKey: string }> = [];
+  let failMode: "none" | "transient_once" | "rate_limit" = "none";
+
+  const handler = makeSendClosingRemindersHandler({
+    getCronSecret: () => "cron-secret-xyz",
+    now: () => currentNow,
+    getDailyCap: () => dailyCap,
+    getSendDelayMs: () => 0,
+    async getPortalSettings() {
+      return currentSettings;
+    },
+    async listTeamRegistrations() {
+      return { teams, error: null };
+    },
+    async getSentTodayCount() {
+      return { count: sentTodayCount, error: null };
+    },
+    async getSentIdempotencyKeys(keys) {
+      return { sentKeys: new Set(keys.filter((k) => sentLedger.has(k))), error: null };
+    },
+    async sendEmail(opts) {
+      if (sentLedger.has(opts.idempotencyKey)) {
+        return { sent: true, status: "DUPLICATE_SKIPPED" };
+      }
+      if (failMode === "rate_limit") {
+        return { sent: false, status: "FAILED", httpStatus: 429, rateLimited: true };
+      }
+      if (failMode === "transient_once") {
+        failMode = "none";
+        return { sent: false, status: "FAILED", httpStatus: 500, rateLimited: false };
+      }
+      sentLedger.add(opts.idempotencyKey);
+      sentTodayCount += 1;
+      delivered.push({
+        to: opts.recipientEmail,
+        subject: opts.subject,
+        html: opts.html,
+        idempotencyKey: opts.idempotencyKey,
+      });
+      return { sent: true, status: "SENT" };
+    },
+  });
+
+  const makeCronReq = (secret = "cron-secret-xyz", payload: Record<string, unknown> = {}) =>
+    new Request("http://localhost/send-closing-reminders", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(secret ? { Authorization: `Bearer ${secret}` } : {}),
+      },
+      body: JSON.stringify(payload),
+    });
+
+  // 1. Auth fail-closed
+  assertEquals((await handler(makeCronReq("wrong"))).status, 401);
+  assertEquals((await handler(makeCronReq(""))).status, 401);
+
+  // 2. Dry run sends 0 emails & excludes solo/complete teams
+  const dryRes = await handler(makeCronReq("cron-secret-xyz", { dryRun: true }));
+  assertEquals(dryRes.status, 200);
+  const dryJson = await dryRes.json();
+  assertEquals(dryJson.totalIncompleteTeams, 2);
+  assertEquals(dryJson.wouldSend, 2);
+  assertEquals(dryJson.sent, 0);
+  assertEquals(delivered.length, 0);
+
+  // 3. Transient failure on first email -> 1 failed, 1 sent, 1 left; re-run retries failed & skips sent
+  failMode = "transient_once";
+  const r1 = await (await handler(makeCronReq())).json();
+  assertEquals(r1.sent, 1);
+  assertEquals(r1.failed, 1);
+  assertEquals(r1.left, 1);
+
+  // Next day catch-up (day 6 left): retries ONLY the failed team using actual "6 days" left, never resending day-7-sent team!
+  currentNow = day6Now;
+  sentTodayCount = 0;
+  const r2 = await (await handler(makeCronReq())).json();
+  assertEquals(r2.sent, 1);
+  assertEquals(r2.left, 0);
+  assertEquals(delivered.length, 2);
+  assertEquals(delivered[0].to, "unpaid@staging.test");
+  assertEquals(delivered[0].subject.includes("7 days"), true);
+  assertEquals(delivered[0].html.includes("Unpaid members"), true);
+  assertEquals(delivered[0].html.includes("IST"), true);
+  assertEquals(delivered[1].to, "empty@staging.test");
+  assertEquals(delivered[1].subject.includes("6 days"), true);
+  assertEquals(delivered[1].html.includes("Empty seats"), true);
+
+  // Same milestone re-run -> duplicate protection sends 0
+  const r2Dup = await (await handler(makeCronReq())).json();
+  assertEquals(r2Dup.sent, 0);
+  assertEquals(r2Dup.dueCount, 0);
+
+  // 4. Daily cap = 1 on day 3 queues the 2nd team to day 2, warning shortfall if exceeding remaining runs
+  currentNow = day3Now;
+  dailyCap = 1;
+  sentTodayCount = 0;
+  delivered.length = 0;
+  const r3 = await (await handler(makeCronReq())).json();
+  assertEquals(r3.sent, 1);
+  assertEquals(r3.left, 1);
+  assertEquals(r3.queuedForNextRun, 1);
+  assertEquals(delivered[0].subject.includes("3 days"), true);
+
+  // Next day (2 days left): queued team gets "2 days", 3-day-already-sent team skipped!
+  currentNow = Date.parse("2026-12-19T03:30:00.000Z");
+  sentTodayCount = 0;
+  const r3Next = await (await handler(makeCronReq())).json();
+  assertEquals(r3Next.sent, 1);
+  assertEquals(r3Next.left, 0);
+  assertEquals(delivered[1].subject.includes("2 days"), true);
+
+  // 5. Resend 429 rate limit stops immediately on day 1 and preserves left count
+  currentNow = day1Now;
+  dailyCap = 50;
+  sentTodayCount = 0;
+  delivered.length = 0;
+  failMode = "rate_limit";
+  const rRate = await (await handler(makeCronReq())).json();
+  assertEquals(rRate.sent, 0);
+  assertEquals(rRate.failed, 1);
+  assertEquals(rRate.left, 2);
+  assertEquals(rRate.stoppedReason, "resend_rate_or_daily_limit");
+
+  // 6. Shortfall warning when incomplete teams > cap * remaining days
+  dailyCap = 1;
+  failMode = "none";
+  teams = [
+    ...baseTeams,
+    {
+      id: "reg-extra-1",
+      pass_code: "TR27-AA00000005",
+      team_name: "Extra 1",
+      team_size: 3,
+      status: "VERIFIED",
+      created_at: "2026-12-05T00:00:00Z",
+      leader_email: "ex1@staging.test",
+      leader_name: "Ex 1",
+      members: [],
+    },
+    {
+      id: "reg-extra-2",
+      pass_code: "TR27-AA00000006",
+      team_name: "Extra 2",
+      team_size: 3,
+      status: "VERIFIED",
+      created_at: "2026-12-06T00:00:00Z",
+      leader_email: "ex2@staging.test",
+      leader_name: "Ex 2",
+      members: [],
+    },
+  ];
+  const rShortfall = await (await handler(makeCronReq("cron-secret-xyz", { dryRun: true }))).json();
+  assertEquals(rShortfall.dueCount, 4);
+  assertEquals(rShortfall.unreachedBeforeCloseCount > 0, true);
+
+  // 7. After registration closes, remaining queued reminders are dropped cleanly
+  currentNow = afterCloseNow;
+  const rClosed = await (await handler(makeCronReq())).json();
+  assertEquals(rClosed.skippedReason, "registration_closed");
+  assertEquals(rClosed.sent, 0);
+
+  // 8. Manual registration_open = false skips even before deadline
+  currentNow = day1Now;
+  currentSettings = { registration_open: false, registration_closes_at: closeIso };
+  const rManualClosed = await (await handler(makeCronReq())).json();
+  assertEquals(rManualClosed.skippedReason, "registration_closed");
+
+  // 9. Concurrent run lock blocks overlapping invocation with 409 RUN_IN_PROGRESS
+  currentSettings = { registration_open: true, registration_closes_at: closeIso };
+  const lockedHandler = makeSendClosingRemindersHandler({
+    getCronSecret: () => "cron-secret-xyz",
+    now: () => day1Now,
+    getDailyCap: () => 50,
+    getSendDelayMs: () => 0,
+    acquireRunLock: async () => false,
+    async getPortalSettings() {
+      return currentSettings;
+    },
+    async listTeamRegistrations() {
+      return { teams: baseTeams, error: null };
+    },
+    async getSentTodayCount() {
+      return { count: 0, error: null };
+    },
+    async getSentIdempotencyKeys() {
+      return { sentKeys: new Set(), error: null };
+    },
+    async sendEmail() {
+      return { sent: true, status: "SENT" };
+    },
+  });
+  const lockedRes = await lockedHandler(makeCronReq());
+  assertEquals(lockedRes.status, 409);
+
+  // 10. Acquired lock is released in finally even on run completion
+  let lockReleased = false;
+  const lockReleaseHandler = makeSendClosingRemindersHandler({
+    getCronSecret: () => "cron-secret-xyz",
+    now: () => day1Now,
+    getDailyCap: () => 50,
+    getSendDelayMs: () => 0,
+    acquireRunLock: async () => true,
+    releaseRunLock: async () => {
+      lockReleased = true;
+    },
+    async getPortalSettings() {
+      return currentSettings;
+    },
+    async listTeamRegistrations() {
+      return { teams: baseTeams, error: null };
+    },
+    async getSentTodayCount() {
+      return { count: 0, error: null };
+    },
+    async getSentIdempotencyKeys() {
+      return { sentKeys: new Set(), error: null };
+    },
+    async sendEmail() {
+      return { sent: true, status: "SENT" };
+    },
+  });
+  const releaseRes = await lockReleaseHandler(makeCronReq());
+  assertEquals(releaseRes.status, 200);
+  assertEquals(lockReleased, true);
+});
+
+Deno.test("auth-email-gate fails closed with 503 auth_gate_unavailable when checkAuthGates returns null or throws", async () => {
+  const deviceSecret = "device-hmac-secret-at-least-32-chars-ok";
+  let gateMode: "null" | "throw" | "open" = "null";
+  let forwardCalls = 0;
+
+  const handler = makeAuthEmailGateHandler(
+    {
+      rateLimiter: makeInMemoryLimiter(),
+      supabaseUrl: "https://example.supabase.co",
+      supabaseAnonKey: "anon-key",
+      deviceSecret,
+      turnstileSecret: "turnstile-secret-123",
+      async verifyTurnstile({ token }) {
+        return token === "valid-captcha" ? { ok: true } : { ok: false, reason: "verification_failed" };
+      },
+      async checkAuthGates() {
+        if (gateMode === "null") return null;
+        if (gateMode === "throw") throw new Error("pricing_settings unavailable");
+        return { signup_open: true, signin_open: true };
+      },
+      async forwardAuthRequest() {
+        forwardCalls += 1;
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      },
+    },
+    ["http://localhost:3000"],
+  );
+
+  // Turnstile still rejects missing/invalid captcha before gate lookup
+  const badCaptcha = await handler(
+    new Request("http://localhost/auth-email-gate?action=signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.77" },
+      body: JSON.stringify({ email: "fail@bce.ac.in" }),
+    }),
+  );
+  assertEquals(badCaptcha.status, 403);
+  assertEquals(forwardCalls, 0);
+
+  for (const mode of ["null", "throw"] as const) {
+    gateMode = mode;
+    for (const action of ["signup", "otp", "recover", "resend"] as const) {
+      const res = await handler(
+        new Request(`http://localhost/auth-email-gate?action=${action}`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Origin: "http://localhost:3000",
+            "CF-Connecting-IP": mode === "null" ? "198.51.100.78" : "198.51.100.79",
+          },
+          body: JSON.stringify({
+            email: `${mode}-${action}@bce.ac.in`,
+            gotrue_meta_security: { captcha_token: "valid-captcha" },
+          }),
+        }),
+      );
+      assertEquals(res.status, 503);
+      const body = await res.json();
+      assertEquals(body.error_code, "auth_gate_unavailable");
+    }
+  }
+  assertEquals(forwardCalls, 0);
+
+  gateMode = "open";
+  const recoveredRes = await handler(
+    new Request("http://localhost/auth-email-gate?action=otp", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Origin: "http://localhost:3000", "CF-Connecting-IP": "198.51.100.80" },
+      body: JSON.stringify({ email: "ok-after@bce.ac.in", gotrue_meta_security: { captcha_token: "valid-captcha" } }),
+    }),
+  );
+  assertEquals(recoveredRes.status, 200);
+  assertEquals(forwardCalls, 1);
 });

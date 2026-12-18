@@ -44,6 +44,14 @@ enabled = false
 client_id = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)"
 secret = "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)"
 
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/private/hook_before_user_created"
+
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/private/hook_custom_access_token"
+
 [functions.create-registration]
 verify_jwt = false
 
@@ -84,4 +92,7 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.verify-pass]
+verify_jwt = false
+
+[functions.send-closing-reminders]
 verify_jwt = false

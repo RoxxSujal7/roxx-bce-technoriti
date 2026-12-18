@@ -307,16 +307,35 @@ export function makeSubmitUtrHandler(deps: SubmitUtrDeps, allowedOrigins?: strin
         return errorResponse(500, "SUBMISSION_FAILED", "Could not record UTR submission.", corsHeaders);
       }
 
+      const isRefundReview = String(data.payment_status || "") === "REFUND_REVIEW";
       const emailOutcome = await deps.sendEmail({
         registrationId: String(data.registration_id),
         eventType: "UTR_SUBMITTED",
         recipientEmail: actor.email,
-        subject: `TECHNORITI '27 Team Join UTR Received — Pending Verification`,
-        html: `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>We received UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> for your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong>.</p><p>Current Status: <strong>PENDING VERIFICATION</strong>. Accounts desk reconciliation will confirm your pass once matched with institutional bank records.</p>`,
-        idempotencyKey: `member_utr_submitted:${String(data.id)}:${utrNumber}`,
+        subject: isRefundReview
+          ? `TECHNORITI '27 Team Full Before Verification — UTR Recorded for Refund Review`
+          : `TECHNORITI '27 Team Join UTR Received — Pending Verification`,
+        html: isRefundReview
+          ? `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>Team slots filled before UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> (Rs. ${Number(data.fee_inr ?? 0)}) could claim a seat.</p><p>We have recorded this UTR for <strong>admin refund review</strong>. No team seat was assigned.</p>`
+          : `<p>Hello ${escapeHtml(actor.full_name || "Delegate")},</p><p>We received UTR ending in <strong>${escapeHtml(utrNumber.slice(-4))}</strong> for your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong>.</p><p>Current Status: <strong>PENDING VERIFICATION</strong>. Accounts desk reconciliation will confirm your pass once matched with institutional bank records.</p>`,
+        idempotencyKey: `member_utr_submitted:${String(data.id)}:${utrNumber}:${isRefundReview ? "refund_review" : "pending"}`,
       });
 
-      return jsonResponse({ member_payment: data, notification: emailOutcome }, 201, corsHeaders);
+      return jsonResponse(
+        {
+          member_payment: data,
+          refund_review: isRefundReview,
+          ...(isRefundReview
+            ? {
+                message:
+                  "This team is now full. Your UTR has been recorded for admin refund review; no team seat was assigned.",
+              }
+            : {}),
+          notification: emailOutcome,
+        },
+        201,
+        corsHeaders,
+      );
     }
 
     if (!isValidUuid(registrationId)) {

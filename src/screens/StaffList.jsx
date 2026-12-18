@@ -243,8 +243,16 @@ const StaffList = () => {
       </div>
 
       {errorMsg && (
-        <div role="alert" className="alert alert-danger rounded-4">
-          {errorMsg}
+        <div role="alert" className="alert alert-danger rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <span>{errorMsg}</span>
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-light rounded-pill px-3"
+            disabled={loading}
+            onClick={() => void fetchList()}
+          >
+            Retry
+          </button>
         </div>
       )}
 

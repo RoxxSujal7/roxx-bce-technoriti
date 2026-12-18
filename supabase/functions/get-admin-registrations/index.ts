@@ -106,7 +106,7 @@ Deno.serve((req) => {
           .order("joined_at", { ascending: false });
 
         if (q.status === "PENDING_VERIFICATION") {
-          mp = mp.or("payment_status.eq.PENDING_VERIFICATION,accommodation_payment_status.eq.submitted");
+          mp = mp.or("payment_status.eq.PENDING_VERIFICATION,payment_status.eq.REFUND_REVIEW,accommodation_payment_status.eq.submitted");
         } else if (q.status) {
           mp = mp.or(`payment_status.eq.${q.status},accommodation_payment_status.neq.not_required`);
         }

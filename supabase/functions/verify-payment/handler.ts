@@ -3,7 +3,7 @@ import { createEdgeHandler } from "../_shared/edge.ts";
 import { sendTransactionalEmail, escapeHtml, type EmailOutcome } from "../_shared/email.ts";
 import { errorResponse, jsonResponse, logSecurityEvent, parseJsonBody } from "../_shared/http.ts";
 import { enforceRateLimit, type RateLimiter } from "../_shared/rateLimit.ts";
-import { cleanText, isValidUuid, parseStrictInt } from "../_shared/validation.ts";
+import { cleanText, cleanUtr12, isValidUuid, parseStrictInt } from "../_shared/validation.ts";
 
 export interface VerifyPaymentDeps {
   authLookup: AuthLookup;
@@ -11,6 +11,7 @@ export interface VerifyPaymentDeps {
   verifyPaymentRpc(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   verifyMemberPaymentRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   verifyAccommodationPaymentRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
+  releaseUtrRpc?(params: Record<string, unknown>): Promise<{ data: Record<string, unknown> | null; error: { code?: string; message: string } | null }>;
   fetchPaymentOwnerContext(registrationId: string): Promise<{ email: string; full_name: string; pass_code: string } | null>;
   fetchMemberOwnerContext?(memberId: string): Promise<{ email: string; full_name: string; pass_code: string; registration_id: string } | null>;
   sendEmail(opts: Parameters<typeof sendTransactionalEmail>[1]): Promise<EmailOutcome>;
@@ -41,6 +42,40 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
       return errorResponse(parsed.status, "INVALID_JSON", parsed.message, corsHeaders);
     }
     const body = parsed.data;
+
+    if (body.action === "release_utr") {
+      if (!deps.releaseUtrRpc) {
+        return errorResponse(500, "UNCONFIGURED", "UTR release action is not configured.", corsHeaders);
+      }
+      const cleanUtr = cleanUtr12(body.utr_number);
+      const releaseReason = cleanText(body.reason, 5, 300);
+      if (!cleanUtr) {
+        return errorResponse(400, "INVALID_UTR", "Valid 12-digit UTR number is required.", corsHeaders);
+      }
+      if (!releaseReason) {
+        return errorResponse(400, "VALIDATION_ERROR", "A release reason (5-300 characters) is required.", corsHeaders);
+      }
+      const { data, error } = await deps.releaseUtrRpc({
+        p_admin_id: actor.id,
+        p_utr_number: cleanUtr,
+        p_reason: releaseReason,
+      });
+      if (error || !data) {
+        const code = error?.code ?? "";
+        if (code === "42501") {
+          return errorResponse(403, "FORBIDDEN", "Admin authorization required.", corsHeaders);
+        }
+        if (code === "P0002") {
+          return errorResponse(404, "NOT_FOUND", error?.message ?? "UTR claim not found in ledger.", corsHeaders);
+        }
+        if (code === "22023") {
+          return errorResponse(400, "VALIDATION_ERROR", error?.message ?? "Cannot release UTR in current state.", corsHeaders);
+        }
+        logSecurityEvent("admin_release_utr_rpc_failed", { adminId: actor.id, code });
+        return errorResponse(500, "RELEASE_FAILED", "Could not release UTR claim.", corsHeaders);
+      }
+      return jsonResponse({ utr_release: data }, 200, corsHeaders);
+    }
 
     const paymentKind = body.payment_kind;
     const targetType = body.target_type === "member" ? "member" : body.target_type === "leader" ? "leader" : null;
@@ -189,6 +224,15 @@ export function makeVerifyPaymentHandler(deps: VerifyPaymentDeps, allowedOrigins
             subject: `TECHNORITI '27 Team Join Pass Confirmed (${memberCtx.pass_code})`,
             html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your team join pass fee of <strong>Rs. ${Number(data.fee_inr ?? 0)}</strong> has been verified for team <strong>${escapeHtml(memberCtx.pass_code)}</strong>.</p>`,
             idempotencyKey: `member_pay_verified:${String(data.id)}:${String(data.verified_at ?? "")}`,
+          });
+        } else if (String(data.payment_status || "") === "REFUNDED") {
+          emailOutcome = await deps.sendEmail({
+            registrationId: memberCtx.registration_id,
+            eventType: "PAYMENT_REJECTED",
+            recipientEmail: memberCtx.email,
+            subject: `TECHNORITI '27 Team Join Refund Closed (${memberCtx.pass_code})`,
+            html: `<p>Hello ${escapeHtml(memberCtx.full_name)},</p><p>Your refund review for team <strong>${escapeHtml(memberCtx.pass_code)}</strong> has been closed with no team seat assigned. Note: <strong>${escapeHtml(rejectionReason ?? "")}</strong>.</p><p>This refunded UTR cannot be reused. Please join another open team if you still wish to participate.</p>`,
+            idempotencyKey: `member_pay_refunded:${String(data.id)}:${String(data.verified_at ?? "")}`,
           });
         } else {
           emailOutcome = await deps.sendEmail({

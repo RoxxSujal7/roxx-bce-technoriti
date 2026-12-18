@@ -2181,11 +2181,11 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
       data: [
         {
           id: 'doc-1',
-          title: 'Official Rulebook',
-          category: 'Rulebook',
-          storage_path: 'rulebook.pdf',
-          file_name: 'rulebook.pdf',
-          format_label: 'PDF',
+          title: 'Official Circular',
+          category: 'Notice',
+          storage_path: 'circular.docx',
+          file_name: 'circular.docx',
+          format_label: 'DOCX',
         },
       ],
       error: null,
@@ -2198,8 +2198,8 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
           <Downloads />
         </MemoryRouter>,
       );
-      await screen.findByRole('heading', { name: 'Official Rulebook' });
-      const dlButtons = screen.getAllByRole('button', { name: /Download PDF/i });
+      await screen.findByRole('heading', { name: 'Official Circular' });
+      const dlButtons = screen.getAllByRole('button', { name: /^Download Official Circular$/i });
       fireEvent.click(dlButtons[0]);
       expect(await screen.findByRole('alert')).toHaveTextContent(/Could not download/i);
       expect(screen.queryByText(/^Downloaded$/i)).not.toBeInTheDocument();
@@ -5987,5 +5987,85 @@ describe('ROXX TECHNORITI Security & Backend Integration Regression Suite', () =
     expect(screen.getByRole('button', { name: /Go Back/i })).toBeInTheDocument();
 
     unmount();
+  });
+
+  test('fetchAuthSignInMode forwards captcha token to provider-check and propagates captchaError on 403/503', async () => {
+    const origUrl = process.env.REACT_APP_SUPABASE_URL;
+    const origKey = process.env.REACT_APP_SUPABASE_ANON_KEY;
+    const origFetch = window.fetch;
+    process.env.REACT_APP_SUPABASE_URL = 'https://example.supabase.co';
+    process.env.REACT_APP_SUPABASE_ANON_KEY = 'anon-key';
+    const capturedBodies = [];
+    window.fetch = jest.fn(async (url, init) => {
+      if (String(url).includes('/functions/v1/device-init')) {
+        return new Response(JSON.stringify({ device_id: 'dev-1', device_token: 'tok-1', expires_at: Math.floor(Date.now() / 1000) + 3600 }), { status: 200 });
+      }
+      capturedBodies.push(JSON.parse(String(init?.body || '{}')));
+      return new Response(JSON.stringify({ error_code: 'captcha_failed', msg: 'Security check failed.' }), { status: 403 });
+    });
+
+    try {
+      const { fetchAuthSignInMode } = require('./lib/supabaseClient');
+      const result = await fetchAuthSignInMode('User@BCE.AC.IN', 'fresh-token-123');
+      expect(capturedBodies[0]).toEqual({
+        email: 'user@bce.ac.in',
+        gotrue_meta_security: { captcha_token: 'fresh-token-123' },
+      });
+      expect(result.checked).toBe(false);
+      expect(result.captchaError).toBe('Security check failed.');
+    } finally {
+      window.fetch = origFetch;
+      if (origUrl === undefined) delete process.env.REACT_APP_SUPABASE_URL;
+      else process.env.REACT_APP_SUPABASE_URL = origUrl;
+      if (origKey === undefined) delete process.env.REACT_APP_SUPABASE_ANON_KEY;
+      else process.env.REACT_APP_SUPABASE_ANON_KEY = origKey;
+    }
+  });
+
+  test('app-1 sidebar exposes Security & MFA to coordinators and Admin.jsx allows coordinator MFA navigation', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const sidebarSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src', 'components', 'ui', 'app-1-utils', 'app-1-sidebar.tsx'),
+      'utf8',
+    );
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Admin.jsx'), 'utf8');
+    const staffSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'StaffAttendance.jsx'), 'utf8');
+
+    expect(sidebarSrc).toMatch(/key:\s*"security"[\s\S]*?roles:\s*\["super_admin",\s*"admin",\s*"coordinator"\]/);
+    expect(adminSrc).toContain("['overview', 'registrations', 'security'].includes(nextSection)");
+    expect(adminSrc).toContain("role === 'coordinator' && activeSection !== 'security'");
+    expect(staffSrc).toContain("!isCoordinator && !isGateStaff && focusCheckpoint !== 'all'");
+  });
+
+  test('Dashboard, RegistrationDetailsPanel, and Admin handle REFUND_REVIEW / REFUNDED and lock unremovable members', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const dashboardSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Dashboard.jsx'), 'utf8');
+    const detailsSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'RegistrationDetailsPanel.jsx'), 'utf8');
+    const adminSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'screens', 'Admin.jsx'), 'utf8');
+
+    expect(dashboardSrc).toContain("REFUND_REVIEW: 'danger'");
+    expect(dashboardSrc).toContain("REFUNDED: 'secondary'");
+    expect(dashboardSrc).toContain("joinPayStatus === 'REFUNDED'");
+    expect(dashboardSrc).toContain('This team filled before your retry was verified');
+    expect(dashboardSrc).toContain('no team seat was assigned');
+    expect(detailsSrc).toContain("['VERIFIED', 'PENDING_VERIFICATION', 'REFUND_REVIEW', 'REFUNDED']");
+    expect(adminSrc).toContain("case 'REFUND_REVIEW':");
+    expect(adminSrc).toContain("case 'REFUNDED':");
+    expect(adminSrc).toContain("selectedMemberPay.payment_status === 'REFUND_REVIEW'");
+    expect(adminSrc).toContain('Mark Refund Review Closed');
+    expect(adminSrc).toContain('setting-registration-closes-at');
+  });
+
+  test('fetchPublicRegistrationStatus and _shared/edge.ts auto-close at registration_closes_at', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const clientSrc = fs.readFileSync(path.join(process.cwd(), 'src', 'lib', 'supabaseClient.js'), 'utf8');
+    const edgeSrc = fs.readFileSync(path.join(process.cwd(), 'supabase', 'functions', '_shared', 'edge.ts'), 'utf8');
+    expect(clientSrc).toContain('registration_closes_at');
+    expect(clientSrc).toContain('rawOpen && !isPastClose');
+    expect(edgeSrc).toContain('isPricingRowRegistrationOpen');
+    expect(edgeSrc).toContain('closesMs <= nowMs');
   });
 });

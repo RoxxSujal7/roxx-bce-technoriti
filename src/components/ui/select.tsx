@@ -5,6 +5,7 @@ import * as SelectPrimitive from "@radix-ui/react-select";
 import { Check, ChevronDown, ChevronUp } from "lucide-react";
 
 import { cn } from "@/lib/utils";
+import { usePublicPortalContainer } from "@/components/ui/portal-container";
 
 export interface SelectProps
   extends React.ComponentPropsWithoutRef<typeof SelectPrimitive.Root> {
@@ -76,6 +77,7 @@ const SelectContent = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content> & {
     alignItemWithTrigger?: boolean;
+    container?: HTMLElement | null;
   }
 >(
   (
@@ -85,20 +87,22 @@ const SelectContent = React.forwardRef<
       position,
       alignItemWithTrigger = true,
       sideOffset = 4,
+      container,
       ...props
     },
     ref
   ) => {
     const resolvedPosition =
       position ?? (alignItemWithTrigger ? "item-aligned" : "popper");
+    const portalContainer = usePublicPortalContainer(container);
     return (
-      <SelectPrimitive.Portal>
+      <SelectPrimitive.Portal container={portalContainer}>
         <SelectPrimitive.Content
           ref={ref}
           position={resolvedPosition}
           sideOffset={sideOffset}
           className={cn(
-            "relative z-50 max-h-96 min-w-[8rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
+            "relative z-[1200] max-h-96 min-w-[8rem] overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-md",
             resolvedPosition === "popper" &&
               "data-[side=bottom]:translate-y-1 data-[side=left]:-translate-x-1 data-[side=right]:translate-x-1 data-[side=top]:-translate-y-1",
             className

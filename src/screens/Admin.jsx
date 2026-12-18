@@ -11,6 +11,7 @@ import {
   Lock,
   Pin,
   Plus,
+  RefreshCw,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -76,7 +77,10 @@ function getStatusBadgeVariant(status) {
     case 'PENDING_VERIFICATION':
       return 'info';
     case 'REJECTED':
+    case 'REFUND_REVIEW':
       return 'danger';
+    case 'REFUNDED':
+      return 'secondary';
     case 'PENDING_PAYMENT':
       return 'warning';
     default:
@@ -307,6 +311,16 @@ const Admin = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  // Dedicated Pending Verification queue state (status=PENDING_VERIFICATION with pagination)
+  const [pendingRegs, setPendingRegs] = useState([]);
+  const [pendingMemberPayments, setPendingMemberPayments] = useState([]);
+  const [pendingLeaderAccomPayments, setPendingLeaderAccomPayments] = useState([]);
+  const [pendingPagination, setPendingPagination] = useState({ page: 1, limit: 20, total: 0, total_pages: 1 });
+  const [pendingFilters, setPendingFilters] = useState({ competition_id: '', q: '', page: 1 });
+  const [pendingLoading, setPendingLoading] = useState(false);
+  const [pendingError, setPendingError] = useState('');
+  const pendingSeqRef = useRef(0);
+
   // Admin Users Directory state
   const [adminUsers, setAdminUsers] = useState([]);
   const [usersPagination, setUsersPagination] = useState({ page: 1, limit: 25, total: 0, total_pages: 1 });
@@ -346,6 +360,7 @@ const Admin = () => {
       signup_open: true,
       signin_open: true,
       prizes_visible: false,
+      registration_closes_at: null,
     },
     payment_settings: null,
   });
@@ -362,6 +377,9 @@ const Admin = () => {
   const [bankError, setBankError] = useState('');
   const [regGateMsg, setRegGateMsg, regGateMsgNonce] = useTransientMessage();
   const [regGateError, setRegGateError] = useState('');
+  const [closingAtInput, setClosingAtInput] = useState('');
+  const closingAtDirtyRef = useRef(false);
+  const catalogReqSeqRef = useRef(0);
   const [tariffMsg, setTariffMsg, tariffMsgNonce] = useTransientMessage();
   const [tariffError, setTariffError] = useState('');
   const [editingComp, setEditingComp] = useState(null);
@@ -378,6 +396,7 @@ const Admin = () => {
     is_pinned: false,
   });
   const [docFile, setDocFile] = useState(null);
+  const [uploadedDocMeta, setUploadedDocMeta] = useState(null);
   const [docFileKey, setDocFileKey] = useState(0);
   const [docMsg, setDocMsg, docMsgNonce] = useTransientMessage();
   const [docError, setDocError] = useState('');
@@ -439,6 +458,7 @@ const Admin = () => {
     const trimmed = searchInput.trim();
     const timer = setTimeout(() => {
       setFilters((f) => (f.q === trimmed ? f : { ...f, q: trimmed, page: 1 }));
+      setPendingFilters((f) => (f.q === trimmed ? f : { ...f, q: trimmed, page: 1 }));
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
@@ -461,6 +481,31 @@ const Admin = () => {
     }
   }, [mfaFactors]);
 
+  const resolveLeaderAccomFallback = useCallback(async (res, statusFilter, isCurrentSeq) => {
+    if (Array.isArray(res?.leader_accommodation_payments)) {
+      return res.leader_accommodation_payments;
+    }
+    if (!statusFilter) {
+      return [];
+    }
+    const collected = [];
+    let pageNum = 1;
+    let totalPages = 1;
+    do {
+      const fallbackRes = await callEdgeFunction('get-admin-registrations', {
+        method: 'GET',
+        query: { page: pageNum, limit: 50, status: '' },
+      });
+      if (!mountedRef.current || !isCurrentSeq()) return null;
+      const pageRows = Array.isArray(fallbackRes?.registrations) ? fallbackRes.registrations : [];
+      collected.push(...pageRows);
+      const rawTotal = Number(fallbackRes?.pagination?.total_pages);
+      totalPages = Number.isFinite(rawTotal) && rawTotal >= 1 ? Math.min(100, Math.floor(rawTotal)) : 1;
+      pageNum += 1;
+    } while (pageNum <= totalPages);
+    return collected;
+  }, []);
+
   const loadAdminRegs = useCallback(async () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
       return;
@@ -482,20 +527,11 @@ const Admin = () => {
         },
       });
       if (!mountedRef.current || seq !== adminSeqRef.current) return;
+      const leaderAccom = await resolveLeaderAccomFallback(res, filters.status, () => seq === adminSeqRef.current);
+      if (leaderAccom === null || !mountedRef.current || seq !== adminSeqRef.current) return;
       setAdminRegs(res.registrations || []);
       setMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
-      if (Array.isArray(res.leader_accommodation_payments)) {
-        setLeaderAccomPayments(res.leader_accommodation_payments);
-      } else if (filters.status) {
-        const fallbackRes = await callEdgeFunction('get-admin-registrations', {
-          method: 'GET',
-          query: { page: 1, limit: 50, status: '' },
-        }).catch(() => null);
-        if (!mountedRef.current || seq !== adminSeqRef.current) return;
-        setLeaderAccomPayments(Array.isArray(fallbackRes?.registrations) ? fallbackRes.registrations : []);
-      } else {
-        setLeaderAccomPayments([]);
-      }
+      setLeaderAccomPayments(leaderAccom);
       setPagination(res.pagination || { page: 1, limit: 20, total: 0, total_pages: 1 });
       setSummary(res.summary || {});
       setAdminAnalytics(res.analytics || null);
@@ -520,7 +556,53 @@ const Admin = () => {
         setLoading(false);
       }
     }
-  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, filters, auditPage, auditActionFilter]);
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, filters, auditPage, auditActionFilter, resolveLeaderAccomFallback]);
+
+  const loadPendingRegs = useCallback(async () => {
+    if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
+      return;
+    }
+    const seq = ++pendingSeqRef.current;
+    setPendingLoading(true);
+    setPendingError('');
+    try {
+      const res = await callEdgeFunction('get-admin-registrations', {
+        method: 'GET',
+        query: {
+          page: pendingFilters.page,
+          limit: 20,
+          status: 'PENDING_VERIFICATION',
+          competition_id: pendingFilters.competition_id,
+          q: pendingFilters.q,
+        },
+      });
+      if (!mountedRef.current || seq !== pendingSeqRef.current) return;
+      const leaderAccom = await resolveLeaderAccomFallback(res, 'PENDING_VERIFICATION', () => seq === pendingSeqRef.current);
+      if (leaderAccom === null || !mountedRef.current || seq !== pendingSeqRef.current) return;
+      setPendingRegs(res.registrations || []);
+      setPendingMemberPayments(Array.isArray(res.member_payments) ? res.member_payments : []);
+      setPendingLeaderAccomPayments(leaderAccom);
+      const rawPag = res.pagination || {};
+      const parsedPage = Number(rawPag.page);
+      const parsedLimit = Number(rawPag.limit);
+      const parsedTotal = Number(rawPag.total);
+      const parsedTotalPages = Number(rawPag.total_pages);
+      setPendingPagination({
+        page: Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : pendingFilters.page,
+        limit: Number.isFinite(parsedLimit) && parsedLimit >= 1 ? parsedLimit : 20,
+        total: Number.isFinite(parsedTotal) && parsedTotal >= 0 ? parsedTotal : 0,
+        total_pages: Number.isFinite(parsedTotalPages) && parsedTotalPages >= 1 ? parsedTotalPages : 1,
+      });
+      if (res.summary) setSummary(res.summary);
+    } catch (err) {
+      if (!mountedRef.current || seq !== pendingSeqRef.current) return;
+      setPendingError(err.message || 'Unable to load pending payment verifications.');
+    } finally {
+      if (mountedRef.current && seq === pendingSeqRef.current) {
+        setPendingLoading(false);
+      }
+    }
+  }, [configured, userId, isActiveStaff, needsMfaChallenge, role, pendingFilters, resolveLeaderAccomFallback]);
 
   const loadCoordinatorRegs = useCallback(async () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || role !== 'coordinator') return;
@@ -602,10 +684,11 @@ const Admin = () => {
     if (!configured || !userId || !isActiveStaff || needsMfaChallenge || !['admin', 'super_admin'].includes(role)) {
       return;
     }
+    const reqId = ++catalogReqSeqRef.current;
     setTariffError('');
     try {
       const res = await callEdgeFunction('manage-competitions', { method: 'GET' });
-      if (!mountedRef.current) return;
+      if (!mountedRef.current || catalogReqSeqRef.current !== reqId) return;
       const nextPricing = res.pricing_settings || {
         first_team_fee_inr: 250,
         repeat_team_fee_inr: 100,
@@ -613,6 +696,7 @@ const Admin = () => {
         signup_open: true,
         signin_open: true,
         prizes_visible: false,
+        registration_closes_at: null,
       };
       const nextPayment = res.payment_settings || { id: 'default', bank_name: '', account_number: '', ifsc_code: '' };
       setCatalog({
@@ -630,8 +714,17 @@ const Admin = () => {
         account_number: String(nextPayment.account_number || ''),
         ifsc_code: String(nextPayment.ifsc_code || ''),
       });
+      if (!closingAtDirtyRef.current) {
+        const rawClosesAt = nextPricing.registration_closes_at;
+        const closesMs = rawClosesAt ? Date.parse(String(rawClosesAt)) : NaN;
+        setClosingAtInput(
+          !Number.isNaN(closesMs)
+            ? new Date(closesMs + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 16)
+            : '',
+        );
+      }
     } catch (err) {
-      if (mountedRef.current) {
+      if (mountedRef.current && catalogReqSeqRef.current === reqId) {
         setTariffError(err.message || 'Unable to load competition tariffs.');
       }
     }
@@ -660,9 +753,13 @@ const Admin = () => {
     if (role === 'coordinator') {
       loadCoordinatorRegs();
     } else if (role === 'admin' || role === 'super_admin') {
-      loadAdminRegs();
+      if (activeSection === 'pending-verification') {
+        loadPendingRegs();
+      } else {
+        loadAdminRegs();
+      }
     }
-  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, loadAdminRegs, loadCoordinatorRegs]);
+  }, [isActiveStaff, needsMfaChallenge, mfaLoadError, profileLoadError, currentAal, role, activeSection, loadAdminRegs, loadPendingRegs, loadCoordinatorRegs]);
 
   useEffect(() => {
     if (!isActiveStaff || needsMfaChallenge || mfaLoadError || profileLoadError) return;
@@ -747,8 +844,12 @@ const Admin = () => {
         decision,
       };
     } else if (selectedMemberPay) {
-      if (selectedMemberPay.payment_status !== 'PENDING_VERIFICATION') {
+      if (!['PENDING_VERIFICATION', 'REFUND_REVIEW'].includes(selectedMemberPay.payment_status)) {
         setVerifyError('This team join payment is not awaiting verification.');
+        return;
+      }
+      if (decision === 'VERIFIED' && selectedMemberPay.payment_status === 'REFUND_REVIEW') {
+        setVerifyError('Full-team refund-review submissions cannot be verified into a full team.');
         return;
       }
       body = { member_id: selectedMemberPay.id, decision };
@@ -783,7 +884,11 @@ const Admin = () => {
       await callEdgeFunction('verify-payment', { method: 'POST', body });
       if (!mountedRef.current) return;
       openVerifySheet();
-      await loadAdminRegs();
+      if (activeSection === 'pending-verification') {
+        await loadPendingRegs();
+      } else {
+        await loadAdminRegs();
+      }
     } catch (err) {
       if (mountedRef.current) {
         setVerifyError(err.message || 'Verification action failed.');
@@ -904,7 +1009,7 @@ const Admin = () => {
     const key = `toggle_cat_${catId}`;
     startBusy(key);
     try {
-      await Promise.all(
+      const results = await Promise.allSettled(
         toUpdate.map((c) =>
           callEdgeFunction('manage-competitions', {
             method: 'PATCH',
@@ -913,10 +1018,34 @@ const Admin = () => {
         ),
       );
       if (!mountedRef.current) return;
-      setTariffMsg(
-        `${targetActive ? 'Enabled' : 'Paused'} ${toUpdate.length} event${toUpdate.length === 1 ? '' : 's'} in ${catLabel}.`,
-      );
-      await Promise.all([loadCatalog(), loadAdminRegs()]);
+      const failed = [];
+      let succeededCount = 0;
+      results.forEach((r, idx) => {
+        if (r.status === 'fulfilled') {
+          succeededCount += 1;
+        } else {
+          failed.push({
+            title: toUpdate[idx]?.title || toUpdate[idx]?.id || 'Event',
+            reason: r.reason?.message || 'Update failed',
+          });
+        }
+      });
+      await Promise.allSettled([loadCatalog(), loadAdminRegs()]);
+      if (!mountedRef.current) return;
+      const actionVerb = targetActive ? 'Enabled' : 'Paused';
+      if (failed.length === 0) {
+        setTariffMsg(
+          `${actionVerb} ${succeededCount} event${succeededCount === 1 ? '' : 's'} in ${catLabel}.`,
+        );
+      } else {
+        const failedNames = failed.map((f) => f.title).join(', ');
+        if (succeededCount > 0) {
+          setTariffMsg(`${actionVerb} ${succeededCount}/${toUpdate.length} events in ${catLabel}.`);
+          setTariffError(`Partially updated ${catLabel} (${succeededCount}/${toUpdate.length} succeeded). Failed for: ${failedNames}.`);
+        } else {
+          setTariffError(`Unable to update events in ${catLabel}. Failed for: ${failedNames}: ${failed[0].reason}`);
+        }
+      }
     } catch (err) {
       if (mountedRef.current) setTariffError(err.message || `Unable to update events in ${catLabel}.`);
     } finally {
@@ -924,12 +1053,15 @@ const Admin = () => {
     }
   };
 
+  const rawClosesAtSetting = catalog.pricing_settings?.registration_closes_at;
+  const closesAtSettingMs = rawClosesAtSetting ? Date.parse(String(rawClosesAtSetting)) : NaN;
+  const isClosedByDeadline = Boolean(rawClosesAtSetting) && (Number.isNaN(closesAtSettingMs) || closesAtSettingMs <= Date.now());
   const currentRegistrationOpen =
-    typeof catalog.pricing_settings?.registration_open === 'boolean'
+    (typeof catalog.pricing_settings?.registration_open === 'boolean'
       ? catalog.pricing_settings.registration_open
       : typeof ctxRegistrationOpen === 'boolean'
         ? ctxRegistrationOpen
-        : true;
+        : true) && !isClosedByDeadline;
   const currentSignupOpen =
     typeof catalog.pricing_settings?.signup_open === 'boolean'
       ? catalog.pricing_settings.signup_open
@@ -990,6 +1122,66 @@ const Admin = () => {
     } catch (err) {
       if (mountedRef.current) {
         setRegGateError(err.message || `Unable to update ${label}.`);
+      }
+    } finally {
+      if (mountedRef.current) stopBusy(key);
+    }
+  };
+
+  const handleSaveClosingDate = async (clear = false) => {
+    setRegGateError('');
+    setRegGateMsg('');
+    let nextIso = null;
+    if (!clear) {
+      if (!closingAtInput) {
+        setRegGateError('Choose a closing date and time (IST) or click Clear.');
+        return;
+      }
+      const cleanLocal = String(closingAtInput).trim().slice(0, 16);
+      const ms = Date.parse(`${cleanLocal}:00+05:30`);
+      if (Number.isNaN(ms)) {
+        setRegGateError('Invalid closing date/time.');
+        return;
+      }
+      nextIso = new Date(ms).toISOString();
+    }
+    const key = 'save_closing_date';
+    startBusy(key);
+    try {
+      const res = await callEdgeFunction('manage-competitions', {
+        method: 'PATCH',
+        body: {
+          target: 'portal_gates',
+          registration_closes_at: nextIso,
+        },
+      });
+      if (!mountedRef.current) return;
+      const updatedPricing = res?.pricing_settings || {
+        ...(catalog.pricing_settings || {}),
+        registration_closes_at: nextIso,
+      };
+      setCatalog((prev) => ({
+        ...prev,
+        pricing_settings: updatedPricing,
+      }));
+      closingAtDirtyRef.current = false;
+      if (clear) setClosingAtInput('');
+      setRegGateMsg(
+        nextIso
+          ? `Registration closing time set to ${new Intl.DateTimeFormat('en-IN', {
+              timeZone: 'Asia/Kolkata',
+              dateStyle: 'medium',
+              timeStyle: 'short',
+            }).format(new Date(nextIso))} IST.`
+          : 'Scheduled registration closing time cleared.',
+      );
+      await Promise.all([
+        loadCatalog(),
+        typeof refreshRegistrationStatus === 'function' ? refreshRegistrationStatus() : Promise.resolve(null),
+      ]);
+    } catch (err) {
+      if (mountedRef.current) {
+        setRegGateError(err.message || 'Unable to update registration closing time.');
       }
     } finally {
       if (mountedRef.current) stopBusy(key);
@@ -1327,7 +1519,7 @@ const Admin = () => {
   };
 
   const handlePublishDocument = async (e) => {
-    e.preventDefault();
+    e?.preventDefault?.();
     if (isBusy('publish_doc')) return;
     setDocError('');
     setDocMsg('');
@@ -1344,42 +1536,52 @@ const Admin = () => {
     }
 
     startBusy('publish_doc');
+    let justUploadedMeta = null;
     try {
       let storageMeta = {};
       if (docFile) {
-        if (!supabase?.storage) {
-          throw new Error('Supabase Storage client is unavailable.');
-        }
         const mime = docFile.type || 'application/pdf';
-        const prep = await callEdgeFunction('manage-documents', {
-          method: 'POST',
-          body: {
-            action: 'prepare_upload',
+        const fileSignature = `${docFile.name}:${docFile.size}:${docFile.lastModified ?? 0}:${mime}`;
+        if (uploadedDocMeta?.signature === fileSignature && uploadedDocMeta.storageMeta) {
+          storageMeta = uploadedDocMeta.storageMeta;
+        } else {
+          if (!supabase?.storage) {
+            throw new Error('Supabase Storage client is unavailable.');
+          }
+          const prep = await callEdgeFunction('manage-documents', {
+            method: 'POST',
+            body: {
+              action: 'prepare_upload',
+              file_name: docFile.name,
+              mime_type: mime,
+              size_bytes: docFile.size,
+            },
+          });
+          if (!prep?.path || !prep?.token) {
+            throw new Error('Could not initialize storage upload URL.');
+          }
+
+          const { error: uploadErr } = await supabase.storage
+            .from('official-documents')
+            .uploadToSignedUrl(prep.path, prep.token, docFile, {
+              contentType: mime,
+              upsert: false,
+            });
+          if (uploadErr) {
+            throw new Error(uploadErr.message || 'Failed to upload file to Supabase Storage.');
+          }
+
+          storageMeta = {
+            storage_path: prep.path,
             file_name: docFile.name,
             mime_type: mime,
             size_bytes: docFile.size,
-          },
-        });
-        if (!prep?.path || !prep?.token) {
-          throw new Error('Could not initialize storage upload URL.');
+          };
+          justUploadedMeta = { signature: fileSignature, storageMeta };
+          if (mountedRef.current) {
+            setUploadedDocMeta(justUploadedMeta);
+          }
         }
-
-        const { error: uploadErr } = await supabase.storage
-          .from('official-documents')
-          .uploadToSignedUrl(prep.path, prep.token, docFile, {
-            contentType: mime,
-            upsert: false,
-          });
-        if (uploadErr) {
-          throw new Error(uploadErr.message || 'Failed to upload file to Supabase Storage.');
-        }
-
-        storageMeta = {
-          storage_path: prep.path,
-          file_name: docFile.name,
-          mime_type: mime,
-          size_bytes: docFile.size,
-        };
       }
 
       await callEdgeFunction('manage-documents', {
@@ -1399,10 +1601,15 @@ const Admin = () => {
       if (!mountedRef.current) return;
       setDocForm({ title: '', category: 'Notice', description: '', is_pinned: false });
       setDocFile(null);
+      setUploadedDocMeta(null);
       setDocFileKey((k) => k + 1);
       setDocMsg(`Published "${cleanTitle}" cleanly to the Downloads & Notices Center.`);
     } catch (err) {
-      if (mountedRef.current) setDocError(err.message || 'Failed to publish notice/document.');
+      if (mountedRef.current) {
+        const uploadedReady = Boolean(justUploadedMeta || uploadedDocMeta);
+        const suffix = uploadedReady ? ' Uploaded file was kept — click Retry Publish without re-uploading.' : '';
+        setDocError(`${err.message || 'Failed to publish notice/document.'}${suffix}`);
+      }
     } finally {
       if (mountedRef.current) stopBusy('publish_doc');
     }
@@ -1580,28 +1787,21 @@ const Admin = () => {
 
   const handleSelectSection = useCallback(
     (nextSection) => {
-      if (role === 'coordinator' && !['overview', 'registrations'].includes(nextSection)) {
+      if (role === 'coordinator' && !['overview', 'registrations', 'security'].includes(nextSection)) {
         return;
       }
       if (role !== 'super_admin' && nextSection === 'staff') {
         return;
       }
       setActiveSection(nextSection);
-      if (nextSection === 'pending-verification') {
-        setFilters((f) => ({ ...f, status: 'PENDING_VERIFICATION', page: 1 }));
-      } else if (
-        (nextSection === 'registrations' || nextSection === 'overview') &&
-        filters.status === 'PENDING_VERIFICATION'
-      ) {
-        setFilters((f) => ({ ...f, status: '', page: 1 }));
-      }
     },
-    [role, filters.status],
+    [role],
   );
 
   const handleHeaderSearchSubmit = useCallback((nextQuery) => {
     setSearchInput(nextQuery);
     setFilters((f) => ({ ...f, q: nextQuery, page: 1 }));
+    setPendingFilters((f) => ({ ...f, q: nextQuery, page: 1 }));
   }, []);
 
   const handleSignOut = useCallback(async () => {
@@ -1815,7 +2015,7 @@ const Admin = () => {
   }
 
   const mfaEnrolled = Array.isArray(mfaFactors) && mfaFactors.length > 0;
-  const requireRecommendedMfa = role === 'super_admin' || role === 'admin';
+  const requireRecommendedMfa = role === 'super_admin' || role === 'admin' || role === 'coordinator';
 
   return (
     <div className="technoriti-admin-shell bg-background text-foreground">
@@ -1885,7 +2085,7 @@ const Admin = () => {
           </AdminNotice>
         )}
 
-        {role === 'coordinator' ? (
+        {role === 'coordinator' && activeSection !== 'security' ? (
           <Card className="min-w-0">
             <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
@@ -2009,19 +2209,27 @@ const Admin = () => {
                 </AdminNotice>
               )}
 
-            {(activeSection === 'overview' ||
-              activeSection === 'registrations' ||
-              activeSection === 'pending-verification') && (
+            {(activeSection === 'overview' || activeSection === 'registrations') && (
                 <Card className="min-w-0">
                   <CardHeader>
-                    <CardTitle className="text-lg">
-                      {activeSection === 'pending-verification'
-                        ? 'Payment UTR Verification Queue'
-                        : 'Registrations & UTR Verification'}
-                    </CardTitle>
-                    <CardDescription>
-                      Filter delegates, export sanitized CSV rosters, and reconcile 12-digit UTR submissions against bank statements.
-                    </CardDescription>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <CardTitle className="text-lg">Registrations &amp; UTR Verification</CardTitle>
+                        <CardDescription>
+                          Filter delegates, export sanitized CSV rosters, and reconcile 12-digit UTR submissions against bank statements.
+                        </CardDescription>
+                      </div>
+                      {Number(summary?.pending_verification || 0) > 0 && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => handleSelectSection('pending-verification')}
+                        >
+                          Pending Verification Queue ({summary.pending_verification}) →
+                        </Button>
+                      )}
+                    </div>
                   </CardHeader>
 
                   <CardContent className="space-y-4">
@@ -2038,6 +2246,8 @@ const Admin = () => {
                           <option value="PENDING_PAYMENT">Pending Payment</option>
                           <option value="VERIFIED">Verified</option>
                           <option value="REJECTED">Rejected</option>
+                          <option value="REFUND_REVIEW">Refund Review</option>
+                          <option value="REFUNDED">Refunded</option>
                         </select>
                       </div>
                       <div className="md:col-span-3">
@@ -2179,9 +2389,182 @@ const Admin = () => {
                 </Card>
               )}
 
+            {activeSection === 'pending-verification' && (
+              <Card className="min-w-0">
+                <CardHeader>
+                  <CardTitle className="text-lg">Payment UTR Verification Queue</CardTitle>
+                  <CardDescription>
+                    Dedicated pending queue filtered server-side by PENDING_VERIFICATION with independent pagination so pending payments are never hidden behind newer records.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="grid gap-3 md:grid-cols-12">
+                    <div className="md:col-span-4">
+                      <select
+                        aria-label="Filter pending by competition"
+                        className="admin-select"
+                        value={pendingFilters.competition_id}
+                        onChange={(e) => setPendingFilters((f) => ({ ...f, competition_id: e.target.value, page: 1 }))}
+                      >
+                        <option value="">All Competitions</option>
+                        {competitionsList.map((c) => (
+                          <option key={c.id} value={c.id}>{c.title}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="md:col-span-6">
+                      <Input
+                        aria-label="Search pending payments"
+                        placeholder="Search name, team name, pass code, phone, college..."
+                        value={searchInput}
+                        onChange={(e) => setSearchInput(e.target.value)}
+                      />
+                    </div>
+                    <div className="md:col-span-2 flex">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="w-full gap-1.5"
+                        disabled={pendingLoading}
+                        onClick={() => void loadPendingRegs()}
+                      >
+                        <RefreshCw className={`h-3.5 w-3.5 ${pendingLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+                        <span>{pendingLoading ? 'Loading...' : 'Refresh'}</span>
+                      </Button>
+                    </div>
+                  </div>
+
+                  {pendingError && (
+                    <AdminNotice variant="error" onDismiss={() => setPendingError('')}>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span>{pendingError}</span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          disabled={pendingLoading}
+                          onClick={() => void loadPendingRegs()}
+                        >
+                          Retry
+                        </Button>
+                      </div>
+                    </AdminNotice>
+                  )}
+
+                  {pendingLoading ? (
+                    <TableLoadingSkeleton />
+                  ) : (
+                    <div className={TABLE_WRAPPER_CLASS}>
+                      <table className={TABLE_CLASS} aria-label="Pending payment UTR verification queue">
+                        <thead className={THEAD_CLASS}>
+                          <tr>
+                            <th scope="col" className={TH_CLASS}>Pass Code</th>
+                            <th scope="col" className={TH_CLASS}>Delegate</th>
+                            <th scope="col" className={TH_CLASS}>Arena</th>
+                            <th scope="col" className={TH_CLASS}>Total</th>
+                            <th scope="col" className={TH_CLASS}>UTR</th>
+                            <th scope="col" className={TH_CLASS}>Status</th>
+                            <th scope="col" className={TH_CLASS}>Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className={TBODY_CLASS}>
+                          {pendingRegs.map((reg) => {
+                            const payments = sortPaymentsNewestFirst(reg.payments);
+                            const latestPay = payments[0] || null;
+                            return (
+                              <tr key={reg.id} className={ROW_HOVER_CLASS}>
+                                <td className={`${TD_CLASS} font-mono text-xs font-medium`}>{reg.pass_code}</td>
+                                <td className={TD_CLASS}>
+                                  <div className="font-semibold text-foreground">{reg.full_name}</div>
+                                  {reg.team_name && (
+                                    <div className="text-xs font-medium text-primary">Team: {reg.team_name}</div>
+                                  )}
+                                  <div className="text-xs text-muted-foreground">
+                                    {reg.phone} • {reg.college}
+                                    {reg.year_of_study || reg.profile?.year_of_study
+                                      ? ` • ${reg.year_of_study || reg.profile?.year_of_study}`
+                                      : ''}
+                                  </div>
+                                </td>
+                                <td className={TD_CLASS}>{reg.primary_competition?.title || reg.primary_arena_id}</td>
+                                <td className={`${TD_CLASS} font-semibold tabular-nums text-foreground`}>
+                                  ₹{reg.computed_total_inr}
+                                </td>
+                                <td className={`${TD_CLASS} font-mono text-xs`}>
+                                  {latestPay?.utr_number || '—'}
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Badge variant={getStatusBadgeVariant(reg.status)}>{reg.status}</Badge>
+                                </td>
+                                <td className={TD_CLASS}>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    aria-label={`Inspect pending ${reg.pass_code}`}
+                                    onClick={() =>
+                                      openVerifySheet({
+                                        reg: { ...reg, payments },
+                                        amount: reg.computed_total_inr ?? '',
+                                      })
+                                    }
+                                  >
+                                    Inspect
+                                  </Button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                          {pendingRegs.length === 0 && (
+                            <tr>
+                              <td colSpan={7} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                                No pending payment verifications in this queue.
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+                    <span className="tabular-nums">
+                      Page {pendingPagination.page} of {pendingPagination.total_pages} ({pendingPagination.total} total)
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={pendingLoading || pendingPagination.page <= 1}
+                        onClick={() => setPendingFilters((f) => ({ ...f, page: Math.max(1, f.page - 1) }))}
+                      >
+                        Prev
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={pendingLoading || pendingPagination.page >= pendingPagination.total_pages}
+                        onClick={() => setPendingFilters((f) => ({ ...f, page: f.page + 1 }))}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {(activeSection === 'registrations' || activeSection === 'pending-verification') && (() => {
+              const activeLeaderAccomList =
+                activeSection === 'pending-verification' ? pendingLeaderAccomPayments : leaderAccomPayments;
+              const activeMemberPayList =
+                activeSection === 'pending-verification' ? pendingMemberPayments : memberPayments;
               const leaderAccomById = new Map();
-              for (const r of [...leaderAccomPayments, ...adminRegs]) {
+              for (const r of [
+                ...activeLeaderAccomList,
+                ...(activeSection === 'pending-verification' ? pendingRegs : adminRegs),
+              ]) {
                 if (r?.id && !leaderAccomById.has(r.id)) {
                   leaderAccomById.set(r.id, r);
                 }
@@ -2209,7 +2592,7 @@ const Admin = () => {
                     rejection_reason: r.leader_accommodation_rejection_reason || '',
                     screenshot_url: r.leader_accommodation_screenshot_url || '',
                   })),
-                ...memberPayments
+                ...activeMemberPayList
                   .filter((m) => m.accommodation_payment_status && m.accommodation_payment_status !== 'not_required')
                   .map((m) => ({
                     key: `member:${m.id}`,
@@ -2296,7 +2679,7 @@ const Admin = () => {
             })()}
 
             {(activeSection === 'registrations' || activeSection === 'pending-verification') &&
-              memberPayments.length > 0 && (
+              (activeSection === 'pending-verification' ? pendingMemberPayments : memberPayments).length > 0 && (
                 <Card className="min-w-0">
                   <CardHeader>
                     <CardTitle className="text-lg">Team Join Pass Payments</CardTitle>
@@ -2319,10 +2702,10 @@ const Admin = () => {
                           </tr>
                         </thead>
                         <tbody className={TBODY_CLASS}>
-                          {memberPayments
+                          {(activeSection === 'pending-verification' ? pendingMemberPayments : memberPayments)
                             .filter((m) =>
                               activeSection === 'pending-verification'
-                                ? m.payment_status === 'PENDING_VERIFICATION'
+                                ? m.payment_status === 'PENDING_VERIFICATION' || m.payment_status === 'REFUND_REVIEW'
                                 : !filters.status || m.payment_status === filters.status,
                             )
                             .map((m) => (
@@ -2791,7 +3174,24 @@ const Admin = () => {
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    {docError && <AdminNotice variant="error" onDismiss={() => setDocError('')}>{docError}</AdminNotice>}
+                    {docError && (
+                      <AdminNotice variant="error" onDismiss={() => setDocError('')}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>{docError}</span>
+                          {uploadedDocMeta && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy('publish_doc')}
+                              onClick={() => void handlePublishDocument()}
+                            >
+                              Retry Publish
+                            </Button>
+                          )}
+                        </div>
+                      </AdminNotice>
+                    )}
                     {docMsg && (
                       <AdminNotice variant="success" autoFadeMs={4500} nonce={docMsgNonce} onDismiss={() => setDocMsg('')}>
                         {docMsg}
@@ -2852,7 +3252,10 @@ const Admin = () => {
                             id="doc-file-input"
                             type="file"
                             accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv"
-                            onChange={(e) => setDocFile(e.target.files?.[0] || null)}
+                            onChange={(e) => {
+                              setDocFile(e.target.files?.[0] || null);
+                              setUploadedDocMeta(null);
+                            }}
                           />
                           {docFile && (
                             <div className="text-xs text-muted-foreground">
@@ -3361,7 +3764,7 @@ const Admin = () => {
                           : 'No TOTP authenticator enrolled yet'}
                       </p>
                       <p className="m-0 text-xs text-muted-foreground">
-                        Required for super_admin and admin accounts to protect privileged operations.
+                        Required for super_admin, admin, and coordinator accounts to protect privileged operations.
                       </p>
                     </div>
                   </div>
@@ -3587,7 +3990,11 @@ const Admin = () => {
                       <SettingToggleRow
                         id="setting-registration-open"
                         label="Event Registration & Participation (/register & Teams)"
-                        description="Allow signed-in participants to register for competitions (/register), edit team details, join teams with a pass code, and submit UTR / payment proof."
+                        description={
+                          isClosedByDeadline
+                            ? 'Registration is currently paused by the scheduled closing deadline below — extend or clear the closing date to reopen.'
+                            : 'Allow signed-in participants to register for competitions (/register), edit team details, join teams with a pass code, and submit UTR / payment proof.'
+                        }
                         checked={currentRegistrationOpen}
                         busy={isBusy('toggle_gate_registration_open')}
                         onToggle={() =>
@@ -3612,6 +4019,69 @@ const Admin = () => {
                         badgeText={currentPrizesVisible ? 'Shown Publicly' : 'Hidden'}
                         badgeVariant={currentPrizesVisible ? 'success' : 'secondary'}
                       />
+                      <div className="rounded-lg border border-border bg-background/60 p-3.5 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="text-sm font-medium text-foreground">
+                              Scheduled Registration Closing (IST)
+                            </div>
+                            <p className="m-0 text-xs text-muted-foreground">
+                              Registration, team joining, and UTR submissions stop automatically at this IST timestamp. Incomplete-team reminder emails run at 7, 3, and 1 days remaining.
+                            </p>
+                          </div>
+                          <Badge
+                            variant={
+                              catalog.pricing_settings?.registration_closes_at
+                                ? Date.parse(catalog.pricing_settings.registration_closes_at) <= Date.now()
+                                  ? 'warning'
+                                  : 'success'
+                                : 'secondary'
+                            }
+                          >
+                            {catalog.pricing_settings?.registration_closes_at
+                              ? Date.parse(catalog.pricing_settings.registration_closes_at) <= Date.now()
+                                ? 'Closed by Deadline'
+                                : `${new Intl.DateTimeFormat('en-IN', {
+                                    timeZone: 'Asia/Kolkata',
+                                    dateStyle: 'medium',
+                                    timeStyle: 'short',
+                                  }).format(new Date(catalog.pricing_settings.registration_closes_at))} IST`
+                              : 'Not Scheduled'}
+                          </Badge>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            id="setting-registration-closes-at"
+                            type="datetime-local"
+                            aria-label="Registration closing date and time in IST"
+                            className="h-9 rounded-md border border-input bg-background px-3 text-xs text-foreground"
+                            value={closingAtInput}
+                            onChange={(e) => {
+                              closingAtDirtyRef.current = true;
+                              setClosingAtInput(e.target.value);
+                            }}
+                          />
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isBusy('save_closing_date')}
+                            onClick={() => handleSaveClosingDate(false)}
+                          >
+                            {isBusy('save_closing_date') ? 'Saving...' : 'Save Closing Date'}
+                          </Button>
+                          {catalog.pricing_settings?.registration_closes_at && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={isBusy('save_closing_date')}
+                              onClick={() => handleSaveClosingDate(true)}
+                            >
+                              Clear Date
+                            </Button>
+                          )}
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 )}
@@ -4210,33 +4680,51 @@ const Admin = () => {
                   </div>
                 )}
 
-                {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
+                {(selectedMemberPay.payment_status === 'PENDING_VERIFICATION' ||
+                  selectedMemberPay.payment_status === 'REFUND_REVIEW') && (
                   <div className="border-t border-border pt-4 space-y-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="admin-confirmed-amount">Confirmed Bank / UPI Statement Amount (₹)</Label>
-                      <Input
-                        id="admin-confirmed-amount"
-                        type="number"
-                        min={1}
-                        step={1}
-                        value={confirmedAmount}
-                        onChange={(e) => setConfirmedAmount(e.target.value)}
-                      />
-                    </div>
-                    <Button
-                      type="button"
-                      className="w-full"
-                      disabled={verifying}
-                      onClick={() => handleVerifyDecision('VERIFIED')}
-                    >
-                      {verifying ? 'Processing...' : 'Approve & Verify Join Pass'}
-                    </Button>
+                    {selectedMemberPay.payment_status === 'REFUND_REVIEW' && (
+                      <AdminNotice variant="warning">
+                        Team became full before submission. No team seat is allocated — close this record after processing a refund.
+                      </AdminNotice>
+                    )}
+                    {selectedMemberPay.payment_status === 'PENDING_VERIFICATION' && (
+                      <>
+                        <div className="space-y-2">
+                          <Label htmlFor="admin-confirmed-amount">Confirmed Bank / UPI Statement Amount (₹)</Label>
+                          <Input
+                            id="admin-confirmed-amount"
+                            type="number"
+                            min={1}
+                            step={1}
+                            value={confirmedAmount}
+                            onChange={(e) => setConfirmedAmount(e.target.value)}
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          className="w-full"
+                          disabled={verifying}
+                          onClick={() => handleVerifyDecision('VERIFIED')}
+                        >
+                          {verifying ? 'Processing...' : 'Approve & Verify Join Pass'}
+                        </Button>
+                      </>
+                    )}
 
                     <div className="space-y-2 pt-2 border-t border-border">
-                      <Label htmlFor="admin-rejection-reason">Rejection Reason (Required to Reject)</Label>
+                      <Label htmlFor="admin-rejection-reason">
+                        {selectedMemberPay.payment_status === 'REFUND_REVIEW'
+                          ? 'Refund Resolution Note (Required to Close)'
+                          : 'Rejection Reason (Required to Reject)'}
+                      </Label>
                       <Input
                         id="admin-rejection-reason"
-                        placeholder="e.g. UTR not found in bank statement / amount mismatch"
+                        placeholder={
+                          selectedMemberPay.payment_status === 'REFUND_REVIEW'
+                            ? 'e.g. Refunded to source UPI after team filled'
+                            : 'e.g. UTR not found in bank statement / amount mismatch'
+                        }
                         value={rejectionReason}
                         onChange={(e) => setRejectionReason(e.target.value)}
                       />
@@ -4248,7 +4736,11 @@ const Admin = () => {
                       disabled={verifying}
                       onClick={() => handleVerifyDecision('REJECTED')}
                     >
-                      {verifying ? 'Processing...' : 'Reject UTR Submission'}
+                      {verifying
+                        ? 'Processing...'
+                        : selectedMemberPay.payment_status === 'REFUND_REVIEW'
+                          ? 'Mark Refund Review Closed'
+                          : 'Reject UTR Submission'}
                     </Button>
                   </div>
                 )}

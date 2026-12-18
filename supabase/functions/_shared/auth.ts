@@ -11,6 +11,7 @@ export interface AuthenticatedActor {
   aal?: "aal1" | "aal2";
   hasVerifiedMfaFactor?: boolean;
   enforcePrivilegedMfa?: boolean;
+  enforceCoordinatorMfa?: boolean;
 }
 
 export interface AuthLookup {
@@ -20,6 +21,7 @@ export interface AuthLookup {
     aal?: "aal1" | "aal2";
     hasVerifiedMfaFactor?: boolean;
     enforcePrivilegedMfa?: boolean;
+    enforceCoordinatorMfa?: boolean;
   } | null>;
   getProfileById(id: string): Promise<AuthenticatedActor | null>;
 }
@@ -128,6 +130,7 @@ export async function authenticateRequest(
       aal: user.aal ?? profile.aal,
       hasVerifiedMfaFactor: user.hasVerifiedMfaFactor ?? profile.hasVerifiedMfaFactor,
       enforcePrivilegedMfa: user.enforcePrivilegedMfa ?? profile.enforcePrivilegedMfa,
+      enforceCoordinatorMfa: user.enforceCoordinatorMfa ?? profile.enforceCoordinatorMfa,
     },
   };
 }
@@ -151,12 +154,17 @@ export function requirePrivilegedMfa(
   if (!["super_admin", "admin", "coordinator", "gate_staff"].includes(actor.role)) {
     return null;
   }
-  const strictMode = Deno.env.get("ENFORCE_PRIVILEGED_MFA") === "true" || actor.enforcePrivilegedMfa === true;
+  const strictAdminMode = Deno.env.get("ENFORCE_PRIVILEGED_MFA") === "true" || actor.enforcePrivilegedMfa === true;
+  const strictCoordinatorMode = Deno.env.get("ENFORCE_COORDINATOR_MFA") === "true" || actor.enforceCoordinatorMfa === true;
   if (actor.hasVerifiedMfaFactor && actor.aal !== "aal2") {
     logSecurityEvent("mfa_aal2_required", { userId: actor.id, role: actor.role, reason: "enrolled_factor_unverified" });
     return errorResponse(403, "MFA_REQUIRED", "Multi-factor authentication verification (AAL2) is required.", corsHeaders);
   }
-  if (strictMode && (actor.role === "super_admin" || actor.role === "admin") && (!actor.hasVerifiedMfaFactor || actor.aal !== "aal2")) {
+  if (
+    ((strictAdminMode && (actor.role === "super_admin" || actor.role === "admin")) ||
+      (strictCoordinatorMode && actor.role === "coordinator")) &&
+    (!actor.hasVerifiedMfaFactor || actor.aal !== "aal2")
+  ) {
     logSecurityEvent("mfa_aal2_required", { userId: actor.id, role: actor.role, reason: "strict_policy" });
     return errorResponse(403, "MFA_REQUIRED", "Privileged accounts must enable and verify TOTP MFA.", corsHeaders);
   }
@@ -186,6 +194,7 @@ export function createSupabaseAuthLookup(adminClient: any, options: AuthLookupOp
       if (!data?.user) return null;
       let hasVerifiedMfaFactor = false;
       let enforcePrivilegedMfa = false;
+      let enforceCoordinatorMfa = false;
 
       if (includeMfa) {
         const factorLookup = async () => {
@@ -218,22 +227,43 @@ export function createSupabaseAuthLookup(adminClient: any, options: AuthLookupOp
           return false;
         };
 
-        const policyLookup = async () => {
-          if (typeof adminClient.rpc !== "function") return false;
+        const policyLookup = async (): Promise<{ enforcePrivilegedMfa: boolean; enforceCoordinatorMfa: boolean }> => {
+          if (typeof adminClient.rpc !== "function") {
+            return { enforcePrivilegedMfa: false, enforceCoordinatorMfa: false };
+          }
           try {
-            const { data: strictFlag, error: rpcErr } = await adminClient.rpc("get_privileged_mfa_policy");
-            if (rpcErr) {
-              const code = String(rpcErr.code ?? "");
-              // Tolerate pre-Migration-006 missing RPC cleanly; fail closed on unexpected DB errors
-              return code !== "PGRST202" && code !== "42883";
+            const { data: policies, error: rpcErr } = await adminClient.rpc("get_mfa_policies");
+            if (!rpcErr && policies && typeof policies === "object") {
+              const rec = policies as Record<string, unknown>;
+              return {
+                enforcePrivilegedMfa: rec.enforce_privileged_mfa === true,
+                enforceCoordinatorMfa: rec.enforce_coordinator_mfa === true,
+              };
             }
-            return strictFlag === true;
+            const errCode = String(rpcErr?.code ?? "");
+            if (rpcErr && errCode !== "PGRST202" && errCode !== "42883") {
+              // Fail closed on unexpected DB errors for super_admin/admin; keep coordinator fail-open unless explicitly enabled
+              return { enforcePrivilegedMfa: true, enforceCoordinatorMfa: false };
+            }
+
+            const { data: strictFlag, error: legacyErr } = await adminClient.rpc("get_privileged_mfa_policy");
+            if (legacyErr) {
+              const legacyCode = String(legacyErr.code ?? "");
+              return {
+                enforcePrivilegedMfa: legacyCode !== "PGRST202" && legacyCode !== "42883",
+                enforceCoordinatorMfa: false,
+              };
+            }
+            return { enforcePrivilegedMfa: strictFlag === true, enforceCoordinatorMfa: false };
           } catch {
-            return true;
+            return { enforcePrivilegedMfa: true, enforceCoordinatorMfa: false };
           }
         };
 
-        [hasVerifiedMfaFactor, enforcePrivilegedMfa] = await Promise.all([factorLookup(), policyLookup()]);
+        let policyRes = { enforcePrivilegedMfa: false, enforceCoordinatorMfa: false };
+        [hasVerifiedMfaFactor, policyRes] = await Promise.all([factorLookup(), policyLookup()]);
+        enforcePrivilegedMfa = policyRes.enforcePrivilegedMfa;
+        enforceCoordinatorMfa = policyRes.enforceCoordinatorMfa;
       }
 
       return {
@@ -242,6 +272,7 @@ export function createSupabaseAuthLookup(adminClient: any, options: AuthLookupOp
         aal: decodeValidatedJwtAal(token),
         hasVerifiedMfaFactor,
         enforcePrivilegedMfa,
+        enforceCoordinatorMfa,
       };
     },
     async getProfileById(id: string) {

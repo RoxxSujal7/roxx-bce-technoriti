@@ -1,5 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
-import { ensureDeviceHeaders, getCachedDeviceHeaders } from './deviceIdentity';
+import { ensureDeviceHeaders, getCachedDeviceHeaders, invalidateCachedDeviceToken } from './deviceIdentity';
+import { DEFAULT_FETCH_TIMEOUT_MS, fetchWithTimeout } from './fetchWithTimeout';
+
+export { fetchWithTimeout };
 
 const supabaseUrl = (process.env.REACT_APP_SUPABASE_URL || '').trim();
 const supabaseAnonKey = (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
@@ -41,10 +44,12 @@ export async function guardedSupabaseFetch(input, init = {}) {
       : fetch(...args);
   const rawUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input?.url;
   const method = String(init?.method || (typeof Request !== 'undefined' && input instanceof Request ? input.method : 'GET')).toUpperCase();
+  const isStorageUrl = String(rawUrl || '').includes('/storage/v1/');
+  const timeoutMs = isStorageUrl ? 60000 : DEFAULT_FETCH_TIMEOUT_MS;
   const gateUrl = method === 'POST' ? resolveGuardedAuthGateUrl(rawUrl, supabaseUrl) : null;
 
   if (!gateUrl) {
-    return await doFetch(input, init);
+    return await fetchWithTimeout(doFetch, input, init, timeoutMs);
   }
 
   const deviceHeaders = await ensureDeviceHeaders({
@@ -68,12 +73,28 @@ export async function guardedSupabaseFetch(input, init = {}) {
     body = await input.clone().text();
   }
 
-  return await doFetch(gateUrl, {
-    ...init,
-    method: 'POST',
-    headers: mergedHeaders,
-    body,
-  });
+  const response = await fetchWithTimeout(
+    doFetch,
+    gateUrl,
+    {
+      ...init,
+      method: 'POST',
+      headers: mergedHeaders,
+      body,
+    },
+    timeoutMs,
+  );
+  const tokenStatus = response?.headers?.get?.('X-Device-Token-Status');
+  if (tokenStatus === 'invalid' || tokenStatus === 'refresh_recommended') {
+    invalidateCachedDeviceToken();
+    void ensureDeviceHeaders({
+      supabaseUrl,
+      supabaseAnonKey,
+      fetchImpl: doFetch,
+      forceRefresh: true,
+    });
+  }
+  return response;
 }
 
 function markSessionExpiredNotice() {
@@ -276,31 +297,47 @@ export async function fetchPublicOfficialDocuments() {
     // Fall through to anonymous REST fallback below
   }
 
-  const restUrl =
-    `${supabaseUrl}/rest/v1/official_documents` +
-    `?select=${encodeURIComponent(PUBLIC_DOCS_SELECT)}` +
-    `&is_active=eq.true&order=is_pinned.desc,created_at.desc`;
+  try {
+    const restUrl =
+      `${supabaseUrl}/rest/v1/official_documents` +
+      `?select=${encodeURIComponent(PUBLIC_DOCS_SELECT)}` +
+      `&is_active=eq.true&order=is_pinned.desc,created_at.desc`;
 
-  const response = await fetch(restUrl, {
-    method: 'GET',
-    headers: {
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${supabaseAnonKey}`,
-    },
-  });
+    const boundFetch =
+      typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch.bind(window)
+        : fetch;
+    const response = await fetchWithTimeout(
+      boundFetch,
+      restUrl,
+      {
+        method: 'GET',
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
+      },
+      12000,
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return {
+        data: [],
+        error: new Error(`Failed to fetch public documents (${response.status})`),
+      };
+    }
+
+    const rows = await response.json();
+    return {
+      data: Array.isArray(rows) ? rows : [],
+      error: null,
+    };
+  } catch (err) {
     return {
       data: [],
-      error: new Error(`Failed to fetch public documents (${response.status})`),
+      error: err instanceof Error ? err : new Error('Failed to fetch public documents.'),
     };
   }
-
-  const rows = await response.json();
-  return {
-    data: Array.isArray(rows) ? rows : [],
-    error: null,
-  };
 }
 
 const PUBLIC_COMPETITIONS_SELECT =
@@ -329,31 +366,47 @@ export async function fetchPublicCompetitionsCatalog() {
     // Fall through to anonymous REST fallback below
   }
 
-  const restUrl =
-    `${supabaseUrl}/rest/v1/competitions` +
-    `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
-    `&is_visible=eq.true&order=num_id.asc`;
+  try {
+    const restUrl =
+      `${supabaseUrl}/rest/v1/competitions` +
+      `?select=${encodeURIComponent(PUBLIC_COMPETITIONS_SELECT)}` +
+      `&is_visible=eq.true&order=num_id.asc`;
 
-  const response = await fetch(restUrl, {
-    method: 'GET',
-    headers: {
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${supabaseAnonKey}`,
-    },
-  });
+    const boundFetch =
+      typeof window !== 'undefined' && typeof window.fetch === 'function'
+        ? window.fetch.bind(window)
+        : fetch;
+    const response = await fetchWithTimeout(
+      boundFetch,
+      restUrl,
+      {
+        method: 'GET',
+        headers: {
+          apikey: supabaseAnonKey,
+          Authorization: `Bearer ${supabaseAnonKey}`,
+        },
+      },
+      12000,
+    );
 
-  if (!response.ok) {
+    if (!response.ok) {
+      return {
+        data: [],
+        error: new Error(`Failed to fetch public competitions (${response.status})`),
+      };
+    }
+
+    const rows = await response.json();
+    return {
+      data: Array.isArray(rows) ? rows : [],
+      error: null,
+    };
+  } catch (err) {
     return {
       data: [],
-      error: new Error(`Failed to fetch public competitions (${response.status})`),
+      error: err instanceof Error ? err : new Error('Failed to fetch public competitions.'),
     };
   }
-
-  const rows = await response.json();
-  return {
-    data: Array.isArray(rows) ? rows : [],
-    error: null,
-  };
 }
 
 /**
@@ -369,61 +422,127 @@ export async function fetchPublicRegistrationStatus() {
     signupOpen: envFallback,
     signinOpen: true,
     prizesVisible: envPrizesFallback,
+    registrationClosesAt: null,
     fromServer: false,
     error: null,
   };
-  if (!isSupabaseConfigured || !supabaseUrl || !supabaseAnonKey) {
+  const failClosedPayload = {
+    registrationOpen: false,
+    signupOpen: false,
+    signinOpen: true,
+    prizesVisible: envPrizesFallback,
+    registrationClosesAt: null,
+    fromServer: false,
+    error: null,
+  };
+  const effectiveUrl = supabaseUrl || (process.env.REACT_APP_SUPABASE_URL || '').trim();
+  const effectiveKey = supabaseAnonKey || (process.env.REACT_APP_SUPABASE_ANON_KEY || '').trim();
+  const effectiveConfigured = Boolean(effectiveUrl && effectiveKey);
+  if (!effectiveConfigured) {
     return fallbackPayload;
   }
 
-  const normalizeRow = (row) => ({
-    registrationOpen: typeof row.registration_open === 'boolean' ? row.registration_open : envFallback,
-    signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
-    signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
-    prizesVisible: typeof row.prizes_visible === 'boolean' ? row.prizes_visible : envPrizesFallback,
-    fromServer: true,
-    error: null,
-  });
+  const normalizeRow = (row) => {
+    const rawOpen = typeof row.registration_open === 'boolean' ? row.registration_open : envFallback;
+    const closesAt =
+      typeof row.registration_closes_at === 'string' && row.registration_closes_at.trim()
+        ? row.registration_closes_at.trim()
+        : null;
+    const closesMs = closesAt ? Date.parse(closesAt) : NaN;
+    const isPastClose = Boolean(closesAt) && (Number.isNaN(closesMs) || closesMs <= Date.now());
+    return {
+      registrationOpen: rawOpen && !isPastClose,
+      signupOpen: typeof row.signup_open === 'boolean' ? row.signup_open : envFallback,
+      signinOpen: typeof row.signin_open === 'boolean' ? row.signin_open : true,
+      prizesVisible: typeof row.prizes_visible === 'boolean' ? row.prizes_visible : envPrizesFallback,
+      registrationClosesAt: closesAt,
+      fromServer: true,
+      error: null,
+    };
+  };
+
+  const isMissingColError = (err) => {
+    const code = String(err?.code || '');
+    const msg = String(err?.message || '');
+    return code === '42703' || /column .* does not exist/i.test(msg);
+  };
 
   const selectVariants = [
+    'registration_open, signup_open, signin_open, prizes_visible, registration_closes_at',
     'registration_open, signup_open, signin_open, prizes_visible',
     'registration_open, signup_open, signin_open',
   ];
 
-  for (const cols of selectVariants) {
-    try {
-      const { data, error } = await supabase
-        .from('pricing_settings')
-        .select(cols)
-        .eq('id', 'default')
-        .maybeSingle();
+  let lastError = null;
+  if (isSupabaseConfigured && supabase) {
+    for (let i = 0; i < selectVariants.length; i += 1) {
+      try {
+        const { data, error } = await supabase
+          .from('pricing_settings')
+          .select(selectVariants[i])
+          .eq('id', 'default')
+          .maybeSingle();
 
-      if (!error && data && typeof data.registration_open === 'boolean') {
-        return normalizeRow(data);
+        if (!error && data && typeof data.registration_open === 'boolean') {
+          return normalizeRow(data);
+        }
+        if (!error && !data) {
+          lastError = new Error('Registration status row missing.');
+          break;
+        }
+        if (error && !isMissingColError(error)) {
+          lastError = error;
+          break;
+        }
+      } catch (err) {
+        lastError = err;
+        break;
       }
-    } catch {
-      // Fall through to next column set / anonymous REST fallback below
     }
   }
 
-  let lastError = null;
-  for (const cols of ['registration_open,signup_open,signin_open,prizes_visible', 'registration_open,signup_open,signin_open']) {
+  if (lastError?.code === 'TIMEOUT') {
+    return {
+      ...failClosedPayload,
+      error: lastError,
+    };
+  }
+
+  const boundFetch =
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : fetch;
+
+  for (const cols of [
+    'registration_open,signup_open,signin_open,prizes_visible,registration_closes_at',
+    'registration_open,signup_open,signin_open,prizes_visible',
+    'registration_open,signup_open,signin_open',
+  ]) {
     try {
       const restUrl =
-        `${supabaseUrl}/rest/v1/pricing_settings` +
+        `${effectiveUrl}/rest/v1/pricing_settings` +
         `?select=${cols}&id=eq.default`;
 
-      const response = await fetch(restUrl, {
-        method: 'GET',
-        headers: {
-          apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`,
+      const response = await fetchWithTimeout(
+        boundFetch,
+        restUrl,
+        {
+          method: 'GET',
+          headers: {
+            apikey: effectiveKey,
+            Authorization: `Bearer ${effectiveKey}`,
+          },
         },
-      });
+        10000,
+      );
 
       if (!response.ok) {
+        const errBody = await response.text().catch(() => '');
         lastError = new Error(`Failed to fetch registration status (${response.status})`);
-        continue;
+        if (response.status === 400 && /does not exist|42703/i.test(errBody)) {
+          continue;
+        }
+        break;
       }
 
       const rows = await response.json();
@@ -431,12 +550,19 @@ export async function fetchPublicRegistrationStatus() {
       if (row && typeof row.registration_open === 'boolean') {
         return normalizeRow(row);
       }
-      return fallbackPayload;
+      return {
+        ...failClosedPayload,
+        error: lastError || new Error('Registration status row missing or invalid.'),
+      };
     } catch (err) {
       lastError = err;
+      break;
     }
   }
-  return { ...fallbackPayload, error: lastError };
+  return {
+    ...failClosedPayload,
+    error: lastError || new Error('Unable to confirm registration status right now.'),
+  };
 }
 
 /**
@@ -471,15 +597,24 @@ export async function checkTeamNameAvailability(
     // Fall through to anonymous REST RPC fallback below
   }
 
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/check_team_name_availability`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      apikey: supabaseAnonKey,
-      Authorization: `Bearer ${supabaseAnonKey}`,
+  const boundFetch =
+    typeof window !== 'undefined' && typeof window.fetch === 'function'
+      ? window.fetch.bind(window)
+      : fetch;
+  const response = await fetchWithTimeout(
+    boundFetch,
+    `${supabaseUrl}/rest/v1/rpc/check_team_name_availability`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${supabaseAnonKey}`,
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  });
+    10000,
+  );
 
   if (!response.ok) {
     throw new Error(`Could not verify team name availability (${response.status})`);
@@ -535,7 +670,7 @@ const AUTH_SIGNIN_MODES = new Set(['new', 'password', 'google_only', 'otp_only',
  * passwordless Email OTP, or is unconfirmed/new.
  * Falls back safely with checked: false when offline, unconfigured, or rate-limited.
  */
-export async function fetchAuthSignInMode(email) {
+export async function fetchAuthSignInMode(email, captchaToken) {
   const fallback = { exists: null, mode: 'password', hasGoogle: false, hasPassword: false, checked: false };
   const cleanEmail = String(email || '').trim().toLowerCase();
   const baseUrl = String(process.env.REACT_APP_SUPABASE_URL || supabaseUrl || '').trim();
@@ -560,9 +695,12 @@ export async function fetchAuthSignInMode(email) {
     });
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     if (controller) {
-      timeoutId = setTimeout(() => controller.abort(), 3000);
+      timeoutId = setTimeout(() => controller.abort(), 7000);
     }
     const gateUrl = `${baseUrl.replace(/\/+$/, '')}/functions/v1/auth-email-gate?action=provider-check`;
+    const payload = captchaToken
+      ? { email: cleanEmail, gotrue_meta_security: { captcha_token: captchaToken } }
+      : { email: cleanEmail };
     const res = await doFetch(gateUrl, {
       method: 'POST',
       ...(controller ? { signal: controller.signal } : {}),
@@ -572,9 +710,29 @@ export async function fetchAuthSignInMode(email) {
         Authorization: `Bearer ${anonKey}`,
         ...deviceHeaders,
       },
-      body: JSON.stringify({ email: cleanEmail }),
+      body: JSON.stringify(payload),
     });
+    const tokenStatus = res?.headers?.get?.('X-Device-Token-Status');
+    if (tokenStatus === 'invalid' || tokenStatus === 'refresh_recommended') {
+      invalidateCachedDeviceToken();
+      void ensureDeviceHeaders({
+        supabaseUrl: baseUrl,
+        supabaseAnonKey: anonKey,
+        fetchImpl: doFetch,
+        forceRefresh: true,
+      });
+    }
     if (!res || !res.ok) {
+      if (res && (res.status === 403 || res.status === 503)) {
+        const errData = await res.json().catch(() => null);
+        if (errData?.error_code === 'captcha_failed' || errData?.error_code === 'captcha_unconfigured') {
+          return {
+            ...fallback,
+            captchaError:
+              errData?.msg || 'Security check failed. Please complete the verification and try again.',
+          };
+        }
+      }
       return fallback;
     }
     const data = await res.json();

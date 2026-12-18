@@ -10,6 +10,26 @@ export function isServerRegistrationOpen(): boolean {
   return Deno.env.get("REGISTRATION_OPEN") === "true";
 }
 
+export function isPricingRowRegistrationOpen(
+  data: Record<string, unknown> | null,
+  nowMs = Date.now(),
+): boolean | null {
+  if (!data || typeof data.registration_open !== "boolean") {
+    return null;
+  }
+  if (!data.registration_open) {
+    return false;
+  }
+  const closesAt = data.registration_closes_at;
+  if (closesAt !== undefined && closesAt !== null && closesAt !== "") {
+    const closesMs = Date.parse(String(closesAt));
+    if (Number.isNaN(closesMs) || closesMs <= nowMs) {
+      return false;
+    }
+  }
+  return true;
+}
+
 export async function fetchDbRegistrationOpen(
   adminClient: {
     from: (table: string) => unknown;
@@ -19,18 +39,22 @@ export async function fetchDbRegistrationOpen(
     const table = adminClient.from("pricing_settings") as {
       select: (cols: string) => {
         eq: (col: string, val: string) => {
-          maybeSingle: () => PromiseLike<{ data: Record<string, unknown> | null; error: { message: string } | null }>;
+          maybeSingle: () => PromiseLike<{
+            data: Record<string, unknown> | null;
+            error: { code?: string; message: string } | null;
+          }>;
         };
       };
     };
-    const { data, error } = await table
-      .select("registration_open")
+    const res = await table
+      .select("registration_open, registration_closes_at")
       .eq("id", "default")
       .maybeSingle();
-    if (error || !data || typeof data.registration_open !== "boolean") {
-      return null;
+    if (!res.error) {
+      return isPricingRowRegistrationOpen(res.data);
     }
-    return data.registration_open;
+    logSecurityEvent("pricing_settings_fetch_failed", { code: String(res.error.code ?? "DB_ERR") });
+    return null;
   } catch {
     return null;
   }
@@ -57,9 +81,11 @@ export async function requireDbRegistrationOpen(
     return requireRegistrationOpen(corsHeaders, isOpenOverride);
   }
   const dbOpen = checkDbOpen ? await checkDbOpen() : null;
-  const open = dbOpen === null ? isServerRegistrationOpen() : dbOpen;
+  const open = checkDbOpen ? (dbOpen === true) : isServerRegistrationOpen();
   if (!open) {
-    logSecurityEvent("registration_closed_blocked");
+    logSecurityEvent("registration_closed_blocked", {
+      reason: dbOpen === null && checkDbOpen ? "db_unavailable_fail_closed" : "closed",
+    });
     return errorResponse(403, "REGISTRATION_CLOSED", "Registrations open soon.", corsHeaders);
   }
   return null;

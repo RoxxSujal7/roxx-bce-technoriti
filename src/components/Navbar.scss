@@ -573,6 +573,45 @@ html.site-theme-light .navbar-mobile-dev-btn {
     }
 }
 
+@media (max-width: 767px), (pointer: coarse) {
+    .navbar-main .nav-icons:not(:last-child) {
+        padding-right: 12px;
+    }
+
+    .navbar-main .navbar-theme-toggle,
+    .navbar-main .navbar-toggler,
+    .navbar-main .nav-icons a,
+    .navbar-mobile-dev-btn {
+        position: relative;
+
+        &::after {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100%;
+            height: 100%;
+            min-width: 44px;
+            min-height: 44px;
+            transform: translate(-50%, -50%);
+        }
+    }
+
+    .navbar-main .nav-item:not(#nav-logo) {
+        position: relative;
+
+        &::before {
+            content: "";
+            position: absolute;
+            top: 50%;
+            left: 0;
+            right: 0;
+            min-height: 44px;
+            transform: translateY(-50%);
+        }
+    }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .navbar-main,
     .navbar-main * {

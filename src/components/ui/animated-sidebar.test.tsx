@@ -625,7 +625,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
     fireEvent.change(screen.getByLabelText(/Phone/i), { target: { value: '' } });
 
     fireEvent.click(screen.getByRole('button', { name: /^Joined Teams/i }));
-    fireEvent.change(screen.getByPlaceholderText(/Enter code/i), { target: { value: 'BAD123' } });
+    fireEvent.change(screen.getByLabelText(/Team invite code/i), { target: { value: 'BAD123' } });
     fireEvent.click(screen.getByRole('button', { name: /^Join Team$/i }));
 
     const saveJoinBtn = await screen.findByRole('button', { name: /Save & Join Team/i });
@@ -709,7 +709,7 @@ describe('AnimatedSidebar & Dashboard integration', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: /^Joined Teams/i }));
-    fireEvent.change(screen.getByPlaceholderText(/Enter code/i), { target: { value: 'TEAM99' } });
+    fireEvent.change(screen.getByLabelText(/Team invite code/i), { target: { value: 'TEAM99' } });
     fireEvent.click(screen.getByRole('button', { name: /^Join Team$/i }));
 
     await waitFor(() => {

@@ -13,6 +13,7 @@ const PASS_CODE_EXACT_RE = /^TR27-[0-9A-F]{10}$/;
 const FOCUS_STORAGE_KEY = 'technoriti_staff_focus_checkpoint';
 const NO_QR_CODE_FOUND_MSG = QrScanner?.NO_QR_CODE_FOUND || 'No QR code found';
 const BARCODE_DETECTOR_EMPTY_MSG = `Scanner error: ${NO_QR_CODE_FOUND_MSG}`;
+const FATAL_SCANNER_ERROR_RE = /worker|csp|content security policy|securityerror|notallowed|permission/i;
 
 function extractPassCode(raw) {
   const text = String(raw || '').trim().toUpperCase();
@@ -36,11 +37,14 @@ const StaffAttendance = () => {
   const mountedRef = useRef(true);
   const lookupSeqRef = useRef(0);
   const checkinSeqRef = useRef(0);
+  const activePassCodeRef = useRef('');
 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      lookupSeqRef.current += 1;
+      checkinSeqRef.current += 1;
     };
   }, []);
 
@@ -50,6 +54,8 @@ const StaffAttendance = () => {
   const [lookupLoading, setLookupLoading] = useState(false);
   const [checkingKey, setCheckingKey] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+  const [failedLookupCode, setFailedLookupCode] = useState('');
+  const [checkinError, setCheckinError] = useState(null);
   const [passInfo, setPassInfo] = useState(null);
   const [focusCheckpoint, setFocusCheckpoint] = useState(() => {
     try {
@@ -93,24 +99,39 @@ const StaffAttendance = () => {
   const runLookup = useCallback(async (code) => {
     const clean = String(code || '').trim().toUpperCase();
     const seq = ++lookupSeqRef.current;
+    checkinSeqRef.current += 1;
+    setCheckingKey(null);
+    setCheckinError(null);
     if (!PASS_CODE_EXACT_RE.test(clean)) {
+      activePassCodeRef.current = '';
       setPassInfo(null);
+      setFailedLookupCode('');
       setErrorMsg('Enter a valid Pass ID (TR27- followed by 10 hex characters).');
+      setLookupLoading(false);
       return;
+    }
+    if (activePassCodeRef.current !== clean) {
+      activePassCodeRef.current = '';
     }
     setLookupLoading(true);
     setErrorMsg('');
+    setFailedLookupCode('');
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: { pass_code: clean, action: 'lookup' },
       });
       if (!mountedRef.current || seq !== lookupSeqRef.current) return;
+      activePassCodeRef.current = res?.pass_code || clean;
       setPassInfo(res);
     } catch (err) {
       if (!mountedRef.current || seq !== lookupSeqRef.current) return;
-      setPassInfo(null);
-      setErrorMsg(err?.message || 'Pass not found or unavailable.');
+      if (activePassCodeRef.current !== clean) {
+        activePassCodeRef.current = '';
+        setPassInfo(null);
+      }
+      setFailedLookupCode(clean);
+      setErrorMsg(`Could not look up ${clean}: ${err?.message || 'Pass not found or unavailable.'}`);
     } finally {
       if (mountedRef.current && seq === lookupSeqRef.current) {
         setLookupLoading(false);
@@ -170,6 +191,9 @@ const StaffAttendance = () => {
           if (!msg || msg === NO_QR_CODE_FOUND_MSG || msg === BARCODE_DETECTOR_EMPTY_MSG) {
             return;
           }
+          if (!FATAL_SCANNER_ERROR_RE.test(msg)) {
+            return;
+          }
           active = false;
           setCameraError('QR scanner engine unavailable in this browser. Use the manual Pass ID box below.');
           setScannerOpen(false);
@@ -198,15 +222,18 @@ const StaffAttendance = () => {
 
   const handleCheckIn = async (person, row) => {
     if (!passInfo?.pass_code || checkingKey !== null) return;
+    const targetCode = passInfo.pass_code;
     const key = `${person.member_id || 'leader'}::${row.key}`;
     const seq = ++checkinSeqRef.current;
     setCheckingKey(key);
     setErrorMsg('');
+    setFailedLookupCode('');
+    setCheckinError(null);
     try {
       const res = await callEdgeFunction('verify-pass', {
         method: 'POST',
         body: {
-          pass_code: passInfo.pass_code,
+          pass_code: targetCode,
           action: 'checkin',
           member_id: person.member_id ?? null,
           checkpoint: row.checkpoint,
@@ -214,11 +241,24 @@ const StaffAttendance = () => {
           competition_id: row.competition_id ?? null,
         },
       });
-      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
-      setPassInfo(res);
+      if (!mountedRef.current || seq !== checkinSeqRef.current || activePassCodeRef.current !== targetCode) {
+        return;
+      }
+      if (res?.pass_code && res.pass_code === targetCode) {
+        setPassInfo(res);
+      }
+      if (res?.ok === false || res?.checked_in === false) {
+        const failMsg = res?.status ? `Check-in failed (${res.status}).` : 'Check-in was not recorded.';
+        setErrorMsg(failMsg);
+        setCheckinError({ key, person, row, message: failMsg });
+      }
     } catch (err) {
-      if (!mountedRef.current || seq !== checkinSeqRef.current) return;
-      setErrorMsg(err?.message || 'Check-in failed.');
+      if (!mountedRef.current || seq !== checkinSeqRef.current || activePassCodeRef.current !== targetCode) {
+        return;
+      }
+      const failMsg = err?.message || 'Check-in failed.';
+      setErrorMsg(failMsg);
+      setCheckinError({ key, person, row, message: failMsg });
     } finally {
       if (mountedRef.current && seq === checkinSeqRef.current) {
         setCheckingKey(null);
@@ -287,7 +327,7 @@ const StaffAttendance = () => {
               <span>{scannerOpen ? 'Close Scanner' : 'Scan QR'}</span>
             </button>
 
-            {!isCoordinator && (
+            {!isCoordinator && !isGateStaff && (
               <select
                 aria-label="Focus checkpoint"
                 className="form-select w-auto"
@@ -347,8 +387,18 @@ const StaffAttendance = () => {
         </div>
 
         {errorMsg && (
-          <div role="alert" className="alert alert-danger rounded-4">
-            {errorMsg}
+          <div role="alert" className="alert alert-danger rounded-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <span>{errorMsg}</span>
+            {failedLookupCode && (
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-light rounded-pill px-3"
+                disabled={lookupLoading}
+                onClick={() => void runLookup(failedLookupCode)}
+              >
+                Retry
+              </button>
+            )}
           </div>
         )}
 
@@ -414,7 +464,7 @@ const StaffAttendance = () => {
                 const pKey = person.member_id || 'leader';
                 const allRows = Array.isArray(person.checkpoints) ? person.checkpoints : [];
                 const visibleRows =
-                  !isCoordinator && focusCheckpoint !== 'all'
+                  !isCoordinator && !isGateStaff && focusCheckpoint !== 'all'
                     ? allRows.filter((r) => r.checkpoint === focusCheckpoint)
                     : allRows;
 
@@ -488,7 +538,13 @@ const StaffAttendance = () => {
                               type="button"
                               onClick={() => void handleCheckIn(person, row)}
                               disabled={row.status !== 'valid' || checkingKey !== null}
-                              className="btn btn-success w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2"
+                              className={`btn ${
+                                row.status === 'valid'
+                                  ? 'btn-success'
+                                  : row.status === 'already_checked_in'
+                                    ? 'btn-outline-warning'
+                                    : 'btn-outline-danger'
+                              } w-100 rounded-pill fw-bold d-flex align-items-center justify-content-center gap-2`}
                               style={{ minHeight: 48 }}
                             >
                               <CheckCircle2 size={18} aria-hidden="true" />
@@ -502,6 +558,21 @@ const StaffAttendance = () => {
                                       : 'Not Verified / Not Allowed'}
                               </span>
                             </button>
+                            {checkinError && checkinError.key === rowKey && (
+                              <div role="alert" className="alert alert-danger py-2 px-3 mb-0 small d-flex flex-wrap align-items-center justify-content-between gap-2">
+                                <span>{checkinError.message}</span>
+                                {row.status === 'valid' && (
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-light rounded-pill px-3"
+                                    disabled={checkingKey !== null}
+                                    onClick={() => void handleCheckIn(person, row)}
+                                  >
+                                    Retry
+                                  </button>
+                                )}
+                              </div>
+                            )}
                           </div>
                         );
                       })}

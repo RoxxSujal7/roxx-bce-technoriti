@@ -53,6 +53,7 @@ const AuthContext = createContext({
   signinOpen: undefined,
   prizesVisible: false,
   registrationStatusLoading: false,
+  registrationStatusError: null,
   clearAuthError: () => {},
   clearPasswordRecovery: () => {},
   beginOtpPasswordSetup: () => {},
@@ -102,11 +103,13 @@ export function AuthProvider({ children }) {
   const [pendingOtpPasswordSetup, setPendingOtpPasswordSetup] = useState(false);
   const [aal, setAal] = useState({ currentLevel: null, nextLevel: null });
   const [mfaFactors, setMfaFactors] = useState([]);
-  const [registrationOpen, setRegistrationOpen] = useState(() => isRegistrationOpen());
-  const [signupOpen, setSignupOpen] = useState(() => isRegistrationOpen());
+  const [registrationOpen, setRegistrationOpen] = useState(() => (isSupabaseConfigured ? false : isRegistrationOpen()));
+  const [signupOpen, setSignupOpen] = useState(() => (isSupabaseConfigured ? false : isRegistrationOpen()));
   const [signinOpen, setSigninOpen] = useState(true);
   const [prizesVisible, setPrizesVisible] = useState(() => isPrizesVisible());
+  const [registrationClosesAt, setRegistrationClosesAt] = useState(null);
   const [registrationStatusLoading, setRegistrationStatusLoading] = useState(isSupabaseConfigured);
+  const [registrationStatusError, setRegistrationStatusError] = useState(null);
 
   const profileReqRef = useRef(0);
   const mfaReqRef = useRef(0);
@@ -202,11 +205,29 @@ export function AuthProvider({ children }) {
 
   const refreshRegistrationStatus = useCallback(async () => {
     const reqId = ++regStatusReqRef.current;
+    if (mountedRef.current) {
+      setRegistrationStatusLoading(true);
+    }
     try {
       const res = await fetchPublicRegistrationStatus();
       if (!mountedRef.current || regStatusReqRef.current !== reqId) {
         return null;
       }
+      const statusFailed =
+        Boolean(res?.error) ||
+        (isSupabaseConfigured && (!res || res.fromServer === false));
+      if (statusFailed) {
+        setRegistrationOpen(false);
+        setSignupOpen(false);
+        setRegistrationClosesAt(null);
+        const msg =
+          typeof res?.error === 'string'
+            ? res.error
+            : res?.error?.message || 'Unable to confirm registration status right now.';
+        setRegistrationStatusError(msg);
+        return res;
+      }
+      setRegistrationStatusError(null);
       if (typeof res?.registrationOpen === 'boolean') {
         setRegistrationOpen(res.registrationOpen);
       }
@@ -219,8 +240,19 @@ export function AuthProvider({ children }) {
       if (typeof res?.prizesVisible === 'boolean') {
         setPrizesVisible(res.prizesVisible);
       }
+      if (res && 'registrationClosesAt' in res) {
+        setRegistrationClosesAt(res.registrationClosesAt ?? null);
+      }
       return res;
-    } catch {
+    } catch (err) {
+      if (mountedRef.current && regStatusReqRef.current === reqId) {
+        setRegistrationOpen(false);
+        setSignupOpen(false);
+        setRegistrationClosesAt(null);
+        setRegistrationStatusError(
+          err?.message || 'Unable to confirm registration status right now.',
+        );
+      }
       return null;
     } finally {
       if (mountedRef.current && regStatusReqRef.current === reqId) {
@@ -228,6 +260,30 @@ export function AuthProvider({ children }) {
       }
     }
   }, []);
+
+  useEffect(() => {
+    if (!registrationClosesAt || !registrationOpen) return undefined;
+    const closesMs = Date.parse(registrationClosesAt);
+    if (Number.isNaN(closesMs)) {
+      setRegistrationOpen(false);
+      return undefined;
+    }
+    const delayMs = closesMs - Date.now();
+    if (delayMs <= 0) {
+      setRegistrationOpen(false);
+      return undefined;
+    }
+    // Cap single setTimeout delay to 24h; if further out, re-sync on next refresh
+    const boundedDelay = Math.min(delayMs, 24 * 60 * 60 * 1000);
+    const id = window.setTimeout(() => {
+      if (mountedRef.current && Date.now() >= closesMs) {
+        setRegistrationOpen(false);
+      } else if (mountedRef.current) {
+        refreshRegistrationStatus();
+      }
+    }, boundedDelay);
+    return () => window.clearTimeout(id);
+  }, [registrationClosesAt, registrationOpen, refreshRegistrationStatus]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -645,7 +701,9 @@ export function AuthProvider({ children }) {
       signupOpen,
       signinOpen,
       prizesVisible,
+      registrationClosesAt,
       registrationStatusLoading,
+      registrationStatusError,
       clearAuthError,
       clearPasswordRecovery,
       beginOtpPasswordSetup,
@@ -656,7 +714,7 @@ export function AuthProvider({ children }) {
       refreshMfaStatus: loadMfaStatus,
       signOut,
     }),
-    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, hasPassword, pendingOtpPasswordSetup, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationStatusLoading, clearAuthError, clearPasswordRecovery, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
+    [loading, session, profile, profileLoadError, mfaLoadError, authError, isPasswordRecovery, hasPassword, pendingOtpPasswordSetup, aal, mfaFactors, needsMfaChallenge, registrationOpen, signupOpen, signinOpen, prizesVisible, registrationClosesAt, registrationStatusLoading, registrationStatusError, clearAuthError, clearPasswordRecovery, beginOtpPasswordSetup, completeOtpPasswordSetup, refreshPasswordStatus, refreshProfile, refreshRegistrationStatus, loadMfaStatus, signOut],
   );
 
   return (
