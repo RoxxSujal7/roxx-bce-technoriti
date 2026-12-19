@@ -41,7 +41,7 @@ const About = () => {
             Festival Leadership & Steering Committee // Technoriti '27
           </h2>
           <p className="notice-dates text-purple mb-0">
-            Festival Month: January 2027 • Bhagalpur College of Engineering Campus
+            Festival Month: February 2027 • Bhagalpur College of Engineering Campus
           </p>
         </div>
 
