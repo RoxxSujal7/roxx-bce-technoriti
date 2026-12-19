@@ -1384,7 +1384,7 @@ const Register = () => {
       <TitleJumbotron
         bigHeader="Event"
         bigHeaderCaps="Registration"
-        subtitle="26 competitions & campus stay · January 2027"
+        subtitle="26 competitions & campus stay · February 2027"
       />
 
       <ThemedGravityStars count={180}>
@@ -1401,7 +1401,7 @@ const Register = () => {
                       : registrationStatusError
                         ? 'Registration status unavailable'
                         : registrationOpen
-                          ? 'Registrations Open · Jan 2027'
+                          ? 'Registrations Open · Feb 2027'
                           : 'Registrations open soon'}
                   </span>
                 </span>

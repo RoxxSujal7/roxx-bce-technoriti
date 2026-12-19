@@ -19,7 +19,7 @@ export function getAboutUsText(showPrizes = false) {
       </p>
 
       <p>
-        Join us at the BCE Bhagalpur campus in <strong className="bs_text_accent">January 2027</strong> for three days of
+        Join us at the BCE Bhagalpur campus in <strong className="bs_text_accent">February 2027</strong> for three days of
         engineering competitions, workshops, and technical showcases.
       </p>
     </div>
@@ -45,7 +45,7 @@ export const about_college_text = (
     </p>
 
     <p>
-      In <strong className="bs_text_accent">January 2027</strong>, BCE Bhagalpur welcomes student teams from across the
+      In <strong className="bs_text_accent">February 2027</strong>, BCE Bhagalpur welcomes student teams from across the
       country for TECHNORITI &apos;27.
     </p>
 

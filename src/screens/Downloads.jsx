@@ -6,6 +6,7 @@ import ButtonWithIcon from '../components/ui/ButtonWithIcon';
 import GlassFolder from '../components/ui/glass-folder-cards';
 import { ThemedGravityStars } from '../components/ui/themed-gravity-stars';
 import RulebookPdfModal from '../components/RulebookPdfModal';
+import TutorialVideosSection from '../components/ui/TutorialVideosSection';
 import { useTheme } from '../context/ThemeContext';
 import {
   fetchRemoteDocumentBlobUrl,
@@ -913,6 +914,7 @@ const Downloads = () => {
               </section>
             </>
           )}
+          <TutorialVideosSection />
         </Container>
       </ThemedGravityStars>
       <RulebookPdfModal

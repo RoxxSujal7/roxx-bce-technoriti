@@ -9,7 +9,7 @@ const faqs = [
         id: "02",
         category: "DATES & VENUE",
         question: "When and where will TECHNORITI '27 be held?",
-        answer: "The 3-day festival takes place in January 2027 at the BCE Campus, Sabour, Bhagalpur, Bihar – 813210, across the CSE Department, ECE Department, Civil Block, Conference Hall, C-DAC / Conference, Heat Engine Lab (Mechanical Dept.), Indoor Arena, Main Ground, and Volleyball Ground."
+        answer: "The 3-day festival takes place in February 2027 at the BCE Campus, Sabour, Bhagalpur, Bihar – 813210, across the CSE Department, ECE Department, Civil Block, Conference Hall, C-DAC / Conference, Heat Engine Lab (Mechanical Dept.), Indoor Arena, Main Ground, and Volleyball Ground."
     },
     {
         id: "03",

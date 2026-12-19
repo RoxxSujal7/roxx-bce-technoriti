@@ -816,7 +816,7 @@ export function IntroOverlay({ disabled = false }) {
 
       <div className="intro-bottom-bar" aria-hidden="true">
         <span className="intro-bottom-label font-mono-tech">
-          Annual Technical Festival • January 2027
+          Annual Technical Festival • February 2027
         </span>
         <div className="intro-progress-track">
           <div
