@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ExternalLink, Play, PlayCircle, X } from 'lucide-react';
 
@@ -92,7 +93,12 @@ export const TutorialVideosSection: React.FC = () => {
   const watchUrl = activeVideo ? getSafeYouTubeWatchUrl(activeVideo.youtubeId) : null;
 
   return (
-    <section className="downloads-section-block mt-5" id="tutorials" aria-labelledby="tutorials-heading">
+    <section
+      className="downloads-section-block mt-5"
+      id="tutorials"
+      aria-labelledby="tutorials-heading"
+      style={{ scrollMarginTop: 96 }}
+    >
       <div className="downloads-section-header mb-4">
         <span className="downloads-eyebrow d-inline-flex align-items-center gap-2">
           <PlayCircle size={14} aria-hidden="true" />
@@ -178,89 +184,93 @@ export const TutorialVideosSection: React.FC = () => {
         ))}
       </div>
 
-      <AnimatePresence>
-        {activeVideo && embedUrl && (
-          <div
-            className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-2 p-sm-4"
-            style={{ zIndex: 1090 }}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tutorial-modal-title"
-          >
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.2 }}
-              className="position-absolute top-0 start-0 w-100 h-100"
-              style={{ background: 'rgba(9, 8, 15, 0.88)', backdropFilter: 'blur(8px)' }}
-              onClick={() => setActiveVideo(null)}
-            />
-
-            <motion.div
-              initial={{ opacity: 0, scale: 0.94, clipPath: 'inset(6% 6% 6% 6% round 16px)' }}
-              animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)' }}
-              exit={{ opacity: 0, scale: 0.96, clipPath: 'inset(6% 6% 6% 6% round 16px)' }}
-              transition={{ type: 'spring', stiffness: 260, damping: 26 }}
-              className="position-relative w-100 rounded-4 overflow-hidden"
-              style={{
-                maxWidth: 960,
-                background: '#0f0d1a',
-                border: '1px solid rgba(168, 85, 247, 0.35)',
-                boxShadow: '0 24px 64px rgba(0, 0, 0, 0.65)',
-              }}
-            >
-              <div className="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom border-secondary">
-                <div className="min-w-0">
-                  <div
-                    id="tutorial-modal-title"
-                    className="text-white fw-semibold text-truncate"
-                    style={{ fontSize: '0.95rem' }}
-                  >
-                    {activeVideo.title}
-                  </div>
-                </div>
-                <div className="d-flex align-items-center gap-2 flex-shrink-0">
-                  {watchUrl && (
-                    <a
-                      href={watchUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-1"
-                      style={{ minHeight: 44, paddingInline: 12 }}
-                    >
-                      <ExternalLink size={14} aria-hidden="true" />
-                      <span className="d-none d-sm-inline">YouTube</span>
-                    </a>
-                  )}
-                  <button
-                    ref={closeBtnRef}
-                    type="button"
-                    aria-label="Close tutorial video"
-                    onClick={() => setActiveVideo(null)}
-                    className="btn btn-sm btn-outline-light d-inline-flex align-items-center justify-content-center"
-                    style={{ minWidth: 44, minHeight: 44 }}
-                  >
-                    <X size={18} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
-
-              <div className="w-100 bg-black" style={{ aspectRatio: '16 / 9' }}>
-                <iframe
-                  title={activeVideo.title}
-                  src={embedUrl}
-                  width="100%"
-                  height="100%"
-                  style={{ border: 0, display: 'block', width: '100%', height: '100%' }}
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-                  allowFullScreen
+      {typeof document !== 'undefined' &&
+        createPortal(
+          <AnimatePresence>
+            {activeVideo && embedUrl && (
+              <div
+                className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-2 p-sm-4"
+                style={{ zIndex: 1090 }}
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="tutorial-modal-title"
+              >
+                <motion.div
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.2 }}
+                  className="position-absolute top-0 start-0 w-100 h-100"
+                  style={{ background: 'rgba(9, 8, 15, 0.88)', backdropFilter: 'blur(8px)' }}
+                  onClick={() => setActiveVideo(null)}
                 />
+
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.94, clipPath: 'inset(6% 6% 6% 6% round 16px)' }}
+                  animate={{ opacity: 1, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)' }}
+                  exit={{ opacity: 0, scale: 0.96, clipPath: 'inset(6% 6% 6% 6% round 16px)' }}
+                  transition={{ type: 'spring', stiffness: 260, damping: 26 }}
+                  className="position-relative w-100 rounded-4 overflow-hidden"
+                  style={{
+                    maxWidth: 960,
+                    background: '#0f0d1a',
+                    border: '1px solid rgba(168, 85, 247, 0.35)',
+                    boxShadow: '0 24px 64px rgba(0, 0, 0, 0.65)',
+                  }}
+                >
+                  <div className="d-flex align-items-center justify-content-between gap-2 px-3 py-2 border-bottom border-secondary">
+                    <div className="min-w-0">
+                      <div
+                        id="tutorial-modal-title"
+                        className="text-white fw-semibold text-truncate"
+                        style={{ fontSize: '0.95rem' }}
+                      >
+                        {activeVideo.title}
+                      </div>
+                    </div>
+                    <div className="d-flex align-items-center gap-2 flex-shrink-0">
+                      {watchUrl && (
+                        <a
+                          href={watchUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn btn-sm btn-outline-light d-inline-flex align-items-center gap-1"
+                          style={{ minHeight: 44, paddingInline: 12 }}
+                        >
+                          <ExternalLink size={14} aria-hidden="true" />
+                          <span className="d-none d-sm-inline">YouTube</span>
+                        </a>
+                      )}
+                      <button
+                        ref={closeBtnRef}
+                        type="button"
+                        aria-label="Close tutorial video"
+                        onClick={() => setActiveVideo(null)}
+                        className="btn btn-sm btn-outline-light d-inline-flex align-items-center justify-content-center"
+                        style={{ minWidth: 44, minHeight: 44 }}
+                      >
+                        <X size={18} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="w-100 bg-black" style={{ aspectRatio: '16 / 9' }}>
+                    <iframe
+                      title={activeVideo.title}
+                      src={embedUrl}
+                      width="100%"
+                      height="100%"
+                      style={{ border: 0, display: 'block', width: '100%', height: '100%' }}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+                      allowFullScreen
+                    />
+                  </div>
+                </motion.div>
               </div>
-            </motion.div>
-          </div>
+            )}
+          </AnimatePresence>,
+          document.body,
         )}
-      </AnimatePresence>
     </section>
   );
 };
