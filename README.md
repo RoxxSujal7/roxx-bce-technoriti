@@ -34,7 +34,7 @@
 - **QR Entry Pass & Multi-Checkpoint Attendance (`/verify/:code`, `/staff`, `/staff/list`):** Printable QR delegate passes (`EntryPassPrintModal.jsx`), mobile camera QR scanner (`qr-scanner`), day-wise Mess/Hostel (`day1..day7`), Gate Entry, and per-competition check-ins, plus live **Telegram Bot** alerts on QR lookups and check-ins.
 - **Hardened Authentication & RBAC (`/signin`, `/signup`, `/admin-login`, `/admin`):** Supabase Auth with Google OAuth / Email OTP + password, Cloudflare Turnstile widget (`TurnstileWidget.tsx`), HMAC device-identity verification (`_shared/device.ts`), short-ID staff login normalization, TOTP MFA enforcement (`AAL2`) for privileged accounts, and strict roles (`super_admin`, `admin`, `coordinator`, `gate_staff`, `participant`).
 - **Accommodation & Mess Tariff System (`/accommodation`):** Verified tariff tiers (Lodging, Mess, Complete Stay) synced with server-side stay validation.
-- **Official Downloads, Sponsors & Leadership (`/downloads`, `/sponsors`, `/team`):** Dynamic Supabase-backed notices/downloads with single-click **Download & Read** in-page PDF viewing (`@embedpdf/*` + sanitized URLs + blob downloads), holographic sponsor cards (`HoloCard`), faculty & committee leadership showcase, and dedicated developer portfolios (`/developers`, `/developers/sujal`, `/developers/aashutosh`).
+- **Official Downloads, Tutorials, Sponsors & Leadership (`/downloads`, `/sponsors`, `/team`):** Dynamic Supabase-backed notices/downloads with single-click **Download & Read** in-page PDF viewing (`@embedpdf/*` + sanitized URLs + blob downloads), a **Tutorials** sub-section (`/downloads#tutorials`) with click-to-open `youtube-nocookie.com` video popover guides (`TutorialVideosSection.tsx` + local thumbnails), holographic sponsor cards (`HoloCard`), faculty & committee leadership showcase, and dedicated developer portfolios (`/developers`, `/developers/sujal`, `/developers/aashutosh`).
 - **Observability & Telemetry:** Integrated **Vercel Web Analytics** (`@vercel/analytics/react`) and **Vercel Speed Insights** (`@vercel/speed-insights/react`).
 
 ---
@@ -49,7 +49,7 @@
 | **Animation & 3D** | Framer Motion (`11`), Motion (`14.14.0`), GSAP (`3.15.1`), Three.js (`0.187.0`), Recharts (`2.15.4`), Canvas 2D |
 | **PDF, QR & Utilities** | `@embedpdf/*` (`2.14.4`), `pdf-lib` (`^1.17.1`), `qr-scanner` (`1.4.2`), `qrcode` (`1.5.4`), Lucide React (`1.78.0`), React Icons (`4.4.0`), `clsx`, `tailwind-merge` |
 | **Routing & Telemetry** | React Router DOM (`6.4.0`) with `BrowserRouter` (plus legacy `#/` hash normalization), `@vercel/analytics`, `@vercel/speed-insights` |
-| **Backend & Security** | Supabase (`@supabase/supabase-js` `2.119.2`), PostgreSQL RLS, transactional RPCs & Auth Hooks, 15 Deno Edge Functions |
+| **Backend & Security** | Supabase (`@supabase/supabase-js` `2.119.2`), PostgreSQL RLS, 65 SQL migrations, transactional RPCs & Auth Hooks, 15 Deno Edge Functions |
 | **Hosting & CI** | Vercel (`vercel.json` CSP, HSTS, `Permissions-Policy`, SPA rewrites), Apache (`.htaccess`), & GitHub Actions |
 
 ---
@@ -64,7 +64,7 @@ Defined in [src/index.js](src/index.js) with lazy-loaded route chunks:
 | `/events` | `Events.jsx` | 26 Competition Arenas with search, category filters, Cinematic List & Curved Lens WebGL views |
 | `/events/timeline` | `EventTimeline.jsx` | Festival schedule & timeline view |
 | `/accommodation` | `Accommodation.jsx` | Campus Lodging & Mess tariff plans, stay rules, FAQ |
-| `/downloads` | `Downloads.jsx` | Official notices, rulebooks, and documents |
+| `/downloads`, `/downloads#tutorials` | `Downloads.jsx` | Official notices, rulebooks, documents, and step-by-step video tutorials |
 | `/sponsors` | `Sponsors.jsx` | Festival partners and sponsorship inquiry |
 | `/team` | `Team.jsx` | Patron faculty, steering committee, and institutional leadership |
 | `/developers`, `/developers/sujal`, `/developers/aashutosh` | `DevelopersHub.jsx`, `Developers.tsx`, `DeveloperAashutosh.jsx` | Developer portfolios & engineering showcase |
@@ -207,7 +207,9 @@ deno test --no-lock --allow-env --allow-read=supabase/migrations supabase/tests/
 
 ## 9. Deploying & Known Limitations
 
-- **Frontend (Vercel & Apache fallback):** Configured in [vercel.json](vercel.json) and [public/.htaccess](public/.htaccess) (`npm install --legacy-peer-deps`, `npm run build`, output `build/`, strict `Content-Security-Policy`, `HSTS`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(self)`).
+- **Frontend (Vercel & Apache fallback):** Configured in [vercel.json](vercel.json) and [public/.htaccess](public/.htaccess) (`npm install --legacy-peer-deps`, `npm run build`, output `build/`, strict `Content-Security-Policy` including `frame-src https://challenges.cloudflare.com https://www.youtube-nocookie.com`, `HSTS`, `X-Frame-Options: DENY`, `Permissions-Policy: camera=(self)`).
+- **Festival Month & Database Sync:** All user-facing frontend labels are updated to **February 2027**. Apply forward-only migration [20261219000001_update_event_date_february_2027.sql](supabase/migrations/20261219000001_update_event_date_february_2027.sql) on staging/production to update `public.competitions.event_date` rows.
+- **Latest Verified Snapshot (`main` @ `581f445`):** `23/23` Jest suites (`183/183` tests), `15/15` Deno Edge checks, `43/43` Deno security tests, `npx tsc --noEmit` PASS, `CI=true npm run build` PASS.
 - **Backend & Release Cutover:** Follow [docs/RELEASE_RUNBOOK.md](docs/RELEASE_RUNBOOK.md) for the exact production migration order, secrets checklist, Edge Function deployment, Postgres Auth Hooks wiring, smoke tests, and rollback steps:
 
 ```bash
@@ -219,6 +221,10 @@ npx supabase@latest functions deploy --project-ref <PROJECT_REF> --use-api
   - `pdfium.wasm` is loaded from `cdn.jsdelivr.net`, so the in-page PDF reader fails if that CDN is unreachable.
   - `public/images/astronaut.webp` is optional; without it, the `/404` page (`DriftSpace404`) renders its canvas fallback.
   - Parallel `npm test` can time out under CPU contention on Windows; run with `--runInBand`.
+  - **Tutorial Video Guides (`/downloads#tutorials`):**
+    1. *Create Account (`0:30`):* `https://youtu.be/k1IXiiI5tW4`
+    2. *Team Leader Registration (`0:56`):* `https://youtu.be/fMKdt42tIbU`
+    3. *Teammate Join & Payment (`0:50`):* `https://youtu.be/6x6_tf5tzrg`
   - Scheduled closing-reminder cron runs (`.github/workflows/closing-reminders.yml`), live Resend email sends, and live Google OAuth logins through the new Auth Hooks require live cutover verification after deploy.
 
 ---
