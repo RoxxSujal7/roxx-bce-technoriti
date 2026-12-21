@@ -258,4 +258,10 @@ if (rootElement) {
   );
 
   reportWebVitals();
+
+  if ('serviceWorker' in navigator && process.env.NODE_ENV === 'production') {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch((e) => console.error('SW failed', e));
+    });
+  }
 }
