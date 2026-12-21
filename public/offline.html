@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#000000">
+<title>You're offline | TECHNORITI '26</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --bg:#000000;
+    --surface:#141318;
+    --fg:#ffffff;
+    --muted:rgba(255,255,255,0.72);
+    --border:rgba(255,255,255,0.16);
+    --brand:#BE00D7;
+    --brand-soft:#e879f9;
+    --accent-2:#00ffff;
+    --glow:0 0 28px rgba(190,0,215,0.32);
+    --shadow:0 16px 40px rgba(0,0,0,0.65);
+  }
+  @media (prefers-color-scheme:light){
+    :root{
+      color-scheme:light;
+      --bg:#f7f5fa;
+      --surface:#ffffff;
+      --fg:#14111b;
+      --muted:#4a4458;
+      --border:rgba(20,17,27,0.16);
+      --brand:#BE00D7;
+      --brand-soft:#8b00a0;
+      --accent-2:#006d77;
+      --glow:0 8px 24px rgba(190,0,215,0.18);
+      --shadow:0 12px 32px rgba(20,17,27,0.08);
+    }
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:grid;
+    place-items:center;
+    padding:24px;
+    background:var(--bg);
+    color:var(--fg);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    text-align:center;
+  }
+  main{
+    width:100%;
+    max-width:400px;
+    padding:36px 28px 32px;
+    background:var(--surface);
+    border:1px solid var(--border);
+    border-radius:16px;
+    box-shadow:var(--shadow);
+  }
+  .logo{
+    width:72px;
+    height:72px;
+    display:block;
+    margin:0 auto;
+    filter:drop-shadow(var(--glow));
+  }
+  .eyebrow{
+    margin:18px 0 6px;
+    font-size:0.72rem;
+    font-weight:700;
+    letter-spacing:0.18em;
+    text-transform:uppercase;
+    color:var(--brand-soft);
+  }
+  .eyebrow span{color:var(--accent-2)}
+  h1{
+    font-size:1.6rem;
+    font-weight:800;
+    letter-spacing:-0.01em;
+    margin:0 0 10px;
+  }
+  p{
+    color:var(--muted);
+    line-height:1.55;
+    font-size:0.95rem;
+    margin:0 0 24px;
+  }
+  button{
+    background:var(--brand);
+    color:#ffffff;
+    border:0;
+    border-radius:10px;
+    padding:12px 28px;
+    font-size:1rem;
+    font-weight:700;
+    cursor:pointer;
+    transition:opacity 150ms ease,transform 120ms ease;
+  }
+  button:hover:not(:disabled){opacity:0.92}
+  button:active:not(:disabled){transform:scale(0.98)}
+  button:focus-visible{
+    outline:3px solid var(--accent-2);
+    outline-offset:3px;
+  }
+  button:disabled{opacity:0.6;cursor:default}
+  #status{
+    margin-top:16px;
+    font-size:0.85rem;
+    color:var(--muted);
+    min-height:1.2em;
+  }
+</style>
+</head>
+<body>
+<main>
+  <svg class="logo" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <defs>
+      <linearGradient id="cyberHexGrad" x1="0" y1="0" x2="36" y2="36" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#BE00D7"></stop>
+        <stop offset="50%" stop-color="#00ffff"></stop>
+        <stop offset="100%" stop-color="#7928ca"></stop>
+      </linearGradient>
+      <linearGradient id="coreEnergyGrad" x1="10" y1="8" x2="26" y2="28" gradientUnits="userSpaceOnUse">
+        <stop offset="0%" stop-color="#ffffff"></stop>
+        <stop offset="60%" stop-color="#00ffff"></stop>
+        <stop offset="100%" stop-color="#BE00D7"></stop>
+      </linearGradient>
+    </defs>
+    <polygon points="18,3 32,11 32,25 18,33 4,25 4,11" stroke="#BE00D7" stroke-width="1.5" fill="#0b0b0f"></polygon>
+    <polygon points="18,5 30,12 30,24 18,31 6,24 6,12" stroke="url(#cyberHexGrad)" stroke-width="2" fill="rgba(190, 0, 215, 0.2)"></polygon>
+    <path d="M12 14 L24 14 M18 14 L18 25 M14 25 L22 25" stroke="url(#coreEnergyGrad)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"></path>
+    <circle cx="18" cy="14" r="2.2" fill="#ffffff"></circle>
+    <circle cx="12" cy="14" r="1.5" fill="#00ffff"></circle>
+    <circle cx="24" cy="14" r="1.5" fill="#BE00D7"></circle>
+  </svg>
+  <div class="eyebrow">TECHNORITI '26 <span>·</span> BCE BHAGALPUR</div>
+  <h1>You're offline</h1>
+  <p>Check your connection. We'll reload this page automatically when you're back online.</p>
+  <button id="retry" type="button">Try again</button>
+  <div id="status" role="status" aria-live="polite"></div>
+</main>
+<script>
+(function () {
+  var btn = document.getElementById('retry');
+  var status = document.getElementById('status');
+  var busy = false;
+
+  // Subresource fetches bypass the service worker's navigation handler,
+  // so this is a real network probe.
+  function probe() {
+    return fetch('/offline.html?ping=' + Date.now(), { method: 'HEAD', cache: 'no-store' })
+      .then(function () { return true; }, function () { return false; });
+  }
+
+  function check(manual) {
+    if (busy) return;
+    busy = true;
+    if (manual) { btn.disabled = true; status.textContent = 'Checking…'; }
+    probe().then(function (ok) {
+      busy = false;
+      if (ok) { location.reload(); return; }
+      btn.disabled = false;
+      status.textContent = manual ? 'Still offline.' : '';
+    });
+  }
+
+  btn.addEventListener('click', function () { check(true); });
+  window.addEventListener('online', function () { check(false); });
+  setInterval(function () {
+    if (document.visibilityState === 'visible') check(false);
+  }, 4000);
+})();
+</script>
+</body>
+</html>
