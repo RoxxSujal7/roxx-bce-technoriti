@@ -1,5 +1,5 @@
 // Bump VERSION whenever offline.html or OFFLINE_ASSETS changes.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `offline-${VERSION}`;
 const OFFLINE_URL = '/offline.html';
 const OFFLINE_ASSETS = [OFFLINE_URL, '/images/astronaut.webp'];

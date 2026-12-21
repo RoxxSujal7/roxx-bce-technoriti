@@ -141,17 +141,21 @@
     top:58%;
     width:min(74vw,330px);
     transform:translate(-50%,-50%);
-    pointer-events:none;
+    pointer-events:auto;
+    cursor:grab;
+    touch-action:none;
     z-index:4;
+    will-change:transform;
   }
+  .astro-wrap.dragging{cursor:grabbing}
   .astro-img{
     display:block;
     width:100%;
     height:auto;
     user-select:none;
     -webkit-user-drag:none;
+    pointer-events:none;
     filter:drop-shadow(0 18px 32px rgba(0,0,0,.45));
-    animation:dr-astro 8s ease-in-out infinite;
   }
 
   /* Overlay HUD & Copy */
@@ -386,12 +390,12 @@
     <span class="ch" aria-hidden="true">O</span><span class="ch" aria-hidden="true">F</span><span class="ch" aria-hidden="true">F</span><span class="ch" aria-hidden="true">L</span><span class="ch" aria-hidden="true">I</span><span class="ch" aria-hidden="true">N</span><span class="ch" aria-hidden="true">E</span>
   </h1>
 
-  <svg class="tether" viewBox="0 0 1200 700" preserveAspectRatio="none" aria-hidden="true">
-    <path d="M -20 455 Q 380 545 865 305" fill="none" stroke="#EBE7DF" stroke-width="2.8" stroke-linecap="round" opacity="0.72"/>
+  <svg class="tether" aria-hidden="true">
+    <path id="tether-path" d="" fill="none" stroke="#EBE7DF" stroke-width="2.6" stroke-linecap="round" opacity="0.72"/>
   </svg>
 
-  <div class="astro-wrap" aria-hidden="true">
-    <img class="astro-img" src="/images/astronaut.webp" alt="" width="1406" height="1502" decoding="async">
+  <div class="astro-wrap" id="astro">
+    <img class="astro-img" src="/images/astronaut.webp" alt="Floating astronaut — drag to move" width="1406" height="1502" decoding="async" draggable="false">
   </div>
 
   <div class="overlay">
@@ -400,10 +404,10 @@
       You're offline
     </p>
 
-    <div class="hint">
+    <div class="hint" id="hint">
       <span class="hint-inner">
         <span class="pulse-dot" aria-hidden="true"></span>
-        Signal lost. Standing by.
+        Signal lost. Drag him.
       </span>
     </div>
 
@@ -417,7 +421,7 @@
       </div>
       <div class="hud-row bottom">
         <span>Drift</span>
-        <span class="hud-val">0.00 m/s</span>
+        <span class="hud-val"><span id="hud-drift">0.00</span> m/s</span>
       </div>
     </div>
 
@@ -460,6 +464,112 @@
   setInterval(function () {
     if (document.visibilityState === 'visible') check(false);
   }, 4000);
+})();
+
+(function () {
+  var wrap = document.getElementById('astro');
+  var path = document.getElementById('tether-path');
+  var tetherSvg = path && path.parentElement;
+  var driftEl = document.getElementById('hud-drift');
+  var scene = wrap && wrap.parentElement;
+  if (!wrap || !path || !tetherSvg || !scene) return;
+
+  var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var x = 0, y = 0, vx = 0, vy = 0, rot = -2;
+  var dragging = false, pointerId = -1;
+  var startX = 0, startY = 0, baseOx = 0, baseOy = 0;
+  var lastTime = 0, t = 0, hudAt = 0;
+
+  function updateTether() {
+    var sr = scene.getBoundingClientRect();
+    var ar = wrap.getBoundingClientRect();
+    var w = sr.width || 1;
+    var h = sr.height || 1;
+    tetherSvg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    var ax = -20;
+    var ay = h * (w < 768 ? 0.72 : 0.64);
+    var bx = (ar.left - sr.left) + ar.width * 0.14;
+    var by = (ar.top - sr.top) + ar.height * 0.39;
+    var sag = Math.max(40, Math.min(130, Math.hypot(bx - ax, by - ay) * 0.18));
+    var cx = (ax + bx) * 0.5;
+    var cy = Math.max(ay, by) + sag * 0.65;
+    path.setAttribute('d', 'M ' + ax.toFixed(1) + ' ' + ay.toFixed(1) + ' Q ' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ' ' + bx.toFixed(1) + ' ' + by.toFixed(1));
+  }
+
+  function applyTransform() {
+    var isDesktop = window.innerWidth >= 768;
+    var base = isDesktop ? 'translate(0px,-50%)' : 'translate(-50%,-50%)';
+    wrap.style.transform = base + ' translate3d(' + x.toFixed(1) + 'px,' + y.toFixed(1) + 'px,0) rotate(' + rot.toFixed(2) + 'deg)';
+    updateTether();
+  }
+
+  wrap.addEventListener('pointerdown', function (e) {
+    dragging = true;
+    pointerId = e.pointerId;
+    startX = e.clientX;
+    startY = e.clientY;
+    baseOx = x;
+    baseOy = y;
+    vx = 0;
+    vy = 0;
+    wrap.classList.add('dragging');
+    try { wrap.setPointerCapture(pointerId); } catch (_) {}
+  });
+
+  wrap.addEventListener('pointermove', function (e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    var nx = baseOx + (e.clientX - startX);
+    var ny = baseOy + (e.clientY - startY);
+    var maxDx = window.innerWidth * 0.65;
+    var maxDy = window.innerHeight * 0.45;
+    nx = Math.max(-maxDx, Math.min(maxDx, nx));
+    ny = Math.max(-maxDy, Math.min(maxDy, ny));
+    vx = (nx - x) * 18;
+    vy = (ny - y) * 18;
+    x = nx;
+    y = ny;
+    rot = Math.max(-22, Math.min(22, vx * 0.045));
+    applyTransform();
+  });
+
+  function endDrag(e) {
+    if (!dragging || (e && e.pointerId !== pointerId)) return;
+    dragging = false;
+    wrap.classList.remove('dragging');
+  }
+  wrap.addEventListener('pointerup', endDrag);
+  wrap.addEventListener('pointercancel', endDrag);
+  window.addEventListener('resize', applyTransform);
+
+  function tick(now) {
+    var dt = lastTime ? Math.min(0.05, (now - lastTime) / 1000) : 0.016;
+    lastTime = now;
+    t += dt;
+
+    if (!dragging) {
+      var tx = reduce ? 0 : Math.sin(t * 0.45) * 10;
+      var ty = reduce ? 0 : Math.cos(t * 0.36) * 14;
+      var trot = reduce ? 0 : Math.sin(t * 0.28) * 3 - 1;
+      // Soft spring back toward home offset
+      vx += ((tx - x) * 6.5 - vx * 3.1) * dt;
+      vy += ((ty - y) * 6.5 - vy * 3.1) * dt;
+      x += vx * dt;
+      y += vy * dt;
+      rot += (trot - rot) * Math.min(1, dt * 4);
+    }
+
+    applyTransform();
+
+    if (driftEl && now - hudAt > 90) {
+      hudAt = now;
+      var speed = Math.hypot(vx, vy) / 120;
+      driftEl.textContent = speed.toFixed(2);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  applyTransform();
+  requestAnimationFrame(tick);
 })();
 </script>
 </body>
